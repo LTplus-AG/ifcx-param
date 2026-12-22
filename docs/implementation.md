@@ -632,7 +632,7 @@ in ingest (M1c); `ifcxViewerPayload` converts meshes per occurrence today
 | The public geometry API does not cover an op, or differs between wasm32 and native. | M0 wasm32 check in ifc-lite, `union` included; uncovered ops move to the release that needs them; revolve tessellated in `ifcx-param`. |
 | `ifcx-param` and ifc-lite drift apart: a `Kernel` trait or API change breaks the adapter, or ifc-lite lags a release. | ifc-lite pins one `ifcx-param` minor version and takes each bump in one integration PR; the trait stays one method per boolean. |
 | Every layer commit reloads the whole model. | Measured in M0; incremental recompose in M1c if needed. |
-| The baked-only [export mapping](export-ifc4.md) is confirmed, but run on one example only as IFC4 and IFC4.3. | Expected export and IDS published in M1d; the export bar covers baked-only export. |
+| The baked-only [export mapping](export-ifc4.md) is confirmed, but run on the catalog example and edits of it only. | Expected export and IDS are published ([acceptance](export-acceptance.md)); the reference definitions follow in M1d when baked files of them exist. |
 | The declarative core cannot express real stairs or curtain walls. | M4 is the test and reports the cases the core cannot express; no Wasm profile is planned ([ADR 0002](adr/0002-declarative-core-and-datums.md)). |
 | IFCX alpha keeps changing. | All IFCX keys behind one adapter. |
 | Untrusted files exhaust memory or CPU, or trigger fetches. | Intake caps and resource profile ([ADR 0017](adr/0017-resource-limits.md)); resolution from the file bundle and pins, with fetches only by policy ([ADR 0011](adr/0011-versioning-distribution-and-resolution.md)); watchdog cancellation of one geometry job is unbuilt. |

@@ -1,0 +1,120 @@
+{
+ "IFC4": {
+  "Pset_ElectricalDeviceCommon": {
+   "template": "PSET_TYPEDRIVENOVERRIDE",
+   "applicable": ["IfcDistributionElement"],
+   "classes": ["IfcActuator", "IfcAirTerminal", "IfcAirTerminalBox", "IfcAirToAirHeatRecovery", "IfcAlarm", "IfcAudioVisualAppliance", "IfcBoiler", "IfcBurner", "IfcCableCarrierFitting", "IfcCableCarrierSegment", "IfcCableFitting", "IfcCableSegment", "IfcChiller", "IfcCoil", "IfcCommunicationsAppliance", "IfcCompressor", "IfcCondenser", "IfcController", "IfcCooledBeam", "IfcCoolingTower", "IfcDamper", "IfcDistributionChamberElement", "IfcDistributionElement", "IfcDuctFitting", "IfcDuctSegment", "IfcDuctSilencer", "IfcElectricAppliance", "IfcElectricDistributionBoard", "IfcElectricFlowStorageDevice", "IfcElectricGenerator", "IfcElectricMotor", "IfcElectricTimeControl", "IfcEngine", "IfcEvaporativeCooler", "IfcEvaporator", "IfcFan", "IfcFilter", "IfcFireSuppressionTerminal", "IfcFlowInstrument", "IfcFlowMeter", "IfcHeatExchanger", "IfcHumidifier", "IfcInterceptor", "IfcJunctionBox", "IfcLamp", "IfcLightFixture", "IfcMedicalDevice", "IfcMotorConnection", "IfcOutlet", "IfcPipeFitting", "IfcPipeSegment", "IfcProtectiveDevice", "IfcProtectiveDeviceTrippingUnit", "IfcPump", "IfcSanitaryTerminal", "IfcSensor", "IfcSolarDevice", "IfcSpaceHeater", "IfcStackTerminal", "IfcSwitchingDevice", "IfcTank", "IfcTransformer", "IfcTubeBundle", "IfcUnitaryControlElement", "IfcUnitaryEquipment", "IfcValve", "IfcWasteTerminal"],
+   "properties": {
+    "ConductorFunction": {"kind": "IfcPropertyEnumeratedValue", "values": ["L1", "L2", "L3"]},
+    "HasProtectiveEarth": {"kind": "IfcPropertySingleValue", "type": "IfcBoolean"},
+    "IK_Code": {"kind": "IfcPropertySingleValue", "type": null},
+    "IP_Code": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "InsulationStandardClass": {"kind": "IfcPropertyEnumeratedValue", "values": []},
+    "NominalFrequencyRange": {"kind": "IfcPropertyBoundedValue", "type": "IfcFrequencyMeasure"},
+    "NumberOfPoles": {"kind": "IfcPropertySingleValue", "type": "IfcInteger"},
+    "PowerFactor": {"kind": "IfcPropertySingleValue", "type": "IfcNormalisedRatioMeasure"},
+    "RatedCurrent": {"kind": "IfcPropertyBoundedValue", "type": "IfcElectricCurrentMeasure"},
+    "RatedVoltage": {"kind": "IfcPropertyBoundedValue", "type": "IfcElectricVoltageMeasure"}
+   }
+  },
+  "Pset_ManufacturerTypeInformation": {
+   "template": "PSET_TYPEDRIVENOVERRIDE",
+   "applicable": ["IfcElement"],
+   "classes": ["IfcActuator", "IfcAirTerminal", "IfcAirTerminalBox", "IfcAirToAirHeatRecovery", "IfcAlarm", "IfcAudioVisualAppliance", "IfcBeam", "IfcBeamStandardCase", "IfcBoiler", "IfcBuildingElementPart", "IfcBuildingElementProxy", "IfcBurner", "IfcCableCarrierFitting", "IfcCableCarrierSegment", "IfcCableFitting", "IfcCableSegment", "IfcChiller", "IfcChimney", "IfcCivilElement", "IfcCoil", "IfcColumn", "IfcColumnStandardCase", "IfcCommunicationsAppliance", "IfcCompressor", "IfcCondenser", "IfcController", "IfcCooledBeam", "IfcCoolingTower", "IfcCovering", "IfcCurtainWall", "IfcDamper", "IfcDiscreteAccessory", "IfcDistributionChamberElement", "IfcDistributionElement", "IfcDoor", "IfcDoorStandardCase", "IfcDuctFitting", "IfcDuctSegment", "IfcDuctSilencer", "IfcElectricAppliance", "IfcElectricDistributionBoard", "IfcElectricFlowStorageDevice", "IfcElectricGenerator", "IfcElectricMotor", "IfcElectricTimeControl", "IfcElementAssembly", "IfcEngine", "IfcEvaporativeCooler", "IfcEvaporator", "IfcFan", "IfcFastener", "IfcFilter", "IfcFireSuppressionTerminal", "IfcFlowInstrument", "IfcFlowMeter", "IfcFooting", "IfcFurnishingElement", "IfcFurniture", "IfcGeographicElement", "IfcHeatExchanger", "IfcHumidifier", "IfcInterceptor", "IfcJunctionBox", "IfcLamp", "IfcLightFixture", "IfcMechanicalFastener", "IfcMedicalDevice", "IfcMember", "IfcMemberStandardCase", "IfcMotorConnection", "IfcOutlet", "IfcPile", "IfcPipeFitting", "IfcPipeSegment", "IfcPlate", "IfcPlateStandardCase", "IfcProtectiveDevice", "IfcProtectiveDeviceTrippingUnit", "IfcPump", "IfcRailing", "IfcRamp", "IfcRampFlight", "IfcReinforcingBar", "IfcReinforcingMesh", "IfcRoof", "IfcSanitaryTerminal", "IfcSensor", "IfcShadingDevice", "IfcSlab", "IfcSlabStandardCase", "IfcSolarDevice", "IfcSpaceHeater", "IfcStackTerminal", "IfcStair", "IfcStairFlight", "IfcSwitchingDevice", "IfcSystemFurnitureElement", "IfcTank", "IfcTendon", "IfcTendonAnchor", "IfcTransformer", "IfcTransportElement", "IfcTubeBundle", "IfcUnitaryControlElement", "IfcUnitaryEquipment", "IfcValve", "IfcVibrationIsolator", "IfcWall", "IfcWallStandardCase", "IfcWasteTerminal", "IfcWindow", "IfcWindowStandardCase"],
+   "properties": {
+    "ArticleNumber": {"kind": "IfcPropertySingleValue", "type": "IfcIdentifier"},
+    "AssemblyPlace": {"kind": "IfcPropertyEnumeratedValue", "values": ["FACTORY", "OFFSITE", "SITE", "OTHER", "NOTKNOWN", "UNSET"]},
+    "GlobalTradeItemNumber": {"kind": "IfcPropertySingleValue", "type": "IfcIdentifier"},
+    "Manufacturer": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "ModelLabel": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "ModelReference": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "ProductionYear": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"}
+   }
+  },
+  "Pset_TankTypeCommon": {
+   "template": "PSET_TYPEDRIVENOVERRIDE",
+   "applicable": ["IfcTank"],
+   "classes": ["IfcTank"],
+   "properties": {
+    "AccessType": {"kind": "IfcPropertyEnumeratedValue", "values": ["NONE", "LOOSECOVER", "MANHOLE", "SECUREDCOVER", "SECUREDCOVERWITHMANHOLE", "OTHER", "NOTKNOWN", "UNSET"]},
+    "EffectiveCapacity": {"kind": "IfcPropertySingleValue", "type": "IfcVolumeMeasure"},
+    "EndShapeType": {"kind": "IfcPropertyEnumeratedValue", "values": ["CONCAVECONVEX", "FLATCONVEX", "CONVEXCONVEX", "CONCAVEFLAT", "FLATFLAT", "OTHER", "NOTKNOWN", "UNSET"]},
+    "FirstCurvatureRadius": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "NominalCapacity": {"kind": "IfcPropertySingleValue", "type": "IfcVolumeMeasure"},
+    "NominalDepth": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "NominalLengthOrDiameter": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "NominalWidthOrDiameter": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "NumberOfSections": {"kind": "IfcPropertySingleValue", "type": "IfcInteger"},
+    "OperatingWeight": {"kind": "IfcPropertySingleValue", "type": "IfcMassMeasure"},
+    "PatternType": {"kind": "IfcPropertyEnumeratedValue", "values": ["HORIZONTALCYLINDER", "VERTICALCYLINDER", "RECTANGULAR", "OTHER", "NOTKNOWN", "UNSET"]},
+    "Reference": {"kind": "IfcPropertySingleValue", "type": "IfcIdentifier"},
+    "SecondCurvatureRadius": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "Status": {"kind": "IfcPropertyEnumeratedValue", "values": ["NEW", "EXISTING", "DEMOLISH", "TEMPORARY", "OTHER", "NOTKNOWN", "UNSET"]},
+    "StorageType": {"kind": "IfcPropertyEnumeratedValue", "values": ["ICE", "WATER", "RAINWATER", "WASTEWATER", "POTABLEWATER", "FUEL", "OIL", "OTHER", "NOTKNOWN", "UNSET"]}
+   }
+  }
+ },
+ "IFC4X3_ADD2": {
+  "Pset_ElectricalDeviceCommon": {
+   "template": "PSET_TYPEDRIVENOVERRIDE",
+   "applicable": ["IfcDistributionElement", "IfcDistributionElementType"],
+   "classes": ["IfcActuator", "IfcAirTerminal", "IfcAirTerminalBox", "IfcAirToAirHeatRecovery", "IfcAlarm", "IfcAudioVisualAppliance", "IfcBoiler", "IfcBurner", "IfcCableCarrierFitting", "IfcCableCarrierSegment", "IfcCableFitting", "IfcCableSegment", "IfcChiller", "IfcCoil", "IfcCommunicationsAppliance", "IfcCompressor", "IfcCondenser", "IfcController", "IfcConveyorSegment", "IfcCooledBeam", "IfcCoolingTower", "IfcDamper", "IfcDistributionBoard", "IfcDistributionChamberElement", "IfcDistributionElement", "IfcDuctFitting", "IfcDuctSegment", "IfcDuctSilencer", "IfcElectricAppliance", "IfcElectricDistributionBoard", "IfcElectricFlowStorageDevice", "IfcElectricFlowTreatmentDevice", "IfcElectricGenerator", "IfcElectricMotor", "IfcElectricTimeControl", "IfcEngine", "IfcEvaporativeCooler", "IfcEvaporator", "IfcFan", "IfcFilter", "IfcFireSuppressionTerminal", "IfcFlowInstrument", "IfcFlowMeter", "IfcHeatExchanger", "IfcHumidifier", "IfcInterceptor", "IfcJunctionBox", "IfcLamp", "IfcLightFixture", "IfcLiquidTerminal", "IfcMedicalDevice", "IfcMobileTelecommunicationsAppliance", "IfcMotorConnection", "IfcOutlet", "IfcPipeFitting", "IfcPipeSegment", "IfcProtectiveDevice", "IfcProtectiveDeviceTrippingUnit", "IfcPump", "IfcSanitaryTerminal", "IfcSensor", "IfcSignal", "IfcSolarDevice", "IfcSpaceHeater", "IfcStackTerminal", "IfcSwitchingDevice", "IfcTank", "IfcTransformer", "IfcTubeBundle", "IfcUnitaryControlElement", "IfcUnitaryEquipment", "IfcValve", "IfcWasteTerminal"],
+   "properties": {
+    "ConductorFunction": {"kind": "IfcPropertyEnumeratedValue", "values": ["NEUTRAL", "PHASE_L1", "PHASE_L2", "PHASE_L3", "PROTECTIVEEARTH", "PROTECTIVEEARTHNEUTRAL", "OTHER", "NOTKNOWN", "UNSET"]},
+    "EarthingStyle": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "HasProtectiveEarth": {"kind": "IfcPropertySingleValue", "type": "IfcBoolean"},
+    "HeatDissipation": {"kind": "IfcPropertySingleValue", "type": "IfcPowerMeasure"},
+    "IK_Code": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "IP_Code": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "InsulationStandardClass": {"kind": "IfcPropertyEnumeratedValue", "values": ["CLASS0APPLIANCE", "CLASS0IAPPLIANCE", "CLASSIAPPLIANCE", "CLASSIIAPPLIANCE", "CLASSIIIAPPLIANCE", "OTHER", "NOTKNOWN", "UNSET"]},
+    "NominalFrequencyRange": {"kind": "IfcPropertyBoundedValue", "type": "IfcFrequencyMeasure"},
+    "NominalPowerConsumption": {"kind": "IfcPropertySingleValue", "type": "IfcPowerMeasure"},
+    "NumberOfPoles": {"kind": "IfcPropertySingleValue", "type": "IfcCountMeasure"},
+    "NumberOfPowerSupplyPorts": {"kind": "IfcPropertyTableValue"},
+    "Power": {"kind": "IfcPropertyBoundedValue", "type": "IfcPowerMeasure"},
+    "PowerFactor": {"kind": "IfcPropertySingleValue", "type": "IfcNormalisedRatioMeasure"},
+    "RatedCurrent": {"kind": "IfcPropertyBoundedValue", "type": "IfcElectricCurrentMeasure"},
+    "RatedVoltage": {"kind": "IfcPropertyBoundedValue", "type": "IfcElectricVoltageMeasure"}
+   }
+  },
+  "Pset_ManufacturerTypeInformation": {
+   "template": "PSET_TYPEDRIVENOVERRIDE",
+   "applicable": ["IfcElement", "IfcElementType"],
+   "classes": ["IfcActuator", "IfcAirTerminal", "IfcAirTerminalBox", "IfcAirToAirHeatRecovery", "IfcAlarm", "IfcAudioVisualAppliance", "IfcBeam", "IfcBearing", "IfcBoiler", "IfcBuildingElementPart", "IfcBuildingElementProxy", "IfcBuiltElement", "IfcBurner", "IfcCableCarrierFitting", "IfcCableCarrierSegment", "IfcCableFitting", "IfcCableSegment", "IfcCaissonFoundation", "IfcChiller", "IfcChimney", "IfcCivilElement", "IfcCoil", "IfcColumn", "IfcCommunicationsAppliance", "IfcCompressor", "IfcCondenser", "IfcController", "IfcConveyorSegment", "IfcCooledBeam", "IfcCoolingTower", "IfcCourse", "IfcCovering", "IfcCurtainWall", "IfcDamper", "IfcDeepFoundation", "IfcDiscreteAccessory", "IfcDistributionBoard", "IfcDistributionChamberElement", "IfcDistributionElement", "IfcDoor", "IfcDuctFitting", "IfcDuctSegment", "IfcDuctSilencer", "IfcElectricAppliance", "IfcElectricDistributionBoard", "IfcElectricFlowStorageDevice", "IfcElectricFlowTreatmentDevice", "IfcElectricGenerator", "IfcElectricMotor", "IfcElectricTimeControl", "IfcElementAssembly", "IfcEngine", "IfcEvaporativeCooler", "IfcEvaporator", "IfcFan", "IfcFastener", "IfcFilter", "IfcFireSuppressionTerminal", "IfcFlowInstrument", "IfcFlowMeter", "IfcFooting", "IfcFurnishingElement", "IfcFurniture", "IfcGeographicElement", "IfcHeatExchanger", "IfcHumidifier", "IfcImpactProtectionDevice", "IfcInterceptor", "IfcJunctionBox", "IfcKerb", "IfcLamp", "IfcLightFixture", "IfcLiquidTerminal", "IfcMechanicalFastener", "IfcMedicalDevice", "IfcMember", "IfcMobileTelecommunicationsAppliance", "IfcMooringDevice", "IfcMotorConnection", "IfcNavigationElement", "IfcOutlet", "IfcPavement", "IfcPile", "IfcPipeFitting", "IfcPipeSegment", "IfcPlate", "IfcProtectiveDevice", "IfcProtectiveDeviceTrippingUnit", "IfcPump", "IfcRail", "IfcRailing", "IfcRamp", "IfcRampFlight", "IfcReinforcingBar", "IfcReinforcingMesh", "IfcRoof", "IfcSanitaryTerminal", "IfcSensor", "IfcShadingDevice", "IfcSign", "IfcSignal", "IfcSlab", "IfcSolarDevice", "IfcSpaceHeater", "IfcStackTerminal", "IfcStair", "IfcStairFlight", "IfcSwitchingDevice", "IfcSystemFurnitureElement", "IfcTank", "IfcTendon", "IfcTendonAnchor", "IfcTendonConduit", "IfcTrackElement", "IfcTransformer", "IfcTransportElement", "IfcTubeBundle", "IfcUnitaryControlElement", "IfcUnitaryEquipment", "IfcValve", "IfcVehicle", "IfcVibrationDamper", "IfcVibrationIsolator", "IfcWall", "IfcWallStandardCase", "IfcWasteTerminal", "IfcWindow"],
+   "properties": {
+    "ArticleNumber": {"kind": "IfcPropertySingleValue", "type": "IfcIdentifier"},
+    "AssemblyPlace": {"kind": "IfcPropertyEnumeratedValue", "values": ["FACTORY", "OFFSITE", "SITE", "OTHER", "NOTKNOWN", "UNSET"]},
+    "GlobalTradeItemNumber": {"kind": "IfcPropertySingleValue", "type": "IfcIdentifier"},
+    "Manufacturer": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "ModelLabel": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "ModelReference": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "OperationalDocument": {"kind": "IfcPropertyReferenceValue", "type": "IfcExternalReference"},
+    "PerformanceCertificate": {"kind": "IfcPropertyReferenceValue", "type": "IfcDocumentReference"},
+    "ProductionYear": {"kind": "IfcPropertySingleValue", "type": "IfcLabel"},
+    "SafetyDocument": {"kind": "IfcPropertyReferenceValue", "type": "IfcDocumentReference"}
+   }
+  },
+  "Pset_TankTypeCommon": {
+   "template": "PSET_TYPEDRIVENOVERRIDE",
+   "applicable": ["IfcTank", "IfcTankType"],
+   "classes": ["IfcTank"],
+   "properties": {
+    "AccessType": {"kind": "IfcPropertyEnumeratedValue", "values": ["LOOSECOVER", "MANHOLE", "NONE", "SECUREDCOVER", "SECUREDCOVERWITHMANHOLE", "OTHER", "NOTKNOWN", "UNSET"]},
+    "EffectiveCapacity": {"kind": "IfcPropertySingleValue", "type": "IfcVolumeMeasure"},
+    "EndShapeType": {"kind": "IfcPropertyEnumeratedValue", "values": ["CONCAVECONVEX", "CONCAVEFLAT", "CONVEXCONVEX", "FLATCONVEX", "FLATFLAT", "OTHER", "NOTKNOWN", "UNSET"]},
+    "FirstCurvatureRadius": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "NominalDepth": {"kind": "IfcPropertySingleValue", "type": "IfcNonNegativeLengthMeasure"},
+    "NominalLengthOrDiameter": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "NominalWidthOrDiameter": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "NumberOfSections": {"kind": "IfcPropertySingleValue", "type": "IfcCountMeasure"},
+    "OperatingWeight": {"kind": "IfcPropertySingleValue", "type": "IfcMassMeasure"},
+    "PatternType": {"kind": "IfcPropertyEnumeratedValue", "values": ["HORIZONTALCYLINDER", "RECTANGULAR", "VERTICALCYLINDER", "OTHER", "NOTKNOWN", "UNSET"]},
+    "Reference": {"kind": "IfcPropertySingleValue", "type": "IfcIdentifier"},
+    "SecondCurvatureRadius": {"kind": "IfcPropertySingleValue", "type": "IfcPositiveLengthMeasure"},
+    "Status": {"kind": "IfcPropertyEnumeratedValue", "values": ["DEMOLISH", "EXISTING", "NEW", "TEMPORARY", "OTHER", "NOTKNOWN", "UNSET"]},
+    "StorageType": {"kind": "IfcPropertyEnumeratedValue", "values": ["FUEL", "ICE", "OIL", "POTABLEWATER", "RAINWATER", "WASTEWATER", "WATER", "OTHER", "NOTKNOWN", "UNSET"]},
+    "TankNominalCapacity": {"kind": "IfcPropertySingleValue", "type": "IfcVolumeMeasure"}
+   }
+  }
+ }
+}

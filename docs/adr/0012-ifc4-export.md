@@ -92,12 +92,13 @@ criterion.
 The version of the validation rules is pinned, with IfcOpenShell and the service's header policy: errors count,
 warnings do not, and each expected warning is listed with its reason
 ([validation pin](../export-acceptance.md#validation-pin), 2026-12-22). The
-[EN 17549-2 subset](../export-acceptance.md#the-en-17549-2-subset) is written from public sources. Still open, both
-M1d items ([plan](../implementation.md#milestones)): the suite and its IDS.
+[EN 17549-2 subset](../export-acceptance.md#the-en-17549-2-subset) is written from public sources. The IDS and the
+script exist and run on the catalog example and its cases ([the IDS and the script](../export-acceptance.md#the-ids-and-the-script),
+2026-12-22). Still open, an M1d item ([plan](../implementation.md#milestones)): baked files of the reference definitions, to run them on.
 
 The IDS, one specification set each for `IFC4` and `IFC4X3_ADD2`, checks per suite case: the entity
-and `PredefinedType` of every type and occurrence; containment through
-`IfcRelContainedInSpatialStructure`; each `IfcxParam_Values` and `IfcxParam_Catalog` property by
+and `PredefinedType` of every type and occurrence; the type of each occurrence, through a value of the type;
+containment through `IfcRelContainedInSpatialStructure`; each `IfcxParam_Values` and `IfcxParam_Catalog` property by
 name, data type and exact value, required or prohibited per type node; each single or enumerated value
 that an `ifcProperty` sends to a standard set, in the same way (provisional, Annex C item 178); patterns for `GTIN` and `GLN`
 and an enumeration for `Status`; classification system, code and URI; material; ports nested through

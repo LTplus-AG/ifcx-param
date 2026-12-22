@@ -451,7 +451,7 @@ function checkIfc(map, node, doc, cls, where) {
 // closed in every release. A document that declares a release has every construct it uses checked
 // against it; a document with no `language` gets no release check.
 export const RELEASES = ['1.0', '1.1', '1.2', '1.3'];
-const LANGUAGES = RELEASES.map((r) => `ifcx-param/${r}`);
+export const LANGUAGES = RELEASES.map((r) => `ifcx-param/${r}`);
 // A table's release as its position in RELEASES; a release the list lacks is a mistake in a table.
 function releaseIndex(release) {
   const i = RELEASES.indexOf(release);

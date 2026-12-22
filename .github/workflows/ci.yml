@@ -194,6 +194,8 @@ jobs:
           node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
           node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json
           node tools/check-settable.mjs ../../spec/settable-attributes.json .
+          node tools/check-export.mjs .
+          node tools/check-acceptance.mjs .
       - name: Reference definitions
         working-directory: docs/examples
         run: |
