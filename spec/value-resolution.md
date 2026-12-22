@@ -142,6 +142,7 @@ tested:
 | Value | Tested | Failure |
 |---|---|---|
 | A `default` | at load | load error |
+| A cell of an `input` column | when the definition loads, or its catalog package is checked against it | load error (provisional, Annex C item 136) |
 | A key of a type node | once, on the type node | validation error of the type node; its occurrences are not evaluable |
 | An own key of an occurrence | step 4 | evaluation error of the instance |
 | A value inherited from the type node | never again: tested on the type node | |
@@ -183,7 +184,8 @@ than one table is `rowAmbiguous`, both on `ifcxparam::row`.
    names: a cell that is not `null` matches a key whose value equals the cell in SI (a quantity's
    double bit for bit, an enum member's id); a `null` cell matches only an absent key. Each input
    whose key does not match is `rowMismatch`, reported on that value key, or on the type node when
-   the key is absent. A key a conflict removed is not compared. Cells of material and slot inputs are not compared.
+   the key is absent. A key a conflict removed is not compared. Cells of material and slot inputs
+   give the type node its value and are not compared.
 3. **No row.** A type node without `ifcxparam::row` is compared with nothing, and its values
    stand, also under `mustMatchRow`.
 

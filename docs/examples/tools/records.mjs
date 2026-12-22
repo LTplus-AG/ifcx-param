@@ -127,6 +127,8 @@ export function evaluationProjection(doc) {
   for (const t of Object.values(d.tables || {})) {
     if (t.package) { t.package = stripPin(t.package); delete t.digest; }
     stripColumns(t);
+    // Of the cells a definition may hold, only a slot value has a `definition`.
+    for (const row of Object.values(t.rows || {})) for (const [id, cell] of Object.entries(row)) if (isSlotValue(cell)) row[id] = slotSource(cell);
   }
   const ops = (x) => {
     if (Array.isArray(x)) return x.forEach(ops);

@@ -355,7 +355,8 @@ whose canonical forms reach the limit and pass it. `typing: true` marks a load e
 7 × 16^7 and 8 × 16^7 = 2^31, the limit plus one.
 
 The `name-*` cases hold a name of 256 and of 257 characters. Those whose name need not be an
-identifier start it with `😀`, so that a count of UTF-16 code units refuses the first.
+identifier start it with `😀`, so that a count of UTF-16 code units refuses the first; an id, a
+row's included, is ASCII.
 `name-unknown-256` is an unknown member, which breaks another rule: its outcome is `{kind}` alone.
 
 The rows of the `table-cells` cases are empty: `limitTable` counts rows times columns, whichever
@@ -364,8 +365,8 @@ cells a row leaves out. The tables have 10,000 rows of 100 columns and 9,901 row
 value, from its default and from a table cell; each starts with `😀`, as the names do.
 
 The `package-*` cases hold a data package. `package-depth` nests arrays in a `migrations` entry,
-where the package schema takes any JSON. `package-name-id` has an id, and `package-name-row` a row id
-that starts with `😀`, of 256 and 257 characters. `package-rows` and `package-cells` are the tables of `table-rows`
+where the package schema takes any JSON. `package-name-id` has an id, and `package-name-row` a row
+id, of 256 and 257 characters. `package-rows` and `package-cells` are the tables of `table-rows`
 and `table-cells`.
 
 The `boolean-depth` cases chain unions; `boolean-depth-groups` nests half as many, each over a

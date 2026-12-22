@@ -3807,6 +3807,77 @@
         }
       ]
     },
+    "example.org/test/gate-rows@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/gate-rows",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDoor",
+      "inputs": {
+        "width": {
+          "type": "length",
+          "default": {
+            "q": "900",
+            "u": "mm"
+          }
+        },
+        "handleModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {}
+            }
+          },
+          "optional": true
+        }
+      },
+      "tables": {
+        "sizes": {
+          "mustMatchRow": true,
+          "columns": {
+            "width": {
+              "role": "input"
+            },
+            "handleModel": {
+              "role": "input"
+            }
+          },
+          "rows": {
+            "G800": {
+              "width": {
+                "q": "800",
+                "u": "mm"
+              },
+              "handleModel": {
+                "definition": "example.org/test/handle@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000",
+                "values": {
+                  "projection": {
+                    "q": "70",
+                    "u": "mm"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "leaf",
+              "op": "block",
+              "x": "= [0 m, width]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/coil-rows@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -4181,6 +4252,7 @@
     {"id":"lookup-unset-cell-check","section":"builtins.md#lookup","note":"an unsetCell that reaches a check fails it, and the check carries no code","definition":"example.org/test/sizes-check@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"#/checks/fits"},"values":{"size":"m"},"checks":{"fits":"fail"}}},
     {"id":"lookup-pinned-package","section":"evaluation.md#vectors","note":"a lookup reads a pinned data package, which packages holds: its null cell is unsetCell as that of an inline table is","definition":"example.org/test/pinned-sizes@1.0.0","flex":{"values":{"size":{"enum":"Size","member":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetCell","path":"#/representations/0/ops/0/x"},"values":{"size":"m","read":true}}},
     {"id":"row-in-lookup-table","section":"value-resolution.md#rows","note":"the row of a type node is found in any inline table that has rows, one with lookup columns only included; it has no input column to compare","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/sizes@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"m"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"size":"s","read":true}}},
+    {"id":"row-slot-cell","section":"value-resolution.md#rows","note":"a cell that holds a slot value is not compared, so the type node may hold another one","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate-rows@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"G800","ifcxparam::value::org.example::test.gate-rows::width":{"real":"0.8"},"ifcxparam::slot::org.example::test.gate-rows::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.08"}}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.8"},"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.08"}}}}}},
     {"id":"ifc-type-pending-root","section":"settable-attributes.md#decisions","note":"an ifc.type value that calls a 1.1 builtin loads, and an instance does not evaluate it","definition":"example.org/test/finish@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{}}},
     {"id":"ifc-type-pending-use","section":"settable-attributes.md#decisions","note":"nor does a use that is not shared","definition":"example.org/test/finish-host@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{},"uses":{"u":{}}}},
     {"id":"flex-slot-literals","section":"value-resolution.md#flex-cases","note":"a slot value's own values are typed literals in a flex case, read in SI and as a member id","definition":"example.org/test/gate-fit@1.0.0","flex":{"values":{"handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"q":"70","u":"mm"},"grip":{"enum":"Grip","member":"flat"}}}}},"expect":{"status":"current","values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.07"},"grip":"flat"}}},"uses":{"latch":{"projection":{"real":"0.07"},"grip":"flat"}}}},

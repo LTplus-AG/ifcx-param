@@ -77,13 +77,25 @@ pub fn evaluation_projection(definition: &Value) -> Value {
         remove(check, &["message"]);
     }
     for table in values_mut(top.get_mut("tables")) {
-        if let Value::Object(t) = table {
-            if t.contains_key("package") {
-                t.remove("digest");
-                unpin(t.get_mut("package"));
+        strip_columns(table);
+        let Value::Object(t) = table else {
+            continue;
+        };
+        if t.contains_key("package") {
+            t.remove("digest");
+            unpin(t.get_mut("package"));
+        }
+        // Of the cells a definition may hold, only a slot value has a `definition`.
+        for row in values_mut(t.get_mut("rows")) {
+            for cell in values_mut(Some(row)) {
+                if let Value::Object(cell) = cell {
+                    if cell.contains_key("definition") {
+                        cell.remove("digest");
+                        unpin(cell.get_mut("definition"));
+                    }
+                }
             }
         }
-        strip_columns(table);
     }
     if let Some(reps) = top.get_mut("representations") {
         project_ops(reps);

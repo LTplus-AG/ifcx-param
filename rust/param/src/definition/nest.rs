@@ -22,8 +22,8 @@ use crate::jcs::{parse_document, Value};
 /// the one pinned. A closure `Fn(&str, &str) -> Option<String>` is a resolver, with no supplied
 /// meshes.
 pub trait Resolve {
-    /// The text of the definition or canonical data package pinned as `definition` (`<id>@<version>`) with
-    /// `digest`, in either form, or `None` when it is found nowhere (`unresolved`).
+    /// The text of the definition or canonical data package pinned as `definition`
+    /// (`<id>@<version>`) with `digest`, in either form, or `None` when it is found nowhere (`unresolved`).
     fn resolve(&self, definition: &str, digest: &str) -> Option<String>;
 
     /// The supplied meshes: the mesh digests on the pin list and the bytes found for each

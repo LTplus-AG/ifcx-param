@@ -3817,6 +3817,264 @@
       },
       "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"derived\":{\"half\":{\"expr\":{\"args\":[{\"args\":[\"ratio\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},\"type\":\"dimensionless\"},\"heat\":{\"expr\":{\"args\":[{\"args\":[\"flow\"],\"op\":\"ref\"},{\"args\":[\"drop\"],\"op\":\"ref\"}],\"op\":\"*\"},\"type\":\"power\"}},\"form\":\"canonical\",\"id\":\"example.org/test/value-types\",\"inputs\":{\"delay\":{\"default\":{\"q\":\"1.5\",\"u\":\"min\"},\"type\":\"time\"},\"drop\":{\"default\":{\"q\":\"0.25\",\"u\":\"bar\"},\"type\":\"pressure\"},\"flow\":{\"default\":{\"q\":\"1.1\",\"u\":\"m3/h\"},\"range\":[{\"q\":\"0\",\"u\":\"l/s\"},{\"q\":\"1\",\"u\":\"m3/s\"}],\"type\":\"volumetricFlow\"},\"ratio\":{\"default\":{\"q\":\"0.35\",\"u\":\"1\"},\"type\":\"dimensionless\"},\"supply\":{\"default\":{\"q\":\"230\",\"u\":\"V\"},\"type\":\"voltage\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
       "digest": "sha256-a6b34d92ccc8203ce351dd00e67605005512093064bd12ce920c682b62f188fd"
+    },
+    {
+      "name": "a slot value in an input cell, its pin reduced to the id",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/bracket-rows",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcFurniture",
+        "inputs": {
+          "bracket": {
+            "type": {
+              "slot": {
+                "class": "IfcDiscreteAccessory",
+                "requires": {}
+              }
+            },
+            "optional": true
+          }
+        },
+        "tables": {
+          "sizes": {
+            "columns": {
+              "bracket": {
+                "role": "input"
+              }
+            },
+            "rows": {
+              "a": {
+                "bracket": {
+                  "definition": "example.org/test/bracket@1.0.0",
+                  "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097"
+                }
+              },
+              "b": {
+                "bracket": {
+                  "definition": "example.org/test/bracket@1.0.1",
+                  "digest": "sha256-44bb891ddd464edc13c7779301eccd4210fa75b254c7c7103f7ff643743c347a",
+                  "values": {
+                    "depth": {
+                      "q": "25",
+                      "u": "mm"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "plate",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/bracket-rows",
+        "language": "ifcx-param/1.0",
+        "class": "IfcFurniture",
+        "inputs": {
+          "bracket": {
+            "type": {
+              "slot": {
+                "class": "IfcDiscreteAccessory",
+                "requires": {}
+              }
+            },
+            "optional": true
+          }
+        },
+        "tables": {
+          "sizes": {
+            "columns": {
+              "bracket": {
+                "role": "input"
+              }
+            },
+            "rows": {
+              "a": {
+                "bracket": {
+                  "definition": "example.org/test/bracket"
+                }
+              },
+              "b": {
+                "bracket": {
+                  "definition": "example.org/test/bracket",
+                  "values": {
+                    "depth": {
+                      "q": "25",
+                      "u": "mm"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "plate",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "bytes": "{\"class\":\"IfcFurniture\",\"form\":\"canonical\",\"id\":\"example.org/test/bracket-rows\",\"inputs\":{\"bracket\":{\"optional\":true,\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"plate\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"tables\":{\"sizes\":{\"columns\":{\"bracket\":{\"role\":\"input\"}},\"rows\":{\"a\":{\"bracket\":{\"definition\":\"example.org/test/bracket\"}},\"b\":{\"bracket\":{\"definition\":\"example.org/test/bracket\",\"values\":{\"depth\":{\"q\":\"25\",\"u\":\"mm\"}}}}}}}}",
+      "digest": "sha256-70bfe9d2de666242abba700df2a4724cd4602ddd9bcb1518d0fd6f6844014e2d"
     }
   ],
   "packages": [

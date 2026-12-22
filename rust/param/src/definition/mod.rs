@@ -330,6 +330,8 @@ pub struct Definition {
     rows: Vec<Rows>,
     /// The package family its catalog table names.
     catalog: Option<String>,
+    /// The release its `language` names, such as `"1.0"`.
+    release: &'static str,
     /// The supplied meshes the load was given, which a `mesh` op places.
     meshes: Meshes,
 }
@@ -1388,6 +1390,7 @@ impl Loader<'_> {
             },
             rows,
             catalog: self.catalog,
+            release: self.release,
             meshes: self.nested.meshes,
         };
         Ok((def, self.lowered))
@@ -1776,14 +1779,14 @@ impl Loader<'_> {
                 self.report(invalid(&format!("{path}/mustMatchRow"), "not a boolean"));
             }
             let must_match = table.must_match == Some(&Value::Bool(true));
-            let mut types = BTreeMap::new();
+            let mut of = BTreeMap::new();
             for (column, c) in table.columns {
                 if table::role_of(c) != Some("input") {
                     continue;
                 }
                 match inputs.get(column) {
                     Some(input) => {
-                        types.insert(column.as_str(), &input.ty);
+                        of.insert(column.as_str(), input);
                     }
                     None if self.broken.contains(column) => {}
                     None => {
@@ -1799,13 +1802,13 @@ impl Loader<'_> {
                 }
                 let mut stored = BTreeMap::new();
                 // Only the cells a row holds, so a table past `limitTable` costs its text.
-                if let (Value::Object(cells), false) = (cells, types.is_empty()) {
+                if let (Value::Object(cells), false) = (cells, of.is_empty()) {
                     for (column, cell) in cells {
-                        let Some(ty) = types.get(column.as_str()) else {
+                        let Some(input) = of.get(column.as_str()) else {
                             continue;
                         };
                         let at = || format!("{path}/rows/{}/{}", token(row), token(column));
-                        let value = table::input_cell(cell, ty, &self.scope, at);
+                        let value = table::input_cell(cell, input, &self.scope, at);
                         // Only a table that must match keeps its cells.
                         if let (Some(Some(v)), true) = (self.keep(value), must_match) {
                             stored.insert(column.clone(), eval::json(&v));
@@ -1814,9 +1817,9 @@ impl Loader<'_> {
                 }
                 rows.insert(row.clone(), stored);
             }
-            let compared = types
+            let compared = of
                 .into_iter()
-                .filter(|(_, ty)| !matches!(ty, Type::Material | Type::Slot))
+                .filter(|(_, input)| !matches!(input.ty, Type::Material | Type::Slot))
                 .map(|(column, _)| column.to_string())
                 .collect();
             out.push(Rows {

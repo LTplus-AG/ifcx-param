@@ -256,18 +256,24 @@ A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in t
 
 1. **By itself.** Its bytes are canonical, and it passes the wire schema and the
    [limits](limits.md#the-table) `limitJsonDepth`, `limitName` and `limitTable`. `keys` names
-   `lookup` columns, and no two rows have one key tuple. No single-valued role has two columns.
+   `lookup` columns, and no two rows have one key tuple. No single-valued role has two columns, and no two
+   `property` columns name one property. Each row id follows the
+   [id grammar](wire-schemas.md#unknown-members).
    Each cell names a column and fits its role: a `lookup` or `property` cell is a literal of the
    column's type, and the metadata cells follow the
    [role table](../docs/spec-sketch.md#tables-and-data-packages). The names and members of enums
    and the cells of `input` columns wait for the second step.
 2. **Against a definition version**, for a catalog package that passed the first. Its `for` is the
    definition's id; a package for another definition is not checked further. Its id is in the
-   package family of the definition's catalog table, else the code is `catalogFamily`. Each `input` column names an
-   input, and each accessory's `input` a boolean, type-scoped one. An `{"enum"}` column type names an
-   enum of the definition, and its cells members of it. Each cell of an `input` column is `null` or a literal of its input's type, in a
-   unit the type [lists](types-numerics.md#units-of-an-inputs-literals), and passes the input's
-   [value test](value-resolution.md#range-step-and-allowed), as a `default` does.
+   package family of the definition's catalog table, else the code is `catalogFamily`. Its `language`
+   is no later than the definition's. Each `input` column names an input, and each accessory's
+   `input` a boolean, type-scoped one. An `{"enum"}` column type names an enum of the definition, and
+   its cells members of it. Each cell of an `input` column is `null` or a literal of its input's
+   type, in a unit the type [lists](types-numerics.md#units-of-an-inputs-literals), and passes the
+   input's [value test](value-resolution.md#range-step-and-allowed), as a `default` does. The cell of
+   a slot input is a slot value, whose candidate is not read here: the
+   [carrier checks](value-resolution.md#slots-and-nested-values) run on the type node that takes the
+   value.
 
 Every error has kind `load` and, but for `catalogFamily` and the limits, the code `load`. Its `path`
 is `#` and a pointer into the package, such as `#/rows/B600/width`; the
@@ -389,11 +395,11 @@ field path of the document, cut as the [load report](#load-report) says. `total`
 of errors in all, present when that is more than the 1,000 listed. A runner loads the document from its canonical bytes and
 compares the list and the total. A data package loads [by itself](#data-packages); `definition`, which only such a
 case has, names the definition of `bundle` it is then checked against. Each document passes the wire schemas, or fails them only by lacking a
-required member, which the case expects at that member, so a schema validator's choice of failures
+required member or by a row id outside the id grammar, which the case expects at that member or row, so a schema validator's choice of failures
 does not enter a case.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
-documents and bundle documents the schemas accept but for such a missing member, codes of kind `load` in the registry or the codes of a [slot value](value-resolution.md#slots-and-nested-values) at a slot `default`, paths whose parent member is in
+documents and bundle documents the schemas accept but for such a missing member or row id, codes of kind `load` in the registry or the codes of a [slot value](value-resolution.md#slots-and-nested-values) at a slot `default`, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
 that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):

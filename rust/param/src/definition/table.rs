@@ -11,10 +11,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::slot::{Form, SlotValue};
 use super::{
-    coded, expr_error, invalid, later_type, obj, token, utf16_order, LoadError, Loader, Member,
+    coded, expr_error, invalid, later_type, obj, token, utf16_order, Input, LoadError, Loader,
+    Member,
 };
-use crate::expr::{input_literal, lower, Column, Lit, NodeKind, Row, Scope, Table, Type, Val};
+use crate::expr::{
+    input_literal, is_id, lower, Column, Lit, NodeKind, Row, Scope, Table, Type, Val,
+};
 use crate::jcs::Value;
 
 /// `limitTable` (`spec/limits.md`): the rows of one table.
@@ -219,11 +223,18 @@ pub(super) fn load(
     let mut kinds = BTreeMap::new();
     let mut broken_enum = false;
     let mut single = BTreeSet::new();
+    let mut targets = BTreeSet::new();
     for (id, c) in utf16_order(columns) {
         let role = role_of(c);
         if let Some(role) = role.filter(|r| SINGLE.contains(r) && !single.insert(*r)) {
             let at = format!("{path}/columns/{}/role", token(id));
             loader.report(invalid(&at, format!("a second {role} column")));
+        }
+        if let (Some("property"), Some(Value::String(target))) = (role, c.get_member("property")) {
+            if !targets.insert(target) {
+                let at = format!("{path}/columns/{}/property", token(id));
+                loader.report(invalid(&at, "a second column of one property"));
+            }
         }
         match role {
             Some("input") => {
@@ -293,6 +304,10 @@ pub(super) fn load(
         let at = format!("{path}/rows/{}", token(row));
         if loader.stopped(&at) {
             return None;
+        }
+        // The schema's check reports the first of a table's.
+        if !is_id(row) {
+            loader.report(invalid(&at, "a row id outside the id grammar"));
         }
         let Some(r) = loader.keep(obj(r, &at)) else {
             continue;
@@ -383,17 +398,18 @@ pub(super) fn enum_member<'a>(cell: &'a Value, name: &str) -> Option<&'a str> {
     }
 }
 
-/// The value a cell of an `input` column sets, for an input of type `ty`: a literal as the
-/// input's `default` is, in the units its type lists. A `null` cell sets none, and that of a
-/// material, `{"uri"}`, is checked and gives none either, since a type node holds a node path in
-/// its place. A slot value fits no cell.
+/// The value a cell of an `input` column sets on `input`: a literal as the input's `default` is,
+/// in the units its type lists, that passes its range, step or `allowed` test. A `null` cell sets
+/// none. The `{"uri"}` of a material and the slot value of a slot are checked and give none
+/// either, since rows are not compared by them. The candidate of a slot value is not loaded here:
+/// the carrier checks run on the type node that takes the value.
 pub(super) fn input_cell(
     cell: &Value,
-    ty: &Type,
+    input: &Input,
     scope: &Scope,
     at: impl Fn() -> String,
 ) -> Result<Option<Val>, LoadError> {
-    match (cell, ty) {
+    match (cell, &input.ty) {
         (Value::Null, _) => Ok(None),
         (Value::Object(m), Type::Material) => match m.get("uri") {
             Some(Value::String(uri)) if m.len() == 1 && crate::schema::pattern::https_uri(uri) => {
@@ -401,9 +417,21 @@ pub(super) fn input_cell(
             }
             _ => Err(invalid(&at(), "not a {uri} with an https URI")),
         },
-        _ => input_literal(cell, ty, scope)
-            .map(|lit| Some(Val::from_lit(&lit)))
-            .map_err(|e| expr_error(&at(), e)),
+        (_, Type::Slot) => match SlotValue::parse(cell, Form::Literal) {
+            Some(_) => Ok(None),
+            None => Err(invalid(&at(), "not a slot value")),
+        },
+        (_, ty) => {
+            let lit = input_literal(cell, ty, scope).map_err(|e| expr_error(&at(), e))?;
+            let value = Val::from_lit(&lit);
+            match input.test.as_ref().and_then(|t| t.test_val(&value)) {
+                None => Ok(Some(value)),
+                Some(code) => {
+                    let message = format!("a cell that fails its input's test ({code})");
+                    Err(invalid(&at(), message))
+                }
+            }
+        }
     }
 }
 

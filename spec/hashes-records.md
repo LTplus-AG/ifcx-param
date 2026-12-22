@@ -59,7 +59,7 @@ locations only:
   as an input id in a `use` op's `values`, is not such a member and stays (Annex C item 45).
 
 Every pin, at any depth, reduces to its id, the pin's `<id>` with its `@<version>` dropped: a
-`use` op's `ref` becomes `{definition: "<id>"}`, a slot default or a slot value, also one inside
+`use` op's `ref` becomes `{definition: "<id>"}`, a slot default, a slot value in a table cell or a slot value, also one inside
 another slot value's `values` (ruled 2026-12-07, maintainer), keeps `definition` as the id and
 drops `digest`, and a lookup table keeps `package` as the id and drops `digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
 metadata-only repin never changes `sourceHash`. `label` and `description` members are
@@ -67,7 +67,7 @@ metadata everywhere, an id-keyed map's keys excepted (Annex C item 45): the vect
 location" drops an op's, a derived value's, a check's, a table's and a representation entry's, and
 keeps a derived value named `label`, an input named `description` and a table column named `label`.
 A definition's slot default holds scalar literals only, so a nested slot value, and a pin inside
-one, arises only in a stored slot value; the vectors "holder" hold one.
+one, arises only in a stored slot value; the vectors "holder" hold one. The vector "a slot value in an input cell, its pin reduced to the id" holds two in cells.
 
 **Package evaluation digest.** The projection is the canonical package without `version`,
 `licence`, `outputGrant`, `migrations`, `label`, `description` and `accessories`, and without every

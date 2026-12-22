@@ -401,8 +401,10 @@ export function verify(file) {
     }
     for (const [col, spec] of Object.entries(columns)) {
       if (spec.role === 'property') ok(same(present(si(row[col])), own(A, spec.property)), `row property ${spec.property} ${p}`);
-      // Input cells bind the type node's values only when the table asks for it.
-      if (spec.role === 'input' && table.mustMatchRow) ok(same(present(si(row[col])), A[`ifcxparam::value::${key}::${col}`]), `row value ${col} ${p}`);
+      // Input cells bind the type node's values only when the table asks for it, and never those of
+      // a material or a slot.
+      const type = own(doc.inputs, col)?.type;
+      if (spec.role === 'input' && table.mustMatchRow && type !== 'material' && type?.slot === undefined) ok(same(present(si(row[col])), A[`ifcxparam::value::${key}::${col}`]), `row value ${col} ${p}`);
     }
   }
 

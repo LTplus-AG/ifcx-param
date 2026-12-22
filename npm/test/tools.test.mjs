@@ -597,6 +597,7 @@ test('a hint depends on the place', () => {
   const [list] = hintFor('load', '#/flex/0/expect/geometry').split('. ');
   assert.deepEqual(list.replace('The members of expect are ', '').split(/, | and /).sort(), Object.keys(members).sort());
   assert.equal(hintFor('load', 'handle:sash1#/inputs/a/default'), hintFor('load', '#/inputs/a/default'));
+  for (const at of ['#/tables/t/rows/B-600', '#/rows/B-600']) assert.match(hintFor('load', at), /`article` or `gtin` column/);
   for (const at of ['#/unknown', '#/representations/1/view']) assert.equal(hintFor('load', at), general);
   assert.equal(ok(t.param_explain({ code: 'load', location: '#/inputs/a/default' })).hint, hintFor('load', '#/inputs/a/default'));
 });

@@ -116,6 +116,20 @@ fn a_catalog_finds_the_rows_of_a_set_of_values() {
     assert!(rows(&catalog, "{}").is_empty());
 }
 
+/// Each row id outside the id grammar is an error at its row, where the schema alone reports the
+/// first.
+#[test]
+fn a_row_id_follows_the_id_grammar() {
+    let bad = r#"{"4005176123456": {}, "B-600": {"width": 1}, "B600": {}, "true": {}}"#;
+    let errors = Package::load(&package(COLUMNS, bad)).unwrap_err();
+    let expected = [
+        "load /rows/4005176123456",
+        "load /rows/B-600",
+        "load /rows/true",
+    ];
+    assert_eq!(found(&errors), expected);
+}
+
 /// As many rows as `limitTable` allows, all empty: each stands for the defaults.
 #[test]
 fn a_catalog_of_empty_rows_is_indexed() {

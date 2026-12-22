@@ -99,7 +99,9 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   an input table rejects an off-table combination of input values as a validation error.
 * **Amended 2026-12-22 (provisional, [Annex C](../spec-sketch.md#annex-c-open-items) item 137):** a
   definition has at most one catalog table, since a type node pins one package, and a table at most
-  one column of each metadata role. An inline table may mix every column role.
+  one column of each metadata role and one `property` column for a property. An inline table may mix
+  every column role. An `input` cell passes its input's range, step or `allowed` list, and one of a
+  slot input holds a slot value (item 138); a row id follows the id grammar (item 46).
 * **Rows are authoring sugar.** Writing a row expands `input` columns to value keys and the
   commercial roles to fields of `ifcxparam::catalog`, and records
   `ifcxparam::row`.

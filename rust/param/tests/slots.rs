@@ -269,16 +269,30 @@ fn a_deep_slot_default_value_loads_on_a_small_stack() {
     });
 }
 
-/// An inline table may have the `input` column of a slot input, but the wire schema gives a cell no
-/// form for a slot value.
+/// A cell of a slot input's column holds a slot value, whose candidate the load does not read:
+/// here no bundle has it. Anything else is a load error.
 #[test]
-fn a_cell_holds_no_slot_value() {
-    let table = format!(
-        r#""tables": {{"t": {{"columns": {{"s": {{"role": "input"}}}}, "rows": {{"A": {{"s": {}}}}}}}}}, "representations""#,
-        slot_value("door", "")
-    );
-    let root = holder("root", DOOR, "", "[]").replacen(r#""representations""#, &table, 1);
-    assert_eq!(errors(&root, &[door()]), ["load #/tables/t/rows/A/s"]);
+fn a_cell_holds_a_slot_value() {
+    let with = |cell: &str| {
+        let table = format!(
+            r#""tables": {{"t": {{"columns": {{"s": {{"role": "input"}}}}, "rows": {{"A": {{"s": {cell}}}}}}}}}, "representations""#
+        );
+        holder("root", DOOR, "", "[]").replacen(r#""representations""#, &table, 1)
+    };
+    for values in ["", r#"{"none": 1}"#] {
+        let loaded = load(&with(&slot_value("missing", values)), &[]);
+        assert!(loaded.is_ok(), "{values}");
+    }
+    let extra = slot_value("door", r#"{}, "extra": 1"#);
+    for cell in [
+        "1",
+        r#""door""#,
+        r#"{"uri": "https://example.org/a"}"#,
+        &extra,
+    ] {
+        let found = errors(&with(cell), &[]);
+        assert_eq!(found, ["load #/tables/t/rows/A/s"], "{cell}");
+    }
 }
 
 // Step 4: the slot values in effect, their candidates, and what they count.

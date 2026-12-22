@@ -92,12 +92,12 @@ pair('limitJsonDepth', (n) => [['package-depth', { document: pkg(`package-depth-
     ['name-document', { document: doc('d'.repeat(n - 'example.org/limits/'.length), {}) }],
     named('op', n, body({ ...block, id: long(n) })),
     named('property', n, { properties: { [wide(n)]: '= 1' } }),
-    named('row', n, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { [wide(n)]: { k: 1 } } } } }),
+    named('row', n, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { [long(n)]: { k: 1 } } } } }),
     named('part', n, { inputs: { mat: { type: 'material', default: { uri: 'https://example.org/steel' } } }, ...body({ ...block, material: '= mat', part: wide(n) }) }),
   ]);
   pair('limitName', (n) => [
     ['package-name-id', { document: pkg('p'.repeat(n - 'example.org/limits/'.length), {}) }],
-    ['package-name-row', { document: pkg(`package-name-row-${n}`, { rows: { [wide(n)]: { k: 1 } } }) }],
+    ['package-name-row', { document: pkg(`package-name-row-${n}`, { rows: { [long(n)]: { k: 1 } } }) }],
   ]);
   pair('limitName', (n) => [named('unknown', n, { [wide(n)]: 1 })], { kind: 'load' });
 }

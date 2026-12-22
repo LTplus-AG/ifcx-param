@@ -167,6 +167,13 @@ const bracket = lower(bracketSource('1.0.0', '20')).doc;
 const bracket101 = lower(bracketSource('1.0.1', '20', { label: { en: 'Bracket, renamed' } })).doc;
 const bracket200 = lower(bracketSource('2.0.0', '30')).doc;
 const slotType = (cls) => ({ slot: { class: cls, requires: {} } });
+// An inline table whose rows choose the bracket.
+const slotCell = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/bracket-rows', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcFurniture',
+  inputs: { bracket: { type: slotType('IfcDiscreteAccessory'), optional: true } },
+  tables: { sizes: { columns: { bracket: { role: 'input' } }, rows: { a: { bracket: ref(bracket) }, b: { bracket: { ...ref(bracket101), values: { depth: { q: '25', u: 'mm' } } } } } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'plate', op: 'block', x: unit, y: unit, z: unit }] }],
+}).doc;
 const frame = lower({
   form: 'source', kind: 'definition', id: 'example.org/test/frame', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
   inputs: {
@@ -344,6 +351,7 @@ const evaluation = [
   evalCase('handle pair, 1.0.0 at both sites', pairSame),
   evalCase('handle pair, 1.0.0 and 1.0.1 at two sites', pairRepin),
   evalCase('an input of each value type of Annex C item 65', valueTypes),
+  evalCase('a slot value in an input cell, its pin reduced to the id', slotCell),
 ];
 
 const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });

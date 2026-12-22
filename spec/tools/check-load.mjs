@@ -8,8 +8,8 @@
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
 // 2. Every document passes the wire schemas as a canonical definition or data package, or fails
-//    them only where a required member is missing, which the case then expects as `load` at that
-//    member. Each document of a case's `bundle`, keyed by its `id@version`, passes: the definitions
+//    them only where a required member is missing or a row id is outside the id grammar, which the
+//    case then expects as `load` at that member or row. Each document of a case's `bundle`, keyed by its `id@version`, passes: the definitions
 //    its uses name and the lookup packages its tables pin, or for a package the `definition` it is
 //    checked against.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
@@ -121,10 +121,11 @@ for (const c of bundle.cases) {
   ok(anchors(file).has(anchor), `case ${id}: section ${c.section} names a heading`);
   // An `if` error only repeats that the branch under it failed.
   ok(c.document?.form === 'canonical', `case ${id}: a canonical document`);
-  const missing = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if');
-  ok(missing.every((e) => Object.hasOwn(e.params, 'missingProperty')
-    && c.expect?.some((d) => d.code === 'load' && d.path === `#${e.instancePath}/${e.params.missingProperty}`)),
-  `case ${id}: a document the schemas accept but for an expected missing member: ${JSON.stringify(missing.slice(0, 2))}`);
+  const broken = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if');
+  // The member a failure stands for: a missing one, or a row whose id breaks the pattern.
+  const failed = (e) => e.params.missingProperty ?? (e.instancePath.endsWith('/rows') ? e.params.propertyName ?? e.propertyName : undefined);
+  ok(broken.every((e) => failed(e) !== undefined && c.expect?.some((d) => d.code === 'load' && d.path === `#${e.instancePath}/${failed(e)}`)),
+    `case ${id}: a document the schemas accept but for an expected missing member or row id: ${JSON.stringify(broken.slice(0, 2))}`);
   ok(c.definition === undefined || (isPackage(c.document) && c.bundle?.[c.definition]?.kind === 'definition'), `case ${id}: definition names one of the bundle, for a data package`);
   for (const [pin, d] of Object.entries(c.bundle ?? {})) {
     ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical document keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
@@ -145,7 +146,7 @@ for (const c of bundle.cases) {
     // JavaScript compares strings by UTF-16 code units.
     if (i > 0) ok(c.expect[i - 1].path < d.path, `case ${id} expect[${i}]: sorted by field path, no path twice`);
   });
-  if (!missing.length) {
+  if (!broken.some((e) => Object.hasOwn(e.params, 'missingProperty'))) {
     const found = tableErrors(c).map((e) => `${e.code} ${e.path}`).sort();
     const listed = c.expect.filter((d) => isPackage(c.document) || d.path.startsWith('#/tables/')).map((d) => `${d.code} ${d.path}`).sort();
     ok(isDeepStrictEqual(listed, found), `case ${id}: the errors of tables and packages are ${JSON.stringify(found)}`);
@@ -157,7 +158,7 @@ for (const c of bundle.cases) {
   const deep = !ofAt.length && booleanDepth(c.document, (pin) => c.bundle?.[pin]) > BOOLEANS;
   ok(c.expect.some((d) => d.code === 'limitBooleanDepth') === deep, `case ${id}: limitBooleanDepth ${deep ? 'expected' : 'not expected'}`);
   // The schemas already reject these attributes, so their expressions are not typed.
-  const malformed = (path) => missing.some((e) => `${e.instancePath}/`.startsWith(`${path}/`));
+  const malformed = (path) => broken.some((e) => `${e.instancePath}/`.startsWith(`${path}/`));
   const ifc = ifcErrors(c.document, malformed).map(({ code, path }) => `${code} #${path}`);
   const expected = c.expect.map((d) => `${d.code} ${d.path}`);
   ok(ifc.every((e) => expected.includes(e)), `case ${id}: expects ${JSON.stringify(ifc)}`);

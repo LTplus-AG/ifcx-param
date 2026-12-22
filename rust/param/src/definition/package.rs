@@ -6,16 +6,17 @@
 //! packages), checked in two steps, since `for` names a definition without a version. By itself
 //! ([`Package::load`]): schema, names and limits, column roles and types, metadata cells and
 //! unique keys. Against a definition version ([`Package::check`]): `for`, the family its catalog
-//! table names, the inputs that `input` columns and accessories name, and the cells those inputs
-//! and the definition's enums type. A package that passes both is a [`Catalog`], its rows indexed
-//! by the values of their `input` cells, so that finding a row does not scan the table.
+//! table names, a `language` no later than its own, the inputs that `input` columns and
+//! accessories name, and the cells those inputs and the definition's enums type. A package that
+//! passes both is a [`Catalog`], its rows indexed by the values of their `input` cells, so that
+//! finding a row does not scan the table.
 
 use std::collections::BTreeMap;
 
 use super::report::Found;
 use super::{
-    coded, eval, invalid, names, nest, obj, str_member, table, token, Definition, Input, LoadError,
-    LoadErrors, Loader, Member, Resolve, LANGUAGES,
+    after, coded, eval, invalid, names, nest, obj, str_member, table, token, Definition, Input,
+    LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
 };
 use crate::expr::{norm, Scope, Type, Val};
 use crate::hash::digest;
@@ -114,6 +115,14 @@ impl Package {
                 found.push(coded("catalogFamily", "/id", message));
             }
         }
+        let language = match self.doc.get_member("language") {
+            Some(Value::String(language)) => language.as_str(),
+            _ => "",
+        };
+        if after(release_of(language), definition.release) {
+            let message = format!("{language} is later than the definition's language");
+            found.push(invalid("/language", message));
+        }
         let columns = obj(self.doc.get_member("columns").unwrap_or(&Value::Null), "")?;
         let rows = obj(self.doc.get_member("rows").unwrap_or(&Value::Null), "")?;
         let mut kinds = BTreeMap::new();
@@ -178,20 +187,12 @@ impl Package {
                         }
                     }
                     Kind::Input(input, place) => {
-                        let value = match table::input_cell(cell, &input.ty, &scope, at) {
-                            Ok(Some(value)) => value,
-                            Ok(None) => continue,
-                            Err(e) => {
-                                found.push(e);
-                                continue;
+                        match (table::input_cell(cell, input, &scope, at), *place) {
+                            (Ok(Some(value)), Some(place)) => {
+                                tuple[place] = compared[place].number(&value);
                             }
-                        };
-                        let test = input.test.as_ref().and_then(|t| t.test_val(&value));
-                        if let Some(code) = test {
-                            let message = format!("a cell that fails its input's test ({code})");
-                            found.push(invalid(&at(), message));
-                        } else if let Some(place) = *place {
-                            tuple[place] = compared[place].number(&value);
+                            (Ok(_), _) => {}
+                            (Err(e), _) => found.push(e),
                         }
                     }
                 }
@@ -211,6 +212,11 @@ impl Package {
             index,
         })
     }
+}
+
+/// The release a `language` such as `ifcx-param/1.0` names.
+fn release_of(language: &str) -> &str {
+    language.strip_prefix("ifcx-param/").unwrap_or(language)
 }
 
 /// Whether the package `id` is in `family`: that id, or one below it. Whole path segments count,
@@ -334,7 +340,7 @@ impl Loader<'_> {
             ));
             return;
         };
-        self.release = &known["ifcx-param/".len()..];
+        self.release = release_of(known);
         // The schema reports either member when it is missing or no object.
         if let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
             (top.get("columns"), top.get("rows"))
