@@ -348,8 +348,11 @@ instance for an instance-scoped one, and a generated child for its own inputs. A
 therefore always has a value key. A material node carries `bsi::ifc::material` `{code, uri}`, where
 `uri` is the dictionary URI and `code` its last path segment (`CERAMIC`). Its path is the writer's
 choice, any path unique in the file. `inputsHash` and `sourceHash` hold that path, so they compare
-within a file and its layers, not across writers. No value key and no `sourceHash` value holds the
-URI; the URI stays in the definition and so in its digests.
+within a file and its layers, not across writers. No value key holds the URI. In a `sourceHash` it
+stands in one place, the `values` of a generated child: a material input that the child's use site
+neither binds nor sets is there as its `default` URI, and so is any such URI a binding passes on,
+though the child's value key holds the node (V5 of [Value resolution](../spec/value-resolution.md#decisions)). Elsewhere the URI stays in the
+definition and so in its digests.
 
 ### Tables and data packages
 
@@ -913,7 +916,9 @@ expression that gives a material, so any other `material` is a load error, with 
 load error; a mix that arises only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot, is the evaluation error `mixedPartition` at that occurrence ([Annex C](#annex-c-open-items) item 47). A representation whose solids resolve to one
 part is stored unsplit. Each part's node inherits its material node through an `inherits` edge named
 `material`, so a part's records name one material; a record whose part holds another is the
-evaluation error `partMaterial` (Annex C item 47). Only drawn solids count for both rules, not an operand
+evaluation error `partMaterial` (Annex C item 47). A part whose material is a default URI, as in a
+generated child whose use site leaves the material at its default, has no such edge, and the writer
+reports it (Annex C item 117). Only drawn solids count for both rules, not an operand
 or a hidden solid (Annex C item 129). `Clearance` is reserved for envelopes: a `Clearance` representation entry in a
 definition with envelopes, or a part whose baked child name collides with an envelope's, is a load error
 ([Annex C](#annex-c-open-items) item 56). So is a `targetView` that holds a `/`, or that is the `targetView` of

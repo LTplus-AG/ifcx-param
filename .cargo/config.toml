@@ -6,3 +6,9 @@
 # capped at 384 MiB. Every test fits. `tests/memory.rs` caps a bake near limitOutput tighter.
 [target.wasm32-wasip1]
 runner = ["wasmtime", "-W", "max-memory-size=402653184"]
+
+# The feature `layer` reads the stock schemas from here. Whether they may be passed on is open
+# (docs/README.md, Licence), so the package of the crate leaves them out, and a build of it with the
+# feature stops with that message.
+[env]
+IFCX_PARAM_STOCK_SCHEMAS = { value = "rust/param/src/schema/stock.json", relative = true }

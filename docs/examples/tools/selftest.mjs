@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, slotDefaultErrors, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, slotDefaultErrors, sourcePreimage, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
 import { ifcErrors } from './types.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
@@ -47,6 +47,15 @@ function rebake(f, n, attributes) {
   const text = JSON.stringify(f).split(before).join(outputDigest).split(n.path).join(next.path);
   Object.assign(f, JSON.parse(text));
 }
+// Give both handles of the casement the key `values` by input id, and their shared Body the material node `body`.
+const handleKeys = (f, values, body) => {
+  const handles = Object.entries(windowOcc(f).children).filter(([name]) => name.startsWith('handle:')).map(([, p]) => node(f, p));
+  for (const h of handles) for (const [id, v] of Object.entries(values)) h.attributes[`${P}value::org.example::hardware.lever-handle::${id}`] = v;
+  const n = node(f, handles[0].children.Body); if (body) n.inherits = { material: body };
+  const { [P + 'baked']: _, ...own } = n.attributes; rebake(f, n, own);
+};
+const materialNode = (f, code) => f.data.find((n) => n.attributes?.['bsi::ifc::material']?.code === code).path;
+const CASEMENT_SLOT = P + 'slot::org.example::windows.casement::handleModel';
 // Edit a copy of the shared B600 Body mesh and rebake it.
 function editMesh(f, fn) {
   const n = f.data.find((x) => x.attributes?.[P + 'baked'] && x.inherits?.material); const mesh = structuredClone(n.attributes['usd::usdgeom::mesh']);
@@ -142,6 +151,16 @@ function dropRowOccurrences(f, row) {
   return f;
 }
 
+// Give the basin a second entry for Body, with this `when`, that is a block in a second material.
+const secondBody = (f, when) => {
+  const trim = materialNode(f, 'COPPER');
+  for (const row of ['B500', 'B600']) typeRow(f, row).attributes[`${P}value::org.example::sanitary.wall-basin::trim`] = { ref: trim };
+  editBasin(f, (d) => {
+    d.inputs.trim = { ...d.inputs.material, default: { uri: node(f, trim).attributes['bsi::ifc::material'].uri } };
+    d.representations.push({ identifier: 'Body', when, ops: [{ ...d.representations[0].ops[0], id: 'strip', material: { op: 'ref', args: ['trim'] } }] });
+    d.version = '1.0.1';
+  });
+};
 // A baked Body with a material.
 const bodyOf = (f) => f.data.find((x) => x.attributes?.[P + 'baked'] && x.inherits?.material);
 const basin1 = (f) => node(f, occurrence(f, 'Basin_1'));
@@ -156,9 +175,11 @@ const cases = [
     editDoc(f, 'example.org/sanitary/wall-basin', (d) => { d.representations.push({ identifier: 'Clearance', ops: [{ ...d.representations[0].ops[0], id: 'space' }] }); delete d.interface.envelopes; d.version = '1.0.1'; });
     for (const n of f.data) {
       const digests = n.attributes?.[P + 'derived']?.outputDigest;
-      for (const [i, name] of Object.keys(digests ?? {}).filter((k) => k.startsWith('Clearance.')).entries()) for (const m of [n.children, digests]) { if (!i) m['Clearance.material'] = m[name]; delete m[name]; }
+      for (const [i, name] of Object.keys(digests ?? {}).filter((k) => k.startsWith('Clearance.')).entries()) for (const m of [n.children, digests]) { if (!i) m['Clearance.material'] = m.Body; delete m[name]; }
     }
     restamp(f, { source: true }); }],
+  ['two entries for Body, the one in another material not drawn', 'ignored', (f) => { secondBody(f, { op: 'lit', args: [false] }); }],
+  ['two entries for Body, the one in another material drawn too and its parts not baked', 'caught', (f) => { secondBody(f, { op: 'lit', args: [true] }); }, /inherits the material node of its part/],
   ['an occurrence whose Body is neither baked nor in its record', 'caught', (f) => {
     const n = basin1(f); delete n.children.Body; delete n.attributes[P + 'derived'].outputDigest.Body; }, /representation Body of .* is baked/],
   ['a mesh coordinate past the largest finite double, which has no canonical form', 'caught', (f) => { bodyOf(f).attributes['usd::usdgeom::mesh'].points[0][0] = JSON.parse('1e999'); }, /mesh points are finite 3D points/],
@@ -393,6 +414,26 @@ const cases = [
     ['names a candidate whose input has another type than required', (d) => { d.inputs.handleModel.type.slot.requires.inputs.projection = 'angle'; }, /: slotRequires$/],
     ['names a candidate without a required port', (d) => { d.inputs.handleModel.type.slot.requires.ports = ['supply']; }, /: slotRequires$/],
   ].map(([what, edit, note]) => [`casement: a slot default that ${what}`, 'caught', (f) => { editDoc(f, 'example.org/windows/casement', edit); restamp(f, { source: true }); }, note]),
+  ['casement: the sourceHash of a handle over the node of its default material, not the URI', 'caught', (f) => {
+    const h = node(f, windowOcc(f).children['handle:sash1']);
+    const values = { projection: 0.065, material: { ref: materialNode(f, 'STEEL') } };
+    h.attributes[P + 'derived'].sourceHash = digestOf(sourcePreimage(getDoc(docNode(f, 'example.org/hardware/lever-handle')), { values, context: { handedness: 'normal' }, profile: { representations: ['Body'] } })); }, /^FAIL sourceHash/],
+  ['casement: the Body of the handles inherits the node of their default material', 'caught', (f) => { handleKeys(f, {}, materialNode(f, 'STEEL')); }, /or none at a default URI/],
+  ['casement: the handles name a material node of another URI than their default, restamped', 'caught', (f) => {
+    handleKeys(f, { material: { ref: materialNode(f, 'GLASS') } }); restamp(f, { source: true }); }, /childValue: material/],
+  ['casement: the handles hold another length than their use site gives, restamped', 'caught', (f) => { handleKeys(f, { leverLength: 0.13 }); restamp(f, { source: true }); }, /childValue: leverLength/],
+  ['casement: a slot default with a length and no slot key gives the handles that length in SI, restamped', 'ignored', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => { d.inputs.handleModel.default.values = { leverLength: { q: '130', u: 'mm' } }; });
+    delete typeRow(f, 'W15H12').attributes[CASEMENT_SLOT]; handleKeys(f, { leverLength: 0.13 }); restamp(f, { source: true }); }],
+  ['casement: the use binds the material of the handles to the frame\'s, restamped', 'ignored', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => { JSON.stringify(d, (k, x) => { if (x?.op === 'use') x.values.material = { op: 'ref', args: ['frameMaterial'] }; return x; }); });
+    const wood = materialNode(f, 'WOOD'); handleKeys(f, { material: { ref: wood } }, wood); restamp(f, { source: true }); }],
+  ['casement: the slot value sets the material of the handles, restamped', 'ignored', (f) => {
+    const glass = materialNode(f, 'GLASS'); typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: { ref: glass } };
+    handleKeys(f, { material: { ref: glass } }, glass); restamp(f, { source: true }); }],
+  ['casement: the slot value sets the material of the handles, whose Body inherits none, restamped', 'caught', (f) => {
+    const glass = materialNode(f, 'GLASS'); typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: { ref: glass } };
+    handleKeys(f, { material: { ref: glass } }); restamp(f, { source: true }); }, /inherits the material node of its part/],
   ['casement: unchanged', 'ignored', () => {}],
 ].map(([name, want, edit, note]) => [name, want, edit, note, casement]));
 
@@ -1445,6 +1486,11 @@ const direct = [
     const slot = { type: { slot: { class: 'IfcDoor', requires: {} } }, optional: true };
     const doc = { inputs: { s: slot, m: { type: 'material', optional: true }, d: { type: 'material', default: { uri: 'https://example.org/oak' } } } };
     return jcs(normValues(doc, {})) === '{"d":"https://example.org/oak","m":null,"s":null}' && normValues(doc, { d: { ref: 'n' } }).d === 'n'; }],
+  ['the values of a slot default enter sourceHash in SI, as the same values of a slot key do', () => {
+    const pin = { definition: 'example.org/a@1.0.0', digest: 'sha256-0' };
+    const doc = { inputs: { s: { type: { slot: { class: 'IfcDoor', requires: {} } }, default: { ...pin, values: { l: { q: '110', u: 'mm' }, e: { enum: 'E', member: 'x' }, b: true } } } } };
+    const key = { s: { ...pin, values: { l: 0.11, e: 'x', b: true } } };
+    return jcs(normValues(doc, {})) === jcs(normValues(doc, key)) && jcs(normValues(doc, {})) === '{"s":{"definition":"example.org/a","values":{"b":true,"e":"x","l":0.11}}}'; }],
   ['the errors in the values of a slot default come in the order of their keys, not of the text', () => {
     const slot = { type: { slot: { class: 'IfcDoor', requires: {} } }, optional: true };
     const doc = { class: 'IfcDoor', inputs: { s: slot }, representations: [] };

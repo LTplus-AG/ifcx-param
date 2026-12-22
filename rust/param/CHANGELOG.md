@@ -12,6 +12,13 @@
 - npm: an argument that is no string where a function takes one, such as an object as the `digest` of
   `typeNode`, is a `TypeError`. It was an error inside the wasm module. `representations` must be an array of
   strings.
+- `conformance`: a `sourceHash` case with a `useSite` is evaluated from the values its use site gives, where a
+  material left out is its default URI, and one with a `root` through that instance too. `hashes.json` is at
+  203. The digests that the crate gives are as before; two in the example `casement-in-wall.ifcx` and
+  one vector were wrong.
+- `layer`: a new module behind the feature `layer`, off by default and unstable like `conformance`. It writes
+  an IFCX layer: the documents, type nodes, occurrences, generated and baked children and derived records. It
+  builds in a checkout of the repository only, since the package of the crate leaves out the stock schemas.
 
 ## 0.5.0 (2026-12-22)
 

@@ -1,0 +1,1479 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Writes an IFCX layer: definitions, type nodes and occurrences with their baked geometry
+//! (`docs/spec-sketch.md`, IFCX carrier).
+//!
+//! Unstable: behind the `layer` feature, off by default, outside the API snapshot, and free to change
+//! in any release. The bindings and tools of this repository use it.
+//!
+//! [`write`] takes one JSON object:
+//!
+//! | Member | Value |
+//! |---|---|
+//! | `header` | `{id, dataVersion, author, timestamp}`, each a string. The crate reads no clock |
+//! | `project` | the path of the project node, one of `nodes` |
+//! | `bakeProfile` | `{representations}`, `Body` and `Clearance` in v1.0. `["Body"]` when left out |
+//! | `nodes` | the host's nodes `{path, attributes?, inherits?, children?}`, written as they are: the project, storeys, materials |
+//! | `types` | type nodes `{path, ref, row?, package?, name?, values?, attributes?}` |
+//! | `occurrences` | occurrences `{path, type or ref, values?, attributes?, inherits?, children?}` |
+//! | `schemas` | the descriptor, by key, of each `bsi::`, `usd::` or publisher key the file uses, and of every property of a definition that a type node or an occurrence pins. The writer knows those it writes itself |
+//!
+//! `ref` and `package` are pins: `{definition, digest}` and `{package, digest}`. `type` is the path of
+//! one of `types`. A type node without a `row` has a `name`. `values` go by input id, as
+//! [`Document::type_nodes`] takes them. A material is `{ref}`, the path of one of
+//! `nodes` that has a `bsi::ifc::material`, or `{uri}`, the URI in that attribute.
+//!
+//! The file is written in one piece, in RFC 8785 form. It embeds every document and supplied mesh the
+//! evaluation read, and imports nothing.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
+
+use crate::carrier::{Composition, Node, NodeError, NodeFailure, REF, TYPE_NAME};
+use crate::definition::{
+    input_key, write_geometry, Bake, BakeError, BakedChild, Catalogs, Evaluation, Failure,
+    FileLimits, FileRun, Given, Instance, InstanceFailure, Member, Meshes, Resolve, Stamp,
+};
+use crate::document::{Diagnostic, Document};
+use crate::hash::{definition_key, digest, identity_uuid, inputs_hash};
+use crate::identity::GeneratedChild;
+use crate::jcs::{canonical_string, parse, write_string, write_value, Value};
+use crate::kernel::{Kernel, Mesh};
+use crate::schema::descriptor::published;
+
+const CLASS: &str = "bsi::ifc::class";
+const MATERIAL: &str = "bsi::ifc::material";
+const XFORM: &str = "usd::xformop";
+const IFC: &str = "ifcxparam::ifc";
+const DERIVED: &str = "ifcxparam::derived";
+const STALE: &str = "ifcxparam::stale";
+const DEFINITION: &str = "ifcxparam::definition";
+const MESH: &str = "ifcxparam::mesh";
+const BAKE_PROFILE: &str = "ifcxparam::bakeProfile";
+/// What stands before the code in the URI of a class (provisional: one IFC release).
+const CLASS_URI: &str = "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/";
+/// The `evaluator` of the derived records.
+const EVALUATOR: &str = concat!("ifcx-param@", env!("CARGO_PKG_VERSION"));
+
+type Attributes = BTreeMap<String, Value>;
+
+/// A layer written.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Layer {
+    /// The IFCX file, RFC 8785 JSON.
+    pub json: String,
+    /// The occurrences that have no result in it, each with why, and two warnings: for an occurrence
+    /// that is another row than its type node names, and for each part whose material is a default URI
+    /// that its use site left as it is, whose baked node names no material (`spec/hashes-records.md`,
+    /// H7). An occurrence that failed has the `ifcxparam::stale` marker, and a pending one, such as one
+    /// whose boolean had no kernel, has none.
+    pub issues: Vec<Issue>,
+}
+
+/// A diagnostic, and the node it is about.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Issue {
+    /// The node's path; `None` for one on the input or the whole file.
+    pub node: Option<String>,
+    /// What is wrong. Without a kind and a code it is about the input given to [`write`], and its
+    /// `pointer` is a JSON Pointer into that.
+    pub diagnostic: Box<Diagnostic>,
+}
+
+impl Issue {
+    /// [`Diagnostic::to_json`], with `node` beside `diagnostic` and `message`, and `pending: true` for
+    /// an instance that was stopped.
+    pub fn to_json(&self) -> Value {
+        let mut out = match self.diagnostic.to_json() {
+            Value::Object(m) => m,
+            _ => BTreeMap::new(),
+        };
+        out.extend(self.node.as_ref().map(|n| ("node".to_string(), text(n))));
+        if self.diagnostic.pending {
+            out.insert("pending".to_string(), Value::Bool(true));
+        }
+        Value::Object(out)
+    }
+
+    fn input(at: &str, message: impl Into<String>) -> Self {
+        let diagnostic = Diagnostic {
+            pointer: Some(at.to_string()),
+            ..Diagnostic::new(None, None, message.into())
+        };
+        Self {
+            node: None,
+            diagnostic: Box::new(diagnostic),
+        }
+    }
+
+    fn node(path: &str, kind: &'static str, code: &'static str, message: String) -> Self {
+        Self::on(path)(Diagnostic::new(Some(kind), Some(code), message))
+    }
+
+    fn plain(path: &str, message: String) -> Self {
+        Self::on(path)(Diagnostic::new(None, None, message))
+    }
+
+    fn on(path: &str) -> impl Fn(Diagnostic) -> Self {
+        let node = Some(path.to_string());
+        move |diagnostic| Self {
+            node: node.clone(),
+            diagnostic: Box::new(diagnostic),
+        }
+    }
+
+    /// A watchdog stopped the work before anything was evaluated.
+    fn stopped() -> Self {
+        let message = "pending: the work was stopped before an occurrence was evaluated";
+        Self {
+            node: None,
+            diagnostic: Box::new(pending(message.to_string())),
+        }
+    }
+
+    /// Whether the instance is not evaluable: its node is invalid or a document does not load.
+    fn refuses(&self) -> bool {
+        matches!(self.diagnostic.kind, Some("load" | "validation"))
+    }
+}
+
+/// Evaluates and bakes the occurrences of `input` and writes the layer (see the
+/// [module](self)). `resolver` finds the definitions and packages it pins, in canonical form, and the
+/// supplied meshes. `kernel` is for booleans. `limits` are those of the file.
+///
+/// Fails, with nothing written, when the input is wrong, a document does not load, or a type node or an
+/// occurrence is invalid, and when [`Resolve::exhausted`] stops the work before an occurrence is
+/// evaluated. The occurrences are composed and evaluated one at a time, in the order of their paths. One
+/// whose evaluation fails or is stopped is written without a result and is one of [`Layer::issues`]: all of
+/// it is written, its generated children included, or none (`spec/evaluation.md`, No partial writes).
+pub fn write(
+    input: &Value,
+    resolver: &dyn Resolve,
+    limits: FileLimits,
+    kernel: &mut dyn Kernel,
+) -> Result<Layer, Vec<Issue>> {
+    let input = Input::read(input).map_err(one)?;
+    let source = Source::new(resolver);
+    let documents = load(&input, &source)?;
+    let mut found = Vec::new();
+    let mut writer = Writer::new(&input, &source);
+
+    // The nodes the values are composed over, by path.
+    let mut nodes: BTreeMap<String, Node> = BTreeMap::new();
+    for node in &input.nodes {
+        let own = Node {
+            attributes: node.attributes.clone(),
+            inherits: node.inherits.clone(),
+        };
+        add(&mut nodes, node.path, own, &mut found);
+    }
+    let catalogs = Catalogs::default();
+    for ty in &input.types {
+        match type_node(ty, &documents[&ty.pin], &writer, &source, &catalogs) {
+            Ok(attributes) => {
+                let inherits = BTreeMap::new();
+                let node = Node {
+                    attributes,
+                    inherits,
+                };
+                add(&mut nodes, ty.path, node, &mut found);
+            }
+            Err(issues) => found.extend(issues),
+        }
+    }
+    for occurrence in &input.occurrences {
+        if source.exhausted() {
+            return Err(one(Issue::stopped()));
+        }
+        let pin = input.pin(occurrence);
+        match own_node(occurrence, pin, &documents[&pin], &writer, &nodes) {
+            Ok(node) => add(&mut nodes, occurrence.path, node, &mut found),
+            Err(issues) => found.extend(issues),
+        }
+    }
+    if !found.is_empty() {
+        return Err(found);
+    }
+    // What is wrong with the edges and the descriptors is known before anything is evaluated. A
+    // composition is dropped before the next is made, here and below.
+    found.extend(writer.undescribed(&nodes, &documents));
+    let mut order: Vec<_> = input.occurrences.iter().collect();
+    order.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
+    for occurrence in &order {
+        if source.exhausted() {
+            return Err(one(Issue::stopped()));
+        }
+        if let Err(e) = Composition::new(&nodes, occurrence.path) {
+            found.push(Issue::plain(occurrence.path, e.to_string()));
+        }
+    }
+    if !found.is_empty() {
+        return Err(found);
+    }
+
+    for node in &input.nodes {
+        if node.path != input.project {
+            let children = node.children.clone();
+            (writer.node(node.path, &node.attributes, &node.inherits, children)).map_err(one)?;
+        }
+    }
+    for ty in &input.types {
+        writer.pinned.insert(ty.pin.digest.to_string());
+        let node = &nodes[ty.path];
+        (writer.node(ty.path, &node.attributes, &node.inherits, BTreeMap::new())).map_err(one)?;
+    }
+
+    let mut run = FileRun::new(limits);
+    for occurrence in order {
+        let path = occurrence.path;
+        let node = &nodes[path];
+        // One that would not be evaluated is not composed either.
+        let stopped = match run.stopped() {
+            Some(_) => Some(InstanceFailure::Stopped),
+            None if source.exhausted() => {
+                let path = "#".to_string();
+                let failure = NodeFailure::Evaluation(Failure::Pending { path });
+                Some(InstanceFailure::Evaluation(failure))
+            }
+            None => None,
+        };
+        if let Some(failure) = stopped {
+            writer.unevaluated(occurrence, node, &failure)?;
+            continue;
+        }
+        let document = &documents[&input.pin(occurrence)].document;
+        let composition =
+            Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
+        let instance = Instance {
+            path,
+            definition: document.definition(),
+            given: Given::Node(&composition),
+        };
+        // One at a time: the run keeps what is left of the limits.
+        let result = run
+            .evaluate(vec![instance], &input.profile, &source, kernel)
+            .next();
+        let (_, result) = result.expect("one instance gives one result");
+        match result {
+            Ok((evaluation, bake)) => {
+                (writer.issues).extend(evaluation.other_row().map(|other| {
+                    let (table, row) = (&other.table, &other.row);
+                    let message = format!("the values are those of row {row} of table {table}");
+                    Issue::plain(path, message)
+                }));
+                let written = Written {
+                    occurrence,
+                    node,
+                    composition: &composition,
+                    document,
+                };
+                if let Err(issue) = writer.occurrence(&written, &evaluation, &bake) {
+                    found.push(issue);
+                }
+            }
+            Err(failure) => {
+                if let Err(why) = writer.unevaluated(occurrence, node, &failure) {
+                    found.extend(why);
+                }
+            }
+        }
+    }
+    if !found.is_empty() {
+        return Err(found);
+    }
+    let issues = std::mem::take(&mut writer.issues);
+    let json = writer.finish()?;
+    Ok(Layer { json, issues })
+}
+
+fn one(issue: Issue) -> Vec<Issue> {
+    vec![issue]
+}
+
+fn pending(message: String) -> Diagnostic {
+    Diagnostic {
+        pending: true,
+        ..Diagnostic::new(None, None, message)
+    }
+}
+
+/// The marker of an occurrence that did not evaluate or bake, and why.
+fn explain(path: &str, failure: &InstanceFailure) -> (Option<Value>, Vec<Issue>) {
+    let on = Issue::on(path);
+    let evaluation = |code, message| Diagnostic::new(Some("evaluation"), Some(code), message);
+    let node_error = |e: &NodeError| {
+        Issue::on(&e.node)(Diagnostic {
+            path: e.path.clone(),
+            attribute: Some(e.attribute.clone()),
+            pointer: e.pointer.clone(),
+            ..Diagnostic::new(Some(e.kind), Some(e.code), e.to_string())
+        })
+    };
+    let failure = match failure {
+        InstanceFailure::Evaluation(failure) => failure,
+        InstanceFailure::Bake(e) => {
+            let message = e.to_string();
+            let diagnostic = match e {
+                BakeError::Evaluation { code, path } => Diagnostic {
+                    path: Some(path.clone()),
+                    ..evaluation(code, message)
+                },
+                BakeError::Rejected { path, .. } => Diagnostic {
+                    path: Some(path.clone()),
+                    ..evaluation("kernelBoolean", message)
+                },
+                BakeError::LimitOutput => evaluation("limitOutput", message),
+                BakeError::Pending { path } => Diagnostic {
+                    path: Some(path.clone()),
+                    ..pending(message)
+                },
+                BakeError::Internal(_) => Diagnostic::new(None, None, message),
+            };
+            return (e.marker(), vec![on(diagnostic)]);
+        }
+        InstanceFailure::Stopped => return (None, vec![on(pending(failure.to_string()))]),
+    };
+    match failure {
+        NodeFailure::NotEvaluable(errors) => (None, errors.iter().map(node_error).collect()),
+        NodeFailure::Value(e) => {
+            let marker = object([("status", text("failed")), ("reason", text(e.code))]);
+            (Some(marker), vec![node_error(e)])
+        }
+        NodeFailure::Catalog(e) => {
+            let errors = e.errors.iter();
+            let on = Issue::on(&e.node);
+            (
+                None,
+                errors.map(|e| on(Diagnostic::load(e.clone()))).collect(),
+            )
+        }
+        NodeFailure::Evaluation(f) => {
+            let why = Diagnostic::evaluation(f).into_iter().map(on).collect();
+            (f.marker(), why)
+        }
+        NodeFailure::OtherDefinition(_) => (None, vec![Issue::plain(path, failure.to_string())]),
+    }
+}
+
+/// A pin, `<id>@<version>` and a digest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Pin<'i> {
+    name: &'i str,
+    digest: &'i str,
+}
+
+/// One of `nodes`.
+struct InputNode<'i> {
+    path: &'i str,
+    attributes: Attributes,
+    inherits: BTreeMap<String, String>,
+    children: BTreeMap<String, String>,
+}
+
+/// One of `types`.
+struct InputType<'i> {
+    path: &'i str,
+    pin: Pin<'i>,
+    package: Option<Pin<'i>>,
+    row: Option<&'i str>,
+    name: Option<&'i str>,
+    values: Attributes,
+    attributes: Attributes,
+}
+
+/// One of `occurrences`.
+struct InputOccurrence<'i> {
+    path: &'i str,
+    of: InputOf<'i>,
+    values: Attributes,
+    attributes: Attributes,
+    inherits: BTreeMap<String, String>,
+    children: BTreeMap<String, String>,
+}
+
+/// What an occurrence is one of.
+#[derive(Clone, Copy)]
+enum InputOf<'i> {
+    /// The type node at this place in `types`.
+    Type(usize),
+    /// The definition it pins itself.
+    Definition(Pin<'i>),
+}
+
+/// The input, its members read.
+struct Input<'i> {
+    header: Attributes,
+    project: &'i str,
+    profile: Vec<String>,
+    nodes: Vec<InputNode<'i>>,
+    types: Vec<InputType<'i>>,
+    occurrences: Vec<InputOccurrence<'i>>,
+    schemas: Attributes,
+}
+
+/// An object of the input, and where it stands.
+struct Members<'i> {
+    at: String,
+    members: &'i BTreeMap<String, Value>,
+}
+
+impl<'i> Members<'i> {
+    /// The object `v` at `at`, which has only the members `known`.
+    fn of(v: &'i Value, at: String, known: &[&str]) -> Result<Self, Issue> {
+        let Value::Object(members) = v else {
+            return Err(Issue::input(&at, "an object is expected"));
+        };
+        match members.keys().find(|k| !known.contains(&k.as_str())) {
+            Some(k) => Err(Issue::input(&at, format!("{k:?} is no member of it"))),
+            None => Ok(Self { at, members }),
+        }
+    }
+
+    fn at(&self, member: &str) -> String {
+        format!("{}/{}", self.at, crate::definition::token(member))
+    }
+
+    fn text(&self, member: &str) -> Result<Option<&'i str>, Issue> {
+        match self.members.get(member) {
+            None => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s)),
+            Some(_) => Err(Issue::input(&self.at(member), "a string is expected")),
+        }
+    }
+
+    fn required(&self, member: &str) -> Result<&'i str, Issue> {
+        let text = self.text(member)?;
+        text.ok_or_else(|| Issue::input(&self.at(member), "it is missing"))
+    }
+
+    fn object(&self, member: &str) -> Result<Attributes, Issue> {
+        match self.members.get(member) {
+            None => Ok(BTreeMap::new()),
+            Some(Value::Object(m)) => Ok(m.clone()),
+            Some(_) => Err(Issue::input(&self.at(member), "an object is expected")),
+        }
+    }
+
+    /// The paths of an `inherits` or a `children`, by name.
+    fn paths(&self, member: &str) -> Result<BTreeMap<String, String>, Issue> {
+        let paths = self.object(member)?.into_iter();
+        let path = |(name, v): (String, Value)| match v {
+            Value::String(path) if !name.contains('/') => Ok((name, path)),
+            Value::String(_) => Err(format!("the name {name:?} holds a /")),
+            _ => Err(format!("{name:?} is no path")),
+        };
+        (paths.map(path).collect::<Result<_, _>>())
+            .map_err(|message| Issue::input(&self.at(member), message))
+    }
+
+    fn pin(&self, member: &str, name: &str) -> Result<Option<Pin<'i>>, Issue> {
+        let Some(v) = self.members.get(member) else {
+            return Ok(None);
+        };
+        let pin = Members::of(v, self.at(member), &[name, "digest"])?;
+        Ok(Some(Pin {
+            name: pin.required(name)?,
+            digest: pin.required("digest")?,
+        }))
+    }
+
+    /// Reads each item of the list `member`.
+    fn list<T>(
+        &self,
+        member: &str,
+        known: &[&str],
+        read: impl Fn(Members<'i>) -> Result<T, Issue>,
+    ) -> Result<Vec<T>, Issue> {
+        let at = self.at(member);
+        let items = match self.members.get(member) {
+            None => return Ok(Vec::new()),
+            Some(Value::Array(items)) => items,
+            Some(_) => return Err(Issue::input(&at, "a list is expected")),
+        };
+        (items.iter().enumerate())
+            .map(|(i, v)| read(Members::of(v, format!("{at}/{i}"), known)?))
+            .collect()
+    }
+
+    /// `attributes`, none of them one that the writer writes.
+    fn own_attributes(&self) -> Result<Attributes, Issue> {
+        let attributes = self.object("attributes")?;
+        let written =
+            |k: &&String| k.starts_with("ifcxparam::") || [CLASS, TYPE_NAME].contains(&k.as_str());
+        match attributes.keys().find(written) {
+            Some(k) => Err(Issue::input(
+                &self.at("attributes"),
+                format!("the writer writes {k}"),
+            )),
+            None => Ok(attributes),
+        }
+    }
+}
+
+impl<'i> Input<'i> {
+    fn read(input: &'i Value) -> Result<Self, Issue> {
+        let top = Members::of(
+            input,
+            String::new(),
+            &[
+                "header",
+                "project",
+                "bakeProfile",
+                "nodes",
+                "types",
+                "occurrences",
+                "schemas",
+            ],
+        )?;
+        let of_header = ["id", "dataVersion", "author", "timestamp"];
+        let header = match input.get_member("header") {
+            Some(header) => Members::of(header, top.at("header"), &of_header)?,
+            None => return Err(Issue::input("/header", "it is missing")),
+        };
+        for member in of_header {
+            header.required(member)?;
+        }
+        let mut header = header.members.clone();
+        header.insert("ifcxVersion".to_string(), text("ifcx_alpha"));
+
+        let nodes = top.list(
+            "nodes",
+            &["path", "attributes", "inherits", "children"],
+            |node| {
+                Ok(InputNode {
+                    path: node.required("path")?,
+                    attributes: node.object("attributes")?,
+                    inherits: node.paths("inherits")?,
+                    children: node.paths("children")?,
+                })
+            },
+        )?;
+        let project = top.required("project")?;
+        if !nodes.iter().any(|node| node.path == project) {
+            return Err(Issue::input("/project", "no node of /nodes has this path"));
+        }
+        let types = top.list(
+            "types",
+            &[
+                "path",
+                "ref",
+                "package",
+                "row",
+                "name",
+                "values",
+                "attributes",
+            ],
+            |ty| {
+                let (row, name) = (ty.text("row")?, ty.text("name")?);
+                if row.is_some() == name.is_some() {
+                    let message = "a type node has either a row, which names it, or a name";
+                    return Err(Issue::input(&ty.at, message));
+                }
+                let pin = ty.pin("ref", "definition")?;
+                Ok(InputType {
+                    path: ty.required("path")?,
+                    pin: pin.ok_or_else(|| Issue::input(&ty.at("ref"), "it is missing"))?,
+                    package: ty.pin("package", "package")?,
+                    row,
+                    name,
+                    values: ty.object("values")?,
+                    attributes: ty.own_attributes()?,
+                })
+            },
+        )?;
+        let places: BTreeMap<&str, usize> = (types.iter().enumerate())
+            .map(|(i, ty)| (ty.path, i))
+            .collect();
+        let occurrences = top.list(
+            "occurrences",
+            &[
+                "path",
+                "type",
+                "ref",
+                "values",
+                "attributes",
+                "inherits",
+                "children",
+            ],
+            |occurrence| {
+                let of = match (
+                    occurrence.text("type")?,
+                    occurrence.pin("ref", "definition")?,
+                ) {
+                    (Some(ty), None) => match places.get(ty) {
+                        Some(&place) => InputOf::Type(place),
+                        None => {
+                            let message = "no type node of /types has this path";
+                            return Err(Issue::input(&occurrence.at("type"), message));
+                        }
+                    },
+                    (None, Some(pin)) => InputOf::Definition(pin),
+                    _ => {
+                        let message = "an occurrence has either a type or a ref";
+                        return Err(Issue::input(&occurrence.at, message));
+                    }
+                };
+                Ok(InputOccurrence {
+                    path: occurrence.required("path")?,
+                    of,
+                    values: occurrence.object("values")?,
+                    attributes: occurrence.own_attributes()?,
+                    inherits: occurrence.paths("inherits")?,
+                    children: occurrence.paths("children")?,
+                })
+            },
+        )?;
+        Ok(Self {
+            header,
+            project,
+            profile: Self::profile(input.get_member("bakeProfile"))?,
+            nodes,
+            types,
+            occurrences,
+            schemas: top.object("schemas")?,
+        })
+    }
+
+    /// The representations of the bake profile, `Body` when there is none (Annex C item 49).
+    fn profile(profile: Option<&Value>) -> Result<Vec<String>, Issue> {
+        let Some(profile) = profile else {
+            return Ok(vec!["Body".to_string()]);
+        };
+        let at = "/bakeProfile".to_string();
+        let members = Members::of(profile, at, &["representations"])?.members;
+        let wrong = || Issue::input("/bakeProfile/representations", "Body and Clearance only");
+        let Some(Value::Array(listed)) = members.get("representations") else {
+            return Err(wrong());
+        };
+        let known = |v: &Value| match v {
+            Value::String(s) if ["Body", "Clearance"].contains(&s.as_str()) => Some(s.clone()),
+            _ => None,
+        };
+        let listed: Option<Vec<_>> = listed.iter().map(known).collect();
+        listed.ok_or_else(wrong)
+    }
+
+    /// The definition an occurrence is one of.
+    fn pin(&self, occurrence: &InputOccurrence<'i>) -> Pin<'i> {
+        match occurrence.of {
+            InputOf::Type(place) => self.types[place].pin,
+            InputOf::Definition(pin) => pin,
+        }
+    }
+}
+
+/// The caller's resolver, which keeps every document read, by its digest: those a reader needs to
+/// evaluate the file again.
+struct Source<'r> {
+    resolver: &'r dyn Resolve,
+    read: RefCell<BTreeMap<String, String>>,
+}
+
+impl<'r> Source<'r> {
+    fn new(resolver: &'r dyn Resolve) -> Self {
+        Self {
+            resolver,
+            read: RefCell::default(),
+        }
+    }
+}
+
+impl Resolve for Source<'_> {
+    fn resolve(&self, definition: &str, digest: &str) -> Option<String> {
+        if let Some(text) = self.read.borrow().get(digest) {
+            return Some(text.clone());
+        }
+        let text = self.resolver.resolve(definition, digest)?;
+        // One with other bytes fails where it is loaded, and is not written.
+        if crate::hash::digest(text.as_bytes()) == digest {
+            (self.read.borrow_mut()).insert(digest.to_string(), text.clone());
+        }
+        Some(text)
+    }
+
+    fn meshes(&self) -> Option<&Meshes> {
+        self.resolver.meshes()
+    }
+
+    fn exhausted(&self) -> bool {
+        self.resolver.exhausted()
+    }
+}
+
+/// A definition that a node pins.
+struct Loaded {
+    document: Document,
+    json: Value,
+    /// The default of each slot input, as a node stores it, by input id.
+    slots: BTreeMap<String, Value>,
+}
+
+/// Loads each definition that a type node or an occurrence pins.
+fn load<'i>(
+    input: &Input<'i>,
+    source: &Source<'_>,
+) -> Result<BTreeMap<Pin<'i>, Loaded>, Vec<Issue>> {
+    let mut documents = BTreeMap::new();
+    let mut found = Vec::new();
+    let types = input.types.iter().map(|ty| (ty.path, ty.pin));
+    let occurrences = input.occurrences.iter().map(|o| (o.path, input.pin(o)));
+    let mut seen = BTreeSet::new();
+    for (path, pin) in types.chain(occurrences) {
+        if !seen.insert(pin) {
+            continue;
+        }
+        let wrong = |code, message| {
+            Issue::on(path)(Diagnostic {
+                attribute: Some(REF.to_string()),
+                ..Diagnostic::new(Some("load"), Some(code), message)
+            })
+        };
+        let Some(json) = source.resolve(pin.name, pin.digest) else {
+            let message = format!("{} is not found under its digest", pin.name);
+            found.push(wrong("unresolved", message));
+            continue;
+        };
+        if digest(json.as_bytes()) != pin.digest {
+            let message = format!("the document found for {} has another digest", pin.name);
+            found.push(wrong("pinMismatch", message));
+            continue;
+        }
+        match Document::load_with(&json, source) {
+            Ok(document) => {
+                let json = document_json(document.canonical());
+                if name_of(&json) == pin.name {
+                    let slots = document.definition().slot_defaults(source);
+                    let loaded = Loaded {
+                        document,
+                        json,
+                        slots,
+                    };
+                    documents.insert(pin, loaded);
+                } else {
+                    let message = format!("the document under the digest is not {}", pin.name);
+                    found.push(wrong("pinMismatch", message));
+                }
+            }
+            Err(errors) => found.extend(errors.iter().cloned().map(Issue::on(path))),
+        }
+    }
+    match found.is_empty() {
+        true => Ok(documents),
+        false => Err(found),
+    }
+}
+
+/// A canonical document that has loaded, parsed.
+fn document_json(canonical: &str) -> Value {
+    parse(canonical).expect("a canonical document is JSON")
+}
+
+/// The string member `member` of a document, which its load checked.
+fn string<'d>(document: &'d Value, member: &str) -> &'d str {
+    match document.get_member(member) {
+        Some(Value::String(s)) => s,
+        _ => "",
+    }
+}
+
+/// `<id>@<version>`.
+fn name_of(document: &Value) -> String {
+    format!("{}@{}", string(document, "id"), string(document, "version"))
+}
+
+fn text(s: &str) -> Value {
+    Value::String(s.to_string())
+}
+
+fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
+}
+
+fn texts(map: BTreeMap<String, String>) -> Value {
+    let member = |(k, v)| (k, Value::String(v));
+    Value::Object(map.into_iter().map(member).collect())
+}
+
+/// The `bsi::ifc::class` of the node at `path`, which has the class of `document`.
+fn class(path: &str, document: &Value) -> Result<Value, Issue> {
+    match string(document, "class") {
+        "" => {
+            let message = format!("{} has no class", name_of(document));
+            Err(Issue::plain(path, message))
+        }
+        code => Ok(object([
+            ("code", text(code)),
+            ("uri", text(&format!("{CLASS_URI}{code}"))),
+        ])),
+    }
+}
+
+fn reference(document: &Value, digest: &str) -> Value {
+    object([
+        ("definition", text(&name_of(document))),
+        ("digest", text(digest)),
+    ])
+}
+
+/// The edge an occurrence of `class` inherits its type node through: `IfcSanitaryTerminal` gives
+/// `sanitaryTerminalType`.
+fn type_edge(class: &str) -> String {
+    let name = class.strip_prefix("Ifc").unwrap_or(class);
+    let mut letters = name.chars();
+    let first = letters.next().map(|c| c.to_ascii_lowercase());
+    first
+        .into_iter()
+        .chain(letters)
+        .chain("Type".chars())
+        .collect()
+}
+
+/// `{member: attributes}` when `document` declares that member of `ifc`.
+fn declared(document: &Value, member: &str, attributes: Attributes) -> Option<(String, Value)> {
+    document.get_member("ifc")?.get_member(member)?;
+    Some((member.to_string(), Value::Object(attributes)))
+}
+
+/// The attributes of a type node (`docs/spec-sketch.md`, Expanding a type node).
+fn type_node(
+    ty: &InputType<'_>,
+    Loaded {
+        document,
+        json,
+        slots,
+    }: &Loaded,
+    writer: &Writer<'_>,
+    source: &Source<'_>,
+    catalogs: &Catalogs,
+) -> Result<Attributes, Vec<Issue>> {
+    let every = |found: Vec<Diagnostic>| -> Vec<Issue> {
+        found.into_iter().map(Issue::on(ty.path)).collect()
+    };
+    let definition = document.definition();
+    let of_occurrence = |id: &&String| definition.scoped_to_instance(id) == Some(true);
+    if let Some(id) = ty.values.keys().find(of_occurrence) {
+        let message = format!("{id} is instance-scoped: its value goes on the occurrences");
+        return Err(vec![Issue::plain(ty.path, message)]);
+    }
+    let package = ty.package.map(|pin| (pin.name, pin.digest));
+    let rows = (document.type_nodes(package, &ty.values, source, catalogs)).map_err(every)?;
+    let node = match ty.row {
+        Some(row) => rows.row(row, source),
+        None => rows.without_row(),
+    }
+    .map_err(every)?;
+    let named = |v: &Value| {
+        writer
+            .named(v)
+            .map_err(|message| vec![no_material(ty.path, message)])
+    };
+    let mut values = BTreeMap::new();
+    for (id, v) in &node.values {
+        values.insert(id.clone(), named(v)?);
+    }
+    for (id, v) in slots.iter().filter(|(id, _)| !of_occurrence(id)) {
+        values.entry(id.clone()).or_insert_with(|| v.clone());
+    }
+    let lacking: Vec<_> = (definition.type_materials())
+        .filter(|id| !values.contains_key(*id))
+        .map(|id| {
+            let message = format!("the type node needs a material for {id}");
+            Issue::node(ty.path, "validation", "missingMaterial", message)
+        })
+        .collect();
+    if !lacking.is_empty() {
+        return Err(lacking);
+    }
+    let outputs = definition.type_outputs(&values, source).map_err(|f| {
+        let mut found = every(Diagnostic::evaluation(&f));
+        // A type node is no instance: what fails there makes the node invalid (step 7).
+        for issue in &mut found {
+            if issue.diagnostic.kind == Some("evaluation") {
+                issue.diagnostic.kind = Some("validation");
+            }
+        }
+        found
+    })?;
+    let mut attributes = ty.attributes.clone();
+    attributes.extend(outputs.properties);
+    attributes.extend(node.attributes);
+    attributes.extend(definition.stored_values(&values).map_err(every)?);
+    attributes.extend(ty.name.map(|name| (TYPE_NAME.to_string(), text(name))));
+    attributes.insert(CLASS.to_string(), class(ty.path, json).map_err(one)?);
+    if let Some((member, ifc)) = declared(json, "type", outputs.ifc) {
+        attributes.insert(IFC.to_string(), object([(member.as_str(), ifc)]));
+    }
+    Ok(attributes)
+}
+
+/// Adds a node whose path must be new.
+fn add(nodes: &mut BTreeMap<String, Node>, path: &str, node: Node, found: &mut Vec<Issue>) {
+    if nodes.insert(path.to_string(), node).is_some() {
+        let message = format!("two nodes have the path {path}");
+        found.push(Issue::plain(path, message));
+    }
+}
+
+fn no_material(path: &str, message: String) -> Issue {
+    Issue::node(path, "validation", "missingMaterial", message)
+}
+
+/// An occurrence before it is evaluated: its class, values and edges. `nodes` has its type node.
+fn own_node(
+    occurrence: &InputOccurrence<'_>,
+    pin: Pin<'_>,
+    Loaded {
+        document,
+        json,
+        slots,
+    }: &Loaded,
+    writer: &Writer<'_>,
+    nodes: &BTreeMap<String, Node>,
+) -> Result<Node, Vec<Issue>> {
+    let path = occurrence.path;
+    let mut attributes = occurrence.attributes.clone();
+    let mut inherits = occurrence.inherits.clone();
+    let code = string(json, "class");
+    attributes.insert(CLASS.to_string(), class(path, json).map_err(one)?);
+    let mut on_type = None;
+    match occurrence.of {
+        InputOf::Type(place) => {
+            let ty = writer.input.types[place].path;
+            on_type = nodes.get(ty);
+            if inherits.insert(type_edge(code), ty.to_string()).is_some() {
+                let message = "the writer writes the edge to the type node".to_string();
+                return Err(vec![Issue::plain(path, message)]);
+            }
+        }
+        InputOf::Definition(_) => {
+            attributes.insert(REF.to_string(), reference(json, pin.digest));
+        }
+    }
+    let values = (document.definition().stored_values(&occurrence.values))
+        .map_err(|found| found.into_iter().map(Issue::on(path)).collect::<Vec<_>>())?;
+    for (key, v) in values {
+        let v = (writer.named(&v)).map_err(|message| vec![no_material(path, message)])?;
+        attributes.insert(key, v);
+    }
+    let definition = definition_key(string(json, "id"));
+    for (id, v) in slots {
+        let key = input_key(&definition, id, true);
+        if !on_type.is_some_and(|ty| ty.attributes.contains_key(&key)) {
+            attributes.entry(key).or_insert_with(|| v.clone());
+        }
+    }
+    Ok(Node {
+        attributes,
+        inherits,
+    })
+}
+
+/// An occurrence that evaluated.
+struct Written<'w, 'i> {
+    occurrence: &'w InputOccurrence<'i>,
+    node: &'w Node,
+    composition: &'w Composition<'w>,
+    document: &'w Document,
+}
+
+/// The nodes written so far, and what they need beside them.
+struct Writer<'w> {
+    input: &'w Input<'w>,
+    source: &'w Source<'w>,
+    /// The file, up to the last node written.
+    json: String,
+    /// The path of every node written, and of every baked one, which equal bakes share.
+    paths: BTreeSet<String>,
+    baked: BTreeSet<String>,
+    /// The attribute keys used.
+    used: BTreeSet<String>,
+    /// The digest of each definition a node pins, whose inputs have descriptors in the file.
+    pinned: BTreeSet<String>,
+    /// The documents parsed so far, by digest.
+    documents: BTreeMap<String, Rc<Value>>,
+    /// What [`Layer::issues`] will hold.
+    issues: Vec<Issue>,
+    /// The path of every node of the input with a material, and of the first with each URI.
+    material_nodes: BTreeSet<&'w str>,
+    materials: BTreeMap<&'w str, &'w str>,
+    /// The supplied meshes the evaluations resolved, by digest.
+    meshes: BTreeMap<String, Arc<Mesh>>,
+}
+
+impl<'w> Writer<'w> {
+    fn new(input: &'w Input<'w>, source: &'w Source<'w>) -> Self {
+        let (mut material_nodes, mut materials) = (BTreeSet::new(), BTreeMap::new());
+        for node in &input.nodes {
+            let Some(material) = node.attributes.get(MATERIAL) else {
+                continue;
+            };
+            material_nodes.insert(node.path);
+            if let Some(Value::String(uri)) = material.get_member("uri") {
+                materials.entry(uri.as_str()).or_insert(node.path);
+            }
+        }
+        Self {
+            input,
+            source,
+            json: String::from("{\"data\":["),
+            paths: BTreeSet::new(),
+            baked: BTreeSet::new(),
+            used: BTreeSet::new(),
+            pinned: BTreeSet::new(),
+            documents: BTreeMap::new(),
+            issues: Vec::new(),
+            material_nodes,
+            materials,
+            meshes: BTreeMap::new(),
+        }
+    }
+
+    /// The value `v` of an input with each material in it a node: `{uri}` as the `{ref}` of the node
+    /// that has the URI, in a slot value at any depth too. Fails with why when no node has the URI, or when
+    /// the node of a `{ref}` is none of the input with a material.
+    fn named(&self, v: &Value) -> Result<Value, String> {
+        let Value::Object(members) = v else {
+            return Ok(v.clone());
+        };
+        let only = |key: &str| match members.get(key) {
+            Some(Value::String(s)) if members.len() == 1 => Some(s.as_str()),
+            _ => None,
+        };
+        if let Some(uri) = only("uri") {
+            let path = self.materials.get(uri);
+            return path
+                .map(|path| object([("ref", text(path))]))
+                .ok_or_else(|| format!("no node of the input has the material {uri}"));
+        }
+        if let Some(path) = only("ref") {
+            return match self.material_nodes.contains(path) {
+                true => Ok(v.clone()),
+                false => Err(format!("no node of the input at {path} has a {MATERIAL}")),
+            };
+        }
+        match members.get("values") {
+            Some(Value::Object(values)) => {
+                let mut named = BTreeMap::new();
+                for (id, v) in values {
+                    named.insert(id.clone(), self.named(v)?);
+                }
+                let mut out = members.clone();
+                out.insert("values".to_string(), Value::Object(named));
+                Ok(Value::Object(out))
+            }
+            _ => Ok(v.clone()),
+        }
+    }
+
+    /// The canonical document of `digest`, which an evaluation read.
+    fn document(&mut self, digest: &str) -> Rc<Value> {
+        if let Some(document) = self.documents.get(digest) {
+            return Rc::clone(document);
+        }
+        let read = self.source.read.borrow();
+        let json = read.get(digest).map_or("null", String::as_str);
+        let document = Rc::new(document_json(json));
+        (self.documents).insert(digest.to_string(), Rc::clone(&document));
+        document
+    }
+
+    /// Starts the node at `path`, whose path must be new.
+    fn open(&mut self, path: &str) -> Result<(), Issue> {
+        if !self.paths.insert(path.to_string()) {
+            let message = format!("two nodes have the path {path}");
+            return Err(Issue::plain(path, message));
+        }
+        if self.paths.len() > 1 {
+            self.json.push(',');
+        }
+        Ok(())
+    }
+
+    /// Writes a node.
+    fn node(
+        &mut self,
+        path: &str,
+        attributes: &Attributes,
+        inherits: &BTreeMap<String, String>,
+        children: BTreeMap<String, String>,
+    ) -> Result<(), Issue> {
+        self.open(path)?;
+        self.used.extend(attributes.keys().cloned());
+        let mut node = BTreeMap::from([("path".to_string(), text(path))]);
+        let maps = [("children", children), ("inherits", inherits.clone())];
+        for (member, map) in maps {
+            if !map.is_empty() {
+                node.insert(member.to_string(), texts(map));
+            }
+        }
+        if !attributes.is_empty() {
+            let attributes = Value::Object(attributes.clone());
+            node.insert("attributes".to_string(), attributes);
+        }
+        write_value(&mut self.json, &Value::Object(node))
+            .map_err(|e| Issue::plain(path, e.to_string()))
+    }
+
+    /// Writes a baked node straight from its packed mesh, unless an equal one is written.
+    fn baked(&mut self, child: &BakedChild) -> Result<(), Issue> {
+        if !self.baked.insert(child.path.clone()) {
+            return Ok(());
+        }
+        self.open(&child.path)?;
+        for key in ["ifcxparam::baked", "usd::usdgeom::mesh"] {
+            self.used.insert(key.to_string());
+        }
+        if child.envelope {
+            self.used.insert("usd::usdgeom::visibility".to_string());
+        }
+        self.json.push_str("{\"attributes\":");
+        (child.write_attributes(&mut self.json)).expect("a baked mesh has only finite points");
+        if !child.inherits.is_empty() {
+            self.json.push_str(",\"inherits\":");
+            write_value(&mut self.json, &texts(child.inherits.clone())).expect("strings");
+        }
+        self.json.push_str(",\"path\":");
+        write_string(&mut self.json, &child.path);
+        self.json.push('}');
+        Ok(())
+    }
+
+    /// Writes an occurrence, its baked nodes and its generated children.
+    fn occurrence(
+        &mut self,
+        written: &Written<'_, '_>,
+        evaluation: &Evaluation,
+        bake: &Bake,
+    ) -> Result<(), Issue> {
+        let Written {
+            occurrence,
+            node,
+            composition,
+            document,
+        } = written;
+        let path = occurrence.path;
+        evaluation.supplied_meshes(&mut self.meshes);
+        let json = self.document(evaluation.document_digest());
+        self.pinned.insert(evaluation.document_digest().to_string());
+
+        let mut attributes = node.attributes.clone();
+        // What reads only the type node's values is on the type node, where there is one.
+        let on_type = match occurrence.of {
+            InputOf::Type(_) => document.definition().type_properties(),
+            InputOf::Definition(_) => BTreeSet::new(),
+        };
+        let own = evaluation.properties().iter();
+        attributes.extend(
+            own.filter(|(key, _)| !on_type.contains(key.as_str()))
+                .map(|(key, v)| (key.clone(), v.clone())),
+        );
+        let ifc = declared(&json, "occurrence", evaluation.ifc("occurrence"));
+        attributes.extend(ifc.map(|ifc| (IFC.to_string(), Value::Object([ifc].into()))));
+        let composed = composition.occurrence.attrs.iter();
+        let composed = composed
+            .filter(|(key, _)| key.starts_with("ifcxparam::"))
+            .map(|(key, v)| (key.to_string(), (*v).clone()))
+            .collect();
+        let derived = record(path, &json, &composed, evaluation, bake)?;
+        attributes.insert(DERIVED.to_string(), derived);
+
+        let mut children = self.outputs(path, evaluation, bake)?;
+        for (name, child) in &occurrence.children {
+            if children.insert(name.clone(), child.clone()).is_some() {
+                let message = format!("the writer writes the child {name}");
+                return Err(Issue::plain(path, message));
+            }
+        }
+        self.node(path, &attributes, &node.inherits, children)
+    }
+
+    /// Writes an occurrence without a result, marked if it failed. Fails with why, and nothing written,
+    /// when it is not evaluable.
+    fn unevaluated(
+        &mut self,
+        occurrence: &InputOccurrence<'_>,
+        node: &Node,
+        failure: &InstanceFailure,
+    ) -> Result<(), Vec<Issue>> {
+        let (marker, why) = explain(occurrence.path, failure);
+        if why.iter().any(Issue::refuses) {
+            return Err(why);
+        }
+        self.issues.extend(why);
+        let mut attributes = node.attributes.clone();
+        attributes.extend(marker.map(|m| (STALE.to_string(), m)));
+        if let InputOf::Definition(pin) = occurrence.of {
+            self.pinned.insert(pin.digest.to_string());
+        }
+        let children = occurrence.children.clone();
+        (self.node(occurrence.path, &attributes, &node.inherits, children)).map_err(one)
+    }
+
+    /// Writes the baked nodes and the generated children of the instance at `path`, and gives the
+    /// children it has of them.
+    fn outputs(
+        &mut self,
+        path: &str,
+        evaluation: &Evaluation,
+        bake: &Bake,
+    ) -> Result<BTreeMap<String, String>, Issue> {
+        let mut children = BTreeMap::new();
+        let defaults = evaluation.default_materials();
+        for (name, child) in bake.children() {
+            if let Some(uri) = defaults.get(name) {
+                let message = format!(
+                    "{name} has the default material {uri}: its baked node names no material"
+                );
+                self.issues.push(Issue::plain(path, message));
+            }
+            self.baked(child)?;
+            children.insert(name.clone(), child.path.clone());
+        }
+        let generated = evaluation.generated_children(path);
+        for (site, (_, child)) in evaluation.shared_children() {
+            let at = &generated[site];
+            let Some(placement) = evaluation.shared_transform(site) else {
+                let message = "its placement in its parent is not finite".to_string();
+                return Err(Issue::plain(&at.path, message));
+            };
+            self.generated(at, placement, child, &bake.shared_children()[site])?;
+            children.insert(at.child_name.clone(), at.path.clone());
+        }
+        Ok(children)
+    }
+
+    /// Writes a generated child, which has no type node and holds the resolved value of every input
+    /// (`docs/spec-sketch.md`, `use` and slots), with its own baked nodes and children.
+    fn generated(
+        &mut self,
+        at: &GeneratedChild,
+        placement: Value,
+        evaluation: &Evaluation,
+        bake: &Bake,
+    ) -> Result<(), Issue> {
+        let pinned = evaluation.document_digest();
+        let json = self.document(pinned);
+        self.pinned.insert(pinned.to_string());
+        let key = definition_key(string(&json, "id"));
+        let mut attributes = evaluation.properties().clone();
+        attributes.insert(CLASS.to_string(), class(&at.path, &json)?);
+        attributes.insert(REF.to_string(), reference(&json, pinned));
+        attributes.insert(XFORM.to_string(), placement);
+        for (id, v) in evaluation.input_values() {
+            let v = (self.named(&v)).map_err(|message| no_material(&at.path, message))?;
+            let slot = row_of(&json, &id) == Some("slot");
+            attributes.insert(input_key(&key, &id, slot), v);
+        }
+        let ifc: Attributes = (["type", "occurrence"].into_iter())
+            .filter_map(|member| declared(&json, member, evaluation.ifc(member)))
+            .collect();
+        if !ifc.is_empty() {
+            attributes.insert(IFC.to_string(), Value::Object(ifc));
+        }
+        let derived = record(&at.path, &json, &attributes, evaluation, bake)?;
+        attributes.insert(DERIVED.to_string(), derived);
+        let children = self.outputs(&at.path, evaluation, bake)?;
+        self.node(&at.path, &attributes, &BTreeMap::new(), children)
+    }
+
+    /// Writes the documents, the meshes and the project node, then the header and the schemas.
+    fn finish(mut self) -> Result<String, Vec<Issue>> {
+        let project = (self.input.nodes.iter())
+            .find(|node| node.path == self.input.project)
+            .expect("the input was read with its project");
+        let mut children = project.children.clone();
+        let mut list = |family: &str, digest: &str, path: &str| {
+            let hex = digest.trim_start_matches("sha256-");
+            children.insert(format!("{family}:{hex}"), path.to_string());
+        };
+        let none = BTreeMap::new();
+        // The schemas read them after the texts are gone.
+        for digest in self.pinned.clone() {
+            self.document(&digest);
+        }
+        for (digest, json) in self.source.read.take() {
+            let path = identity_uuid(&format!("definition/{digest}"));
+            let attributes = Attributes::from([(DEFINITION.to_string(), Value::String(json))]);
+            list("definition", &digest, &path);
+            (self.node(&path, &attributes, &none, BTreeMap::new())).map_err(one)?;
+        }
+        for (digest, mesh) in std::mem::take(&mut self.meshes) {
+            let path = identity_uuid(&format!("mesh/{digest}"));
+            // Its digest is that of these bytes, so writing it anew gives them again.
+            let mut json = String::new();
+            write_geometry(&mut json, &mesh).expect("a supplied mesh has only finite points");
+            let attributes = Attributes::from([(MESH.to_string(), Value::String(json))]);
+            list("mesh", &digest, &path);
+            (self.node(&path, &attributes, &none, BTreeMap::new())).map_err(one)?;
+        }
+        let mut attributes = project.attributes.clone();
+        let profile = self.input.profile.iter().map(|r| text(r)).collect();
+        attributes.insert(
+            BAKE_PROFILE.to_string(),
+            object([("representations", Value::Array(profile))]),
+        );
+        (self.node(project.path, &attributes, &project.inherits, children)).map_err(one)?;
+
+        let schemas = self.schemas()?;
+        self.json.push_str("],\"header\":");
+        let header = Value::Object(self.input.header.clone());
+        let write = |json: &mut String, v: &Value| {
+            write_value(json, v).map_err(|e| vec![Issue::input("/schemas", e.to_string())])
+        };
+        write(&mut self.json, &header)?;
+        self.json.push_str(",\"imports\":[],\"schemas\":");
+        write(&mut self.json, &Value::Object(schemas))?;
+        self.json.push('}');
+        Ok(self.json)
+    }
+
+    /// The descriptor of a key other than an input's.
+    fn descriptor(&self, key: &str) -> Option<&Value> {
+        let given = || self.input.schemas.get(key).or_else(|| stock().get(key));
+        published().core_descriptor(key).or_else(given)
+    }
+
+    /// Each key without a descriptor that `nodes` hold or that is a property of one of `documents`,
+    /// whether an occurrence will have it or not. What only a generated child has is found in
+    /// [`Self::schemas`].
+    fn undescribed(
+        &self,
+        nodes: &BTreeMap<String, Node>,
+        documents: &BTreeMap<Pin<'_>, Loaded>,
+    ) -> Vec<Issue> {
+        let held = nodes.values().flat_map(|node| node.attributes.keys());
+        let held = held.map(String::as_str);
+        let properties =
+            (documents.values()).flat_map(|loaded| loaded.document.definition().property_keys());
+        let keys: BTreeSet<&str> = held
+            .filter(|key| !key.starts_with("ifcxparam::"))
+            .chain(properties)
+            .collect();
+        (keys.into_iter())
+            .filter(|key| self.descriptor(key).is_none())
+            .map(no_descriptor)
+            .collect()
+    }
+
+    /// The descriptor of every key used, and of every input of a definition that a node pins.
+    fn schemas(&mut self) -> Result<Attributes, Vec<Issue>> {
+        let mut schemas = Attributes::new();
+        for digest in self.pinned.clone() {
+            let document = self.document(&digest);
+            let key = definition_key(string(&document, "id"));
+            let Some(Value::Object(inputs)) = document.get_member("inputs") else {
+                continue;
+            };
+            for id in inputs.keys() {
+                let row = row_of(&document, id);
+                if let Some(v) = row.and_then(|row| published().input_descriptor(row)) {
+                    schemas.insert(input_key(&key, id, row == Some("slot")), v.clone());
+                }
+            }
+        }
+        let mut lacking = Vec::new();
+        for key in &self.used {
+            if schemas.contains_key(key) {
+                continue;
+            }
+            match self.descriptor(key) {
+                Some(v) => {
+                    schemas.insert(key.clone(), v.clone());
+                }
+                None => lacking.push(no_descriptor(key)),
+            }
+        }
+        match lacking.is_empty() {
+            true => Ok(schemas),
+            false => Err(lacking),
+        }
+    }
+}
+
+fn no_descriptor(key: &str) -> Issue {
+    let message = format!("the file uses {key}, whose descriptor is missing");
+    Issue::input("/schemas", message)
+}
+
+/// The row of the generated-schema projection that the input `id` of `document` takes.
+fn row_of<'d>(document: &'d Value, id: &str) -> Option<&'d str> {
+    match document
+        .get_member("inputs")?
+        .get_member(id)?
+        .get_member("type")?
+    {
+        Value::String(name) => Some(name),
+        Value::Object(m) if m.contains_key("slot") => Some("slot"),
+        Value::Object(m) if m.contains_key("enum") => Some("enum"),
+        _ => None,
+    }
+}
+
+/// The derived record of the instance at `path`, with `composed` its composed attributes.
+fn record(
+    path: &str,
+    document: &Value,
+    composed: &Attributes,
+    evaluation: &Evaluation,
+    bake: &Bake,
+) -> Result<Value, Issue> {
+    let inputs = inputs_hash(document, composed);
+    let inputs = inputs.map_err(|e| Issue::plain(path, e.to_string()))?;
+    let stamp = Stamp {
+        inputs_hash: &inputs,
+        evaluator: EVALUATOR,
+    };
+    Ok(evaluation.derived(bake, stamp))
+}
+
+/// The descriptors of the stock keys the writer itself writes, as `ifc@v5a.ifcx`, `prop@v5a.ifcx` and
+/// `usd@v1.ifcx` of ifcx.dev have them. Whether they may be passed on is open (`docs/README.md`,
+/// Licence), so the package of this crate leaves the file out, and only `.cargo/config.toml` of the
+/// repository names it.
+fn stock() -> &'static Attributes {
+    static STOCK: OnceLock<Attributes> = OnceLock::new();
+    STOCK.get_or_init(|| {
+        match parse(include_str!(env!(
+            "IFCX_PARAM_STOCK_SCHEMAS",
+            "the feature `layer` needs the stock schemas, which the published crate leaves out \
+        because their licence is open: build it in a checkout of \
+        https://github.com/LTplus-AG/ifcx-param"
+        ))) {
+            Ok(Value::Object(schemas)) => schemas,
+            _ => unreachable!("the stock schemas are an object"),
+        }
+    })
+}
+
+/// [`write`] with the input as JSON text, and what it gives as the JSON a binding returns:
+/// `{ok: true, issues}` and the file, or `{ok: false, issues}`.
+pub fn write_json(
+    input: &str,
+    resolver: &dyn Resolve,
+    limits: FileLimits,
+    kernel: &mut dyn Kernel,
+) -> (Option<String>, String) {
+    let result = match crate::jcs::parse_document(input) {
+        Ok(input) => write(&input, resolver, limits, kernel),
+        Err(e) => Err(vec![Issue::input("", e.to_string())]),
+    };
+    let (json, issues) = match result {
+        Ok(layer) => (Some(layer.json), layer.issues),
+        Err(issues) => (None, issues),
+    };
+    let report = object([
+        ("ok", Value::Bool(json.is_some())),
+        (
+            "issues",
+            Value::Array(issues.iter().map(Issue::to_json).collect()),
+        ),
+    ]);
+    let report = canonical_string(&report).expect("a report has only finite numbers");
+    (json, report)
+}

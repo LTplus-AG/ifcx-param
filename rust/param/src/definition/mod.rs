@@ -62,6 +62,8 @@ mod cost;
 mod eval;
 mod expand;
 mod file;
+#[cfg(feature = "layer")]
+mod layer;
 mod mesh;
 mod names;
 mod nest;
@@ -85,6 +87,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::sync::Arc;
 
+#[cfg(feature = "layer")]
+pub(crate) use bake::write_geometry;
 #[cfg(feature = "conformance")]
 pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
@@ -96,6 +100,8 @@ pub use file::{
     check_schemas, FileLimit, FileLimits, FileRun, FileStop, Given, Instance, InstanceFailure,
     SchemaIssue,
 };
+#[cfg(feature = "layer")]
+pub(crate) use layer::input_key;
 pub use mesh::Meshes;
 pub(crate) use nest::Host;
 pub(crate) use nest::Nest;

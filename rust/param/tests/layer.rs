@@ -1,0 +1,745 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The writer of IFCX layers: the example file written again from its inputs, generated children with
+//! a slot and a material by its URI, an embedded mesh, what an occurrence without a result leaves, and
+//! what the writer refuses. With `IFCX_LAYER_OUT` set, the files go to that directory, where CI checks
+//! them with `docs/examples/tools/verify.mjs`.
+
+mod common;
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+
+use common::{canon, entries, get, items, text, NoKernel};
+use ifcx_param::definition::{FileLimits, Meshes, Resolve};
+use ifcx_param::document::Document;
+use ifcx_param::hash::{baked_node_path, digest, identity_uuid};
+use ifcx_param::jcs::{parse, Value};
+use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
+use ifcx_param::layer::{write, Issue, Layer};
+
+const EXAMPLE: &str = include_str!("../../../docs/examples/catalog-products.ifcx");
+const HANDLE: &str = include_str!("../../../docs/examples/lever-handle.json");
+const BASIN: &str = "ifcxparam::value::org.example::sanitary.wall-basin::";
+const ELBOW: &str = "ifcxparam::value::org.example::pipe.copper-elbow::";
+
+/// The documents and meshes by digest.
+#[derive(Default)]
+struct Bundle {
+    documents: BTreeMap<String, String>,
+    meshes: Meshes,
+}
+
+impl Bundle {
+    fn of(documents: &[&str]) -> Self {
+        let documents = documents.iter();
+        Self {
+            documents: documents
+                .map(|d| (digest(d.as_bytes()), (*d).to_string()))
+                .collect(),
+            meshes: Meshes::new(),
+        }
+    }
+}
+
+impl Resolve for Bundle {
+    fn resolve(&self, _: &str, digest: &str) -> Option<String> {
+        self.documents.get(digest).cloned()
+    }
+
+    fn meshes(&self) -> Option<&Meshes> {
+        Some(&self.meshes)
+    }
+}
+
+/// A kernel whose work budget is spent.
+struct Spent;
+
+impl Kernel for Spent {
+    fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        Err(KernelFailure::Pending)
+    }
+
+    fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        Err(KernelFailure::Pending)
+    }
+}
+
+/// A kernel whose first call spends the time of the whole run.
+struct Slow<'c>(&'c Cell<bool>);
+
+impl Kernel for Slow<'_> {
+    fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.0.set(true);
+        Err(KernelFailure::Pending)
+    }
+
+    fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.0.set(true);
+        Err(KernelFailure::Pending)
+    }
+}
+
+/// The bundle with the watchdog of that run.
+struct Watched<'c>(&'c Bundle, &'c Cell<bool>);
+
+impl Resolve for Watched<'_> {
+    fn resolve(&self, pin: &str, digest: &str) -> Option<String> {
+        self.0.resolve(pin, digest)
+    }
+
+    fn exhausted(&self) -> bool {
+        self.1.get()
+    }
+}
+
+fn object(members: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+    let members = members.into_iter();
+    Value::Object(members.map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+fn json(text: &str) -> Value {
+    parse(text).unwrap_or_else(|e| panic!("{e}: {text}"))
+}
+
+fn member<'v>(v: &'v Value, path: &[&str]) -> &'v Value {
+    path.iter().fold(v, |v, key| {
+        get(v, key).unwrap_or_else(|| panic!("{key} of {path:?} in {}", canon(v)))
+    })
+}
+
+fn has(v: &Value, key: &str) -> bool {
+    get(v, "attributes").is_some_and(|a| get(a, key).is_some())
+}
+
+/// `v` without the member at `path`.
+fn without(v: &Value, path: &[&str]) -> Value {
+    let (Value::Object(members), [key, rest @ ..]) = (v, path) else {
+        return v.clone();
+    };
+    let mut members = members.clone();
+    match rest {
+        [] => {
+            members.remove(*key);
+        }
+        rest => {
+            if let Some(v) = members.get(*key).map(|v| without(v, rest)) {
+                members.insert((*key).to_string(), v);
+            }
+        }
+    }
+    Value::Object(members)
+}
+
+/// The nodes of a file by path, each path once.
+fn nodes(file: &Value) -> BTreeMap<&str, &Value> {
+    let data = items(get(file, "data"));
+    let nodes: BTreeMap<_, _> = data
+        .iter()
+        .map(|n| (text(member(n, &["path"])), n))
+        .collect();
+    assert_eq!(nodes.len(), data.len(), "each path once");
+    nodes
+}
+
+/// Writes the layer and keeps it as `name` where CI asks for it.
+fn written(name: &str, input: &Value, bundle: &Bundle) -> (Value, Vec<Issue>) {
+    let layer = write(input, bundle, FileLimits::default(), &mut NoKernel);
+    let Layer { json, issues, .. } = layer.unwrap_or_else(|found| panic!("{}", codes(&found)));
+    if let Some(dir) = std::env::var_os("IFCX_LAYER_OUT") {
+        let file = std::path::Path::new(&dir).join(format!("{name}.ifcx"));
+        std::fs::write(file, &json).expect("the directory exists");
+    }
+    let file = parse(&json).expect("the file is JSON");
+    assert_eq!(canon(&file), json, "the file is in RFC 8785 form");
+    (file, issues)
+}
+
+/// Each issue as its node, its code or else its message, and its pointer.
+fn codes(issues: &[Issue]) -> String {
+    let line = |i: &Issue| {
+        let d = &i.diagnostic;
+        let what = d.code.unwrap_or(&d.message);
+        let parts = [i.node.as_deref(), Some(what), d.pointer.as_deref()];
+        parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    };
+    issues.iter().map(line).collect::<Vec<_>>().join("; ")
+}
+
+fn refused(input: &Value, bundle: &Bundle) -> String {
+    let result = write(input, bundle, FileLimits::default(), &mut NoKernel);
+    codes(&result.expect_err("the input is refused"))
+}
+
+/// The input that gives the example file: its host nodes as they are, the row, the package and the
+/// values that no row gives of each type node, and the placement of each occurrence.
+fn example_input(file: &Value) -> Value {
+    let (mut hosts, mut types, mut occurrences) = (Vec::new(), Vec::new(), Vec::new());
+    let mut project = Value::Null;
+    for node in items(get(file, "data")) {
+        let path = member(node, &["path"]).clone();
+        if has(node, "ifcxparam::bakeProfile") {
+            project = path;
+            let Value::Object(mut host) = without(node, &["attributes", "ifcxparam::bakeProfile"])
+            else {
+                unreachable!()
+            };
+            let children = entries(host.get("children")).into_iter();
+            let own = children.filter(|(name, _)| !name.starts_with("definition:"));
+            let own = own
+                .map(|(name, path)| (name.clone(), path.clone()))
+                .collect();
+            host.insert("children".into(), Value::Object(own));
+            hosts.push(Value::Object(host));
+        } else if has(node, "ifcxparam::catalog") {
+            let attributes = member(node, &["attributes"]);
+            let row = get(attributes, "ifcxparam::row");
+            let mut values = BTreeMap::new();
+            for (key, v) in entries(Some(attributes)) {
+                let id = key.strip_prefix(BASIN).or(key.strip_prefix(ELBOW));
+                if let Some(id) = id.filter(|id| row.is_none() || *id == "material") {
+                    values.insert(id.to_string(), v.clone());
+                }
+            }
+            let mut ty = BTreeMap::from([
+                ("path".to_string(), path),
+                (
+                    "ref".to_string(),
+                    member(attributes, &["ifcxparam::ref"]).clone(),
+                ),
+                ("values".to_string(), Value::Object(values)),
+            ]);
+            let catalog = member(attributes, &["ifcxparam::catalog"]);
+            match row {
+                Some(row) => {
+                    let pin = ["package", "digest"].map(|k| (k, member(catalog, &[k]).clone()));
+                    ty.insert("package".into(), object(pin));
+                    ty.insert("row".into(), row.clone());
+                }
+                None => {
+                    let name = member(attributes, &["bsi::ifc::prop::TypeName"]);
+                    ty.insert("name".into(), name.clone());
+                }
+            }
+            types.push(Value::Object(ty));
+        } else if has(node, "ifcxparam::derived") {
+            let (_, ty) = entries(get(node, "inherits"))[0];
+            let placement = member(node, &["attributes", "usd::xformop"]).clone();
+            occurrences.push(object([
+                ("path", path),
+                ("type", ty.clone()),
+                ("attributes", object([("usd::xformop", placement)])),
+            ]));
+        } else if !has(node, "ifcxparam::definition") && !has(node, "ifcxparam::baked") {
+            hosts.push(node.clone());
+        }
+    }
+    let schemas = entries(get(file, "schemas")).into_iter();
+    let schemas = schemas
+        .filter(|(key, _)| !key.starts_with("ifcxparam::"))
+        .map(|(key, v)| (key.clone(), v.clone()))
+        .collect();
+    object([
+        (
+            "header",
+            without(member(file, &["header"]), &["ifcxVersion"]),
+        ),
+        ("project", project),
+        (
+            "bakeProfile",
+            json(r#"{"representations": ["Body", "Clearance"]}"#),
+        ),
+        ("nodes", Value::Array(hosts)),
+        ("types", Value::Array(types)),
+        ("occurrences", Value::Array(occurrences)),
+        ("schemas", Value::Object(schemas)),
+    ])
+}
+
+/// The example file, written again from its inputs, is the same file but for the evaluator it names and
+/// its `Body` meshes, which the example draws in its own way (`docs/examples/tools/README.md`).
+#[test]
+fn the_example_is_written_again() {
+    let example = parse(EXAMPLE).expect("JSON");
+    let documents: Vec<&str> = (items(get(&example, "data")).iter())
+        .filter_map(|n| get(get(n, "attributes")?, "ifcxparam::definition"))
+        .map(text)
+        .collect();
+    let bundle = Bundle::of(&documents);
+    let (file, issues) = written("catalog-products", &example_input(&example), &bundle);
+    assert_eq!(codes(&issues), "");
+    for part in ["header", "imports", "schemas"] {
+        assert_eq!(get(&file, part), get(&example, part), "{part}");
+    }
+
+    let (ours, theirs) = (nodes(&file), nodes(&example));
+    let is_body = |n: &Value| has(n, "ifcxparam::baked") && !has(n, "usd::usdgeom::visibility");
+    let compared = |n: &Value| {
+        let derived = ["attributes", "ifcxparam::derived"];
+        let n = without(n, &[derived[0], derived[1], "evaluator"]);
+        let n = without(&n, &[derived[0], derived[1], "outputDigest", "Body"]);
+        canon(&without(&n, &["children", "Body"]))
+    };
+    let rest = |nodes: &BTreeMap<&str, &Value>| -> BTreeMap<String, String> {
+        let rest = nodes.iter().filter(|(_, n)| !is_body(n));
+        rest.map(|(path, n)| ((*path).to_string(), compared(n)))
+            .collect()
+    };
+    assert_eq!(rest(&ours), rest(&theirs));
+    let bodies = |nodes: &BTreeMap<&str, &Value>| nodes.values().filter(|n| is_body(n)).count();
+    // Two basins, one elbow: the occurrences of one type share their baked nodes.
+    assert_eq!((bodies(&ours), bodies(&theirs)), (3, 3));
+    for node in ours.values().filter(|n| has(n, "ifcxparam::derived")) {
+        let record = member(node, &["attributes", "ifcxparam::derived"]);
+        let body = text(member(record, &["outputDigest", "Body"]));
+        let path = text(member(node, &["children", "Body"]));
+        assert_eq!(path, baked_node_path(body));
+        let baked = member(
+            ours[path],
+            &["attributes", "ifcxparam::baked", "outputDigest"],
+        );
+        assert_eq!(text(baked), body);
+        let evaluator = format!("ifcx-param@{}", ifcx_param::VERSION);
+        assert_eq!(text(member(record, &["evaluator"])), evaluator);
+    }
+}
+
+/// A window whose sashes each hold a lever handle, through a slot whose default names the handle.
+fn window() -> String {
+    let source = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/window",
+        "version": "1.0.0", "language": "ifcx-param/1.1", "class": "IfcWindow",
+        "manufacturer": "Example Windows Ltd", "uri": "https://example.org/test/window.json",
+        "inputs": {{
+            "width": {{"type": "length", "default": {{"q": "900", "u": "mm"}},
+                "range": [{{"q": "400", "u": "mm"}}, {{"q": "1800", "u": "mm"}}]}},
+            "mark": {{"type": "string", "default": "none", "scope": "instance"}},
+            "frame": {{"type": "material", "default": {{"uri": "{WOOD}"}}}},
+            "handle": {{"type": {{"slot": {{"class": "IfcDiscreteAccessory", "requires": {{}}}}}},
+                "default": {{"definition": "example.org/hardware/lever-handle@1.0.0",
+                    "digest": "{}", "values": {{"leverLength": {{"q": "110", "u": "mm"}}}}}}}}
+        }},
+        "derived": {{"sashes": {{"type": "integer", "expr": "= if(width > 1200 mm, 2, 1)"}}}},
+        "checks": {{"wide": {{"expr": "= width >= 500 mm", "severity": "error",
+            "message": {{"en": "Too narrow"}}}}}},
+        "representations": [{{"identifier": "Body", "ops": [
+            {{"id": "pane", "op": "block", "material": "= frame", "x": ["= 0 m", "= width"],
+                "y": ["= 0 m", "= 50 mm"], "z": ["= 0 m", "= 1 m"]}},
+            {{"id": "left", "op": "use", "slot": "handle", "shared": true,
+                "at": {{"origin": ["= 100 mm", "= 50 mm", "= 500 mm"],
+                    "axis": [0, 1, 0], "refDirection": [1, 0, 0]}}}},
+            {{"id": "right", "op": "use", "slot": "handle", "shared": true,
+                "when": "= sashes > 1",
+                "at": {{"origin": ["= width - 100 mm", "= 50 mm", "= 500 mm"],
+                    "axis": [0, 1, 0], "refDirection": [1, 0, 0]}}}}
+        ]}}],
+        "properties": {{"org.example::prop::Width": "= width", "org.example::prop::Mark": "= mark"}},
+        "ifc": {{"type": {{"PredefinedType": "WINDOW"}}, "occurrence": {{"OverallWidth": "= width"}}}}
+        }}"#,
+        digest(HANDLE.as_bytes())
+    );
+    let handle = |_: &str, _: &str| Some(HANDLE.to_string());
+    let document = Document::load_with(&source, &handle);
+    let document = document.unwrap_or_else(|errors| panic!("{errors:?}"));
+    document.canonical().to_string()
+}
+
+const WOOD: &str = "https://example.org/material/wood";
+const STEEL: &str = "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL";
+
+/// An input with a project, two materials, `types` and `occurrences`.
+fn input(types: &str, occurrences: &str) -> Value {
+    json(&format!(
+        r#"{{"header": {{"id": "test", "dataVersion": "1.0.0", "author": "test",
+            "timestamp": "2026-12-22T00:00:00Z"}},
+        "project": "project",
+        "nodes": [
+            {{"path": "project", "attributes": {{"bsi::ifc::class": {{"code": "IfcProject",
+                "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcProject"}}}},
+                "children": {{"Window": "window"}}}},
+            {{"path": "wood", "attributes": {{"bsi::ifc::material": {{"code": "WOOD", "uri": "{WOOD}"}}}}}},
+            {{"path": "steel", "attributes": {{"bsi::ifc::material": {{"code": "STEEL", "uri": "{STEEL}"}}}}}}
+        ],
+        "types": [{types}],
+        "occurrences": [{occurrences}],
+        "schemas": {{
+            "bsi::ifc::material": {{"value": {{"dataType": "Object", "objectRestrictions": {{"values":
+                {{"code": {{"dataType": "String"}}, "uri": {{"dataType": "String"}}}}}}}}}},
+            "org.example::prop::Width": {{"value": {{"dataType": "Real", "quantityKind": "Length"}}}},
+            "org.example::prop::Mark": {{"value": {{"dataType": "String"}}}}
+        }}}}"#
+    ))
+}
+
+fn pin(name: &str, document: &str) -> String {
+    let digest = digest(document.as_bytes());
+    format!(r#"{{"definition": "example.org/test/{name}@1.0.0", "digest": "{digest}"}}"#)
+}
+
+/// A type node of the window, `more` its other values.
+fn window_type(path: &str, window: &str, more: &str) -> String {
+    format!(
+        r#"{{"path": "{path}", "name": "{path}", "ref": {},
+            "values": {{"frame": {{"uri": "{WOOD}"}}{more}}}}}"#,
+        pin("window", window)
+    )
+}
+
+/// What is reported of the `Body` of a handle at its default material, whose identity has `name`.
+fn default_body(name: &str) -> String {
+    let path = identity_uuid(name);
+    format!("{path} Body has the default material {STEEL}: its baked node names no material")
+}
+
+#[test]
+fn generated_children_hold_their_values() {
+    let window = window();
+    let bundle = Bundle::of(&[&window, HANDLE]);
+    let ty = window_type("type", &window, r#", "width": {"q": "1500", "u": "mm"}"#);
+    let occurrence = r#"{"path": "window", "type": "type", "values": {"mark": "W-01"}}"#;
+    let (file, issues) = written("window", &input(&ty, occurrence), &bundle);
+    // The slot value sets no material, so each handle is reported.
+    let reported = ["left", "right"].map(|side| default_body(&format!("window/{side}")));
+    assert_eq!(codes(&issues), reported.join("; "));
+    let nodes = nodes(&file);
+    let value = "ifcxparam::value::org.example::test.window::";
+
+    // The type node holds what reads only its values, the occurrence the rest.
+    let ty = member(nodes["type"], &["attributes"]);
+    assert_eq!(canon(member(ty, &["org.example::prop::Width"])), "1.5");
+    assert_eq!(canon(member(ty, &[&format!("{value}width")])), "1.5");
+    let frame = member(ty, &[&format!("{value}frame")]);
+    assert_eq!(canon(frame), r#"{"ref":"wood"}"#);
+    // The slot default in stored form, on the type node only.
+    let key = "ifcxparam::slot::org.example::test.window::handle";
+    let slot = member(ty, &[key]);
+    assert_eq!(canon(member(slot, &["values"])), r#"{"leverLength":0.11}"#);
+    let digest_of_handle = digest(HANDLE.as_bytes());
+    assert_eq!(text(member(slot, &["digest"])), digest_of_handle);
+    assert!(!has(nodes["window"], key));
+    let ifc = r#"{"type":{"PredefinedType":"WINDOW"}}"#;
+    assert_eq!(canon(member(ty, &["ifcxparam::ifc"])), ifc);
+    assert_eq!(text(member(ty, &["bsi::ifc::prop::TypeName"])), "type");
+    let own = member(nodes["window"], &["attributes"]);
+    assert_eq!(text(member(own, &["org.example::prop::Mark"])), "W-01");
+    assert_eq!(text(member(own, &[&format!("{value}mark")])), "W-01");
+    let ifc = r#"{"occurrence":{"OverallWidth":1.5}}"#;
+    assert_eq!(canon(member(own, &["ifcxparam::ifc"])), ifc);
+    for elsewhere in ["org.example::prop::Width", "ifcxparam::ref"] {
+        assert!(!has(nodes["window"], elsewhere), "{elsewhere}");
+    }
+    assert!(!has(nodes["type"], "org.example::prop::Mark"));
+    let edge = member(nodes["window"], &["inherits", "windowType"]);
+    assert_eq!(text(edge), "type");
+
+    // Two handles by their generated names, with the slot value's length and one mesh for both. The key
+    // of the material is the steel node, and the mesh, at the default URI, has no edge to it.
+    let mut bodies = Vec::new();
+    for side in ["left", "right"] {
+        let path = text(member(nodes["window"], &["children", side]));
+        assert_eq!(path, identity_uuid(&format!("window/{side}")));
+        let handle = nodes[path];
+        let attributes = member(handle, &["attributes"]);
+        let value = "ifcxparam::value::org.example::hardware.lever-handle::";
+        let held: Vec<String> = (entries(Some(attributes)).into_iter())
+            .filter_map(|(k, v)| Some(format!("{} {}", k.strip_prefix(value)?, canon(v))))
+            .collect();
+        let expected = [
+            "leverLength 0.11",
+            r#"material {"ref":"steel"}"#,
+            "projection 0.065",
+            "roseDiameter 0.052",
+        ];
+        assert_eq!(held, expected);
+        let pinned = text(member(attributes, &["ifcxparam::ref", "digest"]));
+        assert_eq!(pinned, digest(HANDLE.as_bytes()));
+        let body = text(member(handle, &["children", "Body"]));
+        assert!(get(nodes[body], "inherits").is_none());
+        assert_eq!(
+            body,
+            baked_node_path(text(member(
+                attributes,
+                &["ifcxparam::derived", "outputDigest", "Body"],
+            )))
+        );
+        bodies.push(body);
+    }
+    assert_eq!(bodies[0], bodies[1]);
+
+    // The two definitions are embedded, and listed under the project.
+    for document in [window.as_str(), HANDLE] {
+        let digest = digest(document.as_bytes());
+        let name = format!("definition:{}", digest.trim_start_matches("sha256-"));
+        let path = text(member(nodes["project"], &["children", &name]));
+        assert_eq!(path, identity_uuid(&format!("definition/{digest}")));
+        let stored = member(nodes[path], &["attributes", "ifcxparam::definition"]);
+        assert_eq!(text(stored), document);
+    }
+    assert!(get(member(nodes["project"], &["children"]), "Window").is_some());
+}
+
+/// A definition that a node pins without a type node: a supplied mesh, or with `cut` a boolean.
+fn plate(op: &str) -> String {
+    let source = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/plate",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcPlate",
+        "inputs": {{"steel": {{"type": "material", "default": {{"uri": "{STEEL}"}}}}}},
+        "representations": [{{"identifier": "Body", "ops": [{op}]}}]}}"#
+    );
+    let mut meshes = Bundle::default();
+    meshes.meshes.pin(digest(TRIANGLE.as_bytes()));
+    let document = Document::load_with(&source, &meshes);
+    let document = document.unwrap_or_else(|errors| panic!("{errors:?}"));
+    document.canonical().to_string()
+}
+
+const TRIANGLE: &str = r#"{"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1.5,0,0],[0,1,0]]}"#;
+
+fn plate_at(path: &str, plate: &str) -> String {
+    let pin = pin("plate", plate);
+    format!(r#"{{"path": "{path}", "ref": {pin}, "values": {{"steel": {{"ref": "steel"}}}}}}"#)
+}
+
+#[test]
+fn a_supplied_mesh_is_embedded() {
+    let mesh = digest(TRIANGLE.as_bytes());
+    let plate = plate(&format!(
+        r#"{{"id": "m", "op": "mesh", "material": "= steel", "digest": "= \"{mesh}\""}}"#
+    ));
+    let mut bundle = Bundle::of(&[&plate]);
+    bundle.meshes.pin(mesh.clone());
+    bundle
+        .meshes
+        .insert(mesh.clone(), TRIANGLE)
+        .expect("a mesh");
+    let (file, issues) = written("plate", &input("", &plate_at("window", &plate)), &bundle);
+    assert_eq!(codes(&issues), "");
+    let nodes = nodes(&file);
+    let name = format!("mesh:{}", mesh.trim_start_matches("sha256-"));
+    let path = text(member(nodes["project"], &["children", &name]));
+    assert_eq!(path, identity_uuid(&format!("mesh/{mesh}")));
+    let stored = member(nodes[path], &["attributes", "ifcxparam::mesh"]);
+    assert_eq!(text(stored), TRIANGLE);
+    // Without a type node the occurrence holds its pin.
+    assert!(has(nodes["window"], "ifcxparam::ref"));
+    assert!(get(nodes["window"], "inherits").is_none());
+}
+
+/// A failed occurrence has the marker and a pending one nothing; the others are written with their
+/// results.
+#[test]
+fn an_occurrence_without_a_result_is_reported() {
+    let window = window();
+    let block = |id: &str, side: &str| {
+        format!(
+            r#"{{"id": "{id}", "op": "block", "material": "= steel", "x": ["= 0 m", "= {side}"],
+                "y": ["= 0 m", "= {side}"], "z": ["= 0 m", "= {side}"]}}"#
+        )
+    };
+    let plate = plate(&format!(
+        r#"{}, {}, {{"id": "d", "op": "difference", "of": ["a", "b"], "material": "= steel"}}"#,
+        block("a", "2 m"),
+        block("b", "1 m")
+    ));
+    let bundle = Bundle::of(&[&window, HANDLE, &plate]);
+    let types = [
+        window_type("narrow", &window, r#", "width": {"q": "450", "u": "mm"}"#),
+        window_type("type", &window, ""),
+    ];
+    let occurrences = [
+        plate_at("cut", &plate),
+        r#"{"path": "failed", "type": "narrow"}"#.to_string(),
+        r#"{"path": "window", "type": "type"}"#.to_string(),
+    ];
+    let input = input(&types.join(", "), &occurrences.join(", "));
+    let layer = write(&input, &bundle, FileLimits::default(), &mut Spent).expect("written");
+    let file = parse(&layer.json).expect("JSON");
+    let nodes = nodes(&file);
+    let [cut, failed, handle] = layer.issues.as_slice() else {
+        panic!("{}", codes(&layer.issues))
+    };
+    let handle = codes(std::slice::from_ref(handle));
+    assert_eq!(handle, default_body("window/left"));
+    assert_eq!(cut.node.as_deref(), Some("cut"));
+    assert!(cut.diagnostic.pending);
+    assert_eq!(get(&cut.to_json(), "pending"), Some(&Value::Bool(true)));
+    assert_eq!(failed.node.as_deref(), Some("failed"));
+    assert_eq!(failed.diagnostic.check.as_deref(), Some("#/checks/wide"));
+    let marker = member(nodes["failed"], &["attributes", "ifcxparam::stale"]);
+    assert_eq!(
+        canon(marker),
+        r#"{"reason":"checkFailed","status":"failed"}"#
+    );
+    assert!(!has(nodes["cut"], "ifcxparam::stale"));
+    for path in ["cut", "failed"] {
+        assert!(!has(nodes[path], "ifcxparam::derived"), "{path}");
+        assert!(get(nodes[path], "children").is_none(), "{path}");
+    }
+    assert!(has(nodes["window"], "ifcxparam::derived"));
+}
+
+/// The occurrences are evaluated in the order of their paths until a limit or a watchdog stops the run. Those
+/// after it are pending, and written without a result.
+#[test]
+fn a_stopped_run_leaves_the_rest_pending() {
+    let window = window();
+    let block = |id: &str, side: &str| {
+        format!(
+            r#"{{"id": "{id}", "op": "block", "x": ["= 0 m", "= {side}"], "y": ["= 0 m", "= {side}"],
+                "z": ["= 0 m", "= {side}"]}}"#
+        )
+    };
+    let plate = plate(&format!(
+        r#"{}, {}, {{"id": "d", "op": "difference", "of": ["a", "b"], "material": "= steel"}}"#,
+        block("a", "2 m"),
+        block("b", "1 m")
+    ));
+    let bundle = Bundle::of(&[&window, HANDLE, &plate]);
+    let ty = window_type("type", &window, "");
+    let at = |path: &str| format!(r#"{{"path": "{path}", "type": "type"}}"#);
+    let results = |layer: &Layer| -> Vec<String> {
+        let file = parse(&layer.json).expect("JSON");
+        let nodes = nodes(&file);
+        let of_input = ["a", "b", "cut", "window"].into_iter();
+        of_input
+            .filter(|path| {
+                nodes
+                    .get(path)
+                    .is_some_and(|n| has(n, "ifcxparam::derived"))
+            })
+            .map(str::to_string)
+            .collect()
+    };
+    let pending = |layer: &Layer| -> Vec<String> {
+        let issues = layer.issues.iter().filter(|i| i.diagnostic.pending);
+        issues.filter_map(|i| i.node.clone()).collect()
+    };
+
+    // A window and its handle are two instances.
+    let two = input(&ty, &format!("{}, {}", at("b"), at("a")));
+    let limits = FileLimits {
+        instances: 2,
+        ..FileLimits::default()
+    };
+    let layer = write(&two, &bundle, limits, &mut NoKernel).expect("written");
+    assert_eq!(results(&layer), ["a"]);
+    assert_eq!(pending(&layer), ["b"]);
+
+    let spent = Cell::new(false);
+    let cut = input(
+        &ty,
+        &format!("{}, {}", at("window"), plate_at("cut", &plate)),
+    );
+    let watched = Watched(&bundle, &spent);
+    let layer = write(&cut, &watched, FileLimits::default(), &mut Slow(&spent)).expect("written");
+    assert!(results(&layer).is_empty());
+    assert_eq!(pending(&layer), ["cut", "window"]);
+    // Stopped before the first one, nothing is written.
+    let stopped = write(&cut, &watched, FileLimits::default(), &mut NoKernel);
+    assert!(stopped
+        .expect_err("stopped")
+        .iter()
+        .all(|i| i.diagnostic.pending));
+}
+
+/// A definition whose table has the sizes 1 and 2.
+fn sized() -> String {
+    let source = r#"{"form": "source", "kind": "definition", "id": "example.org/test/sized",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcPlate",
+        "manufacturer": "Example Plates Ltd", "uri": "https://example.org/test/sized.json",
+        "inputs": {"size": {"type": "integer", "default": 1}},
+        "tables": {"sizes": {"columns": {"size": {"role": "input"}},
+            "rows": {"S": {"size": 1}, "M": {"size": 2}}}},
+        "representations": [{"identifier": "Body", "ops": [{"id": "a", "op": "block",
+            "x": ["= 0 m", "= size * 1 m"], "y": ["= 0 m", "= 1 m"], "z": ["= 0 m", "= 1 m"]}]}]}"#;
+    let document = Document::load(source);
+    let document = document.unwrap_or_else(|errors| panic!("{errors:?}"));
+    document.canonical().to_string()
+}
+
+/// A type node without a row and without an occurrence still has the values of some row.
+#[test]
+fn the_values_of_a_type_node_are_those_of_a_row() {
+    let sized = sized();
+    let bundle = Bundle::of(&[&sized]);
+    let library = |size: &str| {
+        let pin = pin("sized", &sized);
+        let ty = format!(
+            r#"{{"path": "type", "name": "type", "ref": {pin}, "values": {{"size": {size}}}}}"#
+        );
+        input(&ty, "")
+    };
+    for size in ["1", "2"] {
+        let layer = write(
+            &library(size),
+            &bundle,
+            FileLimits::default(),
+            &mut NoKernel,
+        );
+        assert!(layer.is_ok(), "{size}");
+    }
+    assert_eq!(refused(&library("3"), &bundle), "type rowNoMatch");
+}
+
+#[test]
+fn an_invalid_input_writes_nothing() {
+    let window = window();
+    let bundle = Bundle::of(&[&window, HANDLE]);
+    let ty = window_type("type", &window, "");
+    let one = r#"{"path": "window", "type": "type"}"#;
+    let ok = input(&ty, one);
+    assert!(write(&ok, &bundle, FileLimits::default(), &mut NoKernel).is_ok());
+
+    // The definition, or the one that the slot default names, is not in the bundle.
+    let missing = refused(&ok, &Bundle::of(&[HANDLE]));
+    assert_eq!(missing, "type unresolved");
+    assert!(refused(&ok, &Bundle::of(&[&window])).contains("unresolved"));
+    // A type node's value given again, a value out of range, and one for the occurrences.
+    let own = r#"{"path": "window", "type": "type", "values": {"width": 1.0}}"#;
+    assert_eq!(refused(&input(&ty, own), &bundle), "window typeOverride");
+    let wide = window_type("type", &window, r#", "width": {"q": "3", "u": "m"}"#);
+    assert_eq!(refused(&input(&wide, one), &bundle), "type range");
+    let marked = window_type("type", &window, r#", "mark": "x""#);
+    assert!(refused(&input(&marked, one), &bundle).contains("mark is instance-scoped"));
+    // No node with the material, no descriptor for a property, two nodes at one path.
+    let bare = canon(&ok).replace(WOOD, "https://example.org/other");
+    let bare = json(&bare.replacen("https://example.org/other", WOOD, 1));
+    assert_eq!(refused(&bare, &bundle), "type missingMaterial");
+    // The property is one that only an occurrence has, and none is evaluated here.
+    let bare = without(&ok, &["schemas", "org.example::prop::Mark"]);
+    assert!(refused(&bare, &bundle).ends_with("whose descriptor is missing /schemas"));
+    let none = FileLimits {
+        instances: 0,
+        ..FileLimits::default()
+    };
+    assert!(write(&ok, &bundle, none, &mut NoKernel).is_ok());
+    assert!(write(&bare, &bundle, none, &mut NoKernel).is_err());
+    // A material that is no node, or a node without a material, and an edge to no node.
+    for path in ["stele", "project"] {
+        let other = canon(&ok).replace(
+            &format!(r#""frame":{{"uri":"{WOOD}"}}"#),
+            &format!(r#""frame":{{"ref":"{path}"}}"#),
+        );
+        let found = refused(&json(&other), &bundle);
+        assert_eq!(found, "type missingMaterial", "{path}");
+    }
+    let edge = r#"{"path": "window", "type": "type", "inherits": {"host": "none"}}"#;
+    let expected = "window unsupported: no node none";
+    assert_eq!(refused(&input(&ty, edge), &bundle), expected);
+    let twice = input(&ty, &format!("{one}, {one}"));
+    assert_eq!(
+        refused(&twice, &bundle),
+        "window two nodes have the path window"
+    );
+    // Members that are missing, unknown or the writer's.
+    let nameless = without(&ok, &["header", "id"]);
+    assert_eq!(refused(&nameless, &bundle), "it is missing /header/id");
+    let other = r#"{"path": "window", "type": "none"}"#;
+    let expected = "no type node of /types has this path /occurrences/0/type";
+    assert_eq!(refused(&input(&ty, other), &bundle), expected);
+    let own = r#"{"path": "window", "type": "type", "attributes": {"ifcxparam::ref": {}}}"#;
+    let expected = "the writer writes ifcxparam::ref /occurrences/0/attributes";
+    assert_eq!(refused(&input(&ty, own), &bundle), expected);
+}

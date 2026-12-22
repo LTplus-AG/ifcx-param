@@ -84,8 +84,8 @@ Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
   ([#14459](https://github.com/LTplus-AG/ifc-lite/issues/14459)).
 - **ifc-lite accepts a duplicate member name** in an IFCX file; the last one wins. The rule
   (`duplicateMember`, Annex C item 161) and its cases exist. Owner: ifc-lite 0.5.0.
-- **`childValue` has no implementation**, so
-  [V5](../../spec/value-resolution.md#decisions) has no vectors yet.
+- **`childValue` has no implementation in the crate**, and no vectors
+  ([V5](../../spec/value-resolution.md#decisions)). The example tool `verify.mjs` checks it.
 
 ## Open M1a items
 

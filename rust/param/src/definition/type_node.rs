@@ -307,9 +307,9 @@ pub struct TypeNodes<'d> {
     /// The attributes of every row.
     attributes: BTreeMap<String, Value>,
     /// The members of `ifcxparam::catalog` of every row.
-    fields: BTreeMap<String, Value>,
+    pub(super) fields: BTreeMap<String, Value>,
     /// The values given beside a row for type-scoped inputs, by input id.
-    set: BTreeMap<String, Value>,
+    pub(super) set: BTreeMap<String, Value>,
     /// Those given for instance-scoped inputs, which an occurrence holds.
     own: BTreeMap<String, Value>,
     /// The tables that compare the same inputs, by their place among all: the inline tables, then
@@ -330,7 +330,7 @@ const MAX_MISSED: usize = 32 << 20;
 
 /// What the rows expanded together read once.
 #[derive(Default)]
-struct Read {
+pub(super) struct Read {
     /// What the candidates of slot cells declare.
     candidates: Declared,
     /// The tables of a group no row of which has these values.
@@ -475,7 +475,7 @@ impl Definition {
 
     /// The stored form of `v`, given for input `id` as a flex value is, or as a type node stores it: a
     /// material as `{uri}` or `{ref}`. Or the code of the rule it breaks.
-    fn given(&self, scope: &Scope, id: &str, v: &Value) -> Result<Value, &'static str> {
+    pub(super) fn given(&self, scope: &Scope, id: &str, v: &Value) -> Result<Value, &'static str> {
         let input = self.inputs.get(id).ok_or("undeclaredKey")?;
         match &input.ty {
             _ if *v == Value::Null => Err("nullValue"),
@@ -675,20 +675,7 @@ impl TypeNodes<'_> {
         host: &Host<'_>,
         read: &mut Read,
     ) -> Result<TypeNode, Vec<Diagnostic>> {
-        let lacking: Vec<_> = (["manufacturer", "uri"].into_iter())
-            .filter(|member| !self.fields.contains_key(*member))
-            .map(|member| Diagnostic {
-                pointer: Some(format!("/{member}")),
-                ..fault(
-                    "catalogField",
-                    CATALOG,
-                    format!("a type node needs the {member} of its definition, which has none"),
-                )
-            })
-            .collect();
-        if !lacking.is_empty() {
-            return Err(lacking);
-        }
+        self.publishable()?;
         let Expanded {
             cells,
             accessories,
@@ -710,11 +697,42 @@ impl TypeNodes<'_> {
         if !accessories.is_empty() {
             fields.insert("accessories".to_string(), Value::Object(accessories));
         }
-        attributes.extend(self.attributes.clone());
         for key in [TYPE_NAME, ROW] {
             let id = Value::String(table.index.id(row).to_string());
             attributes.insert(key.to_string(), id);
         }
+        self.complete(fields, attributes, values)
+    }
+
+    /// Whether the definition has what every type node needs of it.
+    fn publishable(&self) -> Result<(), Vec<Diagnostic>> {
+        let lacking: Vec<_> = (["manufacturer", "uri"].into_iter())
+            .filter(|member| !self.fields.contains_key(*member))
+            .map(|member| Diagnostic {
+                pointer: Some(format!("/{member}")),
+                ..fault(
+                    "catalogField",
+                    CATALOG,
+                    format!("a type node needs the {member} of its definition, which has none"),
+                )
+            })
+            .collect();
+        match lacking.is_empty() {
+            true => Ok(()),
+            false => Err(lacking),
+        }
+    }
+
+    /// The type node with the catalog fields `fields`, the attributes `attributes` of its row and the
+    /// values `values`.
+    pub(super) fn complete(
+        &self,
+        fields: BTreeMap<String, Value>,
+        mut attributes: BTreeMap<String, Value>,
+        values: BTreeMap<String, Value>,
+    ) -> Result<TypeNode, Vec<Diagnostic>> {
+        self.publishable()?;
+        attributes.extend(self.attributes.clone());
         attributes.insert(CATALOG.to_string(), Value::Object(fields));
         for (input, v) in &values {
             let kind = match self.def.inputs[input].ty {
@@ -841,7 +859,7 @@ impl TypeNodes<'_> {
     /// (`spec/value-resolution.md`, Tables that check themselves): those of the type node when
     /// `on_type`, or else of an occurrence. Only the groups that compare a value of the row are read;
     /// what the others miss is known.
-    fn check_tables(
+    pub(super) fn check_tables(
         &self,
         values: &BTreeMap<String, Value>,
         on_type: bool,

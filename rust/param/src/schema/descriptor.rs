@@ -53,6 +53,25 @@ pub(crate) fn published() -> &'static Published {
     })
 }
 
+#[cfg(feature = "layer")]
+impl Published {
+    /// The descriptor of a fixed key in the newest version of the core schema that has it.
+    pub(crate) fn core_descriptor(&self, key: &str) -> Option<&Value> {
+        let mut newest = self.core.iter().rev();
+        newest.find_map(|version| version.get_member("schemas")?.get_member(key))
+    }
+
+    /// The descriptor that the newest version gives an input whose type takes `row` of the
+    /// projection.
+    pub(crate) fn input_descriptor(&self, row: &str) -> Option<&Value> {
+        let mut newest = self.generated.iter().rev();
+        newest.find_map(|version| match row {
+            "slot" => version.get_member("slot"),
+            _ => version.get_member("value")?.get_member(row),
+        })
+    }
+}
+
 impl Published {
     /// Compares the descriptor of a fixed key; `None` when no version of the core schema has the
     /// key.

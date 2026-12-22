@@ -58,7 +58,7 @@ const P = {
 };
 const attrs = (data, path) => node(data, path).attributes;
 const record = (data, path) => attrs(data, path)['ifcxparam::derived'];
-const bk = definitionKey(basin.id); const ek = definitionKey(elbow.id); const hk = definitionKey(handle.id);
+const bk = definitionKey(basin.id); const ek = definitionKey(elbow.id);
 const storedValues = (a, key) => Object.fromEntries(Object.entries(a).flatMap(([k, v]) => {
   const p = parseInputKey(k);
   return p && p.kind !== 'bind' && p.key === key ? [[p.id, v]] : [];
@@ -466,7 +466,9 @@ const B5 = storedValues(attrs(catalog, P.b500), bk);
 const E = storedValues(attrs(catalog, P.elbowType), ek);
 const profile = { representations: ['Body', 'Clearance'] };
 const dimsEval = digestOf(packageEvaluationProjection(dims));
-// `useSite` names the use that produced a generated child, whose context always states handedness.
+// `useSite` names the use that produced a generated child, whose context always states handedness. Its `given`
+// are the values the use site gives, never the keys the child stores, and `root` is the instance that holds the use,
+// or with `a/b` the one that holds the use `a`, whose child holds the use `b`.
 // `bakeProfile` is the project's, stated where the preimage, which has the effective profile of
 // `doc`, does not show what a definition below it declares.
 const sourceCase = (name, doc, opts) => ({
@@ -474,6 +476,7 @@ const sourceCase = (name, doc, opts) => ({
   definition: pin(doc),
   ...([pairVersions, pairSame, pairRepin].includes(doc) ? { documentDigest: sha(jcs(doc)) } : {}),
   ...(opts.useSite ? { useSite: opts.useSite } : {}),
+  ...(opts.root ? { root: { definition: pin(opts.root.doc), given: opts.root.given } } : {}),
   ...(opts.context ? { context: opts.context } : {}),
   ...(opts.cuts ? { cuts: opts.cuts } : {}),
   ...(opts.base !== undefined ? { base: opts.base } : {}),
@@ -486,7 +489,25 @@ const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile,
 const evalOf = (d) => digestOf(evaluationProjection(d));
 // The holder with its frame slot set on the instance.
 const holderOpts = (b, braced) => ({ values: { frame: framed(b, braced) }, profile, uses: { mount: evalOf(frame), ...(braced && { 'mount/brace': evalOf(b) }) }, documents: candidates });
-const sash1 = attrs(casement, P.sash1);
+// A definition that places the handle through a slot whose default sets a length, and by `ref` with its own
+// material bound: the first handle is left at its default material.
+const latch = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/latch', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: { finish: { type: 'material', default: { uri: 'https://example.org/material/brass' } },
+    lever: { type: slotType('IfcDiscreteAccessory'), default: { ...ref(handle), values: { leverLength: { q: '110', u: 'mm' } } } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'handle', op: 'use', slot: 'lever', shared: true },
+    { id: 'bound', op: 'use', shared: true, ref: ref(handle), values: { material: '= finish' } }] }],
+}).doc;
+const FINISH = { finish: { ref: 'material-brass' } };
+const leverKey = (values) => ({ ...FINISH, lever: { ...ref(handle), values } });
+const latchCase = (name, given) => sourceCase(name, latch, { values: given, profile: { representations: ['Body'] }, uses: { handle: evalOf(handle), bound: evalOf(handle) } });
+const latchChild = (name, useSite, values, given = FINISH, doc = latch) => sourceCase(name, handle,
+  { values, profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite, root: { doc, given } });
+// A definition that places the latch and sets nothing, so the latch passes its own default URI on to the handle it binds.
+const rack = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/rack', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: {}, representations: [{ identifier: 'Body', ops: [{ id: 'latch', op: 'use', shared: true, ref: ref(latch) }] }],
+}).doc;
 // A metadata-only patch release of the elbow, its `dims` table repinned to the package release. As
 // in the handle 1.0.0 and 1.0.1 cases, the root version is dropped and the package pin is reduced
 // to its id.
@@ -549,6 +570,8 @@ documents.push(
   docCase('mesh cover', jcs(meshCover)),
   docCase('mesh shared cover', jcs(meshSharedCover)),
   docCase('nested elbow', jcs(bend)),
+  docCase('a handle through a slot and by ref', jcs(latch)),
+  docCase('a use of that definition, which sets nothing', jcs(rack)),
   docCase('a nested enum input', jcs(flap)),
   docCase('a nested enum input bound to an enum of the parent', jcs(wicket)),
   docCase('repinned elbow', jcs(elbowDims101)),
@@ -609,7 +632,13 @@ const source = [
   ...PAIRED.map(([name, d, uses, asked]) => sourceCase(name, d, { values: {}, profile: asked, stated: true, uses: mapValues(uses, evalOf) })),
   sourceCase('a nested enum input bound to an enum of the parent', wicket, { values: { side: 'right' }, profile: { representations: ['Body'] }, uses: { leaf: evalOf(flap) } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
-    { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
+    { values: { projection: 0.065 }, profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
+  latchCase('a slot default that sets a length', FINISH),
+  latchCase('a slot key that sets the length of the slot default', leverKey({ leverLength: 0.11 })),
+  latchChild('generated child at its default material, the length from a slot default', 'handle', { leverLength: 0.11 }),
+  latchChild('generated child whose slot value names a material node', 'handle', { leverLength: 0.11, material: { ref: 'material-steel' } }, leverKey({ leverLength: 0.11, material: { ref: 'material-steel' } })),
+  latchChild('generated child whose material the use binds', 'bound', { material: { ref: 'material-brass' } }),
+  latchChild('generated child whose use binds a material that is at its own default', 'latch/bound', { material: latch.inputs.finish.default }, {}, rack),
 ];
 
 // outputDigest: the composed own attributes without the marker, and the node's own inherits.
@@ -793,6 +822,13 @@ const scenarios = [
   { name: 'a nested slot candidate in an untaken branch (H6)', compare: [
     ['sourceHash', 'holder, a slot value with a nested bracket 1.0.0', 'holder, a slot value with a nested bracket 2.0.0, a default changed', 'same'],
     ['bodyKey', 'holder Body, nested bracket 1.0.0', 'holder Body, nested bracket 2.0.0, a default changed', 'differ'],
+  ] },
+  { name: 'a slot default and the same slot value as a key', compare: [
+    ['sourceHash', 'a slot default that sets a length', 'a slot key that sets the length of the slot default', 'same'],
+  ] },
+  { name: 'a default material and a material node at a use site (V5)', compare: [
+    ['sourceHash', 'generated child at its default material, the length from a slot default', 'generated child whose slot value names a material node', 'differ'],
+    ['sourceHash', 'generated child whose material the use binds', 'generated child whose use binds a material that is at its own default', 'differ'],
   ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
@@ -1110,7 +1146,7 @@ function carrierCheck() {
   ok(isDeepStrictEqual(uriReports, { [URI_MATERIAL]: [['Body', handle.inputs.material.default.uri]] }), `the partition reports the default URI material: ${JSON.stringify(uriReports)}`);
   const { validate } = load();
   for (const d of [projection, projection101, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101,
-    bracket, bracket101, bracket200, frame, holder]) {
+    bracket, bracket101, bracket200, frame, holder, latch, rack]) {
     ok(validate(d), `synthetic document ${d.id}@${d.version} passes the wire schemas: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
   }
 }

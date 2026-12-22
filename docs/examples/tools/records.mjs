@@ -111,6 +111,10 @@ export function slotSource(s, emptyValues = false) {
   if (values !== undefined) out.values = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, isSlotValue(v) ? slotSource(v, emptyValues) : v]));
   return out;
 }
+// A literal of a definition in stored form (spec-sketch.md, Stored values), each member of the `values` of
+// a slot value included.
+export const stored = (lit) => (!isSlotValue(lit) ? si(lit)
+  : { ...lit, ...(lit.values && { values: Object.fromEntries(Object.entries(lit.values).map(([k, v]) => [k, si(v)])) }) });
 // Evaluation digest: metadata removed only at schema-defined locations, every `label` and
 // `description` member included, and every pin reduced to its id.
 export function evaluationProjection(doc) {
@@ -182,14 +186,15 @@ export function bakedNode(attributes, inherits) {
 }
 // Normalised input values for sourceHash: every declared input after defaults, a material as its
 // node path, a slot as its unpinned definition and values with every nested pin reduced, an unset
-// optional of any type as null. A material without a node is its default URI (V5).
+// optional of any type as null. A default is in its stored form, the values of a slot default included.
+// A material that a use site or a flex case leaves unset, or gets as `{uri}`, is its URI (V5).
 export function normValues(doc, given) {
   const out = {};
   for (const [id, inp] of Object.entries(doc.inputs)) {
     const v = own(given, id);
-    if (inp.type === 'material') out[id] = v?.ref ?? inp.default?.uri ?? null;
-    else if (inp.type.slot) { const slot = v ?? inp.default; out[id] = slot ? slotSource(slot, true) : null; }
-    else out[id] = v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null);
+    if (inp.type === 'material') out[id] = v?.ref ?? v?.uri ?? inp.default?.uri ?? null;
+    else if (inp.type.slot) { const slot = v ?? (inp.default && stored(inp.default)); out[id] = slot ? slotSource(slot, true) : null; }
+    else out[id] = v !== undefined && v !== null ? v : (inp.default !== undefined ? stored(inp.default) : null);
   }
   return out;
 }
