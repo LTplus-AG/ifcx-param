@@ -53,7 +53,7 @@ DEALINGS IN THE SOFTWARE.
 
 ## Stock schemas
 
-The module also holds the descriptors of the `bsi::` and `usd::` keys that buildingSMART publishes on
+The module also holds five short descriptors of `bsi::` and `usd::` keys that buildingSMART publishes on
 ifcx.dev (`rust/param/src/schema/stock.json`), and `write_layer` copies those a file uses into it. The `bsi::`
 ones come from files by buildingSMART International, the `usd::` ones from a file that names OpenUSD as its author.
 
