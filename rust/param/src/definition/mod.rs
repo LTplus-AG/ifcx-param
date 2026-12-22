@@ -47,11 +47,10 @@
 //!
 //! An `ifc` attribute outside the definition `class`'s settable-attribute allowlist is a load
 //! error, and so is a literal enumeration value that is not a member in a schema that covers the
-//! class (`spec/settable-attributes.md`, rules 4 and 6; which schema is provisional, open item
-//! 7), and a value that is not of the attribute's value kind (decision 2). A computed value that is
-//! not a member is the evaluation error `ifcEnumeration`. An `IfcPositiveLengthMeasure` of zero or
-//! below is `ifcBound`: a load error for a literal, an evaluation error for a computed value
-//! (decision 3).
+//! class (`spec/settable-attributes.md`, rules 4 and 6 and decision 7), and a value that is not of
+//! the attribute's value kind (decision 2). A computed value that is not a member is the evaluation
+//! error `ifcEnumeration`. An `IfcPositiveLengthMeasure` of zero or below is `ifcBound`: a load
+//! error for a literal, an evaluation error for a computed value (decision 3).
 
 mod bake;
 mod body_key;
@@ -2419,7 +2418,7 @@ impl Loader<'_> {
     }
 
     /// Reports the `displayUnit` `stated` of a value at `path` that is no quantity or has another
-    /// dimension (`spec/types-numerics.md`, The unit a value is shown in; provisional, Annex C item
+    /// dimension (`spec/types-numerics.md`, The unit a value is shown in; Annex C item
     /// 198). The schema's check reports one that is no unit.
     fn display_unit(&mut self, stated: Option<&Value>, ty: &Type, path: &str) {
         let Some(Value::String(u)) = stated else {
@@ -3240,7 +3239,7 @@ impl Loader<'_> {
                 "phases" => Some(Type::Integer),
                 "crossSection" => Some(Type::Quantity(dimension(AREA))),
                 // A list of URIs: every element must type as a string, checked below. Whether
-                // each is a URI is not checked (provisional).
+                // each is a URI is not checked in v1.0 (Annex C item 199).
                 "connectionTypes" => None,
                 _ => continue,
             };

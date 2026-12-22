@@ -256,7 +256,7 @@ impl ErrorCode {
     /// a definition's expressions or declarations: each limit code ([`ErrorCode::TooDeep`],
     /// [`ErrorCode::PowLimit`], [`ErrorCode::DigitsLimit`], [`ErrorCode::UnitNamesLimit`],
     /// [`ErrorCode::ExponentLimit`]) is its `limit` code, and every other code but
-    /// [`ErrorCode::NoTextForm`] is `load`, which the registry keeps provisional (open item E2).
+    /// [`ErrorCode::NoTextForm`] is `load` (Annex C item 92).
     /// `None` for `NoTextForm`, a printer error.
     /// Document JSON errors map through
     /// [`JcsError::registry_code`](crate::jcs::JcsError::registry_code).

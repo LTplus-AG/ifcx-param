@@ -177,8 +177,7 @@ impl JcsError {
 
     /// The code of the spec's error-code registry (`spec/error-codes.md`) when the error is met
     /// while loading a document: nesting is `limitJsonDepth`, since both limits exceed
-    /// [`MAX_DOCUMENT_DEPTH`], and every other error `load`, which the registry keeps provisional
-    /// (open item E2).
+    /// [`MAX_DOCUMENT_DEPTH`], and every other error `load` (Annex C item 92).
     pub fn registry_code(&self) -> &'static str {
         match self {
             Self::TooDeep { .. } => "limitJsonDepth",

@@ -1,6 +1,6 @@
 ---
-status: draft
-date: 2026-12-04
+status: accepted
+date: 2026-12-23
 decision-makers: Louis Trümpler
 ---
 
@@ -46,8 +46,8 @@ and boundary vectors cover the limits whose cases fit in a vector file
   Amended 2026-12-07 (maintainer): a digest chosen by value that is not on the pin list is
   `meshUnresolved` too, checked at step 6, and only the instance that places the mesh is not
   evaluable; a literal digest not on the list, even in an untaken branch, is `notPinned` at load (item 51). A *per-file limit* that is exceeded leaves the remaining
-  instances, the one being evaluated included, **pending**. The draft proposes a conformance
-  case for each semantic counter. Which instances are pending after a per-file limit depends
+  instances, the one being evaluated included, **pending**. Each semantic counter gets a
+  conformance case. Which instances are pending after a per-file limit depends
   on evaluation order, so those limits are tested at file level only ([Annex C](../spec-sketch.md#annex-c-open-items) item 64).
   Amended 2026-12-07 (maintainer): top-level instances evaluate in node path order, so the pending
   set is reproducible; generated children keep their evaluation order, index order for a `repeat`, and count towards the per-file instance limit; a shared child's

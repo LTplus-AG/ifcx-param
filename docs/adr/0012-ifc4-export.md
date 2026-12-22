@@ -1,6 +1,6 @@
 ---
-status: draft
-date: 2026-12-04
+status: accepted
+date: 2026-12-23
 decision-makers: Louis Trümpler
 ---
 
@@ -41,7 +41,7 @@ per row, is in [export-ifc4.md](../export-ifc4.md). In summary:
 | Openings (v1.1) | Host from its uncut `BodyBase`; `IfcOpeningElement`, `IfcRelVoidsElement`, `IfcRelFillsElement` ([hosted openings](../export-ifc4.md#hosted-openings-v11-direction)) | same |
 | Ports | `IfcDistributionPort` via `IfcRelNests` ([ports](../export-ifc4.md#ports)) | occurrence ports only |
 | Identity | node paths and keyed role GlobalIds ([identity](../export-ifc4.md#identity), [0010](0010-composition-iteration-and-generated-identity.md)) | same |
-| Representations | Subcontexts per `targetView` ([0016](0016-2d-symbols-and-representations.md)); `Clearance` envelopes kept | the proposed profile drops `Clearance` and reports the loss |
+| Representations | Subcontexts per `targetView` ([0016](0016-2d-symbols-and-representations.md)); `Clearance` envelopes kept | the profile drops `Clearance` and reports the loss |
 
 The attributes `ifcxparam::ifc` may set on each type entity and occurrence are a closed per-class
 list read from the IFC4 ADD2 TC1 and IFC4.3 ADD2 schemas

@@ -1,6 +1,6 @@
 ---
-status: draft
-date: 2026-12-04
+status: accepted
+date: 2026-12-23
 decision-makers: Louis Trümpler
 ---
 
@@ -89,9 +89,8 @@ parity case there, though ifc-lite's void router calls it. The ifc-lite adapter
 
 ### Consequences
 
-* The proposed exporter maps supported extrusions to `IfcExtrudedAreaSolid`
-  and can use stored meshes for other bodies under its export rules
-  ([0012](0012-ifc4-export.md)).
+* An evaluating exporter may write supported extrusions as `IfcExtrudedAreaSolid`; one that works
+  from baked data writes the stored meshes ([0012](0012-ifc4-export.md)).
 * The record schema is independent of any one kernel.
 * The record schema does not wait on IFCX; only the stored mesh does.
 * ifcx-param owns a record schema that may diverge from what IFC5 adopts.

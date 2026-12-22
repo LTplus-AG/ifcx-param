@@ -1,6 +1,6 @@
 ---
-status: draft
-date: 2026-12-04
+status: accepted
+date: 2026-12-23
 decision-makers: Louis Trümpler
 ---
 
@@ -74,11 +74,9 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   comparison (this reader re-evaluated and matched within its own tolerance). The third is
   never stored. No hash says how geometry was made, who made it, that it is current or that
   it may be reused.
-* **Booleans.** From v1.1, voids are proposed to overshoot the host by at least 1 mm per face that
-  would otherwise be coplanar with a host face, checked against the host's declared thickness. The
-  rule and its consequence are not yet in the sketch's
-  [Hosts and cutting](../spec-sketch.md#hosts-and-cutting).
-  Amended 2026-12-07 (maintainer): the 1 mm rule is adopted from v1.1 as a load-time lint plus an
+* **Booleans.** From v1.1, voids overshoot the host by at least 1 mm per face that
+  would otherwise be coplanar with a host face, checked against the host's declared thickness.
+  Decided 2026-12-07 (maintainer): the rule is a load-time lint plus an
   evaluation error (Annex C item 62), specified in M2.
 * **Degraded booleans.** Decided on 2026-12-07: a boolean known to be degraded never gives a silent
   result ([Geometry calls](../../spec/ops.md#geometry-calls)). One case ifc-lite does not detect is
