@@ -1547,6 +1547,10 @@ mod hashes {
             ("type", Shape::Any),
             ("occurrence", Shape::Any),
             ("given", Shape::Any),
+            (
+                "bakeProfile",
+                Shape::Object(&[("representations", NAMES)], &["representations"]),
+            ),
             ("useSite", Shape::Str),
             ("documentDigest", Shape::Str),
             ("context", Shape::Any),
@@ -1925,8 +1929,8 @@ mod hashes {
         Ok(Outcome::Pass)
     }
 
-    /// The definition evaluated with the case's `given` values under the bake profile its
-    /// preimage states must give its preimage, each `use` resolved by its digest; the
+    /// The definition evaluated with the case's `given` values under the case's bake profile, or
+    /// the one its preimage states, must give its preimage, each `use` resolved by its digest; the
     /// evaluation, once preimage and digest match, or the outcome of a case that waits.
     fn source_evaluation(
         ctx: &Ctx,
@@ -1953,7 +1957,9 @@ mod hashes {
             }
         }
         let eval_ctx = case_context(case)?;
-        let bake = get(pre, "bakeProfile");
+        // The preimage states the effective profile of the root definition. A definition below it
+        // may declare more of the project's, which the case then states.
+        let bake = get(case, "bakeProfile").or(get(pre, "bakeProfile"));
         let key = document_key(ctx, case, pin)?;
         let eval = match evaluate_case(ctx, key, get(case, "given"), bake, Some(&eval_ctx))? {
             Ok(eval) => eval,

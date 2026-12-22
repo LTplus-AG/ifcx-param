@@ -309,6 +309,17 @@ const cases = [
     ['a material', 'caught', { material: 'https://example.org/m' }, /\/values\/material valueType/],
   ].map(([what, want, values, note]) => [`casement: a slot default whose values hold ${what}`, want, (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => { d.inputs.handleModel.default.values = values; }); restamp(f, { source: true }); }, note]),
+  ...[
+    ['sets an input a use of the slot binds', (d) => { d.inputs.handleModel.default.values = { projection: { q: '65', u: 'mm' } }; }, /: \/values\/projection slotBound$/],
+    ['sets an input a use in an untaken branch binds, and to a value of another type', (d) => { d.inputs.handleModel.default.values = { leverLength: 1 };
+      d.representations[0].ops.push({ id: 'g', op: 'group', when: { op: 'lit', args: [false] }, ops: [{ id: 'spare', op: 'use', slot: 'handleModel', values: { leverLength: { op: 'lit', args: [0.1, { m: 1 }] } } }] }); }, /: \/values\/leverLength slotBound$/],
+    ['breaks several rules, reported in the order of the input ids', (d) => { d.inputs.handleModel.default.values = { zeta: 1, projection: { q: '65', u: 'mm' }, leverLength: 1, alpha: 1 }; },
+      /: \/values\/alpha undeclaredKey, \/values\/leverLength valueType, \/values\/projection slotBound, \/values\/zeta undeclaredKey$/],
+    ['names a candidate of another class, which lacks an input too', (d) => { Object.assign(d.inputs.handleModel.type.slot, { class: 'IfcMember', requires: { inputs: { depth: 'length' } } }); }, /: slotClass$/],
+    ['names a candidate without a required input', (d) => { d.inputs.handleModel.type.slot.requires.inputs.depth = 'length'; }, /: slotRequires$/],
+    ['names a candidate whose input has another type than required', (d) => { d.inputs.handleModel.type.slot.requires.inputs.projection = 'angle'; }, /: slotRequires$/],
+    ['names a candidate without a required port', (d) => { d.inputs.handleModel.type.slot.requires.ports = ['supply']; }, /: slotRequires$/],
+  ].map(([what, edit, note]) => [`casement: a slot default that ${what}`, 'caught', (f) => { editDoc(f, 'example.org/windows/casement', edit); restamp(f, { source: true }); }, note]),
   ['casement: unchanged', 'ignored', () => {}],
 ].map(([name, want, edit, note]) => [name, want, edit, note, casement]));
 
@@ -874,6 +885,11 @@ const direct = [
   ['a step of zero or below is a load error', () =>
     [{ q: '0', u: 'mm' }, { q: '-10', u: 'mm' }, 0].every((step) => throws(() => lowered({ inputs: { w: { type: 'length', default: len('1'), step } } })))
     && lowered({ inputs: { w: { type: 'length', default: len('1'), step: { q: '10', u: 'mm' } } } }).inputs.w.step.q === '10'],
+  ['a default, range bound or step past the largest finite double in SI is a load error', () => {
+    const bar = (zeros) => ({ q: `2${'0'.repeat(zeros)}`, u: 'bar' });
+    const doc = (members) => ({ inputs: { p: { type: 'pressure', optional: true, ...members } } });
+    return [{ default: bar(303) }, { range: [bar(0), bar(303)] }, { step: bar(303) }].every((m) => rejects(doc(m), /is not a literal of the input's type/))
+      && lowered(doc({ default: bar(302) })).inputs.p.default.u === 'bar'; }],
   ['a cell of an input column takes the units of its input\'s own literals; a lookup cell takes every unit', () => {
     const inputs = { p: { type: 'pressure', default: { q: '1', u: 'bar' } }, f: { type: 'volumetricFlow', default: { q: '1', u: 'l/s' } },
       r: { type: 'dimensionless', default: { q: '0.35', u: '1' } }, w: { type: 'length', default: len('1') } };

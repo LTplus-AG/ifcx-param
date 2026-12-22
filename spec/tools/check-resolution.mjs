@@ -11,6 +11,8 @@
 //    expected diagnostic is in error-codes.md.
 // 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
 //    of the example evaluator, and gives exactly its `expect`.
+// 4. For each `dependencies` case of the hashes.json beside the vectors file that lists supplied
+//    meshes, the same resolver resolves exactly those (hashes-records.md, dependencies).
 // It covers the ops the vectors use (block, extrude or revolve of a rectangle or circle, mesh,
 // difference, union, group, switch, repeat, use), a solid's material and inline tables; anything else is reported as
 // unsupported. A supplied mesh resolves from the file's `pins` and `meshes` only. Exits 1 on any failure.
@@ -124,7 +126,7 @@ class NotEvaluable extends Failure {}
 class Unsupported extends Error {}
 const unsupported = (what) => { throw new Unsupported(what); };
 const sorted = (o) => Object.keys(o || {}).sort();
-const PROFILE = ['Body'];
+let PROFILE = ['Body'];
 // {"real": "<decimal>"} to its double, anywhere in a value. A bare number must be a safe integer.
 const unwrap = (x) => {
   if (typeof x === 'number' && !Number.isSafeInteger(x)) throw new Error(`bare number ${x}: write {"real": "<decimal>"}`);
@@ -208,7 +210,9 @@ function compose(nodes, name, depth = 0) {
 }
 
 // Step 6 and the outputs, in the canonical order (evaluation.md). ctx: {doc, E, site, locals,
-// repeatKeys, values, uses, holders, fate, nodes}.
+// repeatKeys, values, uses, holders, fate, nodes, meshes, recorded}. `meshes` takes the digest of each
+// supplied mesh resolved for the record of the instance, or of the shared child, that lists it, and
+// `recorded` is false below a hidden shared `use`, where no child has a record (Annex C item 131).
 const STRUCTURAL = new Set(['id', 'op', 'of', 'emit', 'part', 'kind', 'when', 'label', 'description', 'ref', 'slot', 'shared', 'index', 'keyKind', 'max', 'class', 'style', 'closed']);
 const fp = (ctx, ptr) => `${ctx.site}#${ptr}`;
 function evalAt(ctx, node, ptr) {
@@ -361,6 +365,7 @@ function walkOp(ctx, op, ptr) {
       if (m === 'digest' && !(typeof v[m] === 'string' && DIGEST.test(v[m]))) fail(ctx, 'meshDigest', p);
       // Then the pin list and the bytes, at `digest` (evaluation.md, Canonical order).
       if (m === 'digest' && !resolves(v[m])) throw new NotEvaluable({ kind: 'load', code: 'meshUnresolved', path: fp(ctx, p) });
+      if (m === 'digest') ctx.meshes.add(v[m]);
     }
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
@@ -480,7 +485,8 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, baked: { children: op.shared === true ? [] : ctx.baked.children } };
+  const recorded = ctx.recorded && (op.shared !== true || ctx.fate === 'drawn');
+  const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, recorded, meshes: op.shared === true && recorded ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children } };
   if (op.shared === true && ctx.fate === 'drawn') ctx.baked.children.push(sub.baked);
   const { failure } = runChecks(sub);
   if (failure) throw failure;
@@ -493,7 +499,7 @@ function expandUse(ctx, op, ptr) {
 }
 // Steps 5 and 6, the outputs and `meshDifference` of step 7 for resolved root values.
 function evaluateRoot(doc, vals, holders, result) {
-  const ctx = { doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', baked: { children: [] } };
+  const ctx = { doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', recorded: true, meshes: new Set(), baked: { children: [] } };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;
@@ -502,6 +508,7 @@ function evaluateRoot(doc, vals, holders, result) {
   const cut = meshDifference(ctx.baked);
   if (cut) throw new Failure({ kind: 'evaluation', code: 'meshDifference', path: cut });
   result.uses = ctx.uses;
+  result.meshes = [...ctx.meshes].sort();
 }
 
 // Value resolution of an occurrence (value-resolution.md), then evaluation.
@@ -707,6 +714,28 @@ for (const c of bundle.cases) {
   if (want.status === 'current' || want.values !== undefined) ok(isDeepStrictEqual(got.values, want.values), `${name}: values ${jcs(got.values)}`);
   if (want.status === 'current') ok(isDeepStrictEqual(got.uses, want.uses ?? {}), `${name}: uses ${jcs(got.uses)}`);
   if (want.checks !== undefined) ok(isDeepStrictEqual(got.checks, want.checks), `${name}: checks ${jcs(got.checks)}`);
+}
+
+// The lists of supplied meshes in hashes.json. Its documents are canonical and name each other by
+// digest; those a case reads, and its meshes, stand in for the ones of this file.
+const hashes = JSON.parse(readFileSync(resolve(dirname(VECTORS), 'hashes.json'), 'utf8'));
+for (const { digest, bytes } of hashes.meshes) if (bytes !== undefined) { PINS.add(digest); MESHES[digest] = bytes; }
+const listing = hashes.dependencies.filter((c) => c.dependencies.meshes);
+ok(listing.some((c) => Object.keys(c.dependencies.uses).length), 'hashes.json: a dependencies case lists supplied meshes and has a use');
+// The document of `digest`, with every definition a pin in it names, at any depth, put in `defs`.
+const withPins = (digest) => {
+  const doc = JSON.parse(hashes.documents.find((c) => c.digest === digest).text);
+  defs[`${doc.id}@${doc.version}`] = doc;
+  JSON.stringify(doc, (_, x) => { if (typeof x?.definition === 'string' && x.digest) withPins(x.digest); return x; });
+  return doc;
+};
+for (const { name, source, dependencies: { definition, meshes } } of listing) {
+  const root = withPins(definition);
+  const { given, preimage, bakeProfile = preimage.bakeProfile } = hashes.sourceHash.find((c) => c.name === source);
+  PROFILE = ['Body', ...bakeProfile.representations];
+  const vals = Object.fromEntries(Object.entries(root.inputs).map(([id, inp]) => [id, own(given, id) ?? literal(inp, inp.default)]));
+  const got = evaluateInstance(root, vals, [], {});
+  ok(got.status === 'current' && isDeepStrictEqual(got.meshes, meshes), `hashes.json dependencies "${name}": meshes ${jcs(got.meshes ?? got)}`);
 }
 console.log(`${checks} checks, ${failures} failures, ${bundle.cases.length} cases`);
 process.exit(failures ? 1 : 0);

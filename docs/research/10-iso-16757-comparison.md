@@ -21,8 +21,8 @@ it.
   has the same structure with invented names and values.
 - **3 of the MSA's 8 script functions fit the expression language and were run** (209 of 593
   script lines). 4 compute pressure and flow-noise data from an operating airflow, with a natural
-  logarithm and octave-band arrays; ifcx-param v1.0 cannot declare the value types they need, has
-  no logarithm, and has no operating-point input. 1, insertion loss by table interpolation, was not
+  logarithm and octave-band arrays; ifcx-param v1.0 has no list-valued derived value, no logarithm,
+  no decibel unit and no operating-point input. 1, insertion loss by table interpolation, was not
   tried.
 - **The envelope mapping is confirmed for 3 space types, corrected for 1, and its gap confirmed for
   1** (placement and transportation). The overall space is
@@ -136,10 +136,11 @@ These come before any language detail is frozen.
    **Corrected 2026-12-18**: a port may now state a `height`, and `size` is then its width. A
    `height` without a `size` is a load error ([Ports](../spec-sketch.md#ports)).
 2. **L2, operating-point properties.** Pressure drop, flow noise and octave-band levels depend on
-   the airflow at the duty point, which is neither a product input nor context. Volume flow and
-   pressure cannot be declared as value types (item 65), there is no logarithm, no list-valued
-   derived value in v1.0, and `lookup` interpolates nothing (Annex C item 79). ISO 16757-4 calls
-   these "dynamic properties" (ISO 16757-5 preview, introduction).
+   the airflow at the duty point, which is neither a product input nor context. There is no
+   logarithm, no list-valued derived value in v1.0, and `lookup` interpolates nothing (Annex C
+   item 79). ISO 16757-4 calls these "dynamic properties" (ISO 16757-5 preview, introduction).
+   **Corrected 2026-12-22**: volume flow and pressure are now value types, `volumetricFlow` and
+   `pressure` (Annex C item 65).
 3. **L3, computed article numbers.** VDI `TGA_810` and ISO 16757-5 clause 6.10 ("part numbers in IFC
    tables or created by scripts") compute the article number from the selected values.
    `concat` and `format` can build the string, as the example does, but an `article` is a catalog

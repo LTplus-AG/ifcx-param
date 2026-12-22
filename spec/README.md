@@ -75,8 +75,9 @@ node tools/hashes.mjs           # checks
 node tools/hashes.mjs --write   # regenerates vectors/hashes.json and vectors/records.json
 ```
 
-`tools/check-resolution.mjs` runs the [resolution vectors](evaluation.md#vectors). From this
-directory, after `npm ci`:
+`tools/check-resolution.mjs` runs the [resolution vectors](evaluation.md#vectors), and builds the
+lists of supplied meshes in `vectors/hashes.json` with the same resolver. From this directory, after
+`npm ci`:
 
 ```sh
 node tools/check-resolution.mjs ../docs/examples vectors/resolution.json

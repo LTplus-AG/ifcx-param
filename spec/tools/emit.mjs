@@ -4,14 +4,15 @@
 
 // Reference computation for spec/hashes-records.md: the procedural records of one evaluation,
 // the material partition into baked children, and the body key preimage. It covers the ops the
-// worked examples use (block, extrude, revolve, difference, union, group, switch, repeat, the
+// worked examples use (block, extrude, revolve, mesh, difference, union, group, switch, repeat, the
 // profiles, envelopes) and throws on any other, so a vector can never rest on a rule this file does not implement.
+// A `use` it follows only for the list of supplied meshes.
 
 import { isDeepStrictEqual } from 'node:util';
 import { evaluator, consumedIds, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
 import { profileLoops, profileFrame } from './geometry.mjs';
 
-const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve', difference: 'boolean', union: 'boolean' };
+const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve', mesh: 'mesh', difference: 'boolean', union: 'boolean' };
 const PROFILES = {
   rectangle: ['x', 'y'], rectangleHollow: ['x', 'y', 'wall'], circle: ['radius'], circleHollow: ['radius', 'wall'],
 };
@@ -65,6 +66,7 @@ function solidRecord(op, path, frames, ev, values, doc) {
   if (!kind) throw new Error(`no record for op ${op.op}`);
   const r = { record: kind, path, frames: withAt(op, frames, ev) };
   if (kind === 'boolean') r.operation = op.op;
+  else if (kind === 'mesh') r.digest = ev(op.digest);
   else if (op.op === 'block') r.block = { x: ev(op.x), y: ev(op.y), z: ev(op.z) };
   else if (op.op === 'extrude') { r.profile = profileRecord(op.profile, ev); r.depth = ev(op.depth); }
   else { r.profile = profileRecord(op.profile, ev); r.angle = ev(op.angle); }
@@ -74,15 +76,16 @@ function solidRecord(op, path, frames, ev, values, doc) {
 // What evaluating `ops`, a list of [op, path], reaches, as a tree: for each op whose `when` holds,
 // {op, scope} with its `record`, or for an op that expands others the `frames` it puts its ops in and
 // their nodes `kids`. `scope` maps the ids an `of` there can name to their nodes: one map per entry,
-// per `switch` case taken and per `repeat` iteration (O2).
-function walk(ops, { frames, ev, evWith, locals, scope }, doc, values) {
+// per `switch` case taken and per `repeat` iteration (O2). `use(op, ev)`, where given, gives what the
+// node of a `use` holds as `nested`; without it a `use` throws.
+function walk(ops, { frames, ev, evWith, locals, scope, use }, doc, values) {
   const nodes = [];
   for (const [op, path] of ops) {
     if (op.when !== undefined && ev(op.when) !== true) continue;
     const node = { op, path: `#${path}`, scope };
     // The nodes of a member, one op or a list, inside this op's frame.
     const inside = (x, p, more = {}) => walk(Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]],
-      { frames: node.frames, ev, evWith, locals, scope, ...more }, doc, values);
+      { frames: node.frames, ev, evWith, locals, scope, use, ...more }, doc, values);
     if (['group', 'switch', 'repeat'].includes(op.op)) {
       node.frames = withAt(op, frames, ev); node.kids = [];
     }
@@ -97,7 +100,8 @@ function walk(ops, { frames, ev, evWith, locals, scope }, doc, values) {
         const bound = { ...locals, [op.index]: i };
         node.kids.push(...inside(op.body, `${path}/body`, { scope: new Map(), locals: bound, ev: (n) => evWith(bound, n) }));
       }
-    } else node.record = solidRecord(op, node.path, frames, ev, values, doc);
+    } else if (op.op === 'use' && use) node.nested = use(op, ev);
+    else node.record = solidRecord(op, node.path, frames, ev, values, doc);
     if (op.id !== undefined) scope.set(op.id, node);
     nodes.push(node);
   }
@@ -154,6 +158,41 @@ export function emitRecords(doc, values, profile, packages = {}) {
     if (Object.keys(envelopes).length) set.envelopes = envelopes;
   }
   return set;
+}
+
+// The digests of the supplied meshes step 6 resolves for one evaluation, distinct and sorted, as
+// `dependencies.meshes` lists them (hashes-records.md, dependencies): hidden or not, but none behind
+// a false `when`. A non-shared `use` adds those of the nested entries of its own key, a shared one
+// none, since its child lists them in its own record, unless it is hidden: it then has no record, nor
+// have the shared children below it (Annex C item 131). `documents` maps the pin of a `ref` to its document.
+export function suppliedMeshes(doc, values, profile, documents = {}) {
+  const found = new Set();
+  // Each instance reads the entries of its own effective profile, a hidden shared child included.
+  const declared = (d) => (e) => effectiveProfile(d, profile).representations.includes(e.identifier);
+  const read = (d, given, reads, hidden) => {
+    const { ev, evWith } = evaluator(d, given);
+    const use = (op, at) => {
+      const nested = op.ref && own(documents, op.ref.definition);
+      if (!nested) throw new Error(`the list of supplied meshes needs the document of use ${op.id} through ref`);
+      return { doc: nested, values: Object.fromEntries(Object.entries(op.values ?? {}).map(([k, v]) => [k, at(v)])) };
+    };
+    for (const entry of d.representations ?? []) {
+      if (!reads(entry) || (entry.when !== undefined && ev(entry.when) !== true)) continue;
+      const sameKey = (e) => e.identifier === entry.identifier && e.targetView === entry.targetView;
+      const list = (nodes, off) => {
+        for (const { op, record, kids, nested } of nodes) {
+          const below = off || op.emit === false;
+          if (kids) list(kids, below);
+          else if (record?.record === 'mesh') found.add(record.digest);
+          else if (nested && op.shared !== true) read(nested.doc, nested.values, sameKey, below);
+          else if (nested && below) read(nested.doc, nested.values, declared(nested.doc), true);
+        }
+      };
+      list(walk(entry.ops.map((op) => [op, '']), { frames: [], ev, evWith, locals: {}, scope: new Map(), use }, d, given), hidden);
+    }
+  };
+  read(doc, values, declared(doc), false);
+  return [...found].sort();
 }
 
 // The material partition: each representation's records grouped by part; one part, or records that

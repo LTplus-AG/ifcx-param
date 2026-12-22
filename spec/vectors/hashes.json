@@ -129,6 +129,36 @@
       "digest": "sha256-b64f4129fef3b9d74f89da6d74d4c19496b483cffbbe2b79c95fc1fc610c8854"
     },
     {
+      "name": "mesh pair",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-pair\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"digest\":{\"args\":[\"sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7\"],\"op\":\"lit\"},\"id\":\"plug\",\"op\":\"mesh\"}]},{\"identifier\":\"Clearance\",\"ops\":[{\"digest\":{\"args\":[\"sha256-af3453315d85f1e12a163f0d6df9172513b58467b41a5c20784ca28009f198ba\"],\"op\":\"lit\"},\"id\":\"reach\",\"op\":\"mesh\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-1c0f453c4167d937d9a6bde66ab8c442abfb28d8bf97e56d0d3eed3bc4f1f152"
+    },
+    {
+      "name": "mesh sharer",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-sharer\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"spare\",\"op\":\"mesh\"},{\"id\":\"pair\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-pair@1.0.0\",\"digest\":\"sha256-1c0f453c4167d937d9a6bde66ab8c442abfb28d8bf97e56d0d3eed3bc4f1f152\"},\"shared\":true}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963"
+    },
+    {
+      "name": "mesh holder",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-holder\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"pair\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-pair@1.0.0\",\"digest\":\"sha256-1c0f453c4167d937d9a6bde66ab8c442abfb28d8bf97e56d0d3eed3bc4f1f152\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-8909c7787958d04941cf542fd0122cc52bf6ae40362098594e110912a0c08c48"
+    },
+    {
+      "name": "mesh cover",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-cover\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"emit\":false,\"id\":\"sharer\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-sharer@1.0.0\",\"digest\":\"sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-63e2f342c9c45119b51572ed0abe2a478a4ae58fd864d2a6326b8f37b97e934f"
+    },
+    {
+      "name": "mesh shared cover",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-shared-cover\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"emit\":false,\"id\":\"sharer\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-sharer@1.0.0\",\"digest\":\"sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963\"},\"shared\":true}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-0a1965b1d7cdc1ba3725840d9af83e4d00bc0a5d17940ce2ee65d5504eb7a979"
+    },
+    {
       "name": "nested elbow",
       "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/elbow-run\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"bend\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/pipe/copper-elbow@1.0.0\",\"digest\":\"sha256-c768539bac5dfd8d13295abc73cc8d602f64745cd44bfdf564809476513a3130\"},\"values\":{\"angle\":{\"args\":[0.7853981633974483,{\"rad\":1}],\"op\":\"lit\"}}}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -6547,6 +6577,107 @@
       "digest": "sha256-19369022656b3f60f8963505d93f50131c5f261123b1acc1e5efc50c6f94c70a"
     },
     {
+      "name": "supplied meshes of a drawn shared child",
+      "definition": "example.org/test/mesh-sharer@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b",
+        "uses": {
+          "pair": "sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"pair\":\"sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-aacc9eef6d063236ecebc6a53a89e7a53362a087570850232841b2e98e570d1b"
+    },
+    {
+      "name": "supplied meshes of a non-shared use, of its entry only",
+      "definition": "example.org/test/mesh-holder@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-3b8041c835a8d03386a732059917b7a3a1d3f9324a665975144653ae1239f171",
+        "uses": {
+          "pair": "sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-3b8041c835a8d03386a732059917b7a3a1d3f9324a665975144653ae1239f171\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"pair\":\"sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-1fde3ffcd60b697634bbba1698ad837cdf935a1089e7e4767567fd831193c6c7"
+    },
+    {
+      "name": "supplied meshes of a shared child in a hidden use, both entries",
+      "definition": "example.org/test/mesh-cover@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-ff55b5186f5a321f85087e9a720908c58a704a2763277616a0a292cb303cacfd",
+        "uses": {
+          "sharer": "sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b",
+          "sharer/pair": "sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-ff55b5186f5a321f85087e9a720908c58a704a2763277616a0a292cb303cacfd\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"sharer\":\"sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b\",\"sharer/pair\":\"sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-a44b0a6e768280433851cf717e9d258a749ff812887da8436830c6f16c60ec73"
+    },
+    {
+      "name": "supplied meshes of a shared child in a hidden one, Body only",
+      "definition": "example.org/test/mesh-shared-cover@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-6a266db8b14b147a8cc6983f27edc1281eb4e3c5fecbfd36adf3c8793eafa6fd",
+        "uses": {
+          "sharer": "sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-6a266db8b14b147a8cc6983f27edc1281eb4e3c5fecbfd36adf3c8793eafa6fd\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"sharer\":\"sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-4af63d6111b4059a2a85892bf25dcec86a26a27a68d797f658ee3dd4e9525be5"
+    },
+    {
       "name": "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)",
       "definition": "example.org/hardware/lever-handle@1.0.0",
       "useSite": "handle:sash1",
@@ -7259,6 +7390,55 @@
         "definition": "sha256-fce0eb3fa99ec088be422af01b25d5462c631ad4b5c5afc2df8985d368080339",
         "uses": {
           "fitting": "sha256-b64f4129fef3b9d74f89da6d74d4c19496b483cffbbe2b79c95fc1fc610c8854"
+        },
+        "packages": {},
+        "meshes": ["sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7", "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"]
+      }
+    },
+    {
+      "name": "supplied meshes of a drawn shared child",
+      "source": "supplied meshes of a drawn shared child",
+      "dependencies": {
+        "definition": "sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963",
+        "uses": {
+          "pair": "sha256-1c0f453c4167d937d9a6bde66ab8c442abfb28d8bf97e56d0d3eed3bc4f1f152"
+        },
+        "packages": {},
+        "meshes": ["sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"]
+      }
+    },
+    {
+      "name": "supplied meshes of a non-shared use, of its entry only",
+      "source": "supplied meshes of a non-shared use, of its entry only",
+      "dependencies": {
+        "definition": "sha256-8909c7787958d04941cf542fd0122cc52bf6ae40362098594e110912a0c08c48",
+        "uses": {
+          "pair": "sha256-1c0f453c4167d937d9a6bde66ab8c442abfb28d8bf97e56d0d3eed3bc4f1f152"
+        },
+        "packages": {},
+        "meshes": ["sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7"]
+      }
+    },
+    {
+      "name": "supplied meshes of a shared child in a hidden use, both entries",
+      "source": "supplied meshes of a shared child in a hidden use, both entries",
+      "dependencies": {
+        "definition": "sha256-63e2f342c9c45119b51572ed0abe2a478a4ae58fd864d2a6326b8f37b97e934f",
+        "uses": {
+          "sharer": "sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963",
+          "sharer/pair": "sha256-1c0f453c4167d937d9a6bde66ab8c442abfb28d8bf97e56d0d3eed3bc4f1f152"
+        },
+        "packages": {},
+        "meshes": ["sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7", "sha256-af3453315d85f1e12a163f0d6df9172513b58467b41a5c20784ca28009f198ba", "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"]
+      }
+    },
+    {
+      "name": "supplied meshes of a shared child in a hidden one, Body only",
+      "source": "supplied meshes of a shared child in a hidden one, Body only",
+      "dependencies": {
+        "definition": "sha256-0a1965b1d7cdc1ba3725840d9af83e4d00bc0a5d17940ce2ee65d5504eb7a979",
+        "uses": {
+          "sharer": "sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963"
         },
         "packages": {},
         "meshes": ["sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7", "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"]
