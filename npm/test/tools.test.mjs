@@ -454,18 +454,20 @@ test('param_cases shows how a case differs', () => {
 test('param_cases names the right form of a quantity expected as a bare number', () => {
   const key = 'org.example::prop::R/S';
   const run = (expect) => t.param_cases({ doc: source({
-    derived: { one: { type: 'dimensionless', expr: '= 1.0' }, n: { type: 'integer', expr: '= 1' } }, properties: { [key]: '= 0.35' }, flex: [{ values: {}, expect }],
+    derived: { one: { type: 'dimensionless', expr: '= 1.0' }, n: { type: 'integer', expr: '= 1' } }, properties: { [key]: '= 35.0' }, flex: [{ values: {}, expect }],
   }) });
-  ok(run({ derived: { one: { q: '1', u: '1' }, n: 1 }, properties: { [key]: { q: '0.35', u: '1' } } }));
-  const { ok: passes, cases: [c] } = run({ derived: { one: 1, n: 2 }, properties: { [key]: 0.35 } });
+  ok(run({ derived: { one: { q: '1', u: '1' }, n: 1 }, properties: { [key]: { q: '35', u: '1' } } }));
+  const { ok: passes, cases: [c] } = run({ derived: { one: 1, n: 2 }, properties: { [key]: 35 } });
   assert.equal(passes, false);
   assert.deepEqual(c.warnings.map((w) => w.path), ['/derived/one', '/properties/org.example::prop::R~1S'].map((at) => `#/flex/0/expect${at}`));
-  assert.match(c.warnings[1].message, /\{"q": "0\.35", "u": "1"\} if it is dimensionless/);
+  assert.match(c.warnings[1].message, /\{"q": "35", "u": "1"\} if it is dimensionless/);
   assert.equal(run({ derived: { n: 2 } }).cases[0].warnings, undefined);
-  // A bare fraction in `derived` is no literal of any type, so the document does not load.
-  const [load] = run({ derived: { one: 0.35 } }).diagnostics;
-  assert.equal(load.diagnostic.path, '#/flex/0/expect/derived/one');
-  assert.match(load.hint, /\{"q": "0\.35", "u": "1"\}/);
+  // A bare fraction is no literal of any type, so the document does not load.
+  for (const [expect, at] of [[{ derived: { one: 0.35 } }, '/derived/one'], [{ properties: { [key]: 0.35 } }, '/properties/org.example::prop::R~1S']]) {
+    const [load] = run(expect).diagnostics;
+    assert.equal(load.diagnostic.path, `#/flex/0/expect${at}`);
+    assert.match(load.hint, /\{"q": "0\.35", "u": "1"\}/);
+  }
 });
 
 test('param_preview gives ops, counts, bounds and partition, and no mesh', () => {

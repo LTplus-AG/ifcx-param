@@ -8,7 +8,8 @@
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
 // 2. Every document passes the wire schemas as a canonical definition, or fails them only where a
-//    required member is missing, which the case then expects as `load` at that member. Each
+//    required member is missing, which the case then expects as `load` at that member, or at a
+//    value a flex case expects that is no scalar literal, which it expects as `load` there. Each
 //    definition of a case's `bundle`, keyed by its `id@version`, passes: the definitions its uses
 //    name.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
@@ -67,6 +68,8 @@ const slotDefault = (doc, { code, path }) => {
   const [, id, below] = /^#\/inputs\/([^/]+)\/default(\/values\/[^/]+)?$/.exec(path) ?? [];
   return id !== undefined && doc.inputs?.[id]?.type?.slot !== undefined && (below ? SLOT_VALUE_CODES : SLOT_CODES).includes(code);
 };
+// The pointer of a value a flex case expects of a derived value or property.
+const EXPECTED = /^\/flex\/\d+\/expect\/(?:derived|properties)\/[^/]+/;
 const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
 const unpinnedIn = (v, pins, at) => {
@@ -97,9 +100,14 @@ for (const c of bundle.cases) {
   // An `if` error only repeats that the branch under it failed.
   ok(c.document?.form === 'canonical', `case ${id}: a canonical document`);
   const missing = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if');
-  ok(missing.every((e) => Object.hasOwn(e.params, 'missingProperty')
-    && c.expect?.some((d) => d.code === 'load' && d.path === `#${e.instancePath}/${e.params.missingProperty}`)),
-  `case ${id}: a document the schemas accept but for an expected missing member: ${JSON.stringify(missing.slice(0, 2))}`);
+  const loadAt = (path) => c.expect?.some((d) => d.code === 'load' && d.path === `#${path}`);
+  ok(missing.every((e) => {
+    const [value] = EXPECTED.exec(e.instancePath) ?? [];
+    return value === undefined ? Object.hasOwn(e.params, 'missingProperty') && loadAt(`${e.instancePath}/${e.params.missingProperty}`) : loadAt(value);
+  }), `case ${id}: a document the schemas accept but for an expected missing member or flex literal: ${JSON.stringify(missing.slice(0, 2))}`);
+  // And no more of them than the schemas refuse.
+  const literals = (c.expect ?? []).map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.exec(p)?.[0] === p);
+  ok(literals.every((p) => missing.some((e) => EXPECTED.exec(e.instancePath)?.[0] === p)), `case ${id}: the schemas refuse each flex literal it expects an error at`);
   for (const [pin, d] of Object.entries(c.bundle ?? {})) {
     ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical definition keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
     // One that does not load is the use's error, at its `ref`.

@@ -532,7 +532,7 @@ fn a_flex_case_passes_only_bit_for_bit() {
 }
 
 /// A bare number is an integer, never a quantity (`spec/types-numerics.md`, Units of an input's
-/// literals), and an AST node is no literal.
+/// literals).
 #[test]
 fn a_flex_case_expects_a_quantity_as_a_literal_with_its_unit() {
     let text = |expect: &str| {
@@ -573,22 +573,26 @@ fn a_flex_case_expects_a_quantity_as_a_literal_with_its_unit() {
         ("derived", "one", "1"),
         ("derived", "l", "2"),
         ("derived", "n", r#"{"q": "1", "u": "1"}"#),
-        ("properties", "org.example::prop::R", "0.35"),
         ("properties", "org.example::prop::One", "1"),
         ("properties", "org.example::prop::L", "2"),
-        (
-            "properties",
-            "org.example::prop::R",
-            r#"{"op": "lit", "args": [0.35, {}]}"#,
-        ),
     ] {
         let expect = format!(r#"{{"{member}": {{"{id}": {wrong}}}}}"#);
         let at = Value::String(format!("/{member}/{id}"));
         assert_eq!(mismatches(&expect), [at], "{expect}");
     }
-    // A bare fraction in `derived` is no literal of any type, so the document does not load.
-    let d = errors(&text(r#"{"derived": {"r": 0.35}}"#));
-    assert_eq!(d[0].path.as_deref(), Some("#/flex/0/expect/derived/r"));
+    // A bare fraction and an AST node are literals of no type, so the document does not load.
+    for (member, id) in [("derived", "r"), ("properties", "org.example::prop::R")] {
+        for wrong in ["0.35", r#"{"op": "lit", "args": [0.35, {}]}"#] {
+            let d = errors(&text(&format!(r#"{{"{member}": {{"{id}": {wrong}}}}}"#)));
+            assert_eq!(
+                (d.len(), d[0].code),
+                (1, Some("load")),
+                "{member} {wrong}: {d:?}"
+            );
+            let at = format!("#/flex/0/expect/{member}/{id}");
+            assert_eq!(d[0].path.as_deref(), Some(&*at), "{wrong}");
+        }
+    }
 }
 
 #[test]

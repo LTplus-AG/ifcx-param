@@ -208,6 +208,11 @@ const cases = [
   ['a table with both catalog and rows', basin, (d) => { d.tables.sizes.rows = {}; d.tables.sizes.columns = { w: { role: 'article' } }; }],
   ['a lookup column without type', basin, (d) => { d.tables.inline = { columns: { k: { role: 'lookup' } }, rows: {} }; }],
   ['a flex case without expect', basin, (d) => { delete d.flex[0].expect; }],
+  ...['derived', 'properties'].flatMap((m) => [
+    [`a quantity, an integer, a text, a boolean and an enum member as expected ${m}`, basin, (d) => { d.flex[0].expect[m] = { a: { q: '0.35', u: '1' }, b: 1, c: '= text', d: false, e: { enum: 'E', member: 'm' } }; }, true],
+    [`a bare fraction as expected ${m}`, basin, (d) => { d.flex[0].expect[m] = { a: 0.35 }; }],
+    [`an AST node as expected ${m}`, basin, (d) => { d.flex[0].expect[m] = { a: { op: 'lit', args: [0.35, {}] } }; }],
+  ]),
   ['a flex check outcome outside pass and fail', basin, (d) => { d.flex[0].expect.checks.wasteFits = 'ok'; }],
   ['a source definition in canonical form keeps expression text', basin, (d) => { d.form = 'canonical'; }],
   ['expression text in a canonical expression position', handle, (d) => { op0(d).x = '= roseDiameter'; }],
