@@ -125,7 +125,8 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 - `param_check` warns of a property whose name in an IFC export, the last segment of its key, is that of
   another property or of an input: two of one name in one property set are an export error. The
   `property` columns of tables and catalog packages count, beside what a type node holds. A property that
-  is only the input of its name, `= width` under `org.example::prop::width`, gives no warning. At most 16
+  only repeats an input, `= width`, gives no warning beside that input, and under another name it frees the
+  name of the input. At most 16
   are listed, and `truncated` then gives the total at `/warnings`.
 - `param_check` lints a definition with a `frameConvention` at its defaults, with at most one warning,
   at `#/frameConvention`. When the centrelines of all its ports, two or more, meet in one point, the

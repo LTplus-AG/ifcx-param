@@ -17,6 +17,8 @@ pub(crate) fn matcher(pattern: &str) -> Option<fn(&str) -> bool> {
         "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$" => representation_key,
         "^(?:[^=]|$)" => structural,
         TARGET => property_target,
+        "^[^=]" => stated,
+        "^Pset_." => standard_set,
         UNIT => unit,
         "^-?[0-9]+(?:\\.[0-9]+)?$" => decimal,
         "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$" => language_tag,
@@ -114,12 +116,24 @@ pub(crate) fn structural(s: &str) -> bool {
 
 /// A structural string that is no key of `ifcxparam::` or `usd::`, and of `bsi::` only a property,
 /// `bsi::ifc::prop::` and a name, but the `TypeName`, which a writer writes itself.
-fn property_target(s: &str) -> bool {
+pub(crate) fn property_target(s: &str) -> bool {
     if s.starts_with("bsi::") {
         let name = s.strip_prefix("bsi::ifc::prop::");
         return name.is_some_and(|name| !name.is_empty() && name != "TypeName");
     }
     structural(s) && !s.starts_with("ifcxparam::") && !s.starts_with("usd::")
+}
+
+/// A first character that is not `=`.
+pub(crate) fn stated(s: &str) -> bool {
+    !s.is_empty() && structural(s)
+}
+
+/// `Pset_` and a character that is no line terminator.
+pub(crate) fn standard_set(s: &str) -> bool {
+    s.strip_prefix("Pset_")
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| !line_terminator(c))
 }
 
 /// One atom, or atoms joined by `.`.
@@ -266,6 +280,16 @@ mod tests {
             &["a", "aB9", "falsey", "A", "DN", "B600", "a_b", "True"],
             &["", "_a", "1a", "true", "false", "a-b", "é"],
         );
+    }
+
+    #[test]
+    fn ifc_properties() {
+        check(
+            "^Pset_.",
+            &["Pset_A", "Pset_é", "Pset_ ", "Pset_A\n"],
+            &["", "Pset_", "pset_A", "Qto_A", " Pset_A", "Pset_\n"],
+        );
+        check("^[^=]", &["A", " =", "\n"], &["", "=", "=A"]);
     }
 
     #[test]

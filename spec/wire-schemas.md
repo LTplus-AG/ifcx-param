@@ -135,6 +135,7 @@ pattern on the ids they constrain; a loader checks every id.
 | Integer | within ±(2^53 − 1); an integer `step` positive |
 | Localised text | an object keyed by BCP 47 language tags, each value a string; `label`, `description`, `message` and `disclaimer` are localised texts everywhere (item 74, decided) |
 | `displayUnit` | a named or compound unit, or `1` |
+| `ifcProperty` | exactly `{set, name}`; `set` begins with `Pset_` and goes on, `name` is not empty and does not begin with `=` (provisional, Annex C item 177) |
 
 The unit pattern, the units of each declared type and the base units of a dimension follow
 [Types and numerics](types-numerics.md#units); `tools/check.mjs` checks them against the example
@@ -160,7 +161,7 @@ definition's members, `interface`'s included, are those of the layer table in
 
 | Part | Release | Expressions | Structural | Literal-only |
 |---|---|---|---|---|
-| Input | 1.0 | `ui.enabled`, `ui.visible` | `type`, `optional`, `scope`, `schedulable`, `uri`, `portCode`, `part`, `displayUnit` | `default`, `range`, `step`, `allowed`, `steps`, other `ui` members |
+| Input | 1.0 | `ui.enabled`, `ui.visible` | `type`, `optional`, `scope`, `schedulable`, `uri`, `portCode`, `part`, `displayUnit`, `ifcProperty` | `default`, `range`, `step`, `allowed`, `steps`, other `ui` members |
 | Derived value | 1.0 | `expr` | `type` | |
 | Check | 1.0 | `expr` | `severity` | `message` |
 | Table, package | 1.0 | | `catalog`, `package`, `digest`, `mustMatchRow`, `keys`, `columns` | row cells, in `rows`, a map of row id to cells |
@@ -173,7 +174,7 @@ definition's members, `interface`'s included, are those of the layer table in
 | Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `voltageType`, `phases`, `crossSection`, `when`; the `expr` and `when` of an optional one of them written `{expr, when}` | `domain`, `flow`, `system` | |
 | Envelope ([Envelopes](../docs/spec-sketch.md#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
 | Anchor | 1.0 | `point` | | |
-| `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` and `when` | the keys, a property's `displayUnit` | |
+| `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` and `when` | the keys, a property's `displayUnit` and `ifcProperty` | |
 | Document | 1.0 | | identity members other than the literal-only ones; a package's `for` | `flex`, `migrations`, `disclaimer`, `manufacturer`, `classification`, a package's `accessories` |
 | Enum member | 1.0 | | | `id`, `code` |
 | Flex case ([Flex cases](../docs/spec-sketch.md#flex-cases)) | 1.0 | | | `values`, `expect`, `context`, which binds `handedness`, or a declared context (1.1) |

@@ -125,20 +125,20 @@ stored body is shown with a diagnostic (Annex C item 52).
 
 | Code | Condition | Defined at |
 |---|---|---|
-| `inheritsConflict` | two `inherits` edges of one node supply the same resolved key | [Composition](value-resolution.md#composition) |
+| `inheritsConflict` | two `inherits` edges of one node supply the same resolved key; another edge of an occurrence supplies another `TypeName` than its type node's (provisional, Annex C item 176) | [Composition](value-resolution.md#composition) |
 | `undeclaredKey` | a value or slot key, or a slot value's `values` member, names no declared input of its family | [Stored values](value-resolution.md#stored-values) |
 | `nullValue` | a resolved key holds `null` | same |
 | `valueType` | a stored value of the wrong JSON type for its input; an `ifcxparam::ref`, `ifcxparam::row` or `ifcxparam::catalog` of the wrong shape | same |
 | `enumMember` | a stored enum value that is not a member id | same |
-| `typeOverride` | an occurrence's own key for a type-scoped input | same |
+| `typeOverride` | an occurrence's own key for a type-scoped input, its own `ifcxparam::row` or `ifcxparam::catalog`, or another `TypeName` than its type node's (provisional, Annex C item 176) | same |
 | `missingMaterial` | a material input that no key supplies, as the resolution table defines it | [Resolution table](value-resolution.md#resolution-table) |
 | `rowUnknown` | `ifcxparam::row` names no row | [Rows](value-resolution.md#rows) |
 | `rowAmbiguous` | `ifcxparam::row` names a row in more than one table | same |
 | `rowMismatch` | under `mustMatchRow`, a value key that differs from the named row | same |
 | `rowNoMatch` | input values that match no row of a table with `input` columns; an evaluation error for a nested definition (Annex C item 83) | [Tables that check themselves](value-resolution.md#tables-that-check-themselves) |
 | `catalogMissing` | no package pinned under a definition with a catalog table (provisional, Annex C item 154) | same |
-| `catalogField` | a type node to be written from a definition without a `manufacturer` or a `uri`, at `/manufacturer` or `/uri` of `ifcxparam::catalog` (provisional, Annex C item 171) | [Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node) |
-| `accessoryNotOffered` | an input that selects an accessory whose article number is `null` in the row, when a writer expands it; not yet checked on a stored type node (provisional, Annex C item 173) | [Accessories](../docs/spec-sketch.md#tables-and-data-packages) |
+| `catalogField` | a type node to be written from a definition without a `manufacturer` or a `uri`, at `/manufacturer` or `/uri` of `ifcxparam::catalog` (provisional, Annex C item 171); on a stored type node, a member of `ifcxparam::catalog` that differs from its row, at `/<member>` (provisional, Annex C item 175), or its `TypeName` or a property that does, at that key (provisional, Annex C item 176) | [Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node), [Catalog fields of a row](value-resolution.md#catalog-fields-of-a-row) |
+| `accessoryNotOffered` | an input that selects an accessory whose article number is `null` in the row, when a writer expands it and on a stored type node (provisional, Annex C item 173) | [Accessories](../docs/spec-sketch.md#tables-and-data-packages), [Catalog fields of a row](value-resolution.md#catalog-fields-of-a-row) |
 | `slotClass` | a slot candidate of another class | [Slots and nested values](value-resolution.md#slots-and-nested-values) |
 | `slotRequires` | a slot candidate that lacks a required input or port, or an enum member that a `use` of the slot can pass | same |
 | `slotBound` | a slot value that sets an input the `use` binds | same |

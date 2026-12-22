@@ -46,6 +46,8 @@
 //    fit the slot.
 // 11. `load` at a `targetView` is expected exactly where docs/examples/tools/lower.mjs finds a baked child
 //    name with a `/` or that another entry could give too (item 151).
+// 12. `load` at an `ifcProperty` or a member of it is expected exactly where
+//    docs/examples/tools/ifc-property.mjs finds one (item 177).
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -57,6 +59,7 @@ import { booleanDepth, ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
+import { ifcPropertyErrors } from '../../docs/examples/tools/ifc-property.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
 import { childNameErrors, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { enumBindingError, slotCandidateError } from '../../docs/examples/tools/evaluate.mjs';
@@ -117,10 +120,12 @@ const mistyped = (node, type, doc) => {
 const cableErrors = (doc) => Object.entries(doc?.interface?.ports ?? {}).flatMap(([id, p]) => Object.keys(CABLE)
   .filter((k) => Object.hasOwn(p, k) && (p.domain !== 'CABLE' || (propExpr(p[k]) !== undefined && mistyped(propExpr(p[k]), CABLE[k], doc))))
   .map((k) => ({ code: 'load', path: `/interface/ports/${id.replace(/~/g, '~0').replace(/\//g, '~1')}/${k}` })));
-// The key a `property` column writes, which the schemas hold to `propertyTarget`.
+// The key a `property` column writes, which, as those of `properties`, the schemas hold to `propertyTarget`.
 const TARGET = /^(?:\/tables\/[^/]+)?\/columns\/[^/]+\/property$/;
 // The `size` of a port, whose one `load` where it stands is that of a required one with a `when`.
 const SIZE = /^\/interface\/ports\/[^/]+\/size$/;
+// An `ifcProperty`, or a member of it. `load` at one is expected exactly where ifc-property.mjs finds it.
+const IFC_PROPERTY = /^\/(?:inputs|properties)\/[^/]+\/ifcProperty(?:\/[^/]+)?$/;
 const token = (k) => k.replace(/~/g, '~0').replace(/\//g, '~1');
 // Every op at or under `v`, profiles too, as [op, pointer].
 const opsIn = (v, at) => {
@@ -218,20 +223,20 @@ for (const c of bundle.cases) {
   ok(c.document?.form === 'canonical', `case ${id}: a canonical document`);
   // Nor does one that says a property object, which has no `op`, is no bare expression either.
   const bare = (e) => /^\/properties\/[^/]+$/.test(e.instancePath) && (e.keyword === 'anyOf'
-    || ['op', 'args'].includes(e.params.missingProperty) || ['expr', 'displayUnit', 'when'].includes(e.params.additionalProperty)) && !Object.hasOwn(member(c.document, e.instancePath) ?? {}, 'op');
+    || ['op', 'args'].includes(e.params.missingProperty) || ['expr', 'displayUnit', 'ifcProperty', 'when'].includes(e.params.additionalProperty)) && !Object.hasOwn(member(c.document, e.instancePath) ?? {}, 'op');
   const broken = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if' && !bare(e));
   const loadAt = (path) => c.expect?.some((d) => d.code === 'load' && d.path === `#${path}`);
-  // The member a failure stands for: a missing one, a row whose id breaks the pattern, or below, in
+  // The member a failure stands for: a missing one, a row or a property whose name breaks the pattern, or below, in
   // `at`, the value itself when it is outside its closed set.
   const unknown = (e) => (/^\/accessories\/[^/]+$/.test(e.instancePath) ? e.params.additionalProperty : undefined);
-  const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (e.instancePath.endsWith('/rows') ? e.params.propertyName ?? e.propertyName : undefined);
+  const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (IFC_PROPERTY.test(e.instancePath) ? e.params.additionalProperty : undefined) ?? (/\/(?:rows|properties)$/.test(e.instancePath) ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
-  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
+  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
   // The schemas refuse the cable fields of a port as a whole, here at the port.
   const cable = cableErrors(c.document).map(({ path }) => path);
   const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
   ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && loadAt(at(e)))),
-    `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, profile emit or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
+    `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, profile emit, ifcProperty or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
   const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();
@@ -284,6 +289,8 @@ for (const c of bundle.cases) {
   const ports = [...new Set([...portErrors(c.document), ...cableErrors(c.document)].map(({ code, path }) => `${code} #${path}`))].sort();
   const listed = c.expect.filter((d) => d.code === 'portSize' || (d.code === 'load' && [CLOSED, CABLE_FIELD, SIZE].some((r) => r.test(d.path.slice(1))) && member(c.document, d.path.slice(1)) !== undefined)).map((d) => `${d.code} ${d.path}`).sort();
   ok(isDeepStrictEqual(listed, ports), `case ${id}: the errors of closed sets, cable fields and port sizes are ${JSON.stringify(ports)}`);
+  const standard = ifcPropertyErrors(c.document).map(({ path }) => `#${path}`).sort();
+  ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && IFC_PROPERTY.test(d.path.slice(1))).map((d) => d.path), standard), `case ${id}: load at an ifcProperty exactly at ${JSON.stringify(standard)}`);
   if (!isPackage(c.document)) {
     for (const [at, wrong] of enumBindings(c.document, c.bundle)) ok(loadAt(at) === wrong, `case ${id}: load ${wrong ? '' : 'not '}expected at the enum binding ${at}`);
     const slots = unfit(c.document, c.bundle).sort();

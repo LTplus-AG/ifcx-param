@@ -7,6 +7,7 @@ import { jcs, own } from './canon.mjs';
 import { ofErrors } from './booleans.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
+import { ifcPropertyErrors } from './ifc-property.mjs';
 import { ifcAttributes, ifcError } from './types.mjs';
 import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
@@ -225,7 +226,7 @@ const ROOT = {
   ifc: { type: {}, occurrence: {} },
   interface: { envelopes: mapOf(OP), voids: 'opMap', anchors: mapOf({}), ports: mapOf(PORT), outputs: mapOf(ENTRY) },
 };
-const INPUT_STRUCTURAL = ['type', 'optional', 'scope', 'schedulable', 'uri', 'portCode', 'part', 'displayUnit'];
+const INPUT_STRUCTURAL = ['type', 'optional', 'scope', 'schedulable', 'uri', 'portCode', 'part', 'displayUnit', 'ifcProperty'];
 const INPUT_LITERAL = ['default', 'range', 'step', ...TEXT_MEMBERS];
 const TABLE_STRUCTURAL = ['catalog', 'package', 'digest', 'mustMatchRow', 'keys', 'columns'];
 const TABLE_LITERAL = TEXT_MEMBERS;
@@ -687,7 +688,7 @@ function loadChecks(d, checkNames) {
     const types = propExpr(p.connectionTypes);
     if (types?.op === 'list') types.args.forEach((a, i) => { if (isLitOf(a, (v) => typeof v === 'string')) https(a.args[0], `interface.ports.${id}.connectionTypes[${i}]`); });
   }
-  for (const { code, path, message } of portErrors(d)) throw Object.assign(new Error(`${path} ${message} (${code})`), { code });
+  for (const { code, path, message } of [...portErrors(d), ...ifcPropertyErrors(d)]) throw Object.assign(new Error(`${path} ${message} (${code})`), { code });
   for (const [id, e] of Object.entries(d.interface?.envelopes || {})) {
     const kind = own(ENVELOPE_KINDS, e.kind);
     if (!kind) throw new Error(`interface.envelopes.${id}: unknown kind ${e.kind}`);
@@ -843,7 +844,7 @@ export function lower(doc, { checkNames = true } = {}) {
   // An object that holds an expression as its `expr`, with each of `required`.
   const guarded = (x, required, where) => {
     for (const k of required) if (!Object.hasOwn(x, k)) throw new Error(`${where} needs ${k}`);
-    return shaped(x, { displayUnit: 'S' }, where);
+    return shaped(x, { displayUnit: 'S', ifcProperty: 'S' }, where);
   };
   const at = (x, kind, where) => {
     if (kind === 'L') return checkLiteral(x, where);
@@ -851,10 +852,10 @@ export function lower(doc, { checkNames = true } = {}) {
     if (kind === 'E') return expr(x, where);
     // A use op's `values` and `properties` are id maps, never one expression for the whole map, so
     // keys `q` and `u`, or `enum` and `member`, are ids. A property is an expression, or
-    // {expr, displayUnit, when} when it states a display unit or a `when`.
+    // {expr, displayUnit, when, ifcProperty} when it states one of the last three.
     if (kind === 'ids' || kind === 'props') {
       if (!isPlainObject(x) || isAstNode(x)) throw new Error(`${where} is a map`);
-      const prop = (v, w) => (isMap(v) ? guarded(closed(v, ['expr', 'displayUnit', 'when'], w), ['expr'], w) : expr(v, w));
+      const prop = (v, w) => (isMap(v) ? guarded(closed(v, ['expr', 'displayUnit', 'when', 'ifcProperty'], w), ['expr'], w) : expr(v, w));
       return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, (kind === 'props' ? prop : expr)(v, `${where}.${k}`)]));
     }
     if (kind === 'guarded') return isMap(x) ? guarded(closed(x, ['expr', 'when'], where), ['expr', 'when'], where) : expr(x, where);

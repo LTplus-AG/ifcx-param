@@ -313,6 +313,9 @@
         "displayUnit": {
           "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit"
         },
+        "ifcProperty": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/ifcProperty"
+        },
         "label": {
           "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
         },
@@ -2703,8 +2706,11 @@
       }
     },
     "properties": {
-      "description": "A property key to an expression, or to {expr, displayUnit, when}, not written where when is false.",
+      "description": "A property key to an expression, or to {expr, displayUnit, ifcProperty, when}, not written where when is false.",
       "type": "object",
+      "propertyNames": {
+        "$ref": "urn:ifcx-param:schema:common:1#/$defs/propertyTarget"
+      },
       "additionalProperties": {
         "anyOf": [
           {
@@ -2719,6 +2725,9 @@
               },
               "displayUnit": {
                 "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit"
+              },
+              "ifcProperty": {
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/ifcProperty"
               },
               "when": {
                 "$ref": "#/$defs/expr"

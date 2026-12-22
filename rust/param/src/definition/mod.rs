@@ -806,6 +806,7 @@ const INPUT_MEMBERS: &[&str] = &[
     "default",
     "description",
     "displayUnit",
+    "ifcProperty",
     "label",
     "optional",
     "part",
@@ -819,6 +820,19 @@ const INPUT_MEMBERS: &[&str] = &[
     "ui",
     "uri",
 ];
+
+/// The `set` and `name` of the `ifcProperty` of an input or a property, when both are well formed.
+fn standard_property(v: &Value) -> Option<(&str, &str)> {
+    let stated = v.get_member("ifcProperty")?;
+    match (stated.get_member("set")?, stated.get_member("name")?) {
+        (Value::String(set), Value::String(name))
+            if pattern::standard_set(set) && pattern::stated(name) =>
+        {
+            Some((set.as_str(), name.as_str()))
+        }
+        _ => None,
+    }
+}
 
 /// An object's members in the order of their names' UTF-16 code units, the order RFC 8785 and
 /// the spec's "id order" and "key order" use.
@@ -1280,6 +1294,7 @@ impl Loader<'_> {
         };
         let ifc = top.get("ifc");
         let outputs = self.outputs(top.get("properties"), ifc, class, &inputs, &derived);
+        self.ifc_properties(top);
         let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut entries = Vec::new();
         // The `Clearance` entries, whether they load or not, for the check below.
@@ -1651,6 +1666,28 @@ impl Loader<'_> {
         }
     }
 
+    /// Reports each input, in id order, then each property, in key order, whose `ifcProperty`
+    /// names the set and name of one before it. The wire schema checks its shape.
+    fn ifc_properties(&mut self, top: &BTreeMap<String, Value>) {
+        let mut seen = BTreeSet::new();
+        for member in ["inputs", "properties"] {
+            let Some(Value::Object(values)) = top.get(member) else {
+                continue;
+            };
+            for (key, v) in utf16_order(values) {
+                let Some(pair) = standard_property(v) else {
+                    continue;
+                };
+                if !seen.insert(pair) {
+                    self.report(invalid(
+                        &format!("/{member}/{}/ifcProperty", token(key)),
+                        "another input or property names this set and name",
+                    ));
+                }
+            }
+        }
+    }
+
     /// The properties in key order, then the `ifc.occurrence` attributes in name order, typed;
     /// generated children also evaluate their own `ifc.type` attributes last.
     fn outputs(
@@ -1666,9 +1703,14 @@ impl Loader<'_> {
             for (key, v) in utf16_order(p) {
                 // One field path for either form (`spec/evaluation.md`, Field paths).
                 let path = format!("/properties/{}", token(key));
+                // The schema's check reports the first of them, and a source document meets it last.
+                if !pattern::property_target(key) {
+                    let message = format!("{key:?} is no key a property may have");
+                    self.report(invalid(&path, message));
+                }
                 let (expr, when, pointer) = match v {
                     Value::Object(m) if !self.expression(v) => {
-                        self.only(m, &["expr", "displayUnit", "when"], &path);
+                        self.only(m, &["expr", "displayUnit", "ifcProperty", "when"], &path);
                         let when = m
                             .get("when")
                             .map(|w| self.expr(Some(w), &format!("{path}/when"), &Type::Boolean));

@@ -51,8 +51,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   table with `input` columns are `rowNoMatch`, and `Evaluation::other_row` warns of an occurrence that is
   another row than its type node names. `Document::type_nodes` gives the rows of the inline tables or of a
   catalog package, each as the type node a writer writes from it (`TypeNode`): one row in time that does
-  not depend on the size of its table, or all of them in order. The accessories of a stored type node are not
-  checked against its row yet. Only reads
+  not depend on the size of its table, or all of them in order. What a stored type node holds of its row,
+  its name, properties, catalog fields and accessories, is compared with the row (`catalogField`). Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
   placement frames and separate evaluation, including its outputs and nested children, and

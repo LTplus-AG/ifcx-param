@@ -12,11 +12,13 @@ use super::eval::{Failure, Trace};
 use super::{
     row_index::RowIndex,
     slot::{Form, SlotValue},
-    step4, token, Catalog, Catalogs, Definition, Host, LoadError, OtherRow, Resolve,
+    step4, token,
+    type_node::{Given, RowCells, Selected, ROW_FIELDS},
+    Catalog, Catalogs, Definition, Host, LoadError, Member, OtherRow, Resolve,
 };
 use crate::carrier::{
     catalog_pin, pinned, CatalogError, Composed, Composition, NodeError, NodeFailure, CATALOG, REF,
-    ROW,
+    ROW, TYPE_NAME,
 };
 use crate::definition::Evaluation;
 use crate::expr::Type;
@@ -28,13 +30,13 @@ impl Definition {
     /// another pin is [`NodeFailure::OtherDefinition`].
     ///
     /// Value resolution checks the stored values of the type node's composed node and of the
-    /// occurrence's own attributes, the type node's row, and the type node's values against
-    /// their value tests; any failure leaves the instance not evaluable, with every validation
-    /// error found. Each input then resolves to the occurrence's own key (an instance-scoped one,
-    /// or any without a type node), else the type node's key, else its default. A value an own
-    /// key holds is tested at step 4, in input id order, and a failure names that key. Use
-    /// [`Definition::evaluate_node_with`] when a slot or the type node's catalog package requires a
-    /// resolver.
+    /// occurrence's own attributes, the type node's row and the catalog fields it gives, and the
+    /// type node's values against their value tests; any failure leaves the instance not evaluable,
+    /// with every validation error found. Each input then resolves to the occurrence's own key (an
+    /// instance-scoped one, or any without a type node), else the type node's key, else its
+    /// default. A value an own key holds is tested at step 4, in input id order, and a failure
+    /// names that key. Use [`Definition::evaluate_node_with`] when a slot or the type node's
+    /// catalog package requires a resolver.
     pub fn evaluate_node(
         &self,
         composition: &Composition<'_>,
@@ -183,7 +185,11 @@ struct Resolved {
 struct Table<'t> {
     name: &'t str,
     must_match: bool,
+    /// The digest of the package that holds its rows, empty for an inline table.
+    package: &'t str,
     index: &'t RowIndex,
+    /// What its rows write on a type node.
+    cells: &'t RowCells,
     /// Whether the type node leaves an instance-scoped input the table compares without a value, so
     /// that only its occurrences are checked.
     open: bool,
@@ -196,6 +202,8 @@ struct Resolver<'d, 'c, 'n> {
     instance: &'n str,
     occurrence: &'c Composed<'n>,
     type_node: Option<(&'n str, &'c Composed<'n>)>,
+    /// [`Composition::other_name`].
+    other_name: bool,
     value_prefix: String,
     slot_prefix: String,
     /// At most one per node and key, the first reported.
@@ -212,6 +220,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             instance: c.instance,
             occurrence: &c.occurrence,
             type_node: c.type_node.as_ref().map(|(name, t)| (*name, t)),
+            other_name: c.other_name,
             value_prefix: format!("ifcxparam::value::{}::", def.key),
             slot_prefix: format!("ifcxparam::slot::{}::", def.key),
             errors: Vec::new(),
@@ -261,7 +270,9 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             .map(|t| Table {
                 name: &t.name,
                 must_match: t.must_match,
+                package: "",
                 index: &t.index,
+                cells: &t.cells,
                 open: false,
             })
             .collect();
@@ -285,7 +296,9 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                     let products = Table {
                         name: &table.name,
                         must_match: table.must_match,
+                        package: package.digest(),
                         index: &package.index,
+                        cells: &package.cells,
                         open: false,
                     };
                     let row = self.rows(name, t, &removed, &[&products]);
@@ -333,10 +346,25 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             let prefix = self.value_prefix.clone();
             let held = |id: &str| t.attrs.get(format!("{prefix}{id}").as_str()).copied();
             self.check_tables(&tables, name, &t.own, held);
+            let row = named.map(|(at, row)| (&tables[at], row));
+            self.check_fields(name, t, &removed, row);
         }
         let occ = self.occurrence;
         let instance = self.instance;
         self.check_keys(&occ.own, |_| instance, self.type_node.is_some())?;
+        // A name of another edge that differs from the type node's conflicts with it, and an own one is
+        // an override, unless the type node's is the wrong one.
+        if !self.errors.iter().any(|e| e.attribute == TYPE_NAME) {
+            if self.other_name {
+                self.report("inheritsConflict", instance, TYPE_NAME);
+            }
+            let theirs = self.type_node.and_then(|(_, t)| t.attrs.get(TYPE_NAME));
+            if let (Some(theirs), Some(own)) = (theirs, occ.own.get(TYPE_NAME)) {
+                if own != theirs {
+                    self.report("typeOverride", instance, TYPE_NAME);
+                }
+            }
+        }
         // An own `ref` that differs from the type node's well-formed one is an override (V4).
         if let (Some((_, t)), Some(own)) = (self.type_node, occ.own.get(REF)) {
             if let Some(theirs) = t.attrs.get(REF).filter(|r| pinned(r).is_some()) {
@@ -454,8 +482,94 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
         }
     }
 
-    /// The stored-value checks of `keys`, each reported on the node `holder` names; an own key of
-    /// a type-scoped input is `typeOverride` when `overrides`. A list input's key is unsupported.
+    /// Compares what the type node holds of its row beside the values, its name, the properties and the
+    /// members of `ifcxparam::catalog`, with `row`, the row it names, `None` when it names none
+    /// (`spec/value-resolution.md`, Catalog fields of a row).
+    fn check_fields(
+        &mut self,
+        type_name: &str,
+        t: &Composed<'n>,
+        removed: &BTreeSet<&str>,
+        row: Option<(&Table<'_>, u32)>,
+    ) {
+        let unread = [ROW, CATALOG].iter().any(|key| removed.contains(key));
+        let wrong =
+            |e: &NodeError| e.code == "rowMismatch" || [ROW, CATALOG].contains(&&*e.attribute);
+        if unread || self.errors.iter().any(wrong) {
+            return;
+        }
+        let stored = t.attrs.get(CATALOG).copied();
+        let member = |name: &str| stored.and_then(|v| v.get_member(name));
+        let given: Arc<Given> = match row {
+            Some((table, row)) => {
+                (self.catalogs).given(self.def, table.package, table.name, table.cells, row)
+            }
+            None => Arc::default(),
+        };
+        if let Some((table, row)) = row {
+            let id = table.index.id(row);
+            let mut compare = |key: &str, same: bool| {
+                if !same {
+                    let holder = t.holder.get(key).copied().unwrap_or(type_name);
+                    self.report("catalogField", holder, key);
+                }
+            };
+            let name = t.attrs.get(TYPE_NAME).copied();
+            let same = matches!(name, Some(Value::String(name)) if name == id);
+            compare(TYPE_NAME, same);
+            // One of the two names is wrong, so nothing says that this is the row to compare with.
+            if name.is_some() && !same {
+                return;
+            }
+            for key in table.cells.properties() {
+                let held = t.attrs.get(key).copied();
+                compare(key, held == given.properties.get(key));
+            }
+        }
+        let mut differ: Vec<&str> = (ROW_FIELDS.into_iter())
+            .filter(|field| member(field) != given.product.get(field))
+            .collect();
+        let prefix = self.value_prefix.clone();
+        let key = |input: &str| format!("{prefix}{input}");
+        let selected = match row {
+            None => Some(Selected::default()),
+            // The values that select them are those of a product first.
+            Some((table, _)) => {
+                let cells = table.cells;
+                let wrong: BTreeSet<&str> =
+                    self.errors.iter().map(|e| e.attribute.as_str()).collect();
+                let known = self.errors.iter().all(|e| e.code != "rowNoMatch")
+                    && (cells.selecting()).all(|input| !wrong.contains(key(input).as_str()));
+                let held = |input: &str| t.attrs.get(key(input).as_str()).copied();
+                known.then(|| cells.selected(self.def, held, &given.accessories))
+            }
+        };
+        if let Some(Selected {
+            accessories,
+            missing,
+        }) = selected
+        {
+            for input in missing.keys() {
+                let key = key(input);
+                let holder = t.holder.get(key.as_str()).copied();
+                self.report("accessoryNotOffered", holder.unwrap_or(type_name), &key);
+            }
+            let same = same_accessories(member("accessories"), &accessories);
+            if missing.is_empty() && !same {
+                differ.push("accessories");
+            }
+        }
+        let holder = t.holder.get(CATALOG).copied().unwrap_or(type_name);
+        for field in differ {
+            let mut e = NodeError::validation("catalogField", holder, CATALOG);
+            e.pointer = Some(format!("/{field}"));
+            self.errors.push(e);
+        }
+    }
+
+    /// The stored-value checks of `keys`, each reported on the node `holder` names; an own key of a
+    /// type-scoped input, of a row or of a catalog is `typeOverride` when `overrides`. A list
+    /// input's key is unsupported.
     fn check_keys(
         &mut self,
         keys: &BTreeMap<&'n str, &'n Value>,
@@ -472,6 +586,11 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             };
             if malformed {
                 self.report("valueType", node, k);
+                continue;
+            }
+            // Which product it is comes from the type node.
+            if overrides && [ROW, CATALOG].contains(&k) {
+                self.report("typeOverride", node, k);
                 continue;
             }
             let (slot, id) = match (
@@ -572,6 +691,26 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
         };
         self.report(code, t.holder[ROW], ROW);
         None
+    }
+}
+
+/// Whether `held`, the `accessories` of a type node, holds those of `wanted` and no other.
+fn same_accessories(
+    held: Option<&Value>,
+    wanted: &BTreeMap<&str, &BTreeMap<String, Value>>,
+) -> bool {
+    match held {
+        None => wanted.is_empty(),
+        Some(Value::Object(held)) => {
+            let same = |id: &str, own: &BTreeMap<String, Value>| match held.get(id) {
+                Some(Value::Object(held)) => held == own,
+                _ => false,
+            };
+            !held.is_empty()
+                && held.len() == wanted.len()
+                && wanted.iter().all(|(id, own)| same(id, own))
+        }
+        Some(_) => false,
     }
 }
 

@@ -487,6 +487,11 @@ test('param_check checks a data package against its definition in the bundle', (
   const none = toolsOver([]).param_check({ doc: good });
   assert.deepEqual(at(none), [false, 'unresolved #/for']);
   assert.match(none.diagnostics[0].hint, /bundle/);
+  assert.doesNotMatch(none.diagnostics[0].hint, /skipped/);
+  // A source definition that does not load has no digest, so the bundle leaves it out.
+  const half = toolsOver([{ name: 'box.json', text: doc.replace('"default":false', '"default":1') }]).param_check({ doc: good });
+  assert.deepEqual([at(half), half.skipped.map((s) => s.name)], [[false, 'unresolved #/for'], ['box.json']]);
+  assert.match(half.diagnostics[0].hint, /`skipped`/);
   const long = toolsOver([]).param_check({ doc: pack('example.org/cat/a', {}, { for: `example.org/${'x'.repeat(300)}` }) }).diagnostics[0];
   assert.ok(long.message.length < 320 && long.message.endsWith('…(312)'), long.message);
   const two = toolsOver([doc, doc.replace('"version":"1.0.0"', '"version":"1.1.0"')]).param_check({ doc: good });
@@ -513,24 +518,28 @@ test('param_check warns of properties an export gives one name', () => {
   const column = (property) => ({ role: 'property', type: 'integer', property, uri: 'https://example.org/count' });
   const inputs = { width: { type: 'length', default: mm(500) }, height: { type: 'length', default: mm(900), scope: 'instance' } };
   const doc = source({
-    inputs, properties: { 'org.example::prop::Size': { expr: '= width' }, 'org.example::other::Size': { expr: '= width' }, 'org.example::prop::height': { expr: '= width' } },
+    inputs, properties: { 'org.example::prop::Size': { expr: '= width' }, 'org.example::other::Size': { expr: '= 2 * width' }, 'org.example::prop::height': { expr: '= width' } },
     tables: { c: { catalog: 'example.org/cat/a' }, t: { columns: { a: column('org.example::prop::width'), b: column('org.example::prop::Count'), c: column('org.example::other::Count'), d: column('org.example::x::Size') }, rows: {} } },
   });
+  // Column a may be named width: an export writes that input as Size.
   const { warnings } = ok(t.param_check({ doc }));
-  assert.deepEqual(warnings.map((w) => w.path), ['#/properties/org.example::prop::Size', '#/properties/org.example::prop::height', ...['a', 'c', 'd'].map((c) => `#/tables/t/columns/${c}/property`)]);
+  assert.deepEqual(warnings.map((w) => w.path), ['#/properties/org.example::prop::Size', '#/properties/org.example::prop::height', ...['c', 'd'].map((c) => `#/tables/t/columns/${c}/property`)]);
   assert.match(warnings[1].message, /as it does the input height/);
-  assert.match(warnings[3].message, /as it does the property org\.example::prop::Count/);
+  assert.match(warnings[2].message, /as it does the property org\.example::prop::Count/);
   // On the type node there is no value of an instance-scoped input.
   const columns = { a: column('org.example::prop::width'), b: column('org.example::prop::Height'), c: column('org.example::prop::Depth') };
-  const checked = ok(toolsOver([JSON.stringify(doc)]).param_check({ doc: pack('example.org/cat/a', {}, { columns }) }));
-  assert.deepEqual(checked.warnings.map((w) => w.path), ['#/columns/a/property']);
+  const packed = (of) => ok(toolsOver([JSON.stringify(of)]).param_check({ doc: pack('example.org/cat/a', {}, { columns }) })).warnings?.map((w) => w.path);
+  assert.deepEqual(packed({ ...doc, properties: undefined }), ['#/columns/a/property']);
+  assert.equal(packed(doc), undefined);
   assert.equal(ok(t.param_check({ doc: source({ inputs, properties: { 'bsi::ifc::prop::Width': { expr: '= width' } } }) })).warnings, undefined);
 
   // A property that is the input of its name holds the same value; under another expression it does not.
   const paths = (members) => ok(t.param_check({ doc: source({ inputs, ...members }) })).warnings?.map((w) => w.path);
   assert.equal(paths({ properties: { 'org.example::prop::width': '= width', 'org.example::prop::height': { expr: '= height', when: '= width > 1 m' } } }), undefined);
   assert.deepEqual(paths({ properties: { 'org.example::prop::width': '= 2 * width' } }), ['#/properties/org.example::prop::width']);
-  assert.deepEqual(paths({ properties: { 'org.example::prop::width': '= width', 'org.example::x::width': '= width' } }), ['#/properties/org.example::x::width']);
+  assert.deepEqual(paths({ properties: { 'org.example::prop::width': '= width', 'org.example::x::width': '= 2 * width' } }), ['#/properties/org.example::x::width']);
+  // Two properties that only repeat one input under one name are written once.
+  assert.equal(paths({ properties: { 'org.example::prop::width': '= width', 'org.example::x::width': '= width' } }), undefined);
   // A property that reads an instance-scoped input or the handedness is on the instance, and a cell on the type node.
   const beside = (expr, when) => paths({
     derived: { h: { type: 'length', expr: '= height' }, side: { type: 'string', expr: '= handedness' } },
@@ -816,6 +825,8 @@ test('param_explain covers the registry, and its fragments fail and pass as they
 test('a hint depends on the place', () => {
   const general = hintFor('load');
   assert.notEqual(hintFor('load', '#/inputs/a/default'), general);
+  for (const key of ['usd::xformop', 'bsi::ifc::class', 'bsi::ifc::prop::TypeName', '= a']) assert.match(hintFor('load', `#/properties/${key}`), /key of your own domain/);
+  assert.equal(hintFor('load', '#/properties/bsi::ifc::prop::Width'), hintFor('load', '#/derived/a/expr'));
   const literal = hintFor('load', '#/flex/0/expect/derived/pitch');
   assert.match(literal, /^An expected value is a typed literal/);
   assert.match(literal, /\{"q": "0\.35", "u": "1"\}/);

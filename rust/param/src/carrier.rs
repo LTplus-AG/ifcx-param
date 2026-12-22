@@ -23,6 +23,8 @@ pub const REF: &str = "ifcxparam::ref";
 pub const ROW: &str = "ifcxparam::row";
 /// The key that pins a type node's catalog package.
 pub const CATALOG: &str = "ifcxparam::catalog";
+/// The key a type node's name is stored under, the row id of one written from a row.
+pub(crate) const TYPE_NAME: &str = "bsi::ifc::prop::TypeName";
 
 /// How many `inherits` edges deep a composition goes.
 const MAX_DEPTH: usize = 8;
@@ -51,7 +53,8 @@ pub struct NodeError {
     pub node: String,
     /// The key.
     pub attribute: String,
-    /// JSON Pointer within a stored slot value when the failing member is nested.
+    /// JSON Pointer within the key's value: to the failing member of a stored slot value, or for
+    /// `catalogField` to the member that differs, which may be missing.
     pub pointer: Option<String>,
     /// For `rowNoMatch`, when `node` does not hold every value the table compares: the node that
     /// supplies the first of the others, and its key.
@@ -104,6 +107,9 @@ pub struct CatalogError {
 impl std::fmt::Display for NodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} on {} {}", self.code, self.node, self.attribute)?;
+        if let Some(pointer) = &self.pointer {
+            write!(f, " at {pointer}")?;
+        }
         match &self.inherited {
             Some((node, key)) => write!(f, ", with {key} from {node}"),
             None => Ok(()),
@@ -174,6 +180,9 @@ pub struct Composition<'n> {
     pub(crate) occurrence: Composed<'n>,
     /// The type node's path and composition, when the occurrence has a `*Type` edge.
     pub(crate) type_node: Option<(&'n str, Composed<'n>)>,
+    /// Whether another edge of the occurrence supplies a `TypeName` that differs from the type
+    /// node's.
+    pub(crate) other_name: bool,
 }
 
 impl<'n> Composition<'n> {
@@ -199,6 +208,11 @@ impl<'n> Composition<'n> {
         if let Some(target) = target {
             composer.compose(target, 0)?;
         }
+        let type_name = |node: &str| composer.done[node].0.attrs.get(TYPE_NAME).copied();
+        let other_name = target.and_then(type_name).is_some_and(|name| {
+            let mut names = edges.values().filter_map(|n| type_name(n.as_str()));
+            names.any(|other| other != name)
+        });
         // Distinct nodes: an edge from the occurrence to itself is a cycle, which goes too deep.
         let mut take = |name| {
             composer
@@ -218,6 +232,7 @@ impl<'n> Composition<'n> {
             instance,
             occurrence,
             type_node,
+            other_name,
         })
     }
 

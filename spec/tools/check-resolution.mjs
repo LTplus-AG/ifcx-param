@@ -31,7 +31,7 @@ import * as trig from './trig.mjs';
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, isWritten, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, isWritten, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows, selectedAccessories, ROLE_FIELD } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -546,7 +546,7 @@ function runNodes(c) {
   const tc = typeName ? compose(c.nodes, typeName) : null;
   // Value, slot, row and catalog keys are inherited through the type node only; `ref` is read from
   // the occurrence's composed node.
-  const REF = `${PARAM}ref`; const ROW = `${PARAM}row`; const CAT = `${PARAM}catalog`;
+  const REF = `${PARAM}ref`; const ROW = `${PARAM}row`; const CAT = `${PARAM}catalog`; const TYPE_NAME = 'bsi::ifc::prop::TypeName';
   const ref = occ.attrs[REF];
   const refConflicts = occ.conflicts.filter(([, k]) => k === REF);
   // Without a well-formed pin nothing else resolves: the `ref` conflicts, then valueType on the
@@ -594,6 +594,7 @@ function runNodes(c) {
     for (const [k, v] of Object.entries(keys)) {
       const holder = at(k);
       if ((k === ROW && typeof v !== 'string') || (k === CAT && !catalogOk(v)) || (k === REF && !refOk(v))) { diag(holder, k, 'valueType'); continue; }
+      if (override && (k === ROW || k === CAT)) { diag(holder, k, 'typeOverride'); continue; }
       const prefix = [PV, PS].find((x) => k.startsWith(x));
       if (!prefix) continue;
       const inp = own(doc.inputs, k.slice(prefix.length));
@@ -623,6 +624,32 @@ function runNodes(c) {
       if (by.some((id) => testValue(doc.inputs[id], vals[id]) || diags.some((d) => d.attribute === PV + id && d.code !== 'rowNoMatch'))) continue;
       if (!matchingRows(doc, t, vals).length) diag(node, first === undefined ? REF : PV + first, 'rowNoMatch', { path: `#/tables/${t.name}` });
     }
+  };
+  // Compares what a row writes on a type node, but for its values, with what the type node holds: its
+  // name, the properties of its columns and its members of `ifcxparam::catalog`.
+  const checkFields = (given) => {
+    const wrong = new Set(diags.map((d) => d.attribute));
+    if ([ROW, CAT].some((k) => wrong.has(k)) || diags.some((d) => d.code === 'rowMismatch')) return;
+    const { columns = {}, accessories = {}, rows } = named?.t ?? {};
+    const cells = named ? rows[named.row] : {}; const stored = tc.attrs[CAT] ?? {};
+    if (named) {
+      const compare = (k, v) => { const held = own(tc.attrs, k); if (held !== v && !isDeepStrictEqual(held, v)) diag(tHolder(k) ?? typeName, k, 'catalogField'); };
+      compare(TYPE_NAME, named.row);
+      // One of the two names is wrong, so nothing says that this is the row to compare with.
+      if (Object.hasOwn(tc.attrs, TYPE_NAME) && tc.attrs[TYPE_NAME] !== named.row) return;
+      for (const [id, s] of Object.entries(columns)) if (s.role === 'property') compare(s.property, si(own(cells, id)) ?? undefined);
+    }
+    const expected = Object.fromEntries(Object.entries(columns).filter(([id, s]) => ROLE_FIELD[s.role] && s.accessory === undefined && (own(cells, id) ?? null) !== null)
+      .map(([id, s]) => [ROLE_FIELD[s.role], cells[id]]));
+    const members = Object.values(ROLE_FIELD);
+    // Which accessories are selected is known once the values are those of a product.
+    if (!diags.some((d) => d.code === 'rowNoMatch') && !Object.values(accessories).some(({ input }) => wrong.has(PV + input))) {
+      const { accessories: selected, missing } = selectedAccessories(doc, { accessories, columns }, cells, given, ROLE_FIELD);
+      for (const input of missing) diag(tHolder(PV + input) ?? typeName, PV + input, 'accessoryNotOffered');
+      if (!missing.length) members.push('accessories');
+      if (Object.keys(selected).length) expected.accessories = selected;
+    }
+    for (const m of members) if (!isDeepStrictEqual(own(stored, m), own(expected, m))) diag(tHolder(CAT) ?? typeName, CAT, 'catalogField', { pointer: `/${m}` });
   };
   if (!tc && catalogTable) diag(c.instance, CAT, 'catalogMissing');
   if (tc) {
@@ -665,8 +692,16 @@ function runNodes(c) {
     const typeValues = Object.fromEntries(Object.keys(doc.inputs).map((id) => [id, own(tc.attrs, PV + id)]));
     for (const t of tables) if (leavesOpen(doc, t, typeValues)) open.add(t.name);
     checkTables(typeName, tc.own, Object.fromEntries(Object.entries(doc.inputs).map(([id, inp]) => [id, own(tc.attrs, keyOf(id)) ?? literal(inp, inp.default)])));
+    checkFields(typeValues);
   }
   checkKeys(occ.own, () => c.instance, !!tc);
+  // A name of another edge that differs from the type node's conflicts with it, and an own one is an
+  // override, unless the type node's is the wrong one.
+  if (tc && Object.hasOwn(tc.attrs, TYPE_NAME) && !diags.some((d) => d.attribute === TYPE_NAME)) {
+    const differs = (attrs) => Object.hasOwn(attrs, TYPE_NAME) && !isDeepStrictEqual(attrs[TYPE_NAME], tc.attrs[TYPE_NAME]);
+    if (Object.values(c.nodes[c.instance].inherits).some((n) => differs(compose(c.nodes, n).attrs))) diag(c.instance, TYPE_NAME, 'inheritsConflict');
+    if (differs(occ.own)) diag(c.instance, TYPE_NAME, 'typeOverride');
+  }
   // An own `ref` that differs from the type node's is an override (V4).
   if (tc && Object.hasOwn(occ.own, REF) && refOk(tc.attrs[REF]) && !isDeepStrictEqual(occ.own[REF], tc.attrs[REF])) diag(c.instance, REF, 'typeOverride');
   // Resolution table: own key, key inherited from the type node, default. Without a type node, own
@@ -794,6 +829,33 @@ for (const c of bundle.cases) {
   if (want.status === 'current') ok(isDeepStrictEqual(got.otherRow, want.otherRow), `${name}: otherRow ${jcs(got.otherRow ?? null)}`);
   if (want.checks !== undefined) ok(isDeepStrictEqual(got.checks, want.checks), `${name}: checks ${jcs(got.checks)}`);
 }
+
+// What a writer gives from a row passes the checks of value resolution: each row that the `row` cases can
+// expand, with the values of the case, and with the inputs that select an accessory all true and all false.
+const wrap = (x) => (typeof x === 'number' && !Number.isSafeInteger(x) ? { real: String(x) } : Array.isArray(x) ? x.map(wrap)
+  : isPlainObject(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, wrap(v)])) : x);
+// What the occurrence leaves at a default that no row has is no fault of the type node.
+const OF_ROW = new Set(['catalogField', 'accessoryNotOffered', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'rowNoMatch', 'valueType', 'undeclaredKey', 'typeOverride']);
+let expanded = 0;
+for (const { definition, row: { id: _, values: given = {}, ...pin } } of bundle.cases.filter((c) => c.row)) {
+  const doc = defOf(definition); const pkg = own(packages, pin.package);
+  const selecting = Object.values(pkg?.accessories ?? {}).map(({ input }) => input);
+  for (const id of new Set(pkg ? Object.keys(pkg.rows) : inlineTables(doc).flatMap((t) => Object.keys(t.rows)))) {
+    for (const values of [given, ...(selecting.length ? [true, false].map((v) => Object.fromEntries(selecting.map((k) => [k, v]))) : [])]) {
+      const { status, attributes } = runRow({ definition, row: { id, ...pin, values } });
+      if (status !== 'written') continue;
+      let got; try { got = runNodes({ instance: 'occ', nodes: { type: { attributes: wrap(attributes) }, occ: { attributes: {}, inherits: { aType: 'type' } } } }); } catch (e) {
+        // A slot value whose candidate is not in the file.
+        if (e instanceof Unsupported) continue;
+        throw e;
+      }
+      expanded++;
+      const wrong = (got.diagnostics ?? []).filter((d) => d.node === 'type' && OF_ROW.has(d.code));
+      ok(!wrong.length, `row ${id} of ${pin.package ?? definition}: the type node written from it passes: ${jcs(wrong)}`);
+    }
+  }
+}
+ok(expanded > 40, `the rows of the vectors give type nodes to check: ${expanded}`);
 
 // The lists of supplied meshes in hashes.json. Its documents are canonical and name each other by
 // digest; those a case reads, and its meshes, stand in for the ones of this file.

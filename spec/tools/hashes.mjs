@@ -357,6 +357,14 @@ const whens = lower({
   properties: { 'a::P': { expr: '= 1 m', displayUnit: 'mm', when: '= stated' }, 'a::Q': { expr: '= 1 m', when: '= stated' }, 'a::R': { expr: '= 1 m', displayUnit: 'mm' } },
 }).doc;
 
+// An input and two properties that name a standard IFC property, which is metadata as `displayUnit` is.
+const standard = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/standard', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcElectricDistributionBoard',
+  inputs: { rated: { type: 'current', default: { q: '16', u: 'A' }, ifcProperty: { set: 'Pset_ElectricalDeviceCommon', name: 'RatedCurrent' } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: unit, y: unit, z: unit }] }],
+  properties: { 'a::P': { expr: '= 1 m', ifcProperty: { set: 'Pset_A', name: 'P' } }, 'a::Q': { expr: '= 1 m', displayUnit: 'mm', ifcProperty: { set: 'Pset_A', name: 'Q' }, when: '= rated > 0 A' } },
+}).doc;
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -397,6 +405,7 @@ const evaluation = [
   evalCase('an input of each value type of Annex C item 65', valueTypes),
   evalCase('a slot value in an input cell, its pin reduced to the id', slotCell),
   evalCase('a port member and properties with a when (Annex C item 165)', whens),
+  evalCase('an input and properties with an ifcProperty (Annex C item 177)', standard),
 ];
 
 const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });

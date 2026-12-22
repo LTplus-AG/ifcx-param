@@ -10,6 +10,9 @@
 const ID = 'An id is a letter, then letters, digits or _ (`frameWidth`, not `frame-width`), and not `true` or `false`.';
 const ROW = 'A row id is a letter, then letters, digits or _, and not `true` or `false`. Put an article number or a GTIN in the `article` or `gtin` column, and give the row an id such as `B600` or `r4005176123456`.';
 const TARGET = 'A property column writes one property of the type node, and no other column the same one. Take a key of your own domain, such as org.example::prop::Weight. No column writes an ifcxparam:: or usd:: key, a bsi:: key other than bsi::ifc::prop::<name>, bsi::ifc::prop::TypeName, or a key in the properties of the definition.';
+const PROPERTY = 'A property has a key of your own domain, such as org.example::prop::Weight, or bsi::ifc::prop::<name>. No property has an ifcxparam:: or usd:: key, another bsi:: key, bsi::ifc::prop::TypeName, or a key that starts with `=`.';
+/** Whether `token` is a key that no property has (`propertyTarget` of the common schema). */
+const isReserved = (token) => /^(?:=|(?:ifcxparam|usd)::|bsi::(?!ifc::prop::[\s\S])|bsi::ifc::prop::TypeName$)/.test(token);
 const isNoId = (token) => !/^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$/.test(token);
 const NFC = 'Text that looks right may not be in NFC: a string stored in a file or in a slot value is compared as it is, so store it in NFC.';
 const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text. A dimensionless one has the unit 1: {"q": "0.35", "u": "1"}.';
@@ -21,6 +24,7 @@ const PIN = 'Compute the digest with param_pin and put the pinned document in th
 /** The hint for the code `load` at a location pattern, `*` standing for one token and a last
  * `**` for any rest. The first that matches applies, if its test, where it has one, holds for the
  * last token: two rows with one key tuple are an error at a row too, whose id is a good one. */
+const IFC_PROPERTY = 'An ifcProperty is {"set", "name"}, the standard IFC property this value is, such as {"set": "Pset_ElectricalDeviceCommon", "name": "RatedCurrent"}. The set begins with Pset_, and no two inputs or properties name the same set and name.';
 const LOAD_AT = [
   ['/inputs/*/default', `${LITERAL} It must pass the input's own range, step or allowed list.`],
   ['/inputs/*/range/**', `${LITERAL} A range is two of them, the lower first.`],
@@ -29,6 +33,7 @@ const LOAD_AT = [
   ['/inputs/*/steps/**', `${LITERAL} Each segment is {"range": [low, high], "step": ...}, in ascending order, on a length input.`],
   ['/inputs/*/type', 'A type is a quantity ("length", "angle", "area", "volume", "mass", "power", "temperatureDifference", "pressure", "time", "volumetricFlow", "voltage", "current" or "dimensionless"), "integer", "boolean", "string", "material", {"enum": "<name>"} or a slot.'],
   ['/inputs/*/part', 'A part is min, max, x, y or z: the end of a range or the coordinate of a point that this input takes from the property its uri names.'],
+  ['/inputs/*/ifcProperty/**', IFC_PROPERTY],
   ['/inputs/*', `An input needs a type, and a default unless it is optional. ${ID}`],
   ['/derived/*/expr', EXPRESSION],
   ['/derived/*', `A derived value is {"type", "expr"}. ${ID}`],
@@ -54,7 +59,9 @@ const LOAD_AT = [
   ['/interface/ports/*/frame/**', `A frame is {"origin", "axis", "refDirection"}, and takes no {"expr", "when"}. Give the whole port a when instead. ${EXPRESSION}`],
   ['/interface/ports/*/*/when', `An optional port member may be {"expr", "when"}: when is a boolean, and the member is left out where it is false. ${EXPRESSION}`],
   ['/interface/*/**', `Only the members of its kind are allowed here. ${EXPRESSION}`],
-  ['/properties/*/when', `A property may be {"expr", "displayUnit", "when"}: when is a boolean, and the property is not written where it is false. ${EXPRESSION}`],
+  ['/properties/*/ifcProperty/**', IFC_PROPERTY],
+  ['/properties/*/when', `A property may be {"expr", "displayUnit", "ifcProperty", "when"}: when is a boolean, and the property is not written where it is false. ${EXPRESSION}`],
+  ['/properties/*', PROPERTY, isReserved],
   ['/properties/**', EXPRESSION],
   ['/ifc/**', 'Only the settable attributes of the definition\'s class are allowed here, each a value or expression of the attribute\'s type.'],
   ['/flex/*/expect/derived/**', EXPECTED],
@@ -190,13 +197,13 @@ const HINTS = {
   enumMember: ['Use the id of a member the enum declares.',
     ...flex({ hand: { type: { enum: 'Hand' }, default: { enum: 'Hand', member: 'left' } } },
       { hand: { enum: 'Hand', member: 'middle' } }, { hand: { enum: 'Hand', member: 'right' } }).map((f) => ({ enums: { Hand: ['left', 'right'] }, ...f }))],
-  typeOverride: ['Set the value on the type node, or give the input scope "instance".'],
+  typeOverride: ['Set the value on the type node, or give the input scope "instance". Leave ifcxparam::row, ifcxparam::catalog and bsi::ifc::prop::TypeName to the type node.'],
   missingMaterial: ['Set the material on the type node or the occurrence.'],
   rowUnknown: ['Name a row id the definition\'s table or catalog package holds.'],
   rowAmbiguous: ['Give rows of different tables different ids.'],
   rowMismatch: ['Leave out the values the row sets, or give the same ones: the table says mustMatchRow.'],
   rowNoMatch: ['Give a combination of input values that one row of the table holds, defaults included. A row that only another catalog package holds needs a type node that pins that package. ' + NFC],
-  catalogField: ['Give the definition a `manufacturer` and a `uri`: every type node copies both into ifcxparam::catalog.'],
+  catalogField: ['Give the definition a `manufacturer` and a `uri`: every type node copies both into ifcxparam::catalog. On a stored type node, write the member that `pointer` names as its row gives it, and leave it out where the row gives none. Without a pointer, the key itself differs: `TypeName` is the row id, and the property of a column is its cell.'],
   accessoryNotOffered: ['The row has no article number for an accessory that this input selects. Set the input to false, choose a row that offers the accessory, or give the row an article number in a new version of the package.'],
   catalogMissing: ['Pin the package the row comes from on the type node: `package` and `digest` in ifcxparam::catalog. An occurrence without a type node cannot pin one.'],
   slotClass: ['Choose a candidate of the IFC class the slot asks for.'],

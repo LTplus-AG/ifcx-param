@@ -89,7 +89,8 @@ function checkPackage(env, { text, json }) {
   if (!found.length) {
     const { skipped } = env.bundle();
     const message = typeof wanted === 'string' ? `the bundle holds no definition ${short(wanted)}` : 'the package names no definition';
-    const hint = 'Put the definition that `for` names, by its id without a version, in the bundle of the tools.';
+    const hint = `${skipped.length ? 'The bundle left out the files in `skipped`, each with why: if the definition is one of them, start there. ' : ''}`
+      + 'Put the definition that `for` names, by its id without a version, in the bundle of the tools.';
     return { ok: false, diagnostics: [at('unresolved', message, hint)], ...(skipped.length && { skipped }) };
   }
   if (found.length > 1) {

@@ -506,6 +506,7 @@ const direct = [
   ['structural members of inputs and tables are checked; structural plain values pass', () => [
     { type: '= x' }, { type: 'length', optional: ref('b') }, { type: 'length', scope: '= s' }, { type: 'length', schedulable: ref('b') },
     { type: 'length', uri: '= u' }, { type: 'length', portCode: '= c' }, { type: 'length', part: '= x' }, { type: 'length', part: 'w' }, { type: 'length', displayUnit: ref('mm') },
+    { type: 'length', ifcProperty: { set: '= x', name: 'A' } }, { type: 'length', ifcProperty: { set: 'Pset_A', name: ref('b') } },
     { type: 'length', ui: { group: ref('g') } },
   ].every((w) => throws(() => lower({ inputs: { w } })))
     && ['catalog', 'package', 'digest', 'mustMatchRow', 'keys', 'columns'].every((k) => throws(() => lower({ inputs: {}, tables: { t: { [k]: ['= x'] } } })))
@@ -785,6 +786,16 @@ const direct = [
       && one((properties) => ({ properties }))
       && one((properties) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'element', id: 'e', class: 'IfcMember', properties }] }] }))
       && throws(() => lowered({ properties: { 'x::P': { expr: '= 1 m', unit: 'mm' } } })); }],
+  ['an ifcProperty names a Pset_ property, once per node, and is metadata: with and without it one evaluation digest', () => {
+    const P = { set: 'Pset_A', name: 'X' }; const doc = (inp, prop) => lowered({ inputs: { w: { type: 'length', default: len('1'), ...inp } }, properties: { 'x::P': prop } });
+    const plain = doc({}, '= w'); const named = doc({ ifcProperty: P }, { expr: '= w', ifcProperty: { ...P, name: 'Y' } });
+    const child = (properties) => lowered({ properties: { 'x::P': { expr: '= 1 m', ifcProperty: P } }, representations: [{ identifier: 'Body', ops: [{ op: 'element', id: 'e', class: 'IfcMember', properties }] }] });
+    return named.inputs.w.ifcProperty.name === 'X' && evaluationDigest(plain) === evaluationDigest(named) && digestOf(plain) !== digestOf(named)
+      && throws(() => doc({ ifcProperty: P }, { expr: '= w', ifcProperty: P }))
+      && ['Qto_A', 'Pset_', 'pset_A', '', 5].every((set) => throws(() => doc({ ifcProperty: { ...P, set } }, '= w')) && throws(() => doc({}, { expr: '= w', ifcProperty: { ...P, set } })))
+      && [{ set: 'Pset_A' }, { name: 'X' }, { ...P, name: '' }, { ...P, type: 'single' }, 'Pset_A.X', [P], null].every((ifcProperty) => throws(() => doc({ ifcProperty }, '= w')))
+      && !throws(() => child({ 'x::P': { expr: '= 1 m', ifcProperty: P } }))
+      && throws(() => child({ 'x::P': { expr: '= 1 m', ifcProperty: P }, 'x::Q': { expr: '= 1 m', ifcProperty: P } })); }],
   ['a flex case takes typed literals only: a stored number, 0 included, or member id fails it, and a material is {uri} or the bare URI', () => {
     const doc = { enums: { E: ['x', 'y'] }, inputs: { w: { type: 'length', default: len('1') }, n: { type: 'integer', default: 1 },
       e: { type: { enum: 'E' }, default: { enum: 'E', member: 'x' } }, m: { type: 'material', optional: true }, s: { type: { slot: { class: 'IfcDoor', requires: {} } }, optional: true } } };

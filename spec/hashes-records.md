@@ -49,10 +49,12 @@ locations only:
 * the top-level members `version`, `licence`, `outputGrant`, `disclaimer`, `migrations`, `flex`,
   `label`, `description`, `manufacturer`, `uri`, `classification` and `frameConvention`;
 * `label` and `code` of each enum member;
-* `label`, `description`, `ui` and `displayUnit` of each input;
-* `displayUnit` of each property in the top-level `properties` and in an op's `properties`, a
-  property written `{expr, displayUnit}` becoming its bare expression, and one with a `when`
-  `{expr, when}`;
+* `label`, `description`, `ui`, `displayUnit` and `ifcProperty` of each input;
+* `displayUnit` and `ifcProperty` of each property in the top-level `properties` and in an op's
+  `properties`, a property written `{expr, displayUnit}` becoming its bare expression, and one with a
+  `when` `{expr, when}`. An `ifcProperty` tells an exporter where a value goes and changes neither the
+  value nor the geometry, so a change to one re-bakes nothing; the document digest covers it, as it
+  covers every byte (Annex C item 177);
 * `message` of each check;
 * in an inline table, each column whose role is not `input` or `lookup`, with its cells (a
   property column's `displayUnit` with them);

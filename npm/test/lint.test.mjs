@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { frameWarnings } from '../tools/lint.js';
+import { frameWarnings, nameWarnings } from '../tools/lint.js';
 
 const ETIM = { frameConvention: 'etim-mc' };
 const port = (origin, axis) => ({ frame: { origin, ...(axis && { axis, refDirection: [1, 0, 0] }) } });
@@ -118,4 +118,29 @@ test('a result the evaluator cut gives no lint', () => {
   assert.deepEqual(lint([], instance([AWAY]), { values: { truncated: { '/ports': 9 } } }), []);
   assert.deepEqual(lint([], instance([AWAY], { truncated: { '/sharedChildren': 9 } })), []);
   says(lint([], instance([AWAY]), { values: { truncated: { '/properties': 9 } } }), PLANE);
+});
+
+test('a property that only repeats an input is its name in an export, and frees the id', () => {
+  const ref = (id) => ({ op: 'ref', args: [id] });
+  const half = { op: '/', args: [ref('width'), { op: 'lit', args: [2] }] };
+  const set = (id) => ({ op: 'isSet', args: [ref(id)] });
+  const at = (properties, tables = []) => nameWarnings({ inputs: { width: { type: 'length' }, height: { type: 'length' } }, properties }, tables).warnings.map((w) => w.path);
+  assert.deepEqual(at({ 'x::width': half }), ['#/properties/x::width']);
+  assert.deepEqual(at({ 'x::Size': ref('width'), 'x::width': half }), []);
+  assert.deepEqual(at({ 'x::width': half, 'x::Size': ref('width') }), []);
+  assert.deepEqual(at({ 'x::width': ref('width') }), []);
+  // Two of one name for one input are one value; for two inputs they are not.
+  assert.deepEqual(at({ 'x::Size': ref('width'), 'y::Size': ref('width') }), []);
+  assert.deepEqual(at({ 'x::Size': ref('width'), 'y::Size': ref('height') }), ['#/properties/y::Size']);
+  // Only one that is there whenever the input has a value frees the id.
+  assert.deepEqual(at({ 'x::Size': { expr: ref('width'), when: set('width') }, 'x::width': half }), []);
+  assert.deepEqual(at({ 'x::Size': { expr: ref('width'), when: set('height') }, 'x::width': half }), ['#/properties/x::width']);
+  // The TypeName is no property in an export.
+  assert.deepEqual(at({ 'bsi::ifc::prop::TypeName': ref('width'), 'x::width': half }), ['#/properties/x::width']);
+  // An ifcProperty may not fit the target schema, and the value then has its id again.
+  assert.equal(nameWarnings({ inputs: { width: { type: 'length', ifcProperty: { set: 'Pset_A', name: 'W' } } }, properties: { 'x::width': half } }, []).total, 1);
+  // A column of the type node takes the free id too.
+  const column = [['#/tables/t', { a: { role: 'property', property: 'y::width' } }]];
+  assert.deepEqual(at({ 'x::Size': ref('width') }, column), []);
+  assert.deepEqual(at({}, column), ['#/tables/t/columns/a/property']);
 });

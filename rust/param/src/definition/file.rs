@@ -185,7 +185,7 @@ impl std::error::Error for InstanceFailure {}
 pub struct FileRun {
     meter: FileMeter,
     stopped: Option<FileStop>,
-    /// The catalog packages the type nodes pin, each read once.
+    /// The catalog packages the type nodes pin and the rows they name, each read once.
     catalogs: Catalogs,
 }
 
