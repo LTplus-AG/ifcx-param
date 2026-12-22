@@ -4,7 +4,8 @@ Research date and source access: 2026-12-21, for every link below. Public pages 
 no member material. This note picks the three classes for the
 [ETIM MC reference definitions](../adr/0014-importers.md) (M1b) and checks whether the importer can
 be built from public material. It writes no definition and changes no spec text. Items marked
-**unconfirmed** have no public source that settles them.
+**unconfirmed** have no public source that settles them. Where the work needs an answer anyway,
+[Readings we work with](#readings-we-work-with) (added 2026-12-22) says which one it takes.
 
 ## Bottom line
 
@@ -19,7 +20,8 @@ be built from public material. It writes no definition and changes no spec text.
   imported, as ADR 0014 says.
 - **ETIM's sources disagree on the axes.** The Guidelines contradict themselves on the sign of Y, and
   one drawing swaps X and Y. This affects every coordinate feature, so also the charger's cable
-  point. The importer needs a stated axis mapping per class, and ETIM should be asked.
+  point. The importer needs a stated axis mapping per class; the sign it takes for Y is an
+  unconfirmed [reading](#readings-we-work-with).
 - **ETIM publishes the model and ETIM MC under ODC-By 1.0.** What that means for codes and names in a
   definition, what notice we owe, and whether a definition is a "derivative", are questions for a
   lawyer, listed below.
@@ -143,6 +145,7 @@ most electrical classes lack.
   "CA1 refers to the coordinate feature assigned to PortCode 1" (6.4.1). Filing varies by class. bSDD
   has the same feature under PortCode 3, as CA3, for the electric boilers [MC000165][b165] v2 and
   [MC000166][b166] v2; the Viewer's MC000166 v3 has it as CAE with no port.
+  See [the reading we work with](#readings-we-work-with).
 - **Cable data sits on the product class**, not on the MC: EF003840 Input voltage (range, V),
   EF002991 Voltage type (EV000460 AC, EV000461 DC, EV000509 AC/DC), EF025053 Installation side
   connection model (EV008524 Single phase, EV007010 3-phase, EV000154 Other), EF008200 Connectable
@@ -198,7 +201,8 @@ What an importer must handle:
 - MC features have no member for the reason a value is missing. The product class features have
   `ReasonNoValue`; the V2.0 guideline says it "is not yet defined for modelling classes". An importer
   cannot tell "not applicable" from "missing", so it reports the feature as absent and no more.
-- One CT fits in a port entry. How to send several CTs for one port is **unconfirmed**.
+- One CT fits in a port entry. How to send several CTs for one port is **unconfirmed**
+  ([the reading we work with](#readings-we-work-with)).
 - MC data names no MC release, only the class version.
 
 **What was tried.** The four V1.1 sample files validate with Ajv 8.17.1. The V2.0 sample fails one
@@ -292,11 +296,13 @@ The drawings show three layouts:
 - MC000481, read by its view arrow, puts the front on +Y.
 - [MC000287][d287] runs depth along +X, out of the wall, and width along Y.
 
-Recommendation: keep `etim-mc` as it is, since 6.4.1 itself names 5.4.2 as the governing system. Each
+Recommendation: keep `etim-mc` as it is, since 5.4.2 is the section that defines the axes. Each
 reference definition states its axis mapping: which ETIM axis, with which sign, gives each of X, Y
 and Z. The importer applies that mapping and refuses a coordinate or vector of a class without one.
-It must not guess from the values: a check for a non-zero Y would miss swapped X and Y. For MC000481
-the sign of Y stays open until ETIM answers.
+It must not guess from the values: a check for a non-zero Y would miss swapped X and Y. Values are
+read with the front at positive Y, so the mapping of MC000481 turns the sign of Y. That reading is
+unconfirmed ([Readings we work with](#readings-we-work-with)), and the importer reports it with each
+point it maps.
 
 **An existing example to check.** [wall-basin.json](../examples/wall-basin.json) gives
 `tapHoleOffset` the URI of EF011468 "Distance to first tap hole" and checks it against the depth. On
@@ -305,11 +311,20 @@ the [MC000287 drawing][d287] that size (W1) runs along the width; the depth offs
 nor the Viewer links to MC000287. It declares `etim-mc`, with width on X and depth along -Y,
 so its axes are not the drawing's. Not changed here.
 
+## Readings we work with
+
+ETIM's public material leaves three points open. The reference definitions and the importer take the
+readings below. All three are **unconfirmed**: a public ETIM source or a real file may show otherwise.
+
+| Point | Our reading | Why | If it is wrong |
+|---|---|---|---|
+| Positive Y of a coordinate or a direction, as a value in product data | Towards the front. The definition's frame stays as 5.4.2 says, Y away from the viewer, so the axis mapping is x = X, y = -Y, z = Z, stated per class. A class whose drawing swaps axes, as MC000287 does, has its own mapping | Whoever fills in values follows the places that show them: the axis list and the example CA1(+100, +50, -30) in 6.4.1, the direction table in 6.4.2 and the drawing of MC000481 all put the front at positive Y. Against it: 6.4.1 also says coordinates use the right-handed system of 5.4.2, which this reading breaks, and the drawing of MC000429, a class without coordinates, has the wall on +Y | The mapping becomes y = Y for every class with coordinates or directions, and points imported before are mirrored front to back and must be imported again. No check finds this: the charger's origin is at the centre of its base, so a mirrored cable point can still lie on the body. `etim-mc` stays as it is either way |
+| PortCode of an electrical connection point | The number in the drawing code is the port's code, so CA1 of MC000481 is port 1. The value is read where the class files the feature, for MC000481 under PortCode 0 | 6.4.1 ties CAn to PortCode n; bSDD and the Viewer both file EF010979 under 0. The boilers' CA3 under PortCode 3 fits as well. Against it: 6.4.1 lets n be a feature number too, and a CAE without a number names no port | If files send the feature under another PortCode, the importer reports it as missing until its lookup changes. If the port has another code, the port's `code` in the reference definition changes, which is a new version of the definition |
+| Several connection types on one port | A file carries one, the type the product has, and the port's `connectionTypes` gets that one | A port entry of the V2.0 schema has one member for it, and "Each PortCode must point to a specific CT" (6.3.1). A class may link "multiple valid CTs to a single PortCode" (6.3.2), which we take as the choices a product has | If a file repeats the port entry with the same PortCode, the importer has to join the entries. `connectionTypes` is a list, so the format does not change. None of the three first-choice classes links a connection type |
+
 ## What would complete this
 
-- An answer from ETIM on three points: which rule coordinate values follow, given that 6.4.1 names
-  the right-handed system of 5.4.2 and also puts the front at positive Y; the PortCode of an
-  electrical connection point; and how several CTs for one port are sent.
+- A public ETIM source, or a real file, that settles the three readings above.
 - One real manufacturer's xChange file with MC data.
 - The next MC release (expected early 2027), to see whether the three class versions stand.
 - The lawyer's answers above, before a definition with ETIM codes is published.

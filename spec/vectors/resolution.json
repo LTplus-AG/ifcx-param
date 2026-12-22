@@ -4234,6 +4234,109 @@
           ]
         }
       ]
+    },
+    "example.org/test/off-output@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/off-output",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "n": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 1,
+          "ui": {
+            "enabled": "= reach != 1 || per > 0",
+            "visible": "= reach != 2 || per > 0"
+          }
+        },
+        "reach": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 0
+        }
+      },
+      "derived": {
+        "per": {
+          "type": "dimensionless",
+          "expr": "= 1 / n"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "op": "block",
+              "when": "= reach != 4 || per > 0",
+              "at": {
+                "origin": "= [0 m, 0 m, if(reach == 5, per * 1 m, 0 m)]"
+              },
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ],
+      "interface": {
+        "envelopes": {
+          "service": {
+            "kind": "maintenance",
+            "op": "block",
+            "x": "= [0 m, 1 m]",
+            "y": "= [0 m, 1 m]",
+            "z": "= [0 m, if(reach == 3, per * 1 m, 1 m)]"
+          }
+        }
+      }
+    },
+    "example.org/test/off-profile@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/off-profile",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "n": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 1
+        }
+      },
+      "derived": {
+        "per": {
+          "type": "dimensionless",
+          "expr": "= 1 / n"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        },
+        {
+          "identifier": "Clearance",
+          "ops": [
+            {
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, per * 1 m]"
+            }
+          ]
+        }
+      ]
     }
   },
   "packages": {
@@ -4551,6 +4654,12 @@
     {"id":"slot-solid-in-difference","section":"../docs/spec-sketch.md#supplied-meshes","note":"a slot value may bring a solid into an operand of a difference","definition":"example.org/test/counter@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"bowl":{"definition":"example.org/test/tray","values":{}}},"uses":{"basin":{}}}},
     {"id":"slot-mesh-in-difference","section":"../docs/spec-sketch.md#supplied-meshes","note":"a supplied mesh that only a slot value brings into an operand of a difference, here through a union, is the step 7 error at the of of the difference","definition":"example.org/test/counter@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"#/representations/0/ops/0/of"}}},
     {"id":"slot-mesh-in-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in a generated child, at its use site","definition":"example.org/test/counter-host@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"counter#/representations/0/ops/0/of"}}},
-    {"id":"slot-mesh-in-merged-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in the generated child of a definition that a non-shared use expands: the parent bakes that child too","definition":"example.org/test/counter-room@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"merged/counter#/representations/0/ops/0/of"}}}
+    {"id":"slot-mesh-in-merged-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in the generated child of a definition that a non-shared use expands: the parent bakes that child too","definition":"example.org/test/counter-room@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"merged/counter#/representations/0/ops/0/of"}}},
+    {"id":"error-only-in-ui-enabled","section":"evaluation.md#evaluation-order","note":"an error that reaches only ui.enabled does not fail the instance (Annex C item 53)","definition":"example.org/test/off-output@1.0.0","flex":{"values":{"n":0,"reach":1}},"expect":{"status":"current","values":{"n":0,"reach":1}}},
+    {"id":"error-only-in-ui-visible","section":"evaluation.md#evaluation-order","note":"an error that reaches only ui.visible does not fail the instance (Annex C item 53)","definition":"example.org/test/off-output@1.0.0","flex":{"values":{"n":0,"reach":2}},"expect":{"status":"current","values":{"n":0,"reach":2}}},
+    {"id":"error-only-in-left-out-envelope","section":"evaluation.md#evaluation-order","note":"an error that reaches only an envelope does not fail the instance, since the profile leaves Clearance out (Annex C item 53)","definition":"example.org/test/off-output@1.0.0","flex":{"values":{"n":0,"reach":3}},"expect":{"status":"current","values":{"n":0,"reach":3}}},
+    {"id":"error-only-in-left-out-representation","section":"evaluation.md#canonical-order","note":"an error that reaches only a representation entry whose identifier the profile leaves out does not fail the instance: step 6 evaluates the entries the profile lists","definition":"example.org/test/off-profile@1.0.0","flex":{"values":{"n":0}},"expect":{"status":"current","values":{"n":0}}},
+    {"id":"error-in-when","section":"evaluation.md#evaluation-order","note":"the same error through an op's when, a geometry argument, fails it (Annex C item 53)","definition":"example.org/test/off-output@1.0.0","flex":{"values":{"n":0,"reach":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/derived/per/expr","at":"#/representations/0/ops/0/when"}}},
+    {"id":"error-in-at","section":"evaluation.md#evaluation-order","note":"the same error through an op's at, a geometry argument, fails it (Annex C item 53)","definition":"example.org/test/off-output@1.0.0","flex":{"values":{"n":0,"reach":5}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/derived/per/expr","at":"#/representations/0/ops/0/at/origin"}}}
   ]
 }

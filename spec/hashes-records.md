@@ -345,8 +345,8 @@ holds another material, `{ref}` against `{uri}` or two different values, is the 
 part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47).
 
 Only solids that are drawn count here: an operand and a solid that `emit: false` hides, itself or
-through an op around it, join no part and mix no key, and a drawn boolean joins its part where it
-stands, also when it turns out empty (provisional, Annex C item 129).
+through an op around it, join no part and mix no key (ruled 2026-12-22, Annex C item 129). A drawn
+boolean joins its part where it stands, also when it turns out empty (provisional, the same item).
 
 ## Worked examples
 

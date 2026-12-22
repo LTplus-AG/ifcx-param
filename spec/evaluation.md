@@ -136,7 +136,10 @@ in parallel. Three rules fix what it observes:
 
 Ids, keys and member names are ordered as RFC 8785 orders object members, by UTF-16 code units.
 The geometry arguments and the errors that do not fail an instance are those of rule 3 under
-[Evaluation order](#evaluation-order) (Annex C item 53); vectors for them follow in M1a.
+[Evaluation order](#evaluation-order) (Annex C item 53). Among the [vectors](#vectors), the
+`error-only-in-*` cases hold errors that do not fail an instance, `error-in-when` and `error-in-at`
+those that fail it through `when` and `at`, and `revolve-material-before-angle` one through
+`material`.
 
 The instance's failure ends its evaluation. A tool MAY evaluate past it, but it MUST report that
 failure as the instance's error and MUST NOT let anything evaluated after it change the outcome. A boolean that trips its work budget
