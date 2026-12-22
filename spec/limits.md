@@ -31,8 +31,9 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
     the document;
   * **evaluation, step 4**: the same count again with the slot candidates the instance's values
     select ([step 4](../docs/spec-sketch.md#steps)); an evaluation error of the instance, charged in
-    the order `limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth`
-    ([canonical order](evaluation.md#canonical-order) item 1);
+    the order `limitUseDepth`, `limitUseCount`, `limitSlotBytes`, `limitCost`, `limitBooleanDepth`
+    ([canonical order](evaluation.md#canonical-order) item 1). Ahead of them comes what only step 4
+    counts, its [nodes](#nodes-in-step-4);
   * **evaluation**: while the instance evaluates; an evaluation error of the instance. A meter
     "per instance" sums over everything the instance evaluates, its checks and expanded nested
     uses included, whether shared or non-shared. Which failure an instance reports when a meter trips is as
@@ -66,7 +67,9 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | `repeat` max | `limitRepeat` | load | 10,000 | The `max` of each `repeat` op. |
 | Table size | `limitTable` | load | 10,000 rows; 1,000,000 cells | Each table, inline or in a data package, when the document that holds it loads. Rows: the members of `rows`. Cells: rows times the members of `columns`. |
 | `use` depth | `limitUseDepth` | load; evaluation, step 4 | 8 | Depth of the root definition ([recurrence](#the-static-recurrence)). |
-| `use` occurrences | `limitUseCount` | load; evaluation, step 4 | 4,096 | Uses of the root definition ([recurrence](#the-static-recurrence)). |
+| `use` occurrences | `limitUseCount` | load; evaluation, step 4 | 4,096 | Uses of the root definition ([recurrence](#the-static-recurrence)). In step 4 also the nodes below the root, counted before each is added ([nodes](#nodes-in-step-4)) (nodes provisional, Annex C item 141). |
+| Ops in step 4 | `limitNodeOps` | evaluation, step 4 | 1,000,000 | NodeOps of the instance: the ops, inputs and values that the walks of step 4 go over, on every node, the root too, counted before a node is added ([nodes](#nodes-in-step-4)) (provisional, Annex C item 141). |
+| Slots by path | `limitSlotBytes` | load; evaluation, step 4 | 16,777,216 bytes (16 MiB) | SlotBytes of the root definition: the slots by path in its body key and in those of the shared children it places, each the bytes of its path and 77 more ([recurrence](#the-static-recurrence)) (provisional, Annex C item 141). |
 | Weighted cost | `limitCost` | load; evaluation, step 4 | 10,000,000 units | Cost of the root definition ([recurrence](#the-static-recurrence)); the op weights come with the kernel weights in M1a. |
 | Boolean nesting | `limitBooleanDepth` | load; evaluation, step 4 | 256 | Booleans of the root definition ([recurrence](#the-static-recurrence)) (provisional, Annex C item 127). |
 | String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an expression reads from an input or slot value or a `lookup` returns, in code points. `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
@@ -216,9 +219,11 @@ once.
 
 ## The static recurrence
 
-Four functions of a definition document d bound its expansion before anything is evaluated:
+Six functions of a definition document d bound its expansion before anything is evaluated:
 Depth(d), the deepest chain of nested uses; Uses(d), the use occurrences its expansion can reach;
-Cost(d), the weighted work; and Booleans(d), how deep its booleans nest. Each walks every representation entry of d (Cost also its
+Cost(d), the weighted work; Booleans(d), how deep its booleans nest; Slots(d), the slots by path its
+[body key](hashes-records.md#body-key) can hold; and Placed(d), the same for the shared children it
+places. Each walks every representation entry of d (Cost also its
 envelopes), whatever the bake profile, and counts every op regardless of `when`. They cover the v1.0 ops; a later release that
 adds an op holding ops, such as `element` (1.1), adds its row. For an op list L, X(L) is the sum of X(o) over
 its ops.
@@ -245,6 +250,24 @@ its ops.
   reaches, and 0 through a slot at load or when the slot is unset; for any other op it is 0. So no
   record nests more booleans than its definition counts, and at 256 a record set stays within the
   nesting of `limitJsonDepth` (provisional, Annex C item 127).
+* Slots(d, R), for a representation identifier R, is a set of slot paths, as the `slots` of a
+  [body key](hashes-records.md#body-key) lists them: the id of each slot that a non-shared `use` in
+  d's entries for R names, and `<use id>/` before each path of Slots(d′, R), for each non-shared `use`
+  with `ref` naming d′ in them. It takes every op, in every case of a `switch`, whatever the `max` of a
+  `repeat`, since the body key lists a slot also where no evaluation draws it. A path of an unset slot
+  is in it. In step 4 a slot with a slot value in effect also adds the path of every slot value nested
+  in its `values`, at any depth, as `frame.bracket`.
+* SlotBytes(d, R) is the sum over Slots(d, R) of the UTF-8 bytes of the path plus 77, for what a
+  preimage writes with it: a digest of 71 characters, four quotation marks, a colon and a comma. Ids are ASCII,
+  so the bytes of a path are its characters. A walk need not list the paths: n paths of b bytes in all take
+  b + n × (k + 1) under the prefix of a `use` whose id has k bytes, so each definition gives two numbers.
+* Placed(o) follows the rows of Uses: it is SlotBytes(d′) for a shared `use` that reaches d′, and
+  Placed(d′) for a non-shared one, by `ref` or, in step 4, through a slot. Placed(d) is Placed(L) over
+  the op lists of d's entries.
+* SlotBytes(d) is the greatest SlotBytes(d, R) plus Placed(d). It bounds what the body keys of one
+  identifier hold, those of the shared children included. A candidate that only a non-shared use
+  reaches has no body key: its own slots count nothing, and the shared children it places count as any
+  other. All of it is provisional (Annex C item 141).
 * Cost(d) is the AST nodes of every expression of d outside its representations and envelopes
   (such as derived values, checks, inputs' `ui`, anchors, ports, properties, `ifc` attributes), plus Cost(o) of each
   envelope's solid op o, plus, for each representation entry, the nodes of its `when` and Cost of
@@ -276,15 +299,53 @@ on it is a cycle, whatever candidates are in effect at each. A cycle of `ref` us
 error; in step 4 one with a slot use is `slotCycle` ([Acyclic](evaluation.md#the-graph),
 [registry](error-codes.md)). The check expands each node once, a finished node keeping the
 definitions it reaches, which are tested against any chain that reaches the node again. Then Depth,
-Uses, Cost and Booleans, each stored per node and stopping once it passes its limit; an implementation may
-fuse the walks if it reports in this order. So the work is bounded by the use sites reached times the
-definitions, not by paths; no limit bounds the use sites the walks reach and, in step 4, the
-nodes they expand yet; one follows with calibration (L4).
+Uses, SlotBytes, Cost and Booleans, each stored per node and stopping once it passes its limit; an
+implementation may fuse the walks if it reports in this order. So the work is bounded by the nodes and
+the ops they hold, not by paths. At load the documents bound both, each a node once; in step 4
+`limitUseCount` and `limitNodeOps` do.
+
+Example of SlotBytes: 16 uses, `u00` to `u15`, of a definition with 16 uses, also `u00` to `u15`, of one
+that reads 64 slots, `s00` to `s63`, give 16,384 paths such as `u00/u00/s00`. Each takes 11 + 77 bytes,
+1,441,792 in all, whatever the `max` of a `repeat` around them.
 
 Example of Booleans: a `union` of a `group` that holds a `union` of a block counts 1 + 1 + 1 = 3.
 
 Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
 of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
+
+### Nodes in step 4
+
+Step 4 goes over the ops of every node, and one definition can give several. So that its work is
+bounded before it is done, two limits stop it before it adds a node past them, `limitUseCount` first
+where both do (provisional, Annex C item 141):
+
+* `limitUseCount` also bounds the nodes below the root;
+* `limitNodeOps` bounds NodeOps, a sum over the nodes, the root too. Each node adds 1 for each of
+  these, wherever it stands and whatever a `when` or a `max`:
+  * an op of the representations, in an `ops`, a `cases` or a `body` at any depth, and the solid of an
+    envelope. An empty `group` is an op. A profile is not one: it belongs to its solid. An operand
+    counts where it is defined;
+  * a case of a `switch`, a name in an `of`, and an entry in the `values` of a `use`;
+  * an input, and for a slot input each input and each port that its type `requires`;
+  * an entry in the `values` of each slot value in effect.
+
+The instance then fails ahead of `slotCycle` and the charges, and of the validation errors of the slot
+values, which it leaves unfinished. The diagnostic names no slot key. An instance of a definition that has no slot
+input and reaches none by `ref`, at any depth, has no nodes to count, since no slot value changes what its load counted.
+
+Two uses reach one node when these are the same:
+
+* the definition, by its `<id>@<version>` and its digest, whichever definitions use it;
+* the instance's slot input whose value holds the slot value that selects it, if one does;
+* for each slot input set from above, by a slot value's `values` or by the bindings of a `use` with
+  `ref`, the slot value in effect and its holder. A binding to an unset slot input sets it too, to no slot
+  value, which differs from no binding. The holder is the place in the instance's values, or
+  in a `default` of the root definition; a slot value from the `default` of any other definition has
+  none. Two slot values are the same when their canonical JSON is, where an absent `values` counts as
+  `{}`; a slot value nested in one compares as it is written.
+
+Each slot value in effect on a node leads to the node of its candidate, whether or not a `use` names
+the slot.
 
 ## Names
 
@@ -388,9 +449,15 @@ and `table-cells`.
 The `boolean-depth` cases chain unions; `boolean-depth-groups` nests half as many, each over a
 `group` that counts one more; `boolean-depth-use` has a `union` of a `use`.
 
+The uses of the `slot-bytes` cases stand where no evaluation expands them, and the ids of the slots
+differ in length so that the bytes meet the limit.
+`slot-bytes-shared` reaches it by two shared children with half the paths each, and
+`slot-bytes-identifiers` has as many bytes for `Body` as for `Clearance`, of which the greater count.
+
 The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords` and
 `limitOutput`, which trip while an instance evaluates or bakes, of `limitUseDepth`,
-`limitUseCount` and `limitCost` in step 4, and of `limitString` on a string read from a slot value.
+`limitUseCount`, `limitNodeOps`, `limitSlotBytes` and `limitCost` in step 4, and of `limitString` on a
+string read from a slot value.
 No boundary vectors exist yet for:
 
 * the intake limits, which need a vector format for IFCX files, and some of whose cases are files of
@@ -422,7 +489,9 @@ source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in t
 * `expect`: `instances`, the outcome of each in evaluation order, and `stopped` when a per-file
   limit was exceeded: the `limit` and the `path` of the instance being evaluated. An outcome is the
   `path` and a `status`: `evaluated` with `vertices`, the points of all its meshes, those of its
-  generated children included; `failed` with the `code`, which a failed check has not; or `pending`.
+  generated children included; `failed` with the `code`, which a failed check has not, and with `slot`, the slot input whose
+  slot key a charge of step 4 names, if it names one ([Diagnostics](evaluation.md#diagnostics)); or
+  `pending`.
 
 `tools/file-limits.mjs` generates the file. In CI it checks that the file is what it generates and
 counts each case again: it walks the ops with the example tools' evaluator and the meshes of
@@ -439,6 +508,17 @@ They are:
 * `held-records`: `limitRecords` on records that booleans hold as operands and none draws;
 * `slot-use-depth`, `slot-use-count` and `slot-cost`: `limitUseDepth`, `limitUseCount` and
   `limitCost` in step 4. The candidate in the slot loads on its own, and its use passes the limit;
+* `slot-nodes`: `limitUseCount` in step 4 by the nodes, not by the uses expanded;
+* `slot-nodes-shared`: the same number of nodes, nearly all below one definition that the root and two
+  candidates use by `ref`. An evaluator that tells its nodes apart by who uses them counts three times
+  as many;
+* `slot-node-ops`: `limitNodeOps`, by 2,070 nodes with 474 empty groups each;
+* `slot-bytes` and `slot-bytes-shared`: `limitSlotBytes` in step 4, in the second case in two shared
+  children. The slot values nested in the instance's own give nearly all of it, and the one past the
+  limit has an id one character longer;
+* `slot-key-at-64` and `slot-key-past-64`, which are no boundary of a limit: `limitUseDepth` in step 4
+  of an instance that gives 64 slot values, which names its slot key, and of one that gives 65,
+  one more nested in the last, which names none ([Diagnostics](evaluation.md#diagnostics));
 * `slot-string`: `limitString` on a string read from a slot value, one character longer;
 * `shared-lookup`, `shared-list-bytes` and `shared-records`: the count spread over two placements of
   a shared child that read the same. In the last two the parent makes the last charge. An evaluator
@@ -467,7 +547,7 @@ provisional until calibrated (Annex C item 16).
 | L1 | 111 | A bound on dimension exponents | `limitExponent`, as [above](#units-exponents-and-digits) |
 | L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, counting every name, as [above](#units-exponents-and-digits) |
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits` stays 400, as [above](#units-exponents-and-digits) |
-| L4 | 114 | The shape of the static recurrence, a bound on `repeat` `max`, and a bound on the use sites the walks reach and, in step 4, the nodes they expand | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat`; a use-site and node bound follows with calibration in M1a, and until then one that fires before the cycle check finishes can hide a `slotCycle` behind a limit error |
+| L4 | 114 | The shape of the static recurrence, a bound on `repeat` `max`, and a bound on the work of the walks | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat`; `limitUseCount` on the [nodes](#nodes-in-step-4) of step 4 and `limitNodeOps` on what they hold, either of which can hide a `slotCycle` behind it (provisional, Annex C item 141) |
 | L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (down from the sketch's 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString` (results and strings read from inputs, slot values and `lookup`), `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; no v1.0 limit bounds the depth of composed `children` and `inherits` chains. `limitJsonDepth` counts a source definition in canonical form, where each AST level is two JSON levels, so an expression at `limitAstDepth` nests up to 2 × 256 + 1 = 513 deep; this gives one verdict whatever form a loader receives, where counting the form received would let a definition load as text and fail once embedded; `limitEmbedded` covers embedded supplied meshes |
 | L6 | 122 | A bound on the length of a name | `limitName`, 256 characters, a load error with a code of its own, since every limit of a document has one; what counts as a name, as [above](#names). Names past it are reported alone |
 | L7 | 123 | A bound on the report of a failed load, and on the memory that names within `limitName` can still take | at most 1,000 errors, each path at most 4,096 characters, with the total ([Load report](evaluation.md#load-report)). The peak-memory [watchdog](#watchdogs-and-per-file-limits) covers the rest, on a load as on an evaluation |

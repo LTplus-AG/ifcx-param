@@ -318,6 +318,11 @@ pub struct Definition {
     /// Cost(d).
     uses: u64,
     cost: u64,
+    /// Slots(d, R) for each identifier R, at load: none when no non-shared use in an entry for R, at
+    /// any depth, reads a slot.
+    slots: body_key::Slots,
+    /// Placed(d), at load.
+    placed: u64,
     /// Booleans(d), and the slots it is counted over, each op after those it holds and names;
     /// none in a definition without a boolean.
     boolean_depth: u32,
@@ -451,6 +456,8 @@ enum OpKind {
         max: i64,
         index: String,
         key: Option<Node>,
+        /// The nodes of `key`, counted once, since step 4 weighs the op on each node of its walk.
+        key_nodes: u64,
         body: Vec<usize>,
     },
     /// A `use`: what it inserts, and each binding of `values` by nested input id,
@@ -979,14 +986,14 @@ impl Definition {
 /// reached, lower bounds that a use of it adds to its parent's (`spec/limits.md`). None reached is 0.
 pub(crate) struct LoadFailure {
     pub(crate) errors: LoadErrors,
-    bounds: cost::Bounds,
+    bounds: Box<cost::Bounds>,
 }
 
 impl From<LoadErrors> for LoadFailure {
     fn from(errors: LoadErrors) -> Self {
         Self {
             errors,
-            bounds: cost::Bounds::default(),
+            bounds: Box::default(),
         }
     }
 }
@@ -1251,18 +1258,43 @@ impl Loader<'_> {
             (&envelope_ops, &entry_ops),
             |_, target| cost::at_load(target),
         );
+        // A slot counts 1 until step 4 knows the slot values nested in its own.
+        let reps = body_key::reps(&self.graph, &entries);
+        bounds.slots = body_key::paths(
+            &self.graph,
+            &reps,
+            |slot| {
+                let past = self.past.get(&slot);
+                past.map(|p| p.bounds.slots).unwrap_or_default()
+            },
+            |_| body_key::Paths::default(),
+            |_, d| d.slots,
+        );
         // In the order step 4 charges them (`spec/limits.md`, Rules), all at `#`.
-        let many = bounds.uses > nest::MAX_USE_COUNT;
         let costly = bounds.cost > cost::MAX_COST;
         if self.nested.depth > nest::MAX_USE_DEPTH {
             let max = nest::MAX_USE_DEPTH;
             let message = format!("uses nest deeper than limitUseDepth ({max})");
             self.report(coded("limitUseDepth", "", message));
         }
-        if many {
-            let (n, max) = (bounds.uses, nest::MAX_USE_COUNT);
-            let message = format!("at least {n} use occurrences, past limitUseCount ({max})");
-            self.report(coded("limitUseCount", "", message));
+        for (code, n, what, max) in [
+            (
+                "limitUseCount",
+                bounds.uses,
+                "use occurrences",
+                nest::MAX_USE_COUNT,
+            ),
+            (
+                "limitSlotBytes",
+                bounds.slot_bytes(),
+                "bytes of slots by path",
+                nest::MAX_SLOT_BYTES,
+            ),
+        ] {
+            if n > max {
+                let message = format!("at least {n} {what}, past {code} ({max})");
+                self.report(coded(code, "", message));
+            }
         }
         if costly {
             let (n, max) = (bounds.cost, cost::MAX_COST);
@@ -1280,9 +1312,9 @@ impl Loader<'_> {
             self.report(coded("limitBooleanDepth", "", message));
         }
         // A failed use reports its definition's errors at its `ref`, but one whose definition
-        // passes `limitUseCount`, `limitCost` or `limitBooleanDepth` by its own bounds, where the
-        // bounds count it, has made this one pass it too, reported at `#` above. Booleans(d)
-        // counts every op, the others those `cost::counted` gives.
+        // passes a limit of the recurrence by its own bounds, where the bounds count it, has made
+        // this one pass it too, reported at `#` above. Slots(d, R) counts every op of an entry for
+        // R and Booleans(d) every op, the others those `cost::counted` gives.
         let past = std::mem::take(&mut self.past);
         let counted = if past.is_empty() {
             Vec::new()
@@ -1292,6 +1324,11 @@ impl Loader<'_> {
         for (slot, past) in past {
             let covered = |code| match code {
                 "limitUseCount" => counted[slot] && past.bounds.uses > nest::MAX_USE_COUNT,
+                "limitSlotBytes" => {
+                    let own = reps[slot].map_or(0, |rep| past.bounds.slots[rep].bytes);
+                    let placed = if counted[slot] { past.bounds.placed } else { 0 };
+                    own.saturating_add(placed) > nest::MAX_SLOT_BYTES
+                }
                 "limitCost" => counted[slot] && past.bounds.cost > cost::MAX_COST,
                 "limitBooleanDepth" => past.bounds.booleans > boolean::MAX_BOOLEAN_DEPTH,
                 _ => false,
@@ -1318,7 +1355,7 @@ impl Loader<'_> {
                 }
                 return Err(LoadFailure {
                     errors: self.finish(),
-                    bounds,
+                    bounds: Box::new(bounds),
                 });
             }
         };
@@ -1370,6 +1407,7 @@ impl Loader<'_> {
                 weight: self.weight,
                 envelopes: envelope_ops,
                 entries: entry_ops,
+                reps,
             },
             inputs,
             derived,
@@ -1389,6 +1427,8 @@ impl Loader<'_> {
                 }),
             uses: bounds.uses,
             cost: bounds.cost,
+            slots: bounds.slots,
+            placed: bounds.placed,
             boolean_depth: bounds.booleans,
             ranked: self.ranked,
             holds: self.holds,
@@ -1416,9 +1456,12 @@ impl Loader<'_> {
             let Some(Some(candidate)) = self.nested.candidates.get(&value.pin).cloned() else {
                 continue;
             };
-            let bound = self.slot_bound.get(id);
-            let found = slot::check(spec, value, &slot::Facts::of_document(&candidate), bound);
             let at = format!("/inputs/{}/default", token(id));
+            if self.stopped(&at) {
+                return;
+            }
+            let bound = self.slot_bound.get(id);
+            let found = slot::check(spec, value, &candidate, bound);
             for (code, message, pointer) in found {
                 let path = format!("{at}{}", pointer.unwrap_or_default());
                 self.report(coded(code, &path, message));
@@ -2198,7 +2241,7 @@ impl Loader<'_> {
         let m = self.keep(obj(v, path))?;
         let mut later = false;
         let identifier = match self.keep(str_member(m, "identifier", path)) {
-            Some(i @ ("Body" | "Clearance")) => Some(i.to_string()),
+            Some(i) if body_key::REPS.contains(&i) => Some(i.to_string()),
             Some(i @ ("FootPrint" | "Annotation" | "Axis")) => {
                 let since = if i == "Axis" { "1.2" } else { "1.1" };
                 let e = self.beyond(since, &format!("{path}/identifier"), i);

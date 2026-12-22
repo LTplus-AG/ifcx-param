@@ -6,11 +6,11 @@
 //! against the candidate it names (`spec/value-resolution.md`, Slots and nested values), the
 //! bindings of a `use` naming a slot, and what a slot use counts at load (`spec/limits.md`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::{Evaluation, Failure, ValidationError};
-use ifcx_param::jcs::{canonical_string, Value};
+use ifcx_param::definition::{Evaluation, Failure, Resolve, ValidationError};
+use ifcx_param::jcs::{canonical_string, parse, Value};
 
 mod common;
 use common::{
@@ -987,4 +987,506 @@ fn an_unsupported_candidate_is_unsupported() {
         evaluate(&root, &[broken], &given).err(),
         Some(slot_failure("load", "s", Some("s"), None))
     );
+}
+
+/// The bundle by name, and how often a load or an evaluation asked for the watchdog.
+struct Asked<'b> {
+    bundle: &'b [(&'b str, String)],
+    asks: Cell<usize>,
+}
+
+impl Resolve for Asked<'_> {
+    fn resolve(&self, definition: &str, digest: &str) -> Option<String> {
+        resolver(self.bundle)(definition, digest)
+    }
+
+    fn exhausted(&self) -> bool {
+        self.asks.set(self.asks.get() + 1);
+        false
+    }
+}
+
+/// Uses of `names` by `ref`, with ids `u0` and on and the members `more`.
+fn uses_of<'n>(names: impl IntoIterator<Item = &'n str>, more: &str) -> String {
+    let uses = names.into_iter().enumerate().map(|(i, name)| {
+        format!(
+            r#"{{"op": "use", "id": "u{i}", "ref": {{"definition": "example.org/test/{name}@1.0.0", "digest": "{ZEROS}"}}{more}}}"#
+        )
+    });
+    uses.collect::<Vec<_>>().join(", ")
+}
+
+/// A root, and below it `levels` levels of `n` definitions, each with uses of the next level. The
+/// last ones hold `ops` and declare `inputs`.
+fn layers(n: usize, levels: usize, inputs: &str, ops: &str) -> (String, Vec<(String, String)>) {
+    let definition = |name: &str, level: usize| {
+        let (inputs, ops) = match level == levels {
+            true => (inputs, ops.to_string()),
+            false => {
+                let next: Vec<String> = (0..n).map(|i| layer(level, i)).collect();
+                let uses = uses_of(next.iter().map(String::as_str), "");
+                ("", repeat(0, &format!("[{uses}]")))
+            }
+        };
+        format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
+            "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+            "inputs": {{{inputs}}},
+            "representations": [{{"identifier": "Body", "ops": [{ops}]}}]}}"#
+        )
+    };
+    let below = (0..levels).flat_map(|level| (0..n).map(move |i| (level, i)));
+    let bundle = below.map(|(level, i)| {
+        let name = layer(level, i);
+        let text = definition(&name, level + 1);
+        (name, text)
+    });
+    (definition("root", 0), bundle.collect())
+}
+
+/// The name of definition `i` of `level` in [`layers`].
+fn layer(level: usize, i: usize) -> String {
+    format!("l{level}x{i}")
+}
+
+fn named(bundle: &[(String, String)]) -> Vec<(&str, String)> {
+    let named = bundle.iter().map(|(n, d)| (n.as_str(), d.clone()));
+    named.collect()
+}
+
+/// A body key reads each nested definition once and asks for the watchdog at each, so one more level
+/// adds one ask for each of its `n` definitions.
+#[test]
+fn a_body_key_reads_a_nested_definition_once() {
+    let block = r#"{"op": "block", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
+    let asks = |n, levels| {
+        let (root, bundle) = layers(n, levels, "", block);
+        let bundle = named(&bundle);
+        let doc = load(&root, &bundle).expect("loads");
+        let host = Asked {
+            bundle: &bundle,
+            asks: Cell::new(0),
+        };
+        let evaluated = doc
+            .definition()
+            .evaluate_with(&BTreeMap::new(), &[], &host)
+            .expect("evaluates");
+        assert!(evaluated.body_key("Body").is_some());
+        host.asks.get()
+    };
+    for n in 2..=4 {
+        for levels in [2, 7] {
+            assert_eq!(asks(n, levels + 1) - asks(n, levels), n, "{n} at {levels}");
+        }
+    }
+}
+
+/// The slots by path of a body key count against `limitSlotBytes`, whatever a `max`, each its path
+/// and 77 bytes. A definition past it makes the one that uses it pass it too, reported once, also where
+/// the use is shared.
+#[test]
+fn the_slots_by_path_of_a_body_key_are_bounded() {
+    let block = r#"{"op": "block", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
+    let inputs = format!(
+        r#""s": {{"type": {WALL}, "default": {}}}"#,
+        slot_value("plain", "")
+    );
+    let ops = r#"{"op": "use", "id": "v", "slot": "s"}"#;
+    let reaching = |levels| {
+        let (root, mut bundle) = layers(8, levels, &inputs, ops);
+        let plain = holder("plain", WALL, "", &format!("[{block}]"));
+        bundle.push(("plain".to_string(), plain));
+        (root, bundle)
+    };
+    let (root, bundle) = reaching(4);
+    let bundle = named(&bundle);
+    let doc = load(&root, &bundle).expect("loads");
+    let host = Asked {
+        bundle: &bundle,
+        asks: Cell::new(0),
+    };
+    let evaluated = doc
+        .definition()
+        .evaluate_with(&BTreeMap::new(), &[], &host)
+        .expect("evaluates");
+    let paths = slot_paths(&evaluated);
+    assert_eq!(paths.len(), 4096);
+    assert_eq!(paths[0], "u0/u0/u0/u0/s");
+    // One for each path, slot and definition on the way.
+    assert!(host.asks.get() < 3 * 4096, "{}", host.asks.get());
+    let (root, bundle) = reaching(5);
+    assert_eq!(errors(&root, &named(&bundle)), [""; 0]);
+    for levels in [6, 8] {
+        let (root, bundle) = reaching(levels);
+        assert_eq!(errors(&root, &named(&bundle)), ["limitSlotBytes #"]);
+    }
+    let (_, bundle) = reaching(7);
+    let used = |more: &str| {
+        let ops = format!("[{}]", uses_of(["l0x0"], more));
+        errors(&holder("root", WALL, "", &ops), &named(&bundle))
+    };
+    assert_eq!(used(""), ["limitSlotBytes #"]);
+    assert_eq!(used(r#", "shared": true"#), ["limitSlotBytes #"]);
+    // In the entry of another identifier the root does not reach the paths.
+    let mut clearance = bundle.clone();
+    for (_, d) in clearance.iter_mut().filter(|(n, _)| n != "plain") {
+        *d = d.replace(r#""identifier": "Body""#, r#""identifier": "Clearance""#);
+    }
+    let ops = format!("[{}]", uses_of(["l0x0"], ""));
+    assert_eq!(
+        errors(&holder("root", WALL, "", &ops), &named(&clearance)),
+        ["limitSlotBytes #/representations/0/ops/0/ref"]
+    );
+}
+
+/// Every shared child has body keys of its own, so its slots by path count at each placement: here
+/// 4,096 of 13 bytes and 77 more, 368,640 bytes for each child.
+#[test]
+fn the_slots_by_path_of_shared_children_add_up() {
+    let slot = r#"{"op": "use", "id": "v", "slot": "s"}"#;
+    let inputs = format!(r#""s": {{"type": {WALL}, "optional": true}}"#);
+    let (_, bundle) = layers(8, 5, &inputs, slot);
+    let placed = |n| {
+        let ops = uses_of(vec!["l0x0"; n], r#", "shared": true"#);
+        errors(
+            &holder("root", WALL, "", &format!("[{ops}]")),
+            &named(&bundle),
+        )
+    };
+    assert_eq!(placed(45), [""; 0]);
+    assert_eq!(placed(46), ["limitSlotBytes #"]);
+}
+
+/// The slot paths in the `Body` key of `evaluated`.
+fn slot_paths(evaluated: &Evaluation) -> Vec<String> {
+    let Some(Value::Object(preimage)) = evaluated.body_key_preimage("Body") else {
+        panic!("a Body key");
+    };
+    match preimage.get("slots") {
+        Some(Value::Object(slots)) => slots.keys().cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A definition reached by two paths has its slots in the key under both.
+#[test]
+fn a_body_key_holds_a_slot_under_every_path() {
+    let block = r#"{"op": "block", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
+    let slot = r#"[{"op": "use", "id": "v", "slot": "s"}]"#;
+    let bundle = [
+        ("plain", holder("plain", WALL, "", &format!("[{block}]"))),
+        ("leaf", holder("leaf", WALL, &slot_value("plain", ""), slot)),
+        (
+            "mid",
+            holder("mid", WALL, "", &format!("[{}]", uses_of(["leaf"], ""))),
+        ),
+    ];
+    let ops = format!("[{}]", uses_of(["mid", "leaf", "mid"], ""));
+    let root = holder("root", WALL, "", &ops);
+    let evaluated = evaluate(&root, &bundle, "{}").expect("evaluates");
+    assert_eq!(slot_paths(&evaluated), ["u0/u0/s", "u1/s", "u2/u0/s"]);
+}
+
+/// A definition with slot input `s` that passes it to `n` uses of `to`, none expanded.
+fn passing(name: &str, n: usize, to: &str) -> String {
+    let uses = uses_of(vec![to; n], r#", "values": {"s": "= s"}"#);
+    let ops = format!("[{}]", repeat(0, &format!("[{uses}]")));
+    holder(name, WALL, "", &ops)
+}
+
+/// The candidates below, and `leaf`, which reads its slot `s`.
+fn passed_to() -> Vec<(&'static str, String)> {
+    let slot = r#"[{"op": "use", "id": "v", "slot": "s"}]"#;
+    vec![
+        ("plain", holder("plain", WALL, "", "[]")),
+        ("frame", holder("frame", WALL, "", "[]")),
+        ("leaf", holder("leaf", WALL, "", slot)),
+        ("mid", passing("mid", 64, "leaf")),
+        ("top", passing("top", 64, "mid")),
+    ]
+}
+
+/// `{"s": ...}`: a frame with `n` slot values nested in it, one in the other.
+fn nested_values(n: usize) -> String {
+    let value = (0..n).fold(slot_value("frame", ""), |inner, _| {
+        slot_value("frame", &format!(r#"{{"s": {inner}}}"#))
+    });
+    format!(r#"{{"s": {value}}}"#)
+}
+
+fn past_slot_bytes() -> Failure {
+    Failure::Charge {
+        code: "limitSlotBytes",
+        key: Some("s".to_string()),
+    }
+}
+
+/// In step 4 the slot values nested in one count with it, at each path: 64 × 64 paths to a slot
+/// value with 33 nested are within the limit, and with 34 the instance fails on the key that
+/// gives it.
+#[test]
+fn nested_slot_values_count_by_path_in_step_4() {
+    let given = |n| evaluate(&passing("root", 64, "mid"), &passed_to(), &nested_values(n));
+    let paths = slot_paths(&given(1).expect("evaluates"));
+    assert_eq!(paths.len(), 2 * 4096);
+    assert_eq!(given(33).err(), None);
+    assert_eq!(given(34).err(), Some(past_slot_bytes()));
+}
+
+/// A failed charge names its slot key while the instance gives at most 64 slot values, nested ones
+/// included, and none past that, though the one key given is the only one it could be.
+#[test]
+fn a_charge_names_no_key_past_64_slot_values() {
+    let given = |n: usize| {
+        evaluate(
+            &passing("root", 64, "mid"),
+            &passed_to(),
+            &nested_values(n - 1),
+        )
+    };
+    assert_eq!(given(64).err(), Some(past_slot_bytes()));
+    let code = "limitSlotBytes";
+    assert_eq!(given(65).err(), Some(Failure::Charge { code, key: None }));
+}
+
+/// The slots of shared children add up in step 4 too, each with the slot values in effect: two
+/// children pass the limit together that neither passes, which only their nested values show.
+#[test]
+fn nested_slot_values_count_in_shared_children() {
+    let more = r#", "shared": true, "values": {"s": "= s"}"#;
+    let ops = format!("[{}]", uses_of(["top", "top"], more));
+    let root = holder("root", WALL, "", &ops);
+    let given = |n| evaluate(&root, &passed_to(), &nested_values(n)).err();
+    assert_eq!(given(18), None);
+    assert_eq!(given(19), Some(past_slot_bytes()));
+}
+
+/// A candidate that only a non-shared use reaches has no body key of its own, so the paths below it
+/// count nothing: the parent's key holds the digest of the slot value and stops there.
+#[test]
+fn a_non_shared_candidate_counts_no_paths_of_its_own() {
+    let given = format!(r#"{{"s": {}}}"#, slot_value("top", &nested_values(34)));
+    let used = |more: &str| {
+        let ops = format!(r#"[{{"op": "use", "id": "v", "slot": "s"{more}}}]"#);
+        evaluate(&holder("root", WALL, "", &ops), &passed_to(), &given)
+    };
+    let evaluated = used("").expect("evaluates");
+    let paths: Vec<String> = (1..=36).map(|n| vec!["s"; n].join(".")).collect();
+    assert_eq!(slot_paths(&evaluated), paths);
+    assert_eq!(used(r#", "shared": true"#).err(), Some(past_slot_bytes()));
+}
+
+/// Step 4 adds at most `limitUseCount` nodes below the root, and fewer where they hold more than
+/// `limitNodeOps`. The walk stops at the limit and not at a watchdog.
+#[test]
+fn the_nodes_of_step_4_are_bounded() {
+    let level = |l: usize, m: usize| {
+        let held = (0..m).map(|j| format!("c{j}"));
+        let set = (0..l).map(|i| format!("s{i}"));
+        let inputs: Vec<String> = held.chain(set).collect();
+        let ops = if l == 7 {
+            String::new()
+        } else {
+            let pass: Vec<String> = inputs
+                .iter()
+                .map(|i| format!(r#""{i}": "= {i}""#))
+                .collect();
+            let uses = (0..m).map(|u| {
+                format!(
+                    r#"{{"op": "use", "id": "u{u}", "ref": {{"definition": "example.org/test/n{}@1.0.0", "digest": "{ZEROS}"}}, "values": {{{}, "s{l}": "= c{u}"}}}}"#,
+                    l + 1,
+                    pass.join(", ")
+                )
+            });
+            repeat(0, &format!("[{}]", uses.collect::<Vec<_>>().join(", ")))
+        };
+        let inputs = inputs
+            .iter()
+            .map(|i| format!(r#""{i}": {{"type": {WALL}, "optional": true}}"#));
+        format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/test/n{l}",
+            "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+            "inputs": {{{}}}, "representations": [{{"identifier": "Body", "ops": [{ops}]}}]}}"#,
+            inputs.collect::<Vec<_>>().join(", ")
+        )
+    };
+    let run = |m: usize| {
+        let mut bundle: Vec<_> = (1..=7).map(|l| (format!("n{l}"), level(l, m))).collect();
+        bundle.push(("plain".into(), holder("plain", WALL, "", "[]")));
+        let bundle = named(&bundle);
+        let doc = load(&level(0, m), &bundle).expect("loads");
+        let values: Vec<String> = (0..m)
+            .map(|j| format!(r#""c{j}": {}"#, slot_value("plain", "")))
+            .collect();
+        let values = parse(&format!("{{{}}}", values.join(", "))).expect("JSON");
+        let Value::Object(values) = values else {
+            panic!("an object")
+        };
+        let host = Asked {
+            bundle: &bundle,
+            asks: Cell::new(0),
+        };
+        let evaluated = doc.definition().evaluate_with(&values, &[], &host);
+        (evaluated.err(), host.asks.get())
+    };
+    // 2 + 4 + ... + 128 and the 2 candidates.
+    assert_eq!(run(2).0, None);
+    let limits = [
+        (4, "limitUseCount"),
+        (8, "limitUseCount"),
+        (16, "limitNodeOps"),
+    ];
+    for (m, code) in limits {
+        let (failure, asks) = run(m);
+        assert_eq!(failure, Some(Failure::Charge { code, key: None }), "{m}");
+        // One for each use and slot value followed.
+        assert!(asks < 5 * 4096, "{m}: {asks}");
+    }
+}
+
+/// Every op of each node of step 4 counts: 100 nodes of 10,000 ops pass `limitNodeOps`, and 99 do
+/// not.
+#[test]
+fn the_ops_of_the_nodes_of_step_4_are_bounded() {
+    let group = |i| format!(r#"{{"op": "group", "id": "g{i}", "ops": []}}"#);
+    let groups: Vec<String> = (0..10_000).map(group).collect();
+    let bundle = [
+        ("plain", holder("plain", WALL, "", "[]")),
+        (
+            "full",
+            holder("full", WALL, "", &format!("[{}]", groups.join(", "))),
+        ),
+    ];
+    let run = |n: usize| {
+        let inputs = (0..n).map(|j| format!(r#""c{j}": {{"type": {WALL}, "optional": true}}"#));
+        let uses = (0..n).map(|j| {
+            uses_of(["full"], &format!(r#", "values": {{"s": "= c{j}"}}"#))
+                .replace("u0", &format!("u{j}"))
+        });
+        let root = format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+            "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+            "inputs": {{{}}}, "representations": [{{"identifier": "Body", "ops": [{}]}}]}}"#,
+            inputs.collect::<Vec<_>>().join(", "),
+            repeat(0, &format!("[{}]", uses.collect::<Vec<_>>().join(", ")))
+        );
+        let values = (0..n).map(|j| format!(r#""c{j}": {}"#, slot_value("plain", "")));
+        let values = values.collect::<Vec<_>>().join(", ");
+        evaluate(&root, &bundle, &format!("{{{values}}}")).err()
+    };
+    assert_eq!(run(99), None);
+    let past = Failure::Charge {
+        code: "limitNodeOps",
+        key: None,
+    };
+    assert_eq!(run(100), Some(past));
+}
+
+/// Equal slot values passed on from the `default`s of two definitions lead to one node, whichever
+/// holds them, and unequal ones to two, whose 50 uses are each followed. An absent `values` equals `{}`.
+#[test]
+fn equal_slot_values_from_two_defaults_give_one_node() {
+    let of = |name: &str, values: &str| {
+        let ops = format!("[{}]", uses_of(["leaf"], r#", "values": {"s": "= s"}"#));
+        holder(name, WALL, &slot_value("plain", values), &ops)
+    };
+    let asks = |a: &str, b: &str| {
+        let below = format!("[{}]", uses_of(["empty"; 50], ""));
+        let bundle = [
+            ("plain", holder("plain", WALL, "", "[]")),
+            ("empty", holder("empty", WALL, "", "[]")),
+            ("leaf", holder("leaf", WALL, "", &below)),
+            ("a", of("a", a)),
+            ("b", of("b", b)),
+        ];
+        let root = holder("root", WALL, "", &format!("[{}]", uses_of(["a", "b"], "")));
+        let host = Asked {
+            bundle: &bundle,
+            asks: Cell::new(0),
+        };
+        let doc = load(&root, &bundle).expect("loads");
+        let evaluated = doc.definition().evaluate_with(&BTreeMap::new(), &[], &host);
+        evaluated.expect("evaluates");
+        host.asks.get()
+    };
+    let [two_m, three_m] = [2, 3].map(|w| format!(r#"{{"w": {{"q": "{w}", "u": "m"}}}}"#));
+    let (one, two) = (asks(&two_m, &two_m), asks(&two_m, &three_m));
+    assert!(two >= one + 50, "{one} {two}");
+    assert_eq!(asks("", "{}"), asks("", ""));
+}
+
+/// A root of class `IfcWall` with the optional slot inputs `c0` to `c<n - 1>` and no op.
+fn slots_only(n: usize) -> String {
+    let inputs = (0..n).map(|j| format!(r#""c{j}": {{"type": {WALL}, "optional": true}}"#));
+    format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{{}}}, "representations": [{{"identifier": "Body", "ops": []}}]}}"#,
+        inputs.collect::<Vec<_>>().join(", ")
+    )
+}
+
+/// Three candidates use one definition, which uses another: step 4 resolves each document once.
+#[test]
+fn step_4_loads_each_definition_once() {
+    let using = |name: &str, used: &str| {
+        let ops = format!("[{}]", uses_of([used], ""));
+        (name.to_string(), holder(name, WALL, "", &ops))
+    };
+    let mut bundle: Vec<_> = (0..3).map(|j| using(&format!("k{j}"), "leaf")).collect();
+    bundle.push(using("leaf", "inner"));
+    bundle.push(("inner".into(), holder("inner", WALL, "", "[]")));
+    let bundle = named(&bundle);
+    let resolved = RefCell::new(BTreeMap::new());
+    let resolve = |definition: &str, digest: &str| {
+        *resolved
+            .borrow_mut()
+            .entry(definition.to_string())
+            .or_insert(0) += 1;
+        resolver(&bundle)(definition, digest)
+    };
+    let given = (0..3).map(|j| format!(r#""c{j}": {}"#, slot_value(&format!("k{j}"), "")));
+    let given = format!("{{{}}}", given.collect::<Vec<_>>().join(", "));
+    let doc = load(&slots_only(3), &[]).expect("loads");
+    let evaluated = doc
+        .definition()
+        .evaluate_with(&object(&given), &[], &resolve);
+    evaluated.expect("evaluates");
+    let resolved = resolved.into_inner();
+    assert_eq!(resolved.len(), 5, "{resolved:?}");
+    assert!(resolved.values().all(|&n| n == 1), "{resolved:?}");
+}
+
+/// A cycle is found over `<id>@<version>`, whatever the digests. Under one digest `x` uses nothing and
+/// under the other it uses `y`, which uses the first: a candidate that reaches both is on a cycle,
+/// also when a candidate before it loaded the first `x`.
+#[test]
+fn a_definition_loaded_for_one_candidate_hides_no_cycle_of_another() {
+    let ones = format!("sha256-{}", "1".repeat(64));
+    let using = |name: &str, used: &str, digest: &str| {
+        let ops = uses_of([used], "").replace(ZEROS, digest);
+        holder(name, WALL, "", &format!("[{ops}]"))
+    };
+    let resolve = |definition: &str, digest: &str| match definition {
+        "example.org/test/x@1.0.0" if digest == ZEROS => Some(holder("x", WALL, "", "[]")),
+        "example.org/test/x@1.0.0" => Some(using("x", "y", ZEROS)),
+        "example.org/test/y@1.0.0" => Some(using("y", "x", ZEROS)),
+        "example.org/test/plain@1.0.0" => Some(using("plain", "x", ZEROS)),
+        "example.org/test/cyclic@1.0.0" => Some(using("cyclic", "x", &ones)),
+        _ => None,
+    };
+    let doc = load(&slots_only(2), &[]).expect("loads");
+    let failure = |given: &str| {
+        let given = object(given);
+        doc.definition().evaluate_with(&given, &[], &resolve).err()
+    };
+    let (plain, cyclic) = (slot_value("plain", ""), slot_value("cyclic", ""));
+    assert_eq!(failure(&format!(r#"{{"c0": {plain}}}"#)), None);
+    let alone = failure(&format!(r#"{{"c1": {cyclic}}}"#));
+    assert!(
+        matches!(&alone, Some(Failure::Slot { slot, .. }) if slot == "c1"),
+        "{alone:?}"
+    );
+    let both = failure(&format!(r#"{{"c0": {plain}, "c1": {cyclic}}}"#));
+    assert_eq!(both, alone);
 }

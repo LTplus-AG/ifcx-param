@@ -91,6 +91,22 @@ at once: a result, the baked mesh it is copied to and the old buffer while that 
 about 400 MB of triangles and 72 MB of points, without the kernel's own memory, which the memory
 watchdog has to cover.
 
+Provisional, 2026-12-22, for the maintainer to rule (item 141): the work an instance causes is bounded
+before it is done. Three bounds do that.
+
+* `limitSlotBytes` bounds the slots by path in the body keys of an instance. It counts bytes and not
+  paths, since a path grows with its names, up to eight ids of 256 characters, and with slot values
+  nested in the instance's, about 30 deep in a file within `limitStructure`. At 16 MiB the `Body` and
+  `Clearance` keys take about 63 MB at worst, with short paths, and hashing one takes 17 MB more. Real
+  content stays far below: 1,000 uses of a definition with ten slots take about 1 MB.
+* `limitUseCount` bounds the nodes of step 4 too. Every other count comes after the nodes exist, so this
+  one is checked before each is added.
+* `limitNodeOps` bounds what those nodes hold. The walks go over every op of every node, so it counts all
+  that a walk goes over, not the uses alone.
+
+What each placement of a `use` pays in Cost for the declarations of its definition is an open
+calibration point (item 142).
+
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked
 body with a diagnostic. Two mechanisms are distinct: **preflight ceilings** reject input from
@@ -99,8 +115,8 @@ its declared sizes before work starts (a semantic counter, with the outcome give
 cancellable meshing and tested memory and time controls; none exists yet.
 Nested definition walks use a chain check with a memo of finished nodes, the depth cap and
 an expansion charge for every `use` occurrence
-([recurrence](../../spec/limits.md#the-static-recurrence)); a bound on the walks' work is
-added later, with calibration ([L4](../../spec/limits.md#decisions)). When a per-file limit is
+([recurrence](../../spec/limits.md#the-static-recurrence)); `limitUseCount` and `limitNodeOps` bound
+the walks' work in step 4 ([L4](../../spec/limits.md#decisions)). When a per-file limit is
 exceeded during federated re-evaluation ([0006](0006-always-baked-geometry.md)), the remaining
 instances are pending as above, never silently current. Per-op weights are published with the
 profile.
@@ -127,4 +143,4 @@ Related: [0003](0003-expression-language-units-and-geometric-types.md),
 [0010](0010-composition-iteration-and-generated-identity.md),
 [0011](0011-versioning-distribution-and-resolution.md),
 [spec sketch](../spec-sketch.md#evaluation-and-errors), [Expression and structure
-limits](../../spec/limits.md) (decisions L1 to L7, Annex C items 111 to 115, 122, 123, 125 and 127).
+limits](../../spec/limits.md) (decisions L1 to L7, Annex C items 111 to 115, 122, 123, 125, 127 and 141).

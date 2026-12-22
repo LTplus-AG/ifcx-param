@@ -114,14 +114,17 @@ pub enum Failure {
         /// The field path of the member whose work tripped it.
         path: String,
     },
-    /// A per-instance charge of step 4 (`limitUseDepth`, `limitUseCount`, `limitCost`,
-    /// `limitBooleanDepth`) that the slot values in effect fail (`spec/limits.md`, The walks).
+    /// A per-instance charge of step 4 (`limitUseDepth`, `limitUseCount`, `limitSlotBytes`,
+    /// `limitCost`, `limitBooleanDepth`) that the slot values in effect fail (`spec/limits.md`, The
+    /// static recurrence), or `limitNodeOps`.
     Charge {
         /// The registry code.
         code: &'static str,
         /// The instance's slot input such that, with that slot's uses counted as at load, a
         /// charge with `code` would pass, when exactly one is. A later charge may still fail
-        /// then, and names its own key where exactly one slot input qualifies for it.
+        /// then, and names its own key where exactly one slot input qualifies for it. None where
+        /// the slot values in effect give more nodes than `limitUseCount`, or `limitNodeOps` fails, or
+        /// the instance gives more than 64 slot values, those nested in them included.
         key: Option<String>,
     },
     /// A slot candidate in effect that does not resolve (`unresolved`), resolves to another
@@ -760,7 +763,7 @@ impl Definition {
             }
         }
         match &nodes {
-            Some(nodes) => nodes.charge(trace.file)?,
+            Some(nodes) => nodes.charge(trace.file, resolver)?,
             // Its own bounds passed the instance limits at load.
             None => file::charge_cost(trace.file, self.cost)?,
         }

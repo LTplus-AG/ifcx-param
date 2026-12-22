@@ -205,7 +205,7 @@ impl SlotValue {
 }
 
 /// A diagnostic code and its message.
-type Code = (&'static str, &'static str);
+pub(super) type Code = (&'static str, &'static str);
 const VALUE_TYPE: Code = ("valueType", "not a value of the candidate input's type");
 const ENUM_MEMBER: Code = ("enumMember", "not a member of the candidate input's enum");
 
@@ -223,6 +223,8 @@ impl Facts {
     /// Read from a candidate document without loading it, in canonical form or normalised from
     /// source form, so each enum member is `{id}`.
     pub(super) fn of_document(candidate: &Value) -> Self {
+        #[cfg(test)]
+        super::step4::tests::READ.with(|n| n.set(n.get() + 1));
         let class = match candidate.get_member("class") {
             Some(Value::String(c)) => Some(c.clone()),
             _ => None,
@@ -360,7 +362,34 @@ pub(super) fn check(
     value: &SlotValue,
     candidate: &Facts,
     bound: Option<&BTreeSet<String>>,
-) -> Vec<(&'static str, &'static str, Option<String>)> {
+) -> Vec<Finding> {
+    checked(spec, value, candidate, bound, &members(value, candidate))
+}
+
+/// What a carrier check finds: its code, its message and the pointer within the slot value.
+pub(super) type Finding = (&'static str, &'static str, Option<String>);
+
+/// The members of `value` that `candidate` does not take, whichever slot holds it.
+pub(super) fn members(value: &SlotValue, candidate: &Facts) -> BTreeMap<String, Code> {
+    let refused = |id: &String, v: &Value| match candidate.inputs.get(id) {
+        None => Some(("undeclaredKey", "the candidate declares no such input")),
+        // An input whose type does not read takes no value.
+        Some(None) => Some(VALUE_TYPE),
+        Some(Some(t)) => candidate.value(v, t, value.form),
+    };
+    let found = value.values.iter();
+    let found = found.filter_map(|(id, v)| Some((id.clone(), refused(id, v)?)));
+    found.collect()
+}
+
+/// [`check`] with what [`members`] found, so that a slot value is read once.
+pub(super) fn checked(
+    spec: &SlotSpec,
+    value: &SlotValue,
+    candidate: &Facts,
+    bound: Option<&BTreeSet<String>>,
+    members: &BTreeMap<String, Code>,
+) -> Vec<Finding> {
     let mut out = Vec::new();
     if candidate.class.as_deref() != Some(&*spec.class) {
         out.push(("slotClass", "the candidate's class is not the slot's", None));
@@ -376,20 +405,14 @@ pub(super) fn check(
             ));
         }
     }
-    for (id, v) in &value.values {
-        let found = match candidate.inputs.get(id) {
-            _ if bound.is_some_and(|b| b.contains(id)) => {
-                Some(("slotBound", "a use of this slot binds this input"))
-            }
-            None => Some(("undeclaredKey", "the candidate declares no such input")),
-            // An input whose type does not read takes no value.
-            Some(None) => Some(VALUE_TYPE),
-            Some(Some(t)) => candidate.value(v, t, value.form),
-        };
-        if let Some((code, message)) = found {
-            out.push((code, message, Some(format!("/values/{}", super::token(id)))));
-        }
-    }
+    // In id order, and an input that a use binds reports that alone.
+    let bound = bound.into_iter().flatten();
+    let bound = bound.filter(|id| value.values.contains_key(*id));
+    let mut found: BTreeMap<&String, Code> = members.iter().map(|(id, code)| (id, *code)).collect();
+    found.extend(bound.map(|id| (id, ("slotBound", "a use of this slot binds this input"))));
+    out.extend(found.into_iter().map(|(id, (code, message))| {
+        (code, message, Some(format!("/values/{}", super::token(id))))
+    }));
     out
 }
 

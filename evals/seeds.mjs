@@ -220,7 +220,7 @@ export const UNSEEDED = {
     'catalogFamily', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'slotCycle', 'sharedOperand', 'meshDifference', 'slotClass', 'slotRequires', 'slotBound', 'childValue', 'schemaDiffers',
   ],
   'needs a kernel, which this evaluator does not hold': ['kernelBoolean'],
-  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitUseDepth', 'limitUseCount', 'limitBooleanDepth'],
+  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth'],
   'no failure of the document': ['unsupported', 'stale', 'checkFailed'],
 };
 

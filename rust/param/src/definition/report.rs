@@ -103,9 +103,10 @@ type Key = (Vec<u16>, usize, &'static str, u64);
 
 /// The limits a load finds at the document itself, in the order step 4 charges them
 /// (`spec/limits.md`, Rules).
-const CHARGES: [&str; 4] = [
+const CHARGES: [&str; 5] = [
     "limitUseDepth",
     "limitUseCount",
+    "limitSlotBytes",
     "limitCost",
     "limitBooleanDepth",
 ];
@@ -370,6 +371,7 @@ mod tests {
         for code in [
             "load",
             "limitCost",
+            "limitSlotBytes",
             "limitUseCount",
             "limitBooleanDepth",
             "limitCost",
@@ -387,6 +389,7 @@ mod tests {
             [
                 "limitUseDepth",
                 "limitUseCount",
+                "limitSlotBytes",
                 "limitCost",
                 "limitBooleanDepth",
                 "load"

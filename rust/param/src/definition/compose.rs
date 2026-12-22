@@ -189,11 +189,13 @@ impl Loader<'_> {
                 None
             }
         };
+        let key = present(key)?;
         Some(OpKind::Repeat {
             count: count?,
             max: max?,
             index: index?,
-            key: present(key)?,
+            key_nodes: key.as_ref().map_or(0, super::cost::nodes),
+            key,
             body: body?,
         })
     }
@@ -202,9 +204,8 @@ impl Loader<'_> {
     /// scope as the nested input it binds: an input of the definition `ref` pins, or one the
     /// slot input `slot` names requires, since its candidate is known only at evaluation.
     /// A pin that did not resolve to a definition that
-    /// loads is reported at `ref`, but where a nested definition passes `limitUseDepth`,
-    /// `limitUseCount`, `limitCost` or `limitBooleanDepth` and this one passes it too, that is
-    /// reported at `#`.
+    /// loads is reported at `ref`, but where a nested definition passes a limit of the static
+    /// recurrence and this one passes it too, that is reported at `#`.
     pub(super) fn use_op(
         &mut self,
         m: &BTreeMap<String, Value>,
@@ -322,12 +323,21 @@ impl Loader<'_> {
                     let bounds = Bounds {
                         uses: d.uses,
                         cost: d.cost,
+                        slots: d.slots,
+                        placed: d.placed,
                         booleans: d.boolean_depth,
                     };
                     self.use_past = Some(Past {
                         bounds,
                         errors: Vec::new(),
                     });
+                }
+                // A shared child has body keys of its own, which hold its slots.
+                if m.get("shared") == Some(&Value::Bool(true)) {
+                    if let Some(past) = &mut self.use_past {
+                        past.bounds.placed = past.bounds.slot_bytes();
+                        past.bounds.slots = Default::default();
+                    }
                 }
                 None
             }

@@ -61,11 +61,31 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   `spec/value-resolution.md` says, those with only `lookup` columns included.
 - `conformance`: a `Load` or `Limits` case may hold a data package, and a `Resolution` file
   `packages`.
-- `conformance`: `limits.json` runs 83/83 and `file-limits.json` 46/46, with new cases for
+- `conformance`: `limits.json` runs 89/89 and `file-limits.json` 58/58, with new cases for
   data packages and for
   `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, both numbers of
-  `limitOutput`, `limitUseDepth`, `limitUseCount` and `limitCost` in step 4, and `limitString` on a
-  string read from an input, a slot value or a `lookup`. A `Limits` case may have a `part`.
+  `limitOutput`, `limitUseDepth`, `limitUseCount`, `limitNodeOps`, `limitSlotBytes` and
+  `limitCost` in step 4, and `limitString` on a string read from an input, a slot value or a `lookup`. A `Limits` case may have a `part`.
+- `definition`: the body key reads each nested definition once and asks `Resolve::exhausted` on the
+  way. Every body key is the same.
+- `definition`: `limitSlotBytes`, a new code, bounds the slots by path that the body keys of an
+  instance can hold, its own and those of its shared children, to 16 MiB, each path's bytes and 77
+  more. It is a load error at `#` and, with the slot values in effect, a `Failure::Charge` of step 4
+  (`spec/limits.md`, The static recurrence; provisional, Annex C item 141).
+- `definition`: an instance whose slot values lead to more than 4,096 distinct pairs of a definition and
+  the slot values passed to it fails with `limitUseCount`, before the walk goes on. It fails with
+  `limitNodeOps`, a new code, when the ops, inputs and values those pairs hold pass 1,000,000. So the
+  work an instance causes is bounded before it is done (`spec/limits.md`, Nodes in step 4; provisional,
+  Annex C item 141). `Failure::Charge` then has no `key`.
+- `definition`: step 4 loads each definition once, holds each slot value once, writes a slot path only
+  for a diagnostic, and asks `Resolve::exhausted` for each definition it measures.
+- `definition`: a load reads a slot candidate's declarations once and asks `Resolve::exhausted` before it
+  checks each slot `default`.
+- `definition`: a failed charge of step 4 names no slot key when the instance gives more than 64 slot
+  values, nested ones included, which bounds the work of finding it (provisional, Annex C item 141).
+- `conformance`: a failed instance of `file-limits.json` may state the `slot` its charge names.
+- `definition`: finding the slot key a failed charge names asks `Resolve::exhausted` for each key, and
+  measures again only what the key reaches.
 - `definition`: a data package nested deeper than 600 is the load error `limitJsonDepth`, not `load`.
 - `definition`: a `difference` or `union` loads and evaluates to its procedural record, which holds
   the records of the ops its `of` names (`spec/ops.md`, `spec/hashes-records.md`). It was
