@@ -48,8 +48,9 @@ in parallel. Three rules fix what it observes:
    right; an op whose `when` is false, a `switch` case that is not selected and a representation
    entry whose `when` is false are not evaluated. An error in a part that is not evaluated has no
    effect.
-2. **Operand order.** Operands evaluate in AST order, so of two failing operands the left one
-   raises its error ([Operators](types-numerics.md#operators), [Calls](builtins.md#calls)).
+2. **Operand order.** The operands of an operator, the arguments of a call and the elements of a `list`
+   evaluate in AST order, so of two that fail the left one raises its error
+   ([Operators](types-numerics.md#operators), [Calls](builtins.md#calls)).
 3. **Reported failure.** The instance's failure is the first one in the canonical order below. A
    derived value is evaluated on demand: an error in one takes effect at the first vertex in the
    canonical order that reads it, and only there. An error in a derived value nothing reads has no

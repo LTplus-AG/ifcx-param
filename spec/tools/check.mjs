@@ -427,13 +427,19 @@ const { meshes: { maxProperties: MAX_MESHES }, fromHost: { properties: { losses:
   loss: { properties: { message: { maxLength: MAX_LOSS_MESSAGE } } } } = validateHostExchange.schema.$defs;
 const pointed = (msg, path) => path.slice(2).split('/').map((s) => s.replaceAll('~1', '/').replaceAll('~0', '~'))
   .reduce((v, k) => (v !== null && typeof v === 'object' && Object.hasOwn(v, k) ? v[k] : undefined), msg);
-const pinsIn = (x) => (x === null || typeof x !== 'object' ? []
-  : [...(typeof x.digest === 'string' && (x.definition ?? x.package) !== undefined ? [[x.definition ?? x.package, x.digest]] : []), ...Object.values(x).flatMap(pinsIn)]);
+// The maps whose keys are the author's names, with how many levels of them: the object that holds the
+// names is no pin, and a name is not read as a member, whatever it is. `rows` has row and column ids.
+const KEYED = { __proto__: null, rows: 2, ...Object.fromEntries(['accessories', 'anchors', 'cases', 'checks', 'columns', 'context', 'datums', 'derived', 'documents',
+  'enums', 'envelopes', 'inputs', 'outputs', 'ports', 'properties', 'provides', 'tables', 'types', 'values', 'voids'].map((k) => [k, 1])) };
+const isPin = (x, keyed) => keyed === 0 && typeof x.digest === 'string' && (x.definition ?? x.package) !== undefined;
+const below = (x, keyed) => Object.entries(x).map(([k, v]) => [k, v, keyed > 0 ? keyed - 1 : Array.isArray(x) ? 0 : KEYED[k] ?? 0]);
+const pinsIn = (x, keyed = 0) => (x === null || typeof x !== 'object' ? []
+  : [...(isPin(x, keyed) ? [[x.definition === undefined ? 'package' : 'definition', x.definition ?? x.package, x.digest]] : []), ...below(x, keyed).flatMap(([, v, n]) => pinsIn(v, n))]);
 // Every string value with the form of a mesh digest, except the digest of a pin: a literal in a `mesh`
 // op's expression, or an input default, table cell or value that chooses the mesh.
-const meshNames = (x) => (typeof x === 'string' ? (new RegExp(common.digest.pattern).test(x) ? [x] : [])
+const meshNames = (x, keyed = 0) => (typeof x === 'string' ? (new RegExp(common.digest.pattern).test(x) ? [x] : [])
   : x === null || typeof x !== 'object' ? []
-    : Object.entries(x).filter(([k]) => k !== 'digest' || (x.definition ?? x.package) === undefined).flatMap(([, v]) => meshNames(v)));
+    : below(x, keyed).filter(([k]) => k !== 'digest' || !isPin(x, keyed)).flatMap(([, v, n]) => meshNames(v, n)));
 function exchangeProblem(text) {
   const intake = intakeError(text, MESSAGE_BYTES, MESSAGE_DEPTH);
   if (intake) return intake === 'limitJsonDepth' ? 'depth' : 'size';
@@ -459,10 +465,10 @@ function exchangeProblem(text) {
   if (!meshNames(rest).every((d) => Object.hasOwn(meshes, d))) return 'noMesh';
   if (msg.package === undefined) {
     if (!keyed(msg.documents)) return 'digest';
-    const pinned = ([pin, d]) => Object.hasOwn(msg.documents, d) && pin === `${msg.documents[d].id}@${msg.documents[d].version}`;
+    const pinned = ([kind, pin, d]) => Object.hasOwn(msg.documents, d) && msg.documents[d].kind === kind && pin === `${msg.documents[d].id}@${msg.documents[d].version}`;
     const pins = pinsIn(msg);
     if (!pins.every(pinned)) return 'pin';
-    const wanted = new Set(pins.map(([, d]) => d));
+    const wanted = new Set(pins.map(([, , d]) => d));
     if (!Object.entries(msg.documents).every(([d, x]) => wanted.has(d) || x.for === msg.definition.id)) return 'extra';
     const tables = [msg.definition, ...Object.values(msg.documents)].flatMap((x) => Object.values(x.tables ?? {}).map((t) => [x.id, t]));
     if (!tables.every(([id, t]) => t.package === undefined || msg.documents[t.digest].for === id)) return 'for';
@@ -499,6 +505,8 @@ const meshOp = (digest) => (m) => { m.definition.representations = [{ identifier
 const slot = (extra) => ({ definition: 'example.org/a/b@1.0.0', digest: NO_DIGEST, ...extra });
 // Adds an edited copy of the lookup package under its own digest.
 const addDocument = (edit) => (m) => { const d = structuredClone(Object.values(m.documents)[0]); edit(d); m.documents[digestOf(d)] = d; };
+// Edits the pinned lookup package and pins it again.
+const editPackage = (edit) => (m) => { const d = Object.values(m.documents)[0]; edit(d); m.documents = { [digestOf(d)]: d }; m.definition.tables.sizes.digest = digestOf(d); };
 // [what, base, edit, the problem expected or null].
 const exchangeCases = [
   ...['format', 'definition', 'package', 'meshes', 'types', 'losses'].map((k) => [`a message from the host without ${k}`, fromHost, (m) => { delete m[k]; }, 'schema']),
@@ -562,6 +570,12 @@ const exchangeCases = [
   ['a mesh chosen by an input default that is not in the message', toHost, (m) => { m.definition.inputs.shape = { type: 'string', default: NO_DIGEST }; }, 'noMesh'],
   ['a mesh chosen by a value that is not in the message', toHost, (m) => { m.definition.inputs.shape = { type: 'string', default: '' }; m.values.shape = NO_DIGEST; }, 'noMesh'],
   ['a mesh chosen by a package cell that is not in the message', toHost, (m) => { const d = Object.values(m.documents)[0]; d.rows.S2.shape = NO_DIGEST; m.documents = { [digestOf(d)]: d }; m.definition.tables.sizes.digest = digestOf(d); }, 'noMesh'],
+  ['a row whose cells named package and digest repeat the pin of a document, so the digest names a mesh', toHost, (m) => { const [[digest, p]] = Object.entries(m.documents); addDocument((d) => { d.id = 'example.org/electrical/floor-box-range'; for (const r of Object.values(d.rows)) Object.assign(r, { package: `${p.id}@${p.version}`, digest }); })(m); }, 'noMesh'],
+  ['a row with cells named definition and digest that are no pin', toHost, editPackage((d) => { for (const r of Object.values(d.rows)) Object.assign(r, { definition: 'a', digest: 'b' }); }), null],
+  ['values of inputs named package and digest that are no pin', toHost, (m) => { for (const k of ['package', 'digest']) { m.definition.inputs[k] = { type: 'string', default: '' }; m.values[k] = 'a'; } }, null],
+  ...['rows', 'values', 'inputs', 'constructor'].map((k) => [`a table named ${k}, which holds a pin`, toHost, (m) => { m.definition.tables = { [k]: m.definition.tables.sizes }; }, null]),
+  ...['rows', 'values', 'constructor'].map((k) => [`an input named ${k}, whose default pins a missing document`, toHost, (m) => { m.definition.inputs[k] = { type: { slot: { class: 'IfcDoor', requires: {} } }, default: slot({}) }; }, 'pin']),
+  ['a use whose ref pins a package', toHost, (m) => { const { package: definition, digest } = m.definition.tables.sizes; m.definition.representations[0].ops.push({ id: 'u', op: 'use', ref: { definition, digest } }); }, 'pin'],
   ['a document under another digest', toHost, (m) => { m.documents[NO_DIGEST] = Object.values(m.documents)[0]; }, 'digest'],
   ['a catalog package for the definition', toHost, addDocument((d) => { d.id = 'example.org/electrical/floor-box-range'; }), null],
   ['a document that nothing calls for', toHost, addDocument((d) => { d.for = 'example.org/electrical/other'; }), 'extra'],

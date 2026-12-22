@@ -417,7 +417,11 @@ fn layout(kind: Kind) -> Layout {
             geometry::meshes,
         ),
         Kind::Hashes => (HASHES, &["spec"], hashes::run),
-        Kind::Records => (&["trig", "examples"], &["spec", "documents"], records::run),
+        Kind::Records => (
+            &["trig", "examples"],
+            &["spec", "documents", "meshes"],
+            records::run,
+        ),
         Kind::Limits => (
             &["cases"],
             &["format", "description", "limits"],
@@ -909,23 +913,20 @@ fn stored_shape(v: &Value, ty: &Type) -> bool {
 fn default_shape(v: &Value, ty: &Type) -> bool {
     match ty {
         Type::Material => matches!(v, Value::Object(m) if m.len() == 1
-            && string(m.get("uri")).is_some_and(|u| u.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")))),
+            && string(m.get("uri")).is_some_and(pattern::https_uri)),
         _ => slot_shape(v),
     }
 }
 
-/// `{definition, digest}` with a pin and a document digest, and optionally a `values` object.
+/// `{definition, digest}` with a pin and a document digest, and optionally a `values` object, each key
+/// of it an id.
 fn slot_shape(v: &Value) -> bool {
     let Value::Object(m) = v else { return false };
-    let pin = string(m.get("definition")).is_some_and(|p| p.contains('@'));
-    let digest = string(m.get("digest")).is_some_and(|d| {
-        d.strip_prefix("sha256-").is_some_and(|h| {
-            h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        })
-    });
+    let pin = string(m.get("definition")).is_some_and(pattern::pin);
+    let digest = string(m.get("digest")).is_some_and(pattern::digest);
     let rest = m.iter().all(|(k, v)| match k.as_str() {
         "definition" | "digest" => true,
-        "values" => matches!(v, Value::Object(_)),
+        "values" => matches!(v, Value::Object(m) if m.keys().all(|k| is_id(k))),
         _ => false,
     });
     pin && digest && rest

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `conformance`: a material or slot input of a vector is held to the patterns of its URI, pin, digest and
+  the ids of its `values`. A `Records` file may hold `meshes`, which its examples place. `records.json` is
+  at 21, `lowering.json` at 257 and `resolution.json` at 455.
+
 ## 0.5.0 (2026-12-22)
 
 The crate now makes the mesh of every solid itself and calls a kernel for booleans only. It reads data

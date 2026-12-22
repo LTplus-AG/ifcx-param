@@ -223,7 +223,8 @@ The runner relies on these members:
   `examples`, has none of those members: the definition its `digest` names, evaluated from its
   `values` under its `bakeProfile`, must give its `records` and `partition`. With `flex: true`
   the `values` are a flex case's, so an unset material reads its default URI. `documents` holds
-  definitions that no example carrier embeds, as in `hashes.json`.
+  definitions that no example carrier embeds, as in `hashes.json`, and `meshes` the `digest` and `bytes`
+  of the supplied meshes an example places, each pinned.
 - `Identity`: each case has exactly the members of its list's shape in `src/conformance.rs`. The
   file's `namespace` (`url`, `name`, `uuid`) is checked by every `cases` case; `errors` and
   `globalIds` cases do not depend on it.

@@ -492,18 +492,15 @@ const sash1 = attrs(casement, P.sash1);
 // to its id.
 const elbowDims101 = clone(elbow); elbowDims101.version = '1.0.1';
 Object.assign(elbowDims101.tables.dims, { package: pin(dims101), digest: sha(jcs(dims101)) });
-// The loader puts the `mesh` op in no release, so a document that has some is lowered with a block in
-// the place of each, by op id, which is then swapped in.
+// A document whose ops name the supplied mesh of their id by its digest.
 const zero = [{ q: '0', u: 'm' }, { q: '0', u: 'm' }];
-const meshOp = (id, more = {}) => ({ id, op: 'block', x: zero, y: zero, z: zero, ...more });
+const meshOp = (id, more = {}) => ({ id, op: 'mesh', ...more });
 const lowerMeshes = (id, inputs, ops, supplied, clearance) => {
-  const { doc } = lower({
+  const named = (list) => list.map((op) => (op.op === 'mesh' ? { ...op, digest: digestOf(supplied[op.id]) } : op));
+  return lower({
     form: 'source', kind: 'definition', id: `example.org/test/${id}`, version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs,
-    representations: [{ identifier: 'Body', ops }, ...(clearance ? [{ identifier: 'Clearance', ops: clearance }] : [])],
-  });
-  const swap = ({ x, y, z, ...op }) => ({ ...op, op: 'mesh', digest: { op: 'lit', args: [digestOf(supplied[op.id])] } });
-  for (const entry of doc.representations) entry.ops = entry.ops.map((op) => (Object.hasOwn(supplied, op.id) ? swap(op) : op));
-  return doc;
+    representations: [{ identifier: 'Body', ops: named(ops) }, ...(clearance ? [{ identifier: 'Clearance', ops: named(clearance) }] : [])],
+  }).doc;
 };
 // A definition placing two supplied meshes, one of them twice.
 const placed = [['a', tetra, '0'], ['b', { ...tetra, faceVertexIndices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2] }, '1'], ['c', tetra, '2']];
@@ -856,6 +853,7 @@ try {
     recordExample('composed operands, one record each', booleanComposed, { ...STEEL, n: 1, end: 'plain' }, profile),
     recordExample('composed operands, no records', booleanComposed, { ...STEEL, n: 0, end: 'bare' }, profile),
     recordExample('cutOut envelopes', downlight, {}, profile),
+    recordExample('supplied meshes, one placed twice', meshPlacer, {}, profile),
   ];
 } finally { Object.assign(Math, realTrig); }
 const records = {
@@ -863,7 +861,10 @@ const records = {
   // The definitions of the examples that no example carrier embeds.
   documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
     docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
-    docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight))],
+    docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight)),
+    docCase('mesh placer', jcs(meshPlacer))],
+  // The supplied meshes the examples place, which are their pin list too.
+  meshes: placed.slice(0, 2).map(([id, mesh]) => { const { bytes, digest } = vec(mesh); return { name: `mesh ${id}`, bytes, digest }; }),
   trig: [...trigUsed.values()],
   examples,
 };
@@ -1050,6 +1051,9 @@ function selfCheck(h, r) {
   // else `<key>.<part>`, each with its part's record indices in order and the material node they
   // share, if any; and `Clearance.<id>` for each envelope.
   for (const d of r.documents) ok(sha(d.text) === d.digest && r.examples.some((e) => e.digest === d.digest), `records document "${d.name}": digest, and an example reads it`);
+  const placedMeshes = r.examples.flatMap((e) => Object.values(e.records.representations).flat()).flatMap((rec) => (rec.record === 'mesh' ? [rec.digest] : []));
+  ok(isDeepStrictEqual([...new Set(placedMeshes)].sort(), r.meshes.map((m) => m.digest).sort()) && r.meshes.every((m) => sha(m.bytes) === m.digest && jcs(JSON.parse(m.bytes)) === m.bytes),
+    'records meshes: the canonical bytes of each mesh a record places, once, and no other');
   for (const e of r.examples) {
     const want = {};
     for (const [key, list] of Object.entries(e.records.representations)) {
@@ -1184,6 +1188,8 @@ const MUTATIONS = [
   ['an unsplit child with no part that names one', (h, r) => { r.examples.find((x) => x.name === UNSPLIT).partition.Body.part = 'material'; }],
   ['a child of a URI material that inherits the URI', (h, r) => { const e = r.examples.find((x) => x.name === URI_MATERIAL); e.partition.Body.inherits.material = e.records.representations.Body[0].material.uri; }],
   ['a partition with an envelope child dropped', (h, r) => { delete r.examples[0].partition['Clearance.functional']; }],
+  ['a mesh record that names a mesh the file does not hold', (h, r) => { r.examples.at(-1).records.representations.Body[0].digest = `sha256-${'0'.repeat(64)}`; }],
+  ['a mesh that a record places dropped from the file', (h, r) => { r.meshes.pop(); }],
   ['a bodyKey case with given dropped', (h) => { delete h.bodyKey[0].given; }],
   ['a cut host case whose cuts disagree with preimage', (h) => { const c = h.sourceHash.find((x) => x.cuts); c.cuts = []; }],
   ['a cut host case whose base disagrees with preimage', (h) => { const c = h.sourceHash.find((x) => x.base); c.base = `sha256-${'0'.repeat(64)}`; }],

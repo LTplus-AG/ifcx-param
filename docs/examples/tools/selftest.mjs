@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, slotDefaultErrors, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
 import { ifcErrors } from './types.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
@@ -124,10 +124,18 @@ const bodyOf = (f) => f.data.find((x) => x.attributes?.[P + 'baked'] && x.inheri
 const basin1 = (f) => node(f, occurrence(f, 'Basin_1'));
 const cases = [
   ['a child named as a representation that is no baked node', 'caught', (f) => { basin1(f).children['Body.extra'] = f.data[0].path; }, /child Body\.extra .* is none/],
-  ['a child named as a generated one that no op of the definition makes', 'caught', (f) => { basin1(f).children['tap:one'] = f.data[0].path; }, /child tap:one .* is none/],
-  ['a child of the writer\'s own under an occurrence', 'ignored', (f) => {
+  ['a child named after an op of the definition that generates none', 'caught', (f) => { basin1(f).children['bowl:one'] = f.data[0].path; }, /child bowl:one .* is none/],
+  ['a child named with `~` after an op of the definition', 'caught', (f) => { basin1(f).children['bowl~one'] = f.data[0].path; }, /cannot resolve nested child name bowl~one/],
+  ['children of the writer\'s own under an occurrence, with `:` and `~` in their names', 'ignored', (f) => {
     const path = uuidv5(ID_NS, 'test/towel-rail'); f.data.push({ path, attributes: { 'bsi::ifc::class': { code: 'IfcDiscreteAccessory' } } });
-    basin1(f).children.Towel_rail = path; }],
+    Object.assign(basin1(f).children, { Towel_rail: path, 'tap:one': path, 'Towel~rail': path }); }],
+  ['a Clearance representation split by material, in a definition without envelopes', 'ignored', (f) => {
+    editDoc(f, 'example.org/sanitary/wall-basin', (d) => { d.representations.push({ identifier: 'Clearance', ops: [{ ...d.representations[0].ops[0], id: 'space' }] }); delete d.interface.envelopes; d.version = '1.0.1'; });
+    for (const n of f.data) {
+      const digests = n.attributes?.[P + 'derived']?.outputDigest;
+      for (const [i, name] of Object.keys(digests ?? {}).filter((k) => k.startsWith('Clearance.')).entries()) for (const m of [n.children, digests]) { if (!i) m['Clearance.material'] = m[name]; delete m[name]; }
+    }
+    restamp(f, { source: true }); }],
   ['an occurrence whose Body is neither baked nor in its record', 'caught', (f) => {
     const n = basin1(f); delete n.children.Body; delete n.attributes[P + 'derived'].outputDigest.Body; }, /representation Body of .* is baked/],
   ['a mesh coordinate past the largest finite double, which has no canonical form', 'caught', (f) => { bodyOf(f).attributes['usd::usdgeom::mesh'].points[0][0] = JSON.parse('1e999'); }, /mesh points are finite 3D points/],
@@ -1408,6 +1416,12 @@ const direct = [
     const slot = { type: { slot: { class: 'IfcDoor', requires: {} } }, optional: true };
     const doc = { inputs: { s: slot, m: { type: 'material', optional: true }, d: { type: 'material', default: { uri: 'https://example.org/oak' } } } };
     return jcs(normValues(doc, {})) === '{"d":"https://example.org/oak","m":null,"s":null}' && normValues(doc, { d: { ref: 'n' } }).d === 'n'; }],
+  ['the errors in the values of a slot default come in the order of their keys, not of the text', () => {
+    const slot = { type: { slot: { class: 'IfcDoor', requires: {} } }, optional: true };
+    const doc = { class: 'IfcDoor', inputs: { s: slot }, representations: [] };
+    const candidate = { class: 'IfcDoor', inputs: { a: { type: 'length' }, c: { type: 'length' } } };
+    return jcs(slotDefaultErrors(doc, 's', candidate, { values: { c: 'x', b: 1, a: 'x' } }).map((e) => `${e.code} ${e.pointer}`))
+      === '["valueType /values/a","undeclaredKey /values/b","valueType /values/c"]'; }],
   ['an envelope whose when is false has no mesh', () => {
     const box = { kind: 'operation', op: 'block', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };
     const d = lowered({ inputs: { on: { type: 'boolean', default: false } }, interface: { envelopes: { a: { ...box, when: '= on' }, b: box } } });

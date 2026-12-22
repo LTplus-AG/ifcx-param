@@ -388,7 +388,7 @@ boolean joins its part where it stands, also when it turns out empty (provisiona
 
 ## Worked examples
 
-`vectors/records.json` holds the record set and partition of sixteen evaluations: the basin rows
+`vectors/records.json` holds the record set and partition of seventeen evaluations: the basin rows
 `B600` and `B500` and the elbow DN 25 at 90 deg, as the type nodes of
 [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) give their values; the basin `B600`
 under the project profile `["Body"]`; the elbow DN 15 at 45 deg; a bracket whose solid has neither
@@ -398,9 +398,11 @@ Seven more hold booleans: nested ones under frames, with a hidden operand and a 
 earlier `of`; one whose operands `when` leaves out; one in a `repeat` body and in each case of a
 `switch`; and three of one definition whose operands are a `group`, a `switch` and a `repeat`, the
 `switch` and a block named twice: two or more records each, one each, and an empty first operand.
-The last has two `cutOut` envelopes, one in no frame and one turned by its `at`, beside a `block`
+One has two `cutOut` envelopes, one in no frame and one turned by its `at`, beside a `block`
 envelope: each `cutOut` is an `extrude` record of a `circle`, without `material` or `part`.
-`documents` holds the definitions no example carrier embeds.
+The last places three supplied meshes, two of them one mesh: three `mesh` records in frames, unsplit.
+`documents` holds the definitions no example carrier embeds, and `meshes` the bytes and digest of each
+supplied mesh, which is on the pin list.
 
 **Basin `B600`**, profile `["Body", "Clearance"]`. `Body` holds two records, both with part
 `material`, so the partition stores one child, `Body`, inheriting the ceramic material node:
