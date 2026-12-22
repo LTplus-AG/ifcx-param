@@ -49,8 +49,9 @@ const floorDiv = (a, b) => { const q = BigInt(a) / BigInt(b); return Number(BigI
 const normDeep = (v) => (Array.isArray(v) ? v.map(normDeep)
   : isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normDeep(x)])) : norm(v));
 const STRING_CAP = 4096;
-// A string result within the cap, counted in code points.
-const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap', 'limitString'); return s; };
+// A value whose string, if it is one, is within the cap, counted in code points: a result of concat or
+// format, and what an expression reads from an input or a lookup (spec/limits.md, limitString).
+const capped = (v) => { if (typeof v === 'string' && [...v].length > STRING_CAP) fail('string over its cap', 'limitString'); return v; };
 export function evaluator(doc, given, packages = {}, context = {}) {
   // Each table resolved once: inline, or its pinned package, which typing reads before any lookup.
   const tables = Object.create(null);
@@ -80,7 +81,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   };
   const get = (name) => {
     if (locals.has(name)) return locals.get(name);
-    if (has(values, name)) { if (values[name] === null) fail('unset input ' + name, 'unsetInput'); return values[name]; }
+    if (has(values, name)) { if (values[name] === null) fail('unset input ' + name, 'unsetInput'); return capped(values[name]); }
     if (has(derived, name)) return derived[name];
     if (has(doc.derived || {}, name)) {
       try { derived[name] = outside(() => ev(doc.derived[name].expr)); } catch (e) {
@@ -244,7 +245,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     for (const c of [col, ...t.keys]) if (own(t.columns, c)?.role !== 'lookup') throw new Error(`lookup reads column ${c} whose role is not lookup`);
     const keys = ev(keysNode);
     // Every position an expression's value reaches uses it, so an unset result is an error here.
-    const cell = (row) => norm(si(own(row, col)) ?? fail(`null cell in column ${col}`, 'unsetCell'));
+    const cell = (row) => capped(norm(si(own(row, col)) ?? fail(`null cell in column ${col}`, 'unsetCell')));
     // A row with a null key cell is skipped by every mode.
     const rows = Object.values(t.rows).filter((row) => t.keys.every((k) => own(row, k) != null));
     if (mode === 'exact') {

@@ -357,8 +357,13 @@ pub(super) fn package(
     let text = resolver
         .resolve(pin, digest)
         .ok_or_else(|| coded("unresolved", path, pin))?;
-    let doc =
-        crate::jcs::parse_document(&text).map_err(|_| invalid(path, "invalid package JSON"))?;
+    let doc = crate::jcs::parse_document(&text).map_err(|e| {
+        coded(
+            e.registry_code(),
+            path,
+            format!("invalid package JSON: {e}"),
+        )
+    })?;
     if let Err(e) = super::names::check(&doc, false) {
         return Err(coded(e[0].registry_code(), path, e[0].to_string()));
     }
