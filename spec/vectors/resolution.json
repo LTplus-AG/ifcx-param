@@ -1176,6 +1176,57 @@
         }
       ]
     },
+    "example.org/test/bend-at@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/bend-at",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "turn": {
+          "type": "dimensionless",
+          "default": {
+            "q": "1",
+            "u": "1"
+          }
+        },
+        "shift": {
+          "type": "dimensionless",
+          "default": {
+            "q": "1",
+            "u": "1"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "bend",
+              "op": "revolve",
+              "angle": "= 90 deg / turn",
+              "at": {
+                "origin": [
+                  "= 1 m / shift",
+                  "= 0 m",
+                  "= 0 m"
+                ]
+              },
+              "profile": {
+                "op": "circle",
+                "radius": "= 50 mm",
+                "origin": [
+                  "= 100 mm",
+                  "= 0 m"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/bend-host@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -5515,6 +5566,8 @@
     {"id":"revolve-angle-before-x","section":"ops.md#solids","note":"a revolve reports its angle before x < 0 (O7)","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"},"offset":{"q":"0.01","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveAngle","path":"#/representations/0/ops/0/angle"}}},
     {"id":"revolve-on-axis","section":"ops.md#solids","note":"a ring touching the axis (x = 0) revolves","definition":"example.org/test/bend@1.0.0","flex":{"values":{"offset":{"q":"0.05","u":"m"}}},"expect":{"status":"current","values":{"angle":{"real":"1.5707963267948966"},"offset":{"real":"0.05"},"radius":{"real":"0.05"},"show":true}}},
     {"id":"revolve-material-before-angle","section":"evaluation.md#canonical-order","note":"a revolve's members evaluate in name order before O7's tests, so a material input a use site leaves unset, with no default, comes before an angle outside (0, 360 deg] (ruled 2026-12-11)","definition":"example.org/test/bend-host@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"elbow#/representations/0/ops/0/material"}}},
+    {"id":"revolve-angle-before-at","section":"evaluation.md#canonical-order","note":"the angle and the at of a revolve both divide by zero; the angle comes first by name","definition":"example.org/test/bend-at@1.0.0","flex":{"values":{"turn":{"q":"0","u":"1"},"shift":{"q":"0","u":"1"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/representations/0/ops/0/angle"}}},
+    {"id":"revolve-at","section":"evaluation.md#canonical-order","note":"the same revolve, whose angle evaluates","definition":"example.org/test/bend-at@1.0.0","flex":{"values":{"shift":{"q":"0","u":"1"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/representations/0/ops/0/at/origin"}}},
     {"id":"revolve-full-turn-no-cap","section":"ops.md#cap-triangulation","note":"a full turn has no caps, so a rectangle whose sides collapse in binary64 (1e17 + 1 is 1e17) revolves: evaluation tests its outline points, not a cap","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"angle":{"real":"6.283185307179586"},"offset":{"real":"100000000000000000"}}}},
     {"id":"revolve-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{"angle":{"q":"90","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0/profile"}}},
     {"id":"profile-frame-tilted","section":"transforms-identity.md#profile-frames","note":"a profile op's own at keeps the profile plane: an axis with an x or y is profileFrame at axis (Annex C item 54)","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"lean":1}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"profileFrame","path":"#/representations/0/ops/0/profile/at/axis"}}},

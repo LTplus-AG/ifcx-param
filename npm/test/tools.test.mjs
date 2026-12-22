@@ -741,30 +741,29 @@ test('a name holds at most 256 characters and a load reports at most 1,000 error
   assert.deepEqual([loaded.ok, loaded.diagnostics.length, loaded.truncated], [false, 1_000, { '/diagnostics': 1_001 }]);
 });
 
-/** `rows` times 10,000 solids that each name a URI of 4,096 characters, which a record holds: about 40 MB a row. */
-const wall = (rows) => {
-  const uri = `https://example.org/${'u'.repeat(4_076)}`;
-  const row = { op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) };
-  return source({
-    inputs: { mat: { type: 'material', default: { uri } }, rows: { type: 'integer', default: rows } },
-    ...body({ op: 'repeat', count: '= rows', max: 10, index: 'j', body: row }),
-  });
-};
+/** `n` characters of four bytes each. */
+const text = (n) => '\u{1f600}'.repeat(n);
+/** 30,000 derived values that each hold a copy of the input `s`, `n` characters at the default. No limit
+ * bounds them together: at 4,096 characters, the most `limitString` allows, one copy each is 468 MiB. */
+const copies = (n) => source({
+  inputs: { s: { type: 'string', default: text(n) } },
+  derived: many(30_000, (i) => [`d${i}`, { type: 'string', expr: '= s' }]), ...body(block()),
+});
 
 test('a document that would take too much memory is pending, and the module still works', () => {
-  const r = t.param_flex({ doc: wall(10) });
+  const r = t.param_flex({ doc: copies(4_096) });
   assert.equal(r.pending?.length, 1, JSON.stringify(r).slice(0, 300));
   assert.deepEqual(codes(r), []);
   ok(t.param_check({ doc: basin }));
 });
 
 test('a call gives one answer whatever ran before it and whatever is held open', () => {
-  const flex = (rows) => {
-    const { document } = evaluator.load(wall(rows));
+  const flex = (n) => {
+    const { document } = evaluator.load(copies(n));
     return document.flex({}, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending ? 'pending' : 'ok';
   };
-  // More than 390 MiB and about 40, in URIs alone. The first leaves the linear memory past the limit.
-  assert.deepEqual([10, 1, 10, 1].map(flex), ['pending', 'ok', 'pending', 'ok']);
+  // The first leaves the linear memory past the limit.
+  assert.deepEqual([4_096, 400, 4_096, 400].map(flex), ['pending', 'ok', 'pending', 'ok']);
   const large = source({ derived: many(80_000, (i) => [`d${i}`, { type: 'length', expr: '= 1 m' }]) });
   const held = Array.from({ length: 3 }, () => evaluator.load(large));
   assert.deepEqual(held.map((r) => r.ok), [true, true, true]);
@@ -772,10 +771,10 @@ test('a call gives one answer whatever ran before it and whatever is held open',
 });
 
 test('a document that was pending has its whole memory again at the next call', () => {
-  const { document } = evaluator.load(wall(1));
-  const flex = (rows) => Boolean(document.flex({ rows }, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending);
-  assert.deepEqual([flex(10), flex(1)], [true, false]);
-  assert.equal(flex(10), true);
+  const { document } = evaluator.load(copies(1));
+  const flex = (n) => Boolean(document.flex({ s: text(n) }, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending);
+  assert.deepEqual([flex(4_096), flex(400)], [true, false]);
+  assert.equal(flex(4_096), true);
   assert.equal(JSON.parse(document.source()).id, 'example.org/test/box');
   document.free();
 });

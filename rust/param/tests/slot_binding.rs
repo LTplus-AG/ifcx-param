@@ -70,8 +70,8 @@ fn bundle() -> Vec<(&'static str, String)> {
 
 /// Each `Body` record's `path` and the upper end of its block's `y` extent, to 1 nm.
 fn body(eval: &Evaluation) -> Vec<(String, f64)> {
-    let records = get(eval.records(), "representations").and_then(|r| get(r, "Body"));
-    items(records)
+    let records = eval.records();
+    items(get(&records, "representations").and_then(|r| get(r, "Body")))
         .iter()
         .map(|r| {
             let y = pair(get(r, "block").and_then(|b| get(b, "y")));

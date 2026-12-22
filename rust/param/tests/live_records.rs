@@ -52,7 +52,7 @@ fn evaluate(named: bool) -> usize {
     let eval = def
         .evaluate(&BTreeMap::new(), &["Body".to_string()])
         .expect("evaluates");
-    let records = canonical_string(eval.records());
+    let records = canonical_string(&eval.records());
     records.expect("canonical").len()
 }
 

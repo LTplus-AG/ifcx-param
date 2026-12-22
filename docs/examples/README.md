@@ -46,7 +46,9 @@ The scripts that generate and check these files are in [tools/](tools/README.md)
 
 ## What was run
 
-All five steps ran on 2026-12-04 on the current files, in a standalone copy of this folder,
+Steps 2 to 5 ran again on 2026-12-22 on the current files, and the results below are from that run.
+The commands print how many checks or cases they ran.
+All five steps ran on 2026-12-04, in a standalone copy of this folder,
 following [tools/README.md](tools/README.md). Every step ran offline after the stock schemas
 (`ifc@v5a`, `prop@v5a`, `usd@v1`) were fetched once from ifcx.dev; the build copies them
 inline and the files carry no imports.
@@ -61,13 +63,13 @@ inline and the files carry no imports.
    ([what it checks](tools/README.md#what-verifymjs-checks)):
 
    ```
-   catalog-products.ifcx: 285 checks, 0 failures
-   casement-in-wall.ifcx: 194 checks, 0 failures
+   catalog-products.ifcx: 0 failures
+   casement-in-wall.ifcx: 0 failures
      generated child handle:sash1 -> c79d1f0d-8531-5a03-ac5b-b70f4e291478, GlobalId 37dHyDXJ5Q0wnRjmzEAHHu
    ```
 
    `node tools/selftest.mjs .` ([cases](tools/selftest.mjs)): every case
-   is caught or correctly ignored as stated, `179 cases, 0 disagreements`, exit 0. This
+   is caught or correctly ignored as stated, `0 disagreements`, exit 0. This
    selftest is the only check of the example tool's lowering. `build.mjs` and `verify.mjs` share
    code, so a pass shows that the files are consistent with that code, not that the code follows
    the sketch. A separate program written from the sketch alone is the cross-check.
@@ -78,7 +80,10 @@ inline and the files carry no imports.
 
    ```
    catalog-products.ifcx
-   entities 11 {"IfcSanitaryTerminal":5,"IfcPipeFitting":2,"IfcBuildingStorey":1,"IfcProject":1,"IfcMaterial":2}
+   entities 11 {"IfcSanitaryTerminalType":2,"IfcSanitaryTerminal":3,"IfcPipeFittingType":1,"IfcPipeFitting":1,"IfcBuildingStorey":1,"IfcProject":1,"IfcMaterial":2}
+   type IfcSanitaryTerminalType B600 -> DefinesByType ["IfcSanitaryTerminal 039e09fd-5c07-5fb4-887b-a3f57836d52d","IfcSanitaryTerminal 74f8b4d8-c6df-507c-9b9f-9762d242e4b4"]
+   type IfcSanitaryTerminalType B500 -> DefinesByType ["IfcSanitaryTerminal 2a59e2e1-d450-51d9-900d-6e0577513701"]
+   type IfcPipeFittingType DN25-90 -> DefinesByType ["IfcPipeFitting 49944fa3-d8dd-5288-9999-470987ca4985"]
    meshes 4   (3 basins: 42 vertices, 76 triangles each; elbow: 288 vertices, 576 triangles)
 
    casement-in-wall.ifcx
@@ -102,7 +107,7 @@ inline and the files carry no imports.
    checks nothing about parametric meaning. The two files carry identical descriptors for the 15 schema keys they share. With the
    inline `ifcxparam::derived` or `usd::usdgeom::mesh` schema removed, each file's check
    exits 1.
-5. `python3 -m json.tool` on all 13 files: all parse.
+5. `python3 -m json.tool` on all 14 files: all parse.
 
 Mesh checks against the hand numbers, from the `mesh … volume` lines that step 1 writes to
 `$EXT/build.log` (signed volume of the baked triangles): basin `B600` 0.043435 m³
@@ -114,14 +119,13 @@ window frame 0.04402 m³ and glass 0.025872 m³, both exact; wall 4.5 m³ uncut,
 M0 and M1a are [milestones](../implementation.md#milestones) of the implementation plan; neither
 has a date.
 
-1. **Type link for MEP classes fails in ifc-lite.** ifc-lite recognises a node as a type
-   only for architectural classes (`packages/data/src/types.ts`), so the basin and elbow
-   type nodes parse as occurrences (5 `IfcSanitaryTerminal`, 2 `IfcPipeFitting`, no
-   `DefinesByType`). M1a work item, with surfacing parameter values as properties.
-2. **Type-node geometry.** ifc-lite suppresses type geometry only for STEP-derived types,
-   so a baked child on an IFCX type node would render at the origin. The examples keep
-   baked children on occurrences, as the sketch requires; ifc-lite should still suppress
-   it (M1a).
+1. **Closed in ifc-lite: type links and type geometry.** ifc-lite reads the basin and elbow type
+   nodes as types, shows stored parameter values as properties
+   ([#14254](https://github.com/LTplus-AG/ifc-lite/pull/14254)) and draws type geometry at
+   occurrences only ([#14261](https://github.com/LTplus-AG/ifc-lite/pull/14261)).
+2. **The elbow stays partly checked in ifc-lite.** Its baked nodes match their digests, but its
+   stamp names the data package `copper-elbow-dims`, which ifc-lite does not resolve before M1b, so
+   it cannot compare the whole stamp and reports the elbow with the code `unverified`.
 3. **Illustrative values.** Every value was computed with V8's `Math.sin`, `Math.cos` and
    `Math.tan`, not the reference math library ([ADR 0004](../adr/0004-numeric-determinism.md)), and with a lowering
    that M0 will fix.

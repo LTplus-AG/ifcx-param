@@ -56,8 +56,8 @@ and boundary vectors cover the limits whose cases fit in a vector file
   that places them counts towards the per-file instance and vertices-baked limits, reused or not; a flex case a per-file
   limit interrupts gives no result (item 64).
   Amended 2026-12-18 (maintainer): a reused placement also charges the per-instance limits
-  (`limitLookup`, `limitRecords`, `limitOutput`) at every use site, so reuse is never visible in a
-  result (item 64).
+  (`limitLookup`, `limitRecords`, `limitFrames`, `limitRecordText`, `limitValueBytes`, `limitOutput`) at every use
+  site, so reuse is never visible in a result (item 64).
 * Clarified 2026-12-11 (maintainer). Per-instance limits sum over the top-level instance
   and all expanded uses, including shared children. File-wide accounting belongs to whole-file
   evaluation.
@@ -127,7 +127,36 @@ and flex cases, 1,677,721,600 bytes, as it may 100 times `limitCost` and `limitL
 Provisional, 2026-12-22, for the maintainer to rule (item 145): `limitString` bounds the node path or URI
 of a material as it bounds any string an expression reads, since each procedural record holds a copy.
 A record's other strings are bounded already: `part` and the names in `path` by `limitName`, a mesh
-`digest` by its form. How deep a `path` goes, and the copies together, are left to the memory watchdog.
+`digest` by its form. How deep a `path` goes, and the copies together, are what `limitRecordText` bounds.
+
+Provisional, 2026-12-22, for the maintainer to rule (item 158): `limitFrames` bounds the frames that place
+records and shared children, so that the work an instance causes is bounded before it is done.
+
+* 64 frames on one record or placed shared child bound what step 7 does for each vertex. The definitions in
+  this repository, but those that test the limit, have at most 3.
+* 250,000 frames per instance bound the record form, which lists the frames of each record on it. That is
+  three on each of 83,000 records. The number can be raised after v1.0.
+
+A file needs no number of its own, as it does for the values of shared children. A frame is made where an
+`at` evaluates, and Cost counts the op and its expressions. A vertex passes at most 64 frames, and the
+vertices baked are bounded. A run over a file need not write the record form.
+
+Provisional, 2026-12-22, for the maintainer to rule (item 159): `limitRecordText` bounds the text on the
+records of an instance, the values of `path`, `material` and `part`, to 32 MiB, so that the work an instance
+causes is bounded before it is done. `limitRecords` counts records, not how long their strings are. The
+records in the vectors of `records.json` have about 50 bytes of it each. At 100,000 records the
+number leaves 335 bytes for each.
+
+A record is counted in one place, whichever op or copy makes it, so its text has one charge as well.
+A file needs no number of its own. Cost bounds the ops that make records, per instance and per file, and
+copying the text of an instance at the limit is work of the order that the Cost of such an instance stands
+for. Records can be dropped after each instance, and a run over a file need not write the record form.
+
+Provisional, 2026-12-22, for the maintainer to rule (item 160): `limitValueBytes` also counts the keys of
+`uses` and `packages`. The preimage holds each as text, and a key is as long as the use sites and repeat keys
+above it. The values of shared children are charged for the same reason and at the same point, so the
+keys draw on the same number, per instance and per file. A real use site has some tens of bytes, so the 4,096
+uses that `limitUseCount` allows take less than 1 MB. No digest changes.
 
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked

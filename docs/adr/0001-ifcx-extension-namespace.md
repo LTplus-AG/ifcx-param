@@ -102,8 +102,8 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
   choosing the version by the definition's `language`, since two versions of one definition share a key
   and may declare different releases.
 * **Extension validation** does its own shape checks (integers, array bounds, enum
-  membership, reference resolution) and rejects duplicate JSON member names in definitions,
-  packages and extension attributes
+  membership, reference resolution) and rejects duplicate JSON member names in definitions and
+  packages, and anywhere in an IFCX file (provisional, Annex C item 161)
   ([trust and strings](../spec-sketch.md#trust-and-strings)).
 * Values are plain SI numbers, booleans, strings, and alpha Object/Array encodings (a
   material is `{ref: <node path>}`), typed by the generated schema. Unit literals exist only

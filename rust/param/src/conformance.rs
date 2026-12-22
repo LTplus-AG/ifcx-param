@@ -87,6 +87,13 @@ pub enum Kind {
     /// Per-file limit vectors (`spec/limits.md`, File vectors): each case evaluates a list of
     /// instances under limits it may lower.
     FileLimits,
+    /// Intake vectors (`spec/limits.md`, Intake vectors): the recipe of each case of the small
+    /// class builds a file of the stated length and SHA-256. This crate reads no IFCX file, so it
+    /// judges only whether a member name occurs twice in it.
+    Intake,
+    /// The same file, with the files of the medium class built too, about 300 MB: length and
+    /// SHA-256 only.
+    IntakeMedium,
     /// Load error vectors (`spec/evaluation.md`, Load vectors): each case's document fails to
     /// load with exactly its list of diagnostics, sorted by field path.
     Load,
@@ -106,6 +113,8 @@ pub enum NotYet {
     Subset,
     /// A limit this crate does not bound yet, or reports under another code.
     Limit,
+    /// A file of a class of the intake vectors that the kind does not build.
+    Unbuilt,
 }
 
 impl fmt::Display for NotYet {
@@ -114,6 +123,7 @@ impl fmt::Display for NotYet {
             Self::Definition => "needs a definition the vectors do not hold",
             Self::Subset => "needs evaluation beyond the slice subset",
             Self::Limit => "needs the limit or its code",
+            Self::Unbuilt => "is a file of a class this run does not build",
         })
     }
 }
@@ -371,6 +381,7 @@ fn layout(kind: Kind) -> Layout {
         "dependencies",
         "scenarios",
     ];
+    const INTAKE: &[&str] = &["format", "description", "limits", "classes"];
     let (lists, other, check): (&[_], &[_], Check) = match kind {
         Kind::Lowering => (&["cases"], &["description", "scope", "hosts"], |x, _, c| {
             lowering::run(x.file, c)
@@ -417,6 +428,12 @@ fn layout(kind: Kind) -> Layout {
             &["format", "description", "limits", "definitions", "packages"],
             |x, _, c| file_limits::run(x.file, c).unwrap_or_else(Outcome::Fail),
         ),
+        Kind::Intake => (&["cases"], INTAKE, |x, _, c| {
+            intake::run(x.file, c, "small").unwrap_or_else(Outcome::Fail)
+        }),
+        Kind::IntakeMedium => (&["cases"], INTAKE, |x, _, c| {
+            intake::run(x.file, c, "medium").unwrap_or_else(Outcome::Fail)
+        }),
         Kind::Load => (
             &["cases"],
             &["format", "description", "pins", "meshes"],
@@ -944,6 +961,7 @@ fn file_scope_fails(failed: &Failed) -> Option<String> {
 }
 
 mod geometry;
+mod intake;
 mod resolution;
 
 mod lowering {
@@ -2140,7 +2158,10 @@ mod records {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
-        for (what, got) in [("records", eval.records()), ("partition", eval.partition())] {
+        for (what, got) in [
+            ("records", &eval.records()),
+            ("partition", eval.partition()),
+        ] {
             let want = canon(get(case, what).ok_or(format!("no {what}"))?);
             if canon(got) != want {
                 return Err(format!("{what} are {}, not {want}", canon(got)));

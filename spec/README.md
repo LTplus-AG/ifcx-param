@@ -93,4 +93,6 @@ node tools/limits.mjs --write   # regenerates vectors/limits.json
 ```
 
 `tools/file-limits.mjs` does the same for [vectors/file-limits.json](vectors/file-limits.json)
-([File vectors](limits.md#file-vectors)), with the same options.
+([File vectors](limits.md#file-vectors)), with the same options, and `tools/intake.mjs` for
+[vectors/intake.json](vectors/intake.json) ([Intake vectors](limits.md#intake-vectors)).
+`tools/intake-count.mjs` prints what the intake limits count in an IFCX file.

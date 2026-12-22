@@ -67,6 +67,7 @@ mod names;
 mod nest;
 mod package;
 mod ports;
+mod record;
 mod report;
 mod resolve;
 mod row_index;
@@ -100,6 +101,7 @@ pub(crate) use nest::Nest;
 pub use nest::Resolve;
 pub use package::{Catalog, Catalogs, Package};
 pub use ports::{check_ports, PortIssue};
+pub use record::Frames;
 pub(crate) use report::declaration;
 use report::Found;
 pub use report::LoadErrors;
@@ -807,7 +809,7 @@ const INPUT_MEMBERS: &[&str] = &[
 
 /// An object's members in the order of their names' UTF-16 code units, the order RFC 8785 and
 /// the spec's "id order" and "key order" use.
-fn utf16_order(m: &BTreeMap<String, Value>) -> Vec<(&String, &Value)> {
+fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
     let mut out: Vec<_> = m.iter().collect();
     out.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
     out

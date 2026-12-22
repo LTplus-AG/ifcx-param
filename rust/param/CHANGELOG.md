@@ -22,6 +22,9 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - The `ifcxparam::derived` schema descriptor has two new members. The one that 0.4.0 wrote is
   `schemaDiffers` in every file that holds it, with ports or without. Replace it with that of the new
   `core-1.ifcx`.
+- `Evaluation::records()` returns an owned `Value`, and `Evaluation::shared_children()` holds `Frames`
+  where it held a `Vec<Value>`. Bind the records once and borrow from them. Read frames with `len()` and
+  `iter()`.
 
 - **Breaking:** `document`, `schema`: a flex case's `expect.derived` and `expect.properties` take a
   quantity as `{q, u}` only (Annex C item 55). Refused from now on:
@@ -127,9 +130,9 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   `spec/value-resolution.md` says, those with only `lookup` columns included.
 - `conformance`: a `Load` or `Limits` case may hold a data package, and a `Resolution` or
   `FileLimits` file `packages`.
-- `conformance`: `limits.json` runs 115/115 and `file-limits.json` 78/78, with new cases for
+- `conformance`: `limits.json` runs 115/115 and `file-limits.json` 106/106, with new cases for
   data packages and for
-  `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, `limitValueBytes`, both numbers of
+  `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, `limitRecordText`, `limitValueBytes`, both numbers of `limitFrames` and of
   `limitOutput`, `limitUseDepth`, `limitUseCount`, `limitNodeOps`, `limitSlotBytes` and
   `limitCost` in step 4, and `limitString` on a string read from an input, a slot value or a `lookup` and on a material. A `Limits` case may have a `part`.
 - `definition`: `limitCost` counts each op with a measured weight, from 1 for a `group` to 645 for
@@ -150,10 +153,26 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   provisional, Annex C item 145).
 - `definition`: the body key reads each nested definition once and asks `Resolve::exhausted` on the
   way. Every body key is the same.
-- `definition`: `limitValueBytes`, a new code, bounds the values of the shared children an instance places,
-  16 MiB of canonical JSON in all. Each placement writes and hashes them. The bytes are counted before
-  they are written, and an instance past the limit fails with `Failure::Limit` (`spec/limits.md`, The
-  table; provisional, Annex C item 144).
+- **Breaking:** `definition`: `limitFrames`, a new code, bounds the frames that place records: 64 on one record or
+  placed shared child, those of the enclosing uses included, and 250,000 per instance over its records,
+  operand copies included, and its placed shared children. An instance past either number fails with
+  `Failure::Limit` before the frame or the record is added (`spec/limits.md`, Counting frames; provisional, Annex C item 158).
+- **Breaking:** `definition`: `limitRecordText`, a new code, bounds the text on the records of an instance, operand
+  copies included, to 32 MiB: the canonical JSON of each record's `path`, `material` and `part`. An instance past it
+  fails with `Failure::Limit` before the record is kept (`spec/limits.md`, Counting record text; provisional,
+  Annex C item 159).
+- **Breaking:** `definition`: an `Evaluation` holds the frames around its records and shared children once,
+  not a copy for each. `Evaluation::records` builds the JSON at each call and returns a `Value`, no longer
+  a reference. `Evaluation::shared_children` gives each child's frames as the new type `Frames`, a list
+  that shares its elements, no longer a `Vec<Value>`. The records, their order and every digest are the
+  same.
+- `definition`: `Evaluation::frame_count` gives how many frames the records and the shared children list.
+- `definition`: `limitValueBytes`, a new code, bounds the values of the shared children an instance places
+  and the use sites that key `uses` and `packages`, 16 MiB of canonical JSON in all. The `sourceHash`
+  preimages hold them. The bytes are counted before they are written, and an instance past the limit fails
+  with `Failure::Limit`. No digest changes (`spec/limits.md`, Counting values and use sites; provisional,
+  Annex C items 144 and 160). `expr::EvalErrorCode` has the value `LimitValueBytes`. It takes the place of
+  a failing check that reaches it, and a flex case leaves that check open, as with `limitLookup`.
 - **Breaking:** `definition`: `FileLimits` has the field `value_bytes`, 1,677,721,600, the most such bytes
   over the instances and flex cases of a file, and `FileLimit` the value `ValueBytes` (`spec/limits.md`,
   Watchdogs and per-file limits; provisional, Annex C item 144).
@@ -181,9 +200,13 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `definition`: a failed charge of step 4 names no slot key when the slot values the instance gives, nested
   ones included, times the ops that `limitNodeOps` counts, are more than 1,000,000, which bounds the work
   of finding it (provisional, Annex C item 141).
+- `conformance`: new kinds `Intake` and `IntakeMedium` for `intake.json`, a second builder of its files
+  and not a reader: the 99 small files of 113 cases, and with `IntakeMedium` the ten medium ones.
 - `conformance`: a failed instance of `file-limits.json` may state the `slot` its charge names.
 - `definition`: finding the slot key a failed charge names asks `Resolve::exhausted` for each key, and
   measures again only what the key reaches.
+- `definition`: a `revolve` evaluates its `angle` before its `at`, in name order as every member
+  (`spec/evaluation.md`, Canonical order). Where both fail, the failure is that of the `angle`.
 - `definition`: a data package nested deeper than 600 is the load error `limitJsonDepth`, not `load`.
 - `definition`: a `difference` or `union` loads and evaluates to its procedural record, which holds
   the records of the ops its `of` names (`spec/ops.md`, `spec/hashes-records.md`). It was

@@ -14,6 +14,7 @@ use std::sync::Arc;
 use super::bake::{leaves_plane, marker, normal_length, orthogonal, profile_outline, Placement};
 use super::file::{self, FileLimit, FileMeter};
 use super::nest::{Host, Resolve};
+use super::record::{Frames, Prefix, Record, RecordSet, Size};
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
@@ -317,8 +318,8 @@ pub(super) fn under(site: &str, path: &str) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evaluation {
     pub(super) child_order: Vec<String>,
-    children: BTreeMap<String, (Vec<Value>, Evaluation)>,
-    records: Value,
+    children: BTreeMap<String, (Frames, Evaluation)>,
+    pub(super) records: RecordSet,
     partition: Value,
     source_preimage: Value,
     source_hash: String,
@@ -365,7 +366,7 @@ impl Evaluation {
 
     /// Generated instances by use site, each with its placement frames (innermost first)
     /// and its own evaluation. Each child owns its nested shared instances.
-    pub fn shared_children(&self) -> &BTreeMap<String, (Vec<Value>, Evaluation)> {
+    pub fn shared_children(&self) -> &BTreeMap<String, (Frames, Evaluation)> {
         &self.children
     }
 
@@ -395,12 +396,23 @@ impl Evaluation {
     /// value `{"transform": T}` of its composed frame. None when no shared child is there, or
     /// when the composed frame is not finite, a case the spec gives no code yet.
     pub fn shared_transform(&self, site: &str) -> Option<Value> {
-        Placement::composed(&self.children.get(site)?.0).transform()
+        let (frames, _) = self.children.get(site)?;
+        Placement::composed(frames.placements()).transform()
     }
 
-    /// The record set, `{"representations": {...}, "envelopes"?: {...}}`.
-    pub fn records(&self) -> &Value {
-        &self.records
+    /// The record set, `{"representations": {...}, "envelopes"?: {...}}`, built anew at each call.
+    /// Each record lists all its frames, which the evaluation itself holds once for all the
+    /// records in them, so the value can take many times the memory of the evaluation.
+    pub fn records(&self) -> Value {
+        self.records.to_value()
+    }
+
+    /// The frames that the records list in all, those in operands included, and those of the shared
+    /// children and their records. The JSON of an evaluation grows with it.
+    pub fn frame_count(&self) -> usize {
+        let children = self.children.values();
+        let theirs = children.map(|(frames, child)| frames.len() + child.frame_count());
+        self.records.frame_count() + theirs.sum::<usize>()
     }
 
     /// The material partition: each baked child name to its `representation`, `part` (absent
@@ -463,7 +475,7 @@ struct Mix {
 
 impl Mixes {
     /// Notes the records an entry at field path `entry` gave its key.
-    fn note(&mut self, key: &str, entry: &str, records: &[Value]) {
+    fn note(&mut self, key: &str, entry: &str, records: &[Record]) {
         if records.is_empty() {
             return;
         }
@@ -812,14 +824,15 @@ impl Definition {
             children: BTreeMap::new(),
             values: resolved,
             stored: source_values,
-            frames: Vec::new(),
-            records: 0,
+            frames: Frames::default(),
+            made: Size::default(),
             steps: Steps::new(STEPS),
             meter: Meter::new(trace.file, Some(host)),
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: String::new(),
-            reads: BTreeSet::new(),
+            reads: Reads::new(self, Prefix::default()),
+            prefix: Prefix::default(),
             packages: BTreeMap::new(),
             uses: BTreeMap::new(),
             materials,
@@ -871,7 +884,7 @@ impl Definition {
                 run.ops(&entry.ops, &mut list)?;
                 mixes.note(&entry.key, &entry.path, &list);
                 if !list.is_empty() {
-                    let records: &mut Vec<Value> =
+                    let records: &mut Vec<Record> =
                         representations.entry(entry.key.clone()).or_default();
                     let start = records.len();
                     records.extend(list);
@@ -917,19 +930,11 @@ impl Definition {
                 }
             }
         }
-        let partition = partition(&representations, &envelopes);
-        let mut set = BTreeMap::from([(
-            "representations".to_string(),
-            Value::Object(
-                representations
-                    .into_iter()
-                    .map(|(k, v)| (k, Value::Array(v)))
-                    .collect(),
-            ),
-        )]);
-        if !envelopes.is_empty() {
-            set.insert("envelopes".into(), Value::Object(envelopes));
-        }
+        let records = RecordSet {
+            representations,
+            envelopes,
+        };
+        let partition = partition(&records);
         let context_val = match context.generated || self.reads_handedness {
             true => obj([(
                 "handedness",
@@ -992,7 +997,7 @@ impl Definition {
         Ok(Evaluation {
             child_order: std::mem::take(&mut run.child_order),
             children: std::mem::take(&mut run.children),
-            records: Value::Object(set),
+            records,
             partition,
             source_preimage,
             source_hash,
@@ -1272,7 +1277,7 @@ pub(super) struct Meter<'f> {
     scans: LookupMeter,
     lookups: LookupMeter,
     list_bytes: usize,
-    /// What `limitValueBytes` leaves for the values of the shared children placed next.
+    /// What `limitValueBytes` leaves for the uses expanded and the data packages read next.
     value_bytes: u64,
 }
 
@@ -1308,9 +1313,10 @@ impl<'f> Meter<'f> {
     }
 
     /// Charges `limitValueBytes` and the per-file limit, which comes first where both are exceeded,
-    /// for the values of a shared child about to be placed by the `use` at `path`. `count` counts
-    /// them, stopping once they are more than the bytes it is given. So a charge past
-    /// `limitValueBytes` charges the file one byte more than was left (`spec/limits.md`).
+    /// before what it counts is written: the values of a shared child about to be placed by the `use`
+    /// at `path`, or a key of `uses` or `packages`. `count` counts the bytes, stopping once they are
+    /// more than those it is given. So a charge past `limitValueBytes` charges the file one byte more
+    /// than was left (`spec/limits.md`).
     pub(super) fn values(
         &mut self,
         path: &str,
@@ -1331,6 +1337,20 @@ impl<'f> Meter<'f> {
     /// a `false` says they exceed: no limit counts the uses of a definition times its tables.
     pub(super) fn compare(&mut self, units: usize) -> bool {
         self.scans.charge(units as u64).is_ok()
+    }
+
+    /// Charges `limitValueBytes` for the key of `table` in `packages` when this is the first read
+    /// of a data package's. The caller tells the per-file limit by [`Meter::stopped`].
+    fn read(&mut self, table: String, reads: &mut Reads<'_>) -> Result<(), EvalError> {
+        let Some(bytes) = reads.first(table) else {
+            return Ok(());
+        };
+        self.values("", |_| bytes).map_err(|_| {
+            EvalError::new(
+                EvalErrorCode::LimitValueBytes,
+                "instance limit on the bytes of values and keys exceeded",
+            )
+        })
     }
 
     /// Whether the scan watchdog or a per-file limit tripped: either leaves the instance pending.
@@ -1365,14 +1385,13 @@ impl<'f> Meter<'f> {
         &mut self,
         charge: Charge,
         deferred: &mut BTreeMap<String, Vec<Charge>>,
-        reads: &mut BTreeSet<String>,
+        reads: &mut Reads<'_>,
     ) -> Result<(), EvalError> {
         // A direct lookup must pass its semantic limit before attempting a scan.
         if let Charge::Lookup(units, table) = charge {
             self.lookup(units)?;
             self.scans.charge(units)?;
-            reads.insert(table);
-            return Ok(());
+            return self.read(table, reads);
         }
         let mut pending = Vec::new();
         let mut next = Some(charge);
@@ -1385,7 +1404,7 @@ impl<'f> Meter<'f> {
                 }
                 Charge::Lookup(units, table) => {
                     self.lookup(units)?;
-                    reads.insert(table);
+                    self.read(table, reads)?;
                 }
                 Charge::List(bytes) => {
                     self.list_bytes = self.list_bytes.checked_sub(bytes).ok_or_else(|| {
@@ -1402,21 +1421,52 @@ impl<'f> Meter<'f> {
     }
 }
 
+/// The tables of a run read so far that a data package holds, each a key of `packages`.
+pub(super) struct Reads<'d> {
+    packages: &'d BTreeMap<String, (String, String)>,
+    prefix: Prefix,
+    tables: BTreeSet<String>,
+}
+
+impl<'d> Reads<'d> {
+    /// None yet of `def`, in a run with this prefix.
+    pub(super) fn new(def: &'d Definition, prefix: Prefix) -> Self {
+        Self {
+            packages: &def.packages,
+            prefix,
+            tables: BTreeSet::new(),
+        }
+    }
+
+    /// Notes a read of `table`: the RFC 8785 bytes of its key when it is the first of a data
+    /// package's.
+    fn first(&mut self, table: String) -> Option<u64> {
+        if !self.packages.contains_key(&table) || self.tables.contains(&table) {
+            return None;
+        }
+        let bytes = self.prefix.quoted(&table);
+        self.tables.insert(table);
+        Some(bytes)
+    }
+}
+
 pub(super) struct Run<'d> {
     pub(super) requested: Vec<String>,
     pub(super) handedness: super::context::Handedness,
     pub(super) child_order: Vec<String>,
-    pub(super) children: BTreeMap<String, (Vec<Value>, Evaluation)>,
+    pub(super) children: BTreeMap<String, (Frames, Evaluation)>,
     pub(super) def: &'d Definition,
     /// The inputs, then every derived value or the error it raised, and the index of each
     /// enclosing `repeat` while its body evaluates.
     pub(super) values: Values,
     /// The root inputs' `sourceHash` forms, a material's its node path; empty in a nested run.
     pub(super) stored: BTreeMap<String, Value>,
-    /// The evaluated `at` of each op enclosing the one being evaluated, outermost first.
-    pub(super) frames: Vec<Value>,
-    /// The records emitted so far, for `limitRecords`, over every use the instance expands.
-    pub(super) records: usize,
+    /// The evaluated `at` of each op enclosing the one being evaluated.
+    pub(super) frames: Frames,
+    /// The records made so far, for `limitRecords`, the frames that they and the shared children
+    /// placed list, for `limitFrames`, and the text of the records, for `limitRecordText`, over every
+    /// use the instance expands.
+    pub(super) made: Size,
     /// The kernel-steps watchdog, over every use the instance expands.
     pub(super) steps: Steps,
     pub(super) meter: Meter<'d>,
@@ -1427,7 +1477,9 @@ pub(super) struct Run<'d> {
     pub(super) key: String,
     /// Each use site expanded so far, nested ones under their site, to its definition.
     pub(super) uses: BTreeMap<String, &'d Definition>,
-    pub(super) reads: BTreeSet<String>,
+    pub(super) reads: Reads<'d>,
+    /// What stands before the paths of this run in the record set they end up in.
+    pub(super) prefix: Prefix,
     pub(super) packages: BTreeMap<String, (String, String)>,
     /// The record form of each material input that holds a value: `{ref}` at the root, or the
     /// form of the input a `use` binds it to.
@@ -1462,7 +1514,7 @@ pub(super) struct Run<'d> {
 
 impl Run<'_> {
     pub(super) fn finish_packages(&mut self) {
-        for name in &self.reads {
+        for name in &self.reads.tables {
             if let Some(pair) = self.def.packages.get(name) {
                 self.packages.insert(name.clone(), pair.clone());
             }
@@ -1540,7 +1592,9 @@ impl Run<'_> {
             }
             if matches!(
                 e.code,
-                EvalErrorCode::LimitLookup | EvalErrorCode::LimitListBytes
+                EvalErrorCode::LimitLookup
+                    | EvalErrorCode::LimitListBytes
+                    | EvalErrorCode::LimitValueBytes
             ) {
                 return Failure::Limit {
                     code: e.code.registry_code(),
@@ -1641,10 +1695,14 @@ impl Run<'_> {
         op: &Op,
         material: Option<&String>,
         solid: &Solid,
-    ) -> Result<Option<Value>, Failure> {
+    ) -> Result<Option<Record>, Failure> {
         let p = |m: &str| format!("{}/{m}", op.path);
-        let mut frames: Vec<Value> = self.at(op)?.into_iter().collect();
-        frames.extend(self.frames.iter().rev().cloned());
+        // The one member whose name comes before `at`.
+        let angle = match solid {
+            Solid::Revolve { angle, .. } => Some(self.eval(angle, &p("angle"))?),
+            _ => None,
+        };
+        let frames = self.at(op)?;
         let kind = match solid {
             Solid::Revolve { .. } => "revolve",
             Solid::Mesh(_) => "mesh",
@@ -1654,7 +1712,6 @@ impl Run<'_> {
         let mut r = BTreeMap::from([
             ("record".to_string(), Value::String(kind.into())),
             ("path".to_string(), Value::String(op.path.clone())),
-            ("frames".to_string(), Value::Array(frames)),
         ]);
         // `material` is read where its name falls among the members.
         match solid {
@@ -1692,8 +1749,8 @@ impl Run<'_> {
                 self.profile_cap(&prof, &outline, &p("profile"))?;
                 r.insert("profile".into(), prof);
             }
-            Solid::Revolve { profile, angle } => {
-                let a = self.eval(angle, &p("angle"))?;
+            Solid::Revolve { profile, .. } => {
+                let a = angle.expect("evaluated before the `at`");
                 r.insert("angle".into(), json(&a));
                 self.material(op, material, &mut r)?;
                 let capped = !matches!(a, Val::Number(x) if x == std::f64::consts::TAU);
@@ -1728,7 +1785,11 @@ impl Run<'_> {
                 self.material(op, material, &mut r)?;
             }
         }
-        Ok(Some(Value::Object(r)))
+        Ok(Some(Record {
+            members: r,
+            frames,
+            operands: None,
+        }))
     }
 
     /// A `mesh` op's digest, evaluated at `path`: a mesh digest (`meshDigest`), then on the pin
@@ -1934,7 +1995,7 @@ impl Run<'_> {
     /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11). Only a drawn solid's record
     /// is tested (Annex C item 129, ruled 2026-12-22), a boolean's where it stands, whether or not its
     /// result turns out empty (provisional, the same item).
-    pub(super) fn part(&mut self, op: &Op, r: &Value) -> Result<(), Failure> {
+    pub(super) fn part(&mut self, op: &Op, r: &Record) -> Result<(), Failure> {
         let (Some(Value::String(part)), Some(material)) =
             (r.get_member("part"), r.get_member("material"))
         else {
@@ -1971,7 +2032,7 @@ impl Run<'_> {
 
     /// Puts a solid's `material`, in [`Run::material_form`], and `part` in its record `r`, when
     /// it has a material input `m`, read at its `material`.
-    fn material(
+    pub(super) fn material(
         &self,
         op: &Op,
         m: Option<&String>,
@@ -2065,12 +2126,9 @@ impl Run<'_> {
 /// The material partition (`spec/hashes-records.md`, Material partition).
 /// Load refuses entries that could give one child name twice (Annex C item 151) and a `Clearance`
 /// entry beside envelopes (item 56), so no two entries of the partition share a name.
-fn partition(
-    representations: &BTreeMap<String, Vec<Value>>,
-    envelopes: &BTreeMap<String, Value>,
-) -> Value {
+fn partition(records: &RecordSet) -> Value {
     let mut children = BTreeMap::new();
-    for (key, list) in representations {
+    for (key, list) in &records.representations {
         // Each part's records and the first record's material, by part name.
         // Records without a part take the object's material: no `part`, no `material`.
         let mut parts: BTreeMap<Option<String>, (Vec<Value>, Option<Value>)> = BTreeMap::new();
@@ -2108,7 +2166,7 @@ fn partition(
             children.insert(name, Value::Object(child));
         }
     }
-    for id in envelopes.keys() {
+    for id in records.envelopes.keys() {
         let name = format!("Clearance.{id}");
         debug_assert!(
             !children.contains_key(&name),
@@ -2137,7 +2195,12 @@ mod meter_tests {
             ("right".into(), vec![Charge::Read("common".into())]),
             ("common".into(), vec![Charge::List(16_777_216)]),
         ]);
-        let mut reads = BTreeSet::new();
+        let packages = BTreeMap::new();
+        let mut reads = Reads {
+            packages: &packages,
+            prefix: Prefix::default(),
+            tables: BTreeSet::new(),
+        };
         for name in ["left", "right"] {
             meter
                 .apply(Charge::Read(name.into()), &mut deferred, &mut reads)

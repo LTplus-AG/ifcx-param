@@ -6,7 +6,7 @@
 //! preimage, written `sha256-` and 64 lowercase hex digits, and the UUIDv5 paths derived from
 //! them.
 
-mod sha;
+pub(crate) mod sha;
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
@@ -301,7 +301,7 @@ fn uuid_v5(namespace: &[u8; 16], name: &str) -> String {
     )
 }
 
-fn hex(prefix: &str, bytes: &[u8]) -> String {
+pub(crate) fn hex(prefix: &str, bytes: &[u8]) -> String {
     use std::fmt::Write;
     bytes.iter().fold(prefix.to_string(), |mut s, b| {
         let _ = write!(s, "{b:02x}");

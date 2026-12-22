@@ -30,8 +30,8 @@ pub struct FileLimits {
     pub cost: u64,
     /// `lookup` units, as `limitLookup` counts them, over all instances and flex cases.
     pub lookup: u64,
-    /// Bytes of the values of shared children, as `limitValueBytes` counts them, over all instances
-    /// and flex cases.
+    /// Bytes of the values of shared children and of the keys of `uses` and `packages`, as
+    /// `limitValueBytes` counts them, over all instances and flex cases.
     pub value_bytes: u64,
 }
 
@@ -80,7 +80,7 @@ impl fmt::Display for FileStop {
             FileLimit::Vertices => "vertices baked",
             FileLimit::Cost => "weighted cost",
             FileLimit::Lookup => "lookup units",
-            FileLimit::ValueBytes => "bytes of values of shared children",
+            FileLimit::ValueBytes => "bytes of values and use sites",
         };
         write!(f, "evaluation stopped at the per-file limit on {what}, at ")?;
         match &self.path {

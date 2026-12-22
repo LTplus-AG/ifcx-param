@@ -325,7 +325,7 @@ fn alternatives_nested_to_the_depth_limit_walk() {
         let values = [("mat".to_string(), parse(r#"{"ref": "m"}"#).unwrap())].into();
         let eval = passing.evaluate(&values, &[]).expect("evaluates");
         assert_eq!(
-            canonical_string(eval.records()).unwrap(),
+            canonical_string(&eval.records()).unwrap(),
             r#"{"representations":{}}"#
         );
         let failing = rejected_at(&nested(r#"{"op": "group", "id": "g", "ops": 5}"#));
@@ -368,7 +368,7 @@ fn repeats_nested_to_the_depth_limit_walk() {
         let values = [("mat".to_string(), parse(r#"{"ref": "m"}"#).unwrap())].into();
         let eval = passing.evaluate(&values, &[]).expect("evaluates");
         assert_eq!(
-            canonical_string(eval.records()).unwrap(),
+            canonical_string(&eval.records()).unwrap(),
             r#"{"representations":{}}"#
         );
         let failing = rejected_at(&nested(r#"{"op": "group", "id": "g", "ops": 5}"#));

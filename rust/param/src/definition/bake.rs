@@ -9,8 +9,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::eval::Evaluation;
-use super::expand::nested;
 use super::file::{self, FileLimit, FileMeter};
+use super::record::Record;
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest_of, ports_digest};
 use crate::jcs::{write_number, JcsError, Value};
@@ -200,7 +200,6 @@ impl Evaluation {
         kernel: &mut dyn Kernel,
         budget: &mut Budget<'_>,
     ) -> Result<Bake, BakeError> {
-        let records = self.records();
         if let Some(path) = self.own_mesh_difference() {
             let code = "meshDifference";
             return Err(BakeError::Evaluation { code, path });
@@ -237,20 +236,16 @@ impl Evaluation {
             budget: &mut *budget,
         };
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
-        let representations = records.get_member("representations");
         for (key, range) in &self.entries {
-            let list = items(representations.and_then(|r| r.get_member(key)));
+            let list = self.records.representations.get(key);
             for i in range.clone() {
-                let record = list.get(i).ok_or_else(|| missing(key))?;
+                let record = list.and_then(|list| list.get(i));
+                let record = record.ok_or_else(|| missing(key))?;
                 let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
                 solids.add(record, meshes.entry(name).or_default())?;
             }
         }
-        let envelopes = match records.get_member("envelopes") {
-            Some(Value::Object(m)) => utf16_order(m),
-            _ => Vec::new(),
-        };
-        for (id, record) in envelopes {
+        for (id, record) in utf16_order(&self.records.envelopes) {
             let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
             solids.add(record, meshes.entry(name).or_default())?;
         }
@@ -290,17 +285,13 @@ impl Evaluation {
 
     /// The records step 7 meshes, in canonical order: the representation entries' in op order, then
     /// the envelopes' in id order.
-    fn drawn(&self) -> impl Iterator<Item = &Value> {
-        let records = self.records();
-        let representations = records.get_member("representations");
+    fn drawn(&self) -> impl Iterator<Item = &Record> {
         let entries = self.entries.iter().flat_map(move |(key, range)| {
-            let list = items(representations.and_then(|r| r.get_member(key)));
-            list.get(range.clone()).unwrap_or_default()
+            let list = self.records.representations.get(key);
+            let list = list.and_then(|list| list.get(range.clone()));
+            list.unwrap_or_default()
         });
-        let envelopes = match records.get_member("envelopes") {
-            Some(Value::Object(m)) => utf16_order(m),
-            _ => Vec::new(),
-        };
+        let envelopes = utf16_order(&self.records.envelopes);
         entries.chain(envelopes.into_iter().map(|(_, record)| record))
     }
 
@@ -363,7 +354,7 @@ impl Evaluation {
 
     /// `total` and the points of this instance's meshes, or None past the limit.
     fn own_vertices(&self, mut total: usize) -> Option<usize> {
-        for record in self.drawn().flat_map(nested) {
+        for record in self.drawn().flat_map(Record::nested) {
             total += match text(record.get_member("record")) {
                 "mesh" => self
                     .meshes
@@ -491,12 +482,12 @@ fn within(fits: bool) -> Result<(), BakeError> {
 
 /// Whether `record` holds a supplied mesh, or the field path of the `of` of the first `difference`
 /// that has one in an operand, an inner one before the one that holds it.
-fn holds_mesh(record: &Value) -> Result<bool, String> {
+fn holds_mesh(record: &Record) -> Result<bool, String> {
     match text(record.get_member("record")) {
         "mesh" => Ok(true),
         "boolean" => {
             let mut holds = false;
-            for operand in items(record.get_member("operands")) {
+            for operand in record.operands() {
                 holds |= holds_mesh(operand)?;
             }
             if holds && is_difference(record) {
@@ -508,12 +499,12 @@ fn holds_mesh(record: &Value) -> Result<bool, String> {
     }
 }
 
-fn is_difference(boolean: &Value) -> bool {
+fn is_difference(boolean: &Record) -> bool {
     text(boolean.get_member("operation")) == "difference"
 }
 
 /// The field path of the `of` of the op that gave a boolean record.
-fn of(boolean: &Value) -> String {
+fn of(boolean: &Record) -> String {
     format!("{}/of", text(boolean.get_member("path")))
 }
 
@@ -531,7 +522,7 @@ struct Solids<'a, 'k, 'f> {
 impl<'a> Solids<'a, '_, '_> {
     /// Appends one record's solid to `mesh`: the mesh `spec/ops.md` (Solids) fixes, a supplied mesh,
     /// or the result of a boolean and then the supplied meshes in it.
-    fn add(&mut self, record: &Value, mesh: &mut Mesh) -> Result<(), BakeError> {
+    fn add(&mut self, record: &Record, mesh: &mut Mesh) -> Result<(), BakeError> {
         let path = text(record.get_member("path"));
         match text(record.get_member("record")) {
             "mesh" => {
@@ -556,7 +547,7 @@ impl<'a> Solids<'a, '_, '_> {
         }
     }
 
-    fn supplied(&self, record: &Value) -> Result<&'a Mesh, BakeError> {
+    fn supplied(&self, record: &Record) -> Result<&'a Mesh, BakeError> {
         let mesh = self.supplied.get(text(record.get_member("digest")));
         mesh.map(|mesh| &**mesh)
             .ok_or_else(|| bug(record, "a mesh not placed"))
@@ -569,13 +560,13 @@ impl<'a> Solids<'a, '_, '_> {
     /// the kernel from it. This is the one function that recurses, so the rest is out of its frame.
     fn boolean<'r>(
         &mut self,
-        record: &'r Value,
-        apart: &mut Vec<&'r Value>,
-    ) -> Result<(Mesh, &'r Value), BakeError> {
+        record: &'r Record,
+        apart: &mut Vec<&'r Record>,
+    ) -> Result<(Mesh, &'r Record), BakeError> {
         let mut meshes = Vec::new();
         let mut last = record;
         let mut first_empty = false;
-        for (i, operand) in items(record.get_member("operands")).iter().enumerate() {
+        for (i, operand) in record.operands().iter().enumerate() {
             let (mesh, from) = match text(operand.get_member("record")) {
                 "boolean" => self.boolean(operand, apart)?,
                 "mesh" => {
@@ -603,11 +594,11 @@ impl<'a> Solids<'a, '_, '_> {
     /// The mesh of an operand that is a `block`, `extrude` or `revolve`, in the object's frame, its
     /// points not rounded.
     #[inline(never)]
-    fn operand(&mut self, record: &Value) -> Result<Mesh, BakeError> {
+    fn operand(&mut self, record: &Record) -> Result<Mesh, BakeError> {
         let path = text(record.get_member("path"));
         let mut mesh = rule_mesh(record)?;
         self.budget.vertices(mesh.points.len(), path)?;
-        let frames = frames(record);
+        let frames: Vec<_> = record.frames.placements().collect();
         for p in &mut mesh.points {
             *p = placed(*p, &frames);
             if !p.iter().all(|v| v.is_finite()) {
@@ -619,7 +610,7 @@ impl<'a> Solids<'a, '_, '_> {
 
     /// The kernel call of a boolean record on `meshes`, at least two, none of them empty.
     #[inline(never)]
-    fn call(&mut self, record: &Value, meshes: &[Mesh]) -> Result<Mesh, BakeError> {
+    fn call(&mut self, record: &Record, meshes: &[Mesh]) -> Result<Mesh, BakeError> {
         let result = match meshes {
             [first, others @ ..] if is_difference(record) => self.kernel.difference(first, others),
             operands => self.kernel.union(operands),
@@ -666,7 +657,7 @@ fn checked(mesh: Mesh) -> Result<Mesh, KernelFailure> {
     Ok(mesh)
 }
 
-fn bug(record: &Value, what: &str) -> BakeError {
+fn bug(record: &Record, what: &str) -> BakeError {
     let path = text(record.get_member("path"));
     BakeError::Internal(format!("{path}: {what}"))
 }
@@ -680,7 +671,7 @@ fn non_finite(path: &str) -> BakeError {
 
 /// The mesh `spec/ops.md` (Solids) fixes for the outline of a `block`, `extrude` or `revolve`
 /// record, in its local frame.
-fn rule_mesh(record: &Value) -> Result<Mesh, BakeError> {
+fn rule_mesh(record: &Record) -> Result<Mesh, BakeError> {
     let (outline, sweep) =
         outline(record).ok_or_else(|| bug(record, "not a block, extrude or revolve record"))?;
     match sweep {
@@ -690,14 +681,8 @@ fn rule_mesh(record: &Value) -> Result<Mesh, BakeError> {
     .ok_or_else(|| bug(record, "an angle or a cap that evaluation rejects"))
 }
 
-/// The frames of a record, innermost first.
-fn frames(record: &Value) -> Vec<Placement> {
-    let frames = items(record.get_member("frames"));
-    frames.iter().map(Placement::of).collect()
-}
-
-/// A point of a record's mesh in the object's frame.
-fn placed(p: [f64; 3], frames: &[Placement]) -> [f64; 3] {
+/// A point of a record's mesh in the object's frame, through the record's frames, innermost first.
+fn placed(p: [f64; 3], frames: &[&Placement]) -> [f64; 3] {
     frames.iter().fold(p, |p, f| f.apply(p))
 }
 
@@ -705,13 +690,14 @@ fn placed(p: [f64; 3], frames: &[Placement]) -> [f64; 3] {
 /// [`append`]s it through the record's frames.
 fn place(
     local: &Mesh,
-    record: &Value,
+    record: &Record,
     path: &str,
     mesh: &mut Mesh,
     budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
     budget.vertices(local.points.len(), path)?;
-    append(local, &frames(record), path, mesh, budget)
+    let frames: Vec<_> = record.frames.placements().collect();
+    append(local, &frames, path, mesh, budget)
 }
 
 /// Appends `local`, whose points are counted, to `mesh`: each point placed through `frames` and
@@ -720,7 +706,7 @@ fn place(
 /// the triangles are appended, as `spec/limits.md` orders them.
 fn append(
     local: &Mesh,
-    frames: &[Placement],
+    frames: &[&Placement],
     path: &str,
     mesh: &mut Mesh,
     budget: &mut Budget<'_>,
@@ -910,7 +896,7 @@ enum Sweep {
 /// A record's outline and sweep (`spec/ops.md`, Outlines and Solids): a block's corners from
 /// z0 to z1, an extrude's profile from 0 to `depth`, or a revolve's profile by its `angle`, as the
 /// profile's own frame places it. None for any other record.
-fn outline(record: &Value) -> Option<(Outline, Sweep)> {
+fn outline(record: &Record) -> Option<(Outline, Sweep)> {
     let (mut outline, sweep) = unplaced_outline(record)?;
     let profile = record.get_member("profile");
     if let Some(frame) = profile.and_then(|p| p.get_member("frame")) {
@@ -922,7 +908,7 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
 }
 
 /// [`outline`] before the profile's own frame places it, with as many points.
-fn unplaced_outline(record: &Value) -> Option<(Outline, Sweep)> {
+fn unplaced_outline(record: &Record) -> Option<(Outline, Sweep)> {
     if let Some(block) = record.get_member("block") {
         let [x0, x1] = pair(block.get_member("x"))?;
         let [y0, y1] = pair(block.get_member("y"))?;
@@ -1100,9 +1086,9 @@ impl Placement {
 
     /// The composed frame of `frames`, innermost first: the first taken through each other in
     /// turn, its origin as a point and its axes as directions, with no renormalisation.
-    pub(crate) fn composed(frames: &[Value]) -> Self {
-        let mut frames = frames.iter().map(Self::of);
-        let inner = frames.next().unwrap_or(Self::OBJECT);
+    pub(crate) fn composed<'a>(frames: impl IntoIterator<Item = &'a Self>) -> Self {
+        let mut frames = frames.into_iter();
+        let inner = frames.next().unwrap_or(&Self::OBJECT).clone();
         frames.fold(inner, |f, outer| Self {
             origin: outer.apply(f.origin),
             axes: f.axes.map(|v| outer.turn(v)),

@@ -348,13 +348,14 @@ pub fn ifcx_param::definition::Evaluation::exceeds_output_vertices(&self) -> boo
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::body_key(&self, representation: &str) -> core::option::Option<&str>
 pub fn ifcx_param::definition::Evaluation::body_key_preimage(&self, representation: &str) -> core::option::Option<&ifcx_param::jcs::Value>
+pub fn ifcx_param::definition::Evaluation::frame_count(&self) -> usize
 pub fn ifcx_param::definition::Evaluation::generated_children(&self, parent_path: &str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::identity::GeneratedChild>
 pub fn ifcx_param::definition::Evaluation::other_row(&self) -> core::option::Option<&ifcx_param::definition::OtherRow>
 pub fn ifcx_param::definition::Evaluation::partition(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::ports(&self) -> core::option::Option<&ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::properties(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
-pub fn ifcx_param::definition::Evaluation::records(&self) -> &ifcx_param::jcs::Value
-pub fn ifcx_param::definition::Evaluation::shared_children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, (alloc::vec::Vec<ifcx_param::jcs::Value>, ifcx_param::definition::Evaluation)>
+pub fn ifcx_param::definition::Evaluation::records(&self) -> ifcx_param::jcs::Value
+pub fn ifcx_param::definition::Evaluation::shared_children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, (ifcx_param::definition::Frames, ifcx_param::definition::Evaluation)>
 pub fn ifcx_param::definition::Evaluation::shared_transform(&self, site: &str) -> core::option::Option<ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::source_hash(&self) -> &str
 pub fn ifcx_param::definition::Evaluation::source_preimage(&self) -> &ifcx_param::jcs::Value
@@ -403,6 +404,19 @@ pub fn ifcx_param::definition::FileStop::fmt(&self, f: &mut core::fmt::Formatter
 impl core::fmt::Display for ifcx_param::definition::FileStop
 pub fn ifcx_param::definition::FileStop::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::FileStop
+pub struct ifcx_param::definition::Frames(_)
+impl ifcx_param::definition::Frames
+pub fn ifcx_param::definition::Frames::is_empty(&self) -> bool
+pub fn ifcx_param::definition::Frames::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = &ifcx_param::jcs::Value>
+pub fn ifcx_param::definition::Frames::len(&self) -> usize
+impl core::clone::Clone for ifcx_param::definition::Frames
+pub fn ifcx_param::definition::Frames::clone(&self) -> ifcx_param::definition::Frames
+impl core::cmp::PartialEq for ifcx_param::definition::Frames
+pub fn ifcx_param::definition::Frames::eq(&self, other: &Self) -> bool
+impl core::default::Default for ifcx_param::definition::Frames
+pub fn ifcx_param::definition::Frames::default() -> ifcx_param::definition::Frames
+impl core::fmt::Debug for ifcx_param::definition::Frames
+pub fn ifcx_param::definition::Frames::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ifcx_param::definition::Instance<'a>
 pub ifcx_param::definition::Instance::definition: &'a ifcx_param::definition::Definition
 pub ifcx_param::definition::Instance::given: ifcx_param::definition::Given<'a>
@@ -656,6 +670,7 @@ pub ifcx_param::expr::EvalErrorCode::IntegerOverflow
 pub ifcx_param::expr::EvalErrorCode::LimitListBytes
 pub ifcx_param::expr::EvalErrorCode::LimitLookup
 pub ifcx_param::expr::EvalErrorCode::LimitString
+pub ifcx_param::expr::EvalErrorCode::LimitValueBytes
 pub ifcx_param::expr::EvalErrorCode::LookupMiss
 pub ifcx_param::expr::EvalErrorCode::NonFinite
 pub ifcx_param::expr::EvalErrorCode::RoundToStep

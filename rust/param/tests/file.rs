@@ -200,8 +200,8 @@ fn a_flex_case_charges_the_file() {
         evaluate(&mut run, &[(&pair, "{}")]),
         [Err(InstanceFailure::Stopped)]
     );
-    // Each child of `pair` has the values `{}`, 2 bytes.
-    let mut run = limits(|l| l.value_bytes = 7);
+    // Each child of `pair` has the values `{}`, 2 bytes, and a key in `uses`, 3 bytes.
+    let mut run = limits(|l| l.value_bytes = 19);
     assert_eq!(flex(&mut run, &pair), Some(true));
     assert_eq!(flex(&mut run, &pair), None);
     let stop = run.stopped().expect("stopped");

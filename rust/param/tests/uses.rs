@@ -160,7 +160,7 @@ fn shared_uses_evaluate_as_separate_instances() {
         &format!("[{}]", use_op("u", "leaf", r#", "shared": true"#)),
     );
     let eval = evaluate(&root, &[leaf()]).expect("shared instance");
-    assert!(get(get(Some(eval.records()), "representations"), "Body").is_none());
+    assert!(get(get(Some(&eval.records()), "representations"), "Body").is_none());
     let (frames, child) = &eval.shared_children()["u"];
     assert!(frames.is_empty());
     assert_eq!(
@@ -595,7 +595,7 @@ fn evaluate(root: &str, bundle: &[(&str, String)]) -> Result<Evaluation, Failure
 
 /// The `Body` records of an evaluation.
 fn body(eval: &Evaluation) -> Vec<Value> {
-    match get(get(Some(eval.records()), "representations"), "Body") {
+    match get(get(Some(&eval.records()), "representations"), "Body") {
         Some(Value::Array(records)) => records.clone(),
         other => panic!("no Body records: {other:?}"),
     }
@@ -1369,6 +1369,29 @@ fn records_of_one_part_name_one_material() {
         matches!(&failure, Failure::Evaluation { code: "partMaterial", path, .. } if path == "b#/representations/0/ops/0"),
         "{failure:?}"
     );
+}
+
+/// A shared child's frames are its use's own `at`, then those around it, innermost first, as a
+/// record lists them, and the child's own records start without any.
+#[test]
+fn a_shared_child_has_the_frames_around_its_use() {
+    let at = |x: u32| format!(r#", "at": {{"origin": "= [{x} m, 0 m, 0 m]"}}"#);
+    let shared = use_op("u", "leaf", &format!(r#", "shared": true{}"#, at(1)));
+    let placed = BLOCK[1..BLOCK.len() - 1].replacen('{', &format!("{{{}, ", &at(1)[2..]), 1);
+    let ops = format!(
+        r#"[{{"op": "group", "id": "outer"{}, "ops": [{{"op": "group", "id": "inner"{}, "ops": [{shared}, {placed}]}}]}}]"#,
+        at(3),
+        at(2)
+    );
+    let eval = evaluate(&definition("root", &ops), &[leaf()]).expect("evaluates");
+    let (frames, child) = &eval.shared_children()["u"];
+    let origin = |x: u32| format!(r#"{{"origin":[{x},0,0]}}"#);
+    let listed: Vec<String> = frames.iter().map(canon).collect();
+    assert_eq!(listed, [origin(1), origin(2), origin(3)]);
+    assert_eq!((frames.len(), frames.is_empty()), (3, false));
+    let record = |eval: &Evaluation| canon(get(Some(&body(eval)[0]), "frames").expect("frames"));
+    assert_eq!(record(&eval), format!("[{}]", listed.join(",")));
+    assert_eq!(record(child), "[]");
 }
 
 /// In a flex case a root material, left at its default URI or given as one, is `{uri}`, as a

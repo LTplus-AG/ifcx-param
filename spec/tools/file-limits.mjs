@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
 import { WEIGHTS, members as valuesOf, placed as entriesOf } from './weights.mjs';
-import { bake as place, block as blockMesh, extrude, revolve } from './geometry.mjs';
+import { bake as place, block as blockMesh, extrude, frame, revolve } from './geometry.mjs';
 import * as trig from './trig.mjs';
 import { consumedIds, EvaluationError, evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
 
@@ -26,7 +26,7 @@ const column = (start, i) => {
 };
 const [instances, vertices] = column('| Per file | Instances evaluated, vertices baked |', 3);
 const [each] = column('| Per file | Weighted cost and `lookup` units', 3);
-const [values] = column('| Per file | Values of shared children', 3);
+const [values] = column('| Per file | Values and use sites', 3);
 const PER_FILE = { instances, vertices, cost: each, lookup: each, values };
 // The instance limit a charge may also exceed, with its code.
 const PER_INSTANCE = {
@@ -41,7 +41,10 @@ const PER_INSTANCE = {
   lookup: ['limitLookup', column('| `lookup` units |', 4)[0]],
   listBytes: ['limitListBytes', column('| List bytes |', 4)[0]],
   records: ['limitRecords', column('| Emitted records |', 4)[0]],
-  values: ['limitValueBytes', column('| Values of shared children |', 4)[0]],
+  chain: ['limitFrames', column('| Frames |', 4)[0]],
+  frames: ['limitFrames', column('| Frames |', 4)[1]],
+  text: ['limitRecordText', column('| Text of records |', 4)[0]],
+  values: ['limitValueBytes', column('| Values and use sites |', 4)[0]],
 };
 // The most that the slot values given times their ops may be for a charge to name a slot key.
 const NAMED = ints(/times the ops that `limitNodeOps` counts, are more than ([\d,]+)/.exec(readFileSync(new URL('../evaluation.md', import.meta.url), 'utf8').replaceAll('\n', ' '))[1])[0];
@@ -254,6 +257,58 @@ define('held', [
   ] },
   { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: block('e') },
 ], { inputs: counters('n', 'm') });
+// Ops in k groups, each with an `at` of no effect: it counts as any other. The innermost group has none
+// and adds no frame.
+const HERE = { origin: '= [0 m, 0 m, 0 m]' };
+const inFrames = (k, ops) => Array.from({ length: k }).reduce((held, _, i) => [{ op: 'group', id: `f${k - i}`, at: HERE, ops: held }], [{ op: 'group', id: 'f0', ops }]);
+const CHAIN = PER_INSTANCE.chain[1];
+const asked = { when: '= n > 1', at: HERE };
+define('one-placed', [{ ...block('a'), at: HERE }]);
+// The most frames a record can have, and with `n` a block, a shared use or an empty group with one more, or
+// a use that is not shared, whose block has the one more.
+define('deep-record', inFrames(CHAIN, [block('a'), { ...block('b'), ...asked }]), { inputs: count });
+define('deep-child', inFrames(CHAIN, [shared('a', 'one-placed'), shared('b', 'one-placed', asked)]), { inputs: count });
+define('deep-use', inFrames(CHAIN - 1, [unshared('a', 'one-placed'), { ...unshared('b', 'one-placed'), ...asked }]), { inputs: count });
+define('deep-group', inFrames(CHAIN, [block('a'), { op: 'group', id: 'b', ops: [], ...asked }]), { inputs: count });
+// A revolve whose angle reads the string `s` and whose `at` is one frame more than a record can have.
+define('deep-turn', inFrames(CHAIN, [{ op: 'revolve', id: 'a', angle: '= lookup(turns, [s], "v", "exact")', at: HERE, profile: triangle('ap') }]), {
+  inputs: { s: { type: 'string', scope: 'instance', default: 'k' } },
+  tables: { turns: { keys: ['k'], columns: { k: { role: 'lookup', type: 'string' }, v: { role: 'lookup', type: 'angle' } }, rows: { r0: { k: 'k', v: { q: '90', u: 'deg' } } } } },
+});
+// 1,000 × n blocks in 50 frames, then m blocks in one.
+const thousands = (max) => ({ op: 'repeat', id: 'r', index: 'i', count: '= n', max, body: { op: 'repeat', id: 's', index: 'j', count: 1000, max: 1000, body: block('a') } });
+const placedMore = { ...more, body: { ...more.body, at: HERE } };
+define('framed', [...inFrames(50, [thousands(5)]), placedMore], { inputs: counters('n', 'm') });
+// Two placements in 50 frames of a child with 12,495 blocks in 10 frames: 2 × (50 + 124,950).
+define('half-framed', inFrames(10, [{ op: 'repeat', id: 'r', index: 'i', count: 5, max: 5, body: { op: 'repeat', id: 's', index: 'j', count: 2499, max: 2499, body: block('a') } }]));
+define('framed-twice', [...inFrames(50, ['a', 'b'].map((id) => shared(id, 'half-framed'))), placedMore], { inputs: counters('m') });
+// n iterations in 49 frames, as in `held`, where the group and its block `a` each have an `at`. The blocks
+// have 51, 50 and 50 frames, the union that stands for the group 50, the copy of these four 201, and the
+// two unions 49 each: 500.
+define('held-framed', [
+  ...inFrames(49, [{ op: 'repeat', id: 'r', index: 'i', count: '= n', max: 500, body: [
+    { op: 'difference', id: 'd', of: ['none', 'u', 'v'] }, { ...block('none'), when: '= false' },
+    { op: 'union', id: 'u', of: ['g'] }, { op: 'union', id: 'v', of: ['g'] },
+    { op: 'group', id: 'g', at: HERE, ops: [{ ...block('a'), at: HERE }, block('b'), block('c')] },
+  ] }]),
+  { ...placedMore, body: { ...block('e'), at: HERE } },
+], { inputs: counters('n', 'm') });
+// 50,000 blocks in 2 frames and as many in 3, then m in one: the last record passes both limits.
+const half = (id, inner) => ({ op: 'repeat', id, index: 'i', count: 5, max: 5, body: { op: 'repeat', id: `${id}s`, index: 'j', count: 10_000, max: 10_000, body: inner } });
+define('framed-blocks', [...inFrames(2, [half('r', block('a')), { op: 'group', id: 'g', at: HERE, ops: [half('u', block('b'))] }]), placedMore], { inputs: counters('m') });
+// Two independent operands, each doubled at every level by two unions of the one before and a union of the
+// two. `a` holds one block without frames, and its copies pass `limitRecords`; `b` one in 60 frames, whose
+// copies pass `limitFrames`. The two empty differences, which draw nothing, name them in one order or the
+// other. `skipped`, whose `when` is false, names `b` first.
+const doubled = (id, first) => [first, ...Array.from({ length: 16 }, (_, i) => [
+  ...['l', 'r'].map((side) => ({ op: 'union', id: `${id}${side}${i}`, of: [i ? `${id}${i}` : first.id] })),
+  { op: 'union', id: `${id}${i + 1}`, of: [`${id}l${i}`, `${id}r${i}`] },
+]).flat()];
+const naming = (id) => ({ op: 'difference', id: `d${id}`, of: ['none', `${id}16`] });
+const both = [{ ...block('none'), when: '= false' }, ...doubled('a', block('a')), ...doubled('b', inFrames(60, [block('b')])[0])];
+define('records-first', [naming('a'), naming('b'), ...both]);
+define('frames-first', [naming('b'), naming('a'), ...both]);
+define('skipped-first', [{ ...naming('b'), id: 'skipped', when: '= false' }, naming('a'), naming('b'), ...both]);
 // Three checks: one that looks up 10,000 units, one that fails, and one that looks up again.
 const found = { expr: `= lookup(t, ["${PROBE}"], "v", "exact") == 1`, severity: 'error', message: { en: 'found' } };
 define('checked', [block('a')], {
@@ -405,34 +460,158 @@ const inSlot = (n) => ({ s: { ...ref('clad'), values: path(n) } });
 boundary('slot-material', 'holder', inSlot(LIMIT_STRING), inSlot(LIMIT_STRING + 1), 'limitString', 8);
 add('material-default-at-instance-limit', null, [at('a', 'cladding-at')], [ok('a', 8)]);
 add('material-default-past-instance-limit', null, [at('a', 'cladding-past'), at('b', 'one')], [failed('a', 'limitString'), ok('b', 8)]);
-// The values of shared children, all of one length and then one that is a byte longer. Their characters
-// take two bytes each, since a string that an expression reads has at most 4,096 of them.
+// `n` bytes of text, nearly all in characters of four bytes, since a string that an expression reads and the
+// path of a material have at most 4,096 characters.
+const wideText = (n) => '\u{1f600}'.repeat(Math.floor(n / 4)) + 'x'.repeat(n % 4);
+// The values of shared children, all of one length but the last, which takes what is left, and then is a
+// byte longer. The keys of all uses count too.
 const LONG = {
   string: (text) => text,
   material: (text) => ({ ref: text }),
   slot: (text) => ({ ...ref('reads'), values: { s: text } }),
 };
+const PLACED = Array.from({ length: 64 }, (_, k) => `u${k}`);
+const GIVEN = [...PLACED, ...Array.from({ length: 31 }, (_, k) => `p${k}`).flatMap((p) => [p, ...PLACED.map((u) => `${p}/${u}`)])];
+const FOR_VALUES = PER_INSTANCE.values[1] - sum(GIVEN, quoted);
+// The bytes of text in each value but the last, and in the last.
+const filled = (type) => {
+  const each = Math.floor(FOR_VALUES / PLACES);
+  const around = bytesOf(docs[pin(`takes-${type}`)], { v: LONG[type]('') });
+  return [each - around, FOR_VALUES - each * (PLACES - 1) - around];
+};
 for (const [type, value] of Object.entries(LONG)) {
-  const child = docs[pin(`takes-${type}`)];
-  const left = PER_INSTANCE.values[1] / PLACES - bytesOf(child, { v: value('') });
-  const long = (more) => value('x'.repeat(left % 2 + more) + '\u00e9'.repeat(Math.floor(left / 2)));
-  metered('values', 1, `values-${type}`, `gives-${type}`, { v: long(0), w: long(0) }, { v: long(0), w: long(1) }, 0);
+  const [v, w] = filled(type);
+  const long = (more) => ({ v: value(wideText(v)), w: value(wideText(w + more)) });
+  metered('values', 1, `values-${type}`, `gives-${type}`, long(0), long(1), 0);
 }
-// The per-file limit on those bytes. The children of `scans` have the values `{"n":2}`, and those of `pair` none.
+// The per-file limit on those bytes. The children of `scans` have the values `{"n":2}`, and those of `pair` none:
+// 14 and 4 bytes. Each of the four keys takes 3.
 const valued = [at('a', 'scans', { n: 2 }), at('b', 'pair')];
-add('values-at-limit', { values: 18 }, valued, [ok('a', 0), ok('b', 16)]);
-add('values-past-limit', { values: 17 }, valued, [ok('a', 0), pending('b')], stop('values', 'b'));
+add('values-at-limit', { values: 30 }, valued, [ok('a', 0), ok('b', 16)]);
+add('values-past-limit', { values: 29 }, valued, [ok('a', 0), pending('b')], stop('values', 'b'));
 // The last placement of `a` is 1,001 bytes past limitValueBytes, of which the file is charged one. `pair` adds
-// 4. One byte less than `a` charges, and the per-file limit applies.
+// 10. One byte less than `a` charges, and the per-file limit applies.
 {
-  const value = (more) => LONG.slot('x'.repeat(PER_INSTANCE.values[1] / PLACES - bytesOf(docs[pin('takes-slot')], { v: LONG.slot('') }) + more));
-  const both = [at('a', 'gives-slot', { v: value(0), w: value(1001) }), at('b', 'pair')];
+  const [v, w] = filled('slot');
+  const value = (n) => LONG.slot('x'.repeat(n));
+  const both = [at('a', 'gives-slot', { v: value(v), w: value(w + 1001) }), at('b', 'pair')];
   const charged = PER_INSTANCE.values[1] + 1;
-  add('values-instance-limit-alone', { values: charged + 4 }, both, [failed('a', 'limitValueBytes'), ok('b', 16)]);
+  add('values-instance-limit-alone', { values: charged + 10 }, both, [failed('a', 'limitValueBytes'), ok('b', 16)]);
   add('values-both-limits', { values: charged - 1 }, both, [pending('a'), pending('b')], stop('values', 'a'));
 }
 // The same for records that only booleans hold.
 metered('records', 1, 'held-records', 'held', { n: 10_000 }, { n: 10_000, m: 1 });
+// The frames of one record or shared child, and those of an instance. The case that passes both limits on
+// one record names that of the records.
+metered('chain', 1, 'frames-record', 'deep-record', undefined, { n: 2 }, 8);
+metered('chain', 1, 'frames-use', 'deep-use', undefined, { n: 2 }, 8);
+metered('chain', 1, 'frames-child', 'deep-child', undefined, { n: 2 }, 8);
+metered('chain', 1, 'frames-group', 'deep-group', undefined, { n: 2 }, 8);
+add('angle-before-frames', null, [at('a', 'deep-turn', { s: 'k'.repeat(LIMIT_STRING + 1) }), at('b', 'one')], [failed('a', 'limitString'), ok('b', 8)]);
+metered('frames', 1, 'frames', 'framed', { n: 5 }, { n: 5, m: 1 }, 40_000);
+metered('frames', 1, 'shared-frames', 'framed-twice', undefined, { m: 1 }, 199_920);
+metered('frames', 1, 'held-frames', 'held-framed', { n: 500 }, { n: 500, m: 1 });
+add('records-and-frames-past-instance-limit', null, [at('a', 'framed-blocks', { m: 1 }), at('b', 'one')], [failed('a', 'limitRecords'), ok('b', 8)]);
+// The scope's booleans in document order, each after what it holds and names.
+for (const [id, name, code] of [['records-before-frames', 'records-first', 'limitRecords'], ['frames-before-records', 'frames-first', 'limitFrames'], ['frames-first-when-false', 'skipped-first', 'limitFrames']]) {
+  add(id, null, [at('a', name), at('b', 'one')], [failed('a', code), ok('b', 8)]);
+}
+// Use sites made long by nested repeats of one iteration, each with a key of up to 64 characters.
+const label = { type: 'string', scope: 'instance', default: 'k'.repeat(64) };
+const keyed = (k, body) => Array.from({ length: k }).reduce((held, _, i) => ({ op: 'repeat', id: `k${k - i}`, index: `i${k - i}`, count: 1, max: 1, key: '= label', body: held }), body);
+const long = (id, k, key) => id + `:${key}`.repeat(k);
+// The keys of `uses` and `packages`: n iterations of one use at a long site, whose definition has two uses and
+// reads one data package twice, a shared child of the same definition, whose keys start at itself, and a use with
+// the key `s`, whose definition reads a data package first in a check: its key is the last charge. A longer `s` makes
+// the keys of that use and of its data package longer.
+define('bare', []);
+define('hub', [unshared('a', 'bare'), unshared('b', 'bare'),
+  ...['g', 'h'].map((id) => ({ op: 'group', id, when: '= lookup(p, [1], "v", "exact") == 1', ops: [] }))], {
+  tables: { p: { package: pin('data-hub'), digest: digestOf(dataFor('hub')) } } });
+define('checking', [], {
+  tables: { p: { package: pin('data-checking'), digest: digestOf(dataFor('checking')) } },
+  checks: { a: { expr: '= lookup(p, [1], "v", "exact") == 1', severity: 'error', message: { en: 'found' } } } });
+{
+  // 3 uses for each iteration and 4 more are at most those of limitUseCount.
+  const most = (USES - 4) / 3;
+  const inside = (site) => ['a', 'b', 'p'].map((name) => (site ? `${site}/${name}` : name));
+  const around = sum(['w', ...inside('')], quoted) + bytesOf(docs[pin('bare')], {}) + quoted('v:') + quoted('v:/p');
+  let found;
+  for (let k = 50; !found; k++) {
+    for (let length = 1; length <= 256 && !found; length++) {
+      const id = 'u'.repeat(length);
+      const site = long(`${id}:0000`, k, label.default);
+      const each = sum([site, ...inside(site)], quoted);
+      const n = Math.floor((PER_INSTANCE.values[1] - around) / each);
+      const rest = PER_INSTANCE.values[1] - around - n * each;
+      // The key `s` stands in two of the keys counted.
+      if (n <= most && rest >= 2 && rest < 128 && rest % 2 === 0) found = { k, id, n, rest: rest / 2 };
+    }
+  }
+  const { k, id, n, rest } = found;
+  define('sites', [
+    { op: 'repeat', id: 'r', index: 'i', count: '= n', max: most, key: '= format(i, "0000")', keyKind: 'ordinal', body: keyed(k, unshared(id, 'hub')) },
+    shared('w', 'hub'),
+    { op: 'repeat', id: 't', index: 'i', count: 1, max: 1, key: '= s', body: unshared('v', 'checking') },
+  ], { inputs: { n: count.n, s: label, label } });
+  metered('values', 1, 'values-keys', 'sites', { n, s: 's'.repeat(rest) }, { n, s: 's'.repeat(rest + 1) }, 0);
+}
+// The text of records at long sites: n iterations of `held`, then k blocks with the material `c`, once and in
+// two shared children, whose paths start at themselves. The last record is a block whose material `m` takes
+// what is left, and one byte more.
+const { material } = TEXTS;
+define('lines', [{ op: 'repeat', id: 'r', index: 'i', count: '= n', max: 10_000, body: { ...block('a'), material: '= c' } }], { inputs: { ...counters('n'), c: material } });
+const KEYS = 52;
+const LINES = { ...counters('n', 'k'), c: material, label };
+define('texts', [keyed(KEYS, [{ ...unshared('u', 'held'), values: { n: '= n' } }, { ...unshared('v', 'lines'), values: { n: '= k', c: '= c' } }])], { inputs: LINES });
+const texts = (id) => ({ ...unshared(id, 'texts'), values: Object.fromEntries(Object.keys(LINES).map((name) => [name, `= ${name}`])) });
+const lastText = { ...block('z'), material: '= m' };
+const TEXT = { inputs: { ...LINES, m: material } };
+define('text-once', [texts('a'), lastText], TEXT);
+define('text-twice', [...['a', 'b'].map((id) => ({ ...texts(id), shared: true })), lastText], TEXT);
+define('text-framed', [...inFrames(25, [texts('a'), texts('b')]), { ...lastText, at: HERE }], TEXT);
+{
+  const max = PER_INSTANCE.text[1];
+  const bytes = (v) => Buffer.byteLength(jcs(v));
+  const c = { ref: '\u{1f600}"' };
+  const op = '#/representations/0/ops/0/body';
+  // A block of `lines`, and an iteration of `held`: the blocks, the union that stands for their group, the copy
+  // of these four, and the two unions.
+  const line = (above, key = label.default, own = c) => quoted(long(`${above}v`, KEYS, key) + op) + bytes(own) + quoted('c');
+  const held = (above) => {
+    const of = (list) => sum(list, (path) => quoted(`${long(`${above}u`, KEYS, label.default)}${op}/${path}`));
+    return 2 * of(['4/ops/0', '4/ops/1', '4/ops/2', '4']) + of(['2', '3']);
+  };
+  const least = quoted('#/representations/0/ops/1') + bytes({ ref: '' }) + quoted('m');
+  const m = (left, more = 0) => ({ ref: wideText(left - least + more) });
+  const boundary = (id, name, given, left, drawn) =>
+    metered('text', 1, id, name, { ...given, m: m(left) }, { ...given, m: m(left, 1) }, 8 * drawn);
+  {
+    const k = Math.floor((max - least) / line('a/'));
+    boundary('record-text', 'text-once', { k, c }, max - k * line('a/'), k + 1);
+  }
+  {
+    const n = Math.floor((max - least) / held('a/'));
+    const k = Math.floor((max - n * held('a/') - least) / line('a/'));
+    boundary('held-record-text', 'text-once', { n, k, c }, max - n * held('a/') - k * line('a/'), k + 1);
+  }
+  {
+    const k = Math.floor((max - least) / (2 * line('')));
+    boundary('shared-record-text', 'text-twice', { k, c }, max - 2 * k * line(''), 2 * k + 1);
+  }
+  // Two times 5,000 blocks in 25 frames each, which reach limitFrames. Their text leaves less than the last
+  // record takes.
+  {
+    const k = PER_INSTANCE.frames[1] / 25 / 2;
+    const each = Math.floor((max - least) / (2 * k));
+    const key = 'k'.repeat(Math.floor((each - line('a/', '')) / KEYS));
+    const c = { ref: wideText(each - line('a/', key, { ref: '' })) };
+    const given = { k, c, label: key, m: m(max - 2 * k * each, 1) };
+    add('frames-and-record-text-past-instance-limit', null, [at('a', 'text-framed', given), at('b', 'one')], [failed('a', 'limitFrames'), ok('b', 8)]);
+    // What is counted before the last record, which adds enough to pass the limit.
+    COUNTS['frames-and-record-text-past-instance-limit'] = ['text', 2 * k * each];
+  }
+}
 
 const FIELDS = {
   format: 'ifcx-param-file-limit-vectors/1',
@@ -527,7 +706,6 @@ const opsOf = (ops) => ops.flatMap((o) => [o, ...opsOf([].concat(o.ops ?? [], o.
 const reaches = (d) => Object.values(d.inputs ?? {}).some((i) => i.type.slot)
   || opsOf(d.representations[0].ops).some((o) => o.ref && reaches(docs[o.ref.definition]));
 const size = (o) => Object.keys(o ?? {}).length;
-const sum = (list, f) => list.reduce((n, v) => n + f(v), 0);
 // What `limitNodeOps` counts of a definition whatever its slot values (limits.md, Nodes in step 4): its
 // ops, a profile being part of its solid, each with its cases, its operands and the `values` a `use`
 // sets, and its inputs, each with what a slot requires.
@@ -581,99 +759,159 @@ function sourceValue(d, id, values) {
 function bytesOf(d, values) {
   return Buffer.byteLength(jcs(Object.fromEntries(Object.keys(d.inputs ?? {}).map((id) => [id, sourceValue(d, id, values)]))), 'utf8');
 }
+function sum(list, f) { return list.reduce((n, v) => n + f(v), 0); }
+// The RFC 8785 bytes of a string.
+function quoted(s) { return Buffer.byteLength(jcs(s), 'utf8'); }
+// A path or a use site in a definition placed at `site`, none for the root and a shared child.
+const rooted = (site, path) => (!site ? path : path.startsWith('#') ? site + path : `${site}/${path}`);
 // The tables of d by name, a pinned one as its data package.
 const tablesOf = (d) => Object.fromEntries(Object.entries(d.tables ?? {}).map(([name, t]) => [name, t.package ? packages[t.package] : t]));
 
 // The charges of evaluating an expression: 8 bytes for each element of a list, and the units of each
-// lookup, R × (K + L).
-function* chargesOf(n, d, ev) {
+// lookup, R × (K + L), then the key of a data package that `reads` does not hold yet, for d placed at `site`.
+function* chargesOf(n, d, ev, reads, site) {
   if (!isAstNode(n) || n.op === 'lit') return;
   if (['if', '&&', '||'].includes(n.op)) unknown('a charge a branch may skip');
   if (n.op === 'list') yield ['listBytes', 8 * n.args.length];
   if (n.op === 'lookup') {
     const [table, keys] = n.args;
-    yield* chargesOf(keys, d, ev);
-    const t = tablesOf(d)[isAstNode(table) ? table.args[0] : table];
+    yield* chargesOf(keys, d, ev, reads, site);
+    const name = isAstNode(table) ? table.args[0] : table;
+    const t = tablesOf(d)[name];
     const length = ev(keys).reduce((s, k) => s + (typeof k === 'string' ? [...k].length : 0), 0);
     yield ['lookup', Object.keys(t.rows).length * (t.keys.length + length)];
+    if (d.tables[name].package && !reads.has(name)) { reads.add(name); yield ['values', quoted(rooted(site, name))]; }
     return;
   }
-  for (const a of n.args) yield* chargesOf(a, d, ev);
+  for (const a of n.args) yield* chargesOf(a, d, ev, reads, site);
 }
 
 // The mesh of each solid op, from its evaluated members.
 const SOLIDS = { block: blockMesh, extrude, revolve };
 // The records the booleans of one `of` scope add once its ops have evaluated (limits.md, Counting
-// records). `nodes` holds {op, named, kids} by id for each op of the scope whose `when` holds; `size`
-// is the records an op gives in all, those it holds included, and `taken` whether a boolean has it.
-function* assemble(nodes) {
+// records), in the order of `ops`, the scope's, each op after those it holds and then those its `of` names.
+// `nodes` holds {op, named, kids, own} by id for each op of the scope whose `when` holds,
+// `own` the text of its own record; `size` is the records an op gives in all, those it holds included,
+// `listed` the frames on them, `text` their text, and `taken` whether a boolean has it.
+function* assemble(nodes, ops) {
   const settle = function* (node) {
     if (node.size !== undefined) return node.size;
-    const { op, named, kids } = node;
+    const { op, named, kids, frames, own } = node;
+    const one = function* () { yield ['records', 1]; yield ['frames', frames.length]; yield ['text', own]; };
     node.size = 1;
+    node.listed = frames.length;
+    node.text = own;
     if (op.op === 'group') {
-      let [records, size] = [0, 0];
-      for (const kid of kids) if (!kid.named) { const n = yield* settle(kid); size += n; records += n ? (kid.op.op === 'group' ? kid.records : 1) : 0; }
+      let [records, size, listed, text] = [0, 0, 0, 0];
+      for (const kid of kids) if (!kid.named) { const n = yield* settle(kid); size += n; listed += n && kid.listed; text += n && kid.text; records += n ? (kid.op.op === 'group' ? kid.records : 1) : 0; }
       node.records = records;
-      if (named && records > 1) { yield ['records', 1]; size += 1; }
-      node.size = size;
+      if (named && records > 1) { yield* one(); size += 1; listed += frames.length; text += own; }
+      Object.assign(node, { size, listed, text });
     } else if (op.of) {
       const operands = [];
       for (const id of op.of) operands.push(nodes.has(id) && (yield* settle(nodes.get(id))) ? nodes.get(id) : null);
       const full = operands.filter(Boolean);
       if (!full.length || (op.op === 'difference' && !operands[0])) { node.size = 0; return 0; }
       if (!named) unknown('a drawn boolean, whose points its kernel decides');
-      for (const o of full) { if (o.taken) yield ['records', o.size]; o.taken = true; node.size += o.size; }
-      yield ['records', 1];
+      for (const o of full) { if (o.taken) { yield ['records', o.size]; yield ['frames', o.listed]; yield ['text', o.text]; } o.taken = true; node.size += o.size; node.listed += o.listed; node.text += o.text; }
+      yield* one();
     } else if (op.op !== 'block') unknown(`${op.op} beside a boolean`);
     return node.size;
   };
-  for (const node of nodes.values()) yield* settle(node);
+  const all = new Map();
+  const note = (op) => { all.set(op.id, op); if (op.op === 'group') op.ops.forEach(note); };
+  ops.forEach(note);
+  const seen = new Set();
+  const visit = function* (id) {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const op = all.get(id);
+    for (const o of op.op === 'group' ? op.ops : []) yield* visit(o.id);
+    for (const o of op.of ?? []) yield* visit(o);
+    if (nodes.has(id)) yield* settle(nodes.get(id));
+  };
+  for (const id of all.keys()) yield* visit(id);
 }
 // Steps 5 and 6 of a definition: the charges as they come, and into `out` each of its solids and,
 // in `children`, the same of each shared child. A failed check ends them.
 // With `placed`, a shared placement that reads the same as one before it is made but charges none of
-// this, the mistake the shared cases must catch.
-function* expand(d, values, out, placed) {
-  const { ev } = evaluator(d, values, tablesOf(d));
-  const read = function* (n) { yield* chargesOf(n, d, ev); return ev(n); };
+// this, the mistake the shared cases must catch. `enclosing` holds the frames around d, innermost first, and
+// `site` is the use site it is placed at, below the root or the innermost shared child.
+function* expand(d, values, out, placed, enclosing = [], site = '') {
+  const { ev: evOutside, evWith } = evaluator(d, values, tablesOf(d));
+  // The index of each keyed repeat around an op, which only its key reads, and the keys.
+  const indices = {}, keys = [];
+  const ev = (n) => (Object.keys(indices).length ? evWith(indices, n) : evOutside(n));
+  // The bytes of the path of the record of the op at a path here.
+  const lengths = new Map();
+  const lengthOf = (path) => {
+    if (!lengths.has(path)) lengths.set(path, quoted(rooted(site, path)));
+    return lengths.get(path);
+  };
+  const reads = new Set();
+  const read = function* (n) { yield* chargesOf(n, d, ev, reads, site); return ev(n); };
   // A solid or its profile with its expressions evaluated.
   const evaluated = function* (o) {
     const got = {};
     for (const [k, v] of Object.entries(o)) got[k] = isAstNode(v) ? yield* read(v) : k === 'profile' ? yield* evaluated(v) : v;
     return got;
   };
+  // The frames of an op: its own `at`, if any, then those around it.
+  const within = function* (op, around) {
+    if (!op.at) return around;
+    const own = {};
+    for (const m of ['axis', 'origin', 'refDirection']) if (op.at[m]) own[m] = yield* read(op.at[m]);
+    yield ['chain', around.length + 1];
+    return [frame(own), ...around];
+  };
   for (const id of Object.keys(d.checks ?? {}).sort()) if (!(yield* read(d.checks[id].expr))) yield ['check', 1];
   const consumed = consumedIds(d.representations);
+  // The ops at `path`, one or a list, each with its own path.
+  const placedAt = (ops, path) => (Array.isArray(ops) ? ops.map((op, i) => [op, `${path}/${i}`]) : [[ops, path]]);
   // The ops of one `of` scope. An op in a named group is held with it.
-  const scope = function* (ops) {
+  const scope = function* (ops, frames, path) {
     const nodes = new Map();
-    for (const op of ops) yield* run(op, nodes, null);
-    if ([...nodes.values()].some(({ op }) => op.of)) yield* assemble(nodes);
+    for (const [op, own] of placedAt(ops, path)) yield* run(op, nodes, null, frames, own);
+    if ([...nodes.values()].some(({ op }) => op.of)) yield* assemble(nodes, [].concat(ops));
   };
-  const run = function* (op, nodes, around) {
+  const run = function* (op, nodes, around, outer, path) {
     if (op.when !== undefined && !(yield* read(op.when))) return;
-    const node = { op, named: consumed.has(op.id), kids: [] };
+    // Members evaluate in name order, and `angle` is the one that comes before `at`.
+    const { angle, ...others } = op;
+    const first = angle === undefined ? {} : { angle: yield* read(angle) };
+    const frames = yield* within(op, outer);
+    const node = { op, named: consumed.has(op.id), kids: [], frames, own: lengthOf(path) };
     // Hidden where no `of` names it: neither drawn nor counted (limits.md, Counting records).
     if (op.emit === false && !node.named) unknown('a hidden op');
     node.held = node.named || !!around?.held;
     nodes.set(op.id, node);
     around?.kids.push(node);
     if (Object.hasOwn(SOLIDS, op.op)) {
-      const { material, ...members } = op;
+      const { material, ...members } = others;
       if (material) {
         // Its name comes first among the members of a block.
         if (op.op !== 'block') unknown(`a material on ${op.op}`);
-        const { ref: node, uri } = values[material.args[0]] ?? d.inputs[material.args[0]].default;
-        if ([...(node ?? uri)].length > LIMIT_STRING) throw new EvaluationError('material over the cap', 'limitString');
+        const [part] = material.args;
+        const form = values[part] ?? d.inputs[part].default;
+        if ([...(form.ref ?? form.uri)].length > LIMIT_STRING) throw new EvaluationError('material over the cap', 'limitString');
+        node.own += Buffer.byteLength(jcs(form), 'utf8') + quoted(part);
       }
-      const solid = yield* evaluated(members);
+      const solid = { ...first, ...(yield* evaluated(members)) };
       yield ['records', 1];
-      if (!node.held) out.solids.push(solid);
-    } else if (op.of) return;
-    else if (op.op === 'group') for (const o of op.ops) yield* run(o, nodes, node);
+      yield ['frames', frames.length];
+      yield ['text', node.own];
+      if (!node.held) out.solids.push({ ...solid, frames });
+    } else if (op.of) { if (op.material) unknown('a material on a boolean'); }
+    else if (op.op === 'group') for (const [o, own] of placedAt(op.ops, `${path}/ops`)) yield* run(o, nodes, node, frames, own);
     else if (node.held) unknown(`${op.op} in an operand`);
-    else if (op.op === 'repeat') { const n = yield* read(op.count); for (let i = 0; i < n; i++) yield* scope([].concat(op.body)); }
+    else if (op.op === 'repeat') {
+      const n = yield* read(op.count);
+      for (let i = 0; i < n; i++) {
+        if (op.key) { indices[op.index] = i; keys.push(yield* read(op.key)); }
+        yield* scope(op.body, frames, `${path}/body`);
+        if (op.key) { keys.pop(); delete indices[op.index]; }
+      }
+    }
     else if (op.op === 'use') {
       const { definition, values: set } = op.ref ?? values[op.slot];
       const bound = { ...set };
@@ -682,7 +920,9 @@ function* expand(d, values, out, placed) {
         // A material or a slot value passes on as it is, with the default that stands for it.
         bound[k] = input && (input.type === 'material' || input.type.slot) ? values[n.args[0]] ?? input.default : yield* read(n);
       }
-      if (!op.shared) { yield* expand(docs[definition], bound, out, placed); return; }
+      const own = rooted(site, [op.id, ...keys].join(':'));
+      yield ['values', quoted(own)];
+      if (!op.shared) { yield* expand(docs[definition], bound, out, placed, frames, own); return; }
       const child = { solids: [], children: [] };
       out.children.push(child);
       const inner = expand(docs[definition], bound, child, placed);
@@ -690,18 +930,19 @@ function* expand(d, values, out, placed) {
       if (placed?.has(same)) { for (const _ of inner); return; }
       placed?.add(same);
       yield ['values', bytesOf(docs[definition], bound)];
+      yield ['frames', frames.length];
       yield ['instances', 1];
       yield* inner;
     } else unknown(op.op);
   };
-  yield* scope(d.representations[0].ops);
+  yield* scope(d.representations[0].ops, enclosing, '#/representations/0/ops');
 }
-// Step 7: the parent's meshes, then each shared child's. No instance above has two materials, so it
-// has one baked node, whose stored mesh grows by each mesh in turn.
+// Step 7: the parent's meshes, then each shared child's, as if all had one material: one baked node, whose
+// stored mesh grows by each mesh in turn. Only the instances of `texts` have two, far below limitOutput.
 function* bake(out) {
   let before = 0;
   for (const solid of out.solids) {
-    const mesh = place(SOLIDS[solid.op](solid, trig), []);
+    const mesh = place(SOLIDS[solid.op](solid, trig), solid.frames);
     yield ['vertices', mesh.points.length];
     const faceVertexIndices = mesh.faceVertexIndices.map((i) => i + before);
     // A list appended to another drops its brackets and gains a comma.
@@ -763,7 +1004,8 @@ function outcome({ limits, instances: list }, reuse) {
           if (file[limit] > most[limit]) { stopped = stop(limit, path); return pending(path); }
         }
         if (!(limit in own)) continue;
-        own[limit] += units;
+        // Each record or shared child counts its own frames.
+        own[limit] = limit === 'chain' ? Math.max(own[limit], units) : own[limit] + units;
         const [code, max] = PER_INSTANCE[limit];
         if (own[limit] > max) return failed(path, code, keyOf(limit, instance));
       }

@@ -40,7 +40,8 @@ fn dots(at: &str, angles: impl Iterator<Item = [f64; 3]>) -> Vec<f64> {
                 .definition()
                 .evaluate(&values, &[])
                 .unwrap_or_else(|f| panic!("{a}, {b}, {c}: {f:?}"));
-            let body = get(eval.records(), "representations").and_then(|r| get(r, "Body"));
+            let records = eval.records();
+            let body = get(&records, "representations").and_then(|r| get(r, "Body"));
             let frame = &items(get(&items(body)[0], "frames"))[0];
             let (z, x) = (vector(frame, "axis"), vector(frame, "refDirection"));
             (z[0] * x[0] + z[1] * x[1]) + z[2] * x[2]

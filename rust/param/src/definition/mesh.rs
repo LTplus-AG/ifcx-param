@@ -15,9 +15,9 @@ use crate::hash::digest;
 use crate::jcs::{canonical_string, parse_document, JcsError, Value};
 use crate::kernel::Mesh;
 
-/// `limitEmbedded`: the bytes of one embedded supplied mesh. A point takes at least 8 bytes
-/// (`[0,0,0],`), so these bytes hold fewer points than `limitMesh` allows (1,000,000), and every
-/// index within them fits a u32.
+/// `limitEmbedded`: the bytes of one embedded supplied mesh. A point of three numbers takes at
+/// least 8 bytes (`[0,0,0],`), so a mesh that resolves has fewer points than `limitMesh` allows
+/// (1,000,000), and every index within them fits a u32.
 const MAX_BYTES: usize = 4 << 20;
 
 /// The supplied meshes a load may place: the pin list of mesh digests, and the bytes found for
@@ -52,9 +52,16 @@ impl Meshes {
     ///
     /// Fails with the code of an intake limit the bytes exceed, `limitEmbedded` or
     /// `limitJsonDepth` (`spec/limits.md`), leaving the digest unresolved: a validation error of
-    /// the file that carries them. The depth is the parser's, so bytes that are not JSON are
-    /// unresolved. `limitMesh` cannot trip within `limitEmbedded`, and the per-file sums are the
-    /// carrier reader's.
+    /// the file that carries them. The rest of the intake rules is the carrier reader's, which
+    /// applies them at intake (`spec/limits.md`, Counting at intake). Two of them differ
+    /// from what this function reports, and the digest is unresolved either way:
+    ///
+    /// * the depth here is the parser's, so bytes that are not JSON can be `Ok` although their
+    ///   brackets nest too deep;
+    /// * `limitMesh` is not checked. A mesh that resolves cannot pass it within `limitEmbedded`,
+    ///   but a `points` list of elements that are no points can.
+    ///
+    /// The sums per file are not checked either.
     pub fn insert(&mut self, digest: impl Into<String>, bytes: &str) -> Result<(), &'static str> {
         let digest = digest.into();
         // The size is checked before the bytes are parsed.
@@ -167,7 +174,9 @@ mod tests {
         let extra =
             r#"{"faceVertexIndices":[0,1,2],"normals":[],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
         let empty = r#"{"faceVertexIndices":[],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
-        for bytes in [spaced, out, half, pair, infinite, extra, empty] {
+        let twice =
+            r#"{"faceVertexIndices":[0,1,2],"points":[],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
+        for bytes in [spaced, out, half, pair, infinite, extra, empty, twice] {
             assert_eq!(placed(bytes, &digest(bytes.as_bytes())), None, "{bytes}");
         }
         let other = digest(b"another mesh");
