@@ -36,6 +36,24 @@
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/downlight\",\"inputs\":{\"depth\":{\"default\":{\"q\":\"100\",\"u\":\"mm\"},\"type\":\"length\"},\"hole\":{\"default\":{\"q\":\"68\",\"u\":\"mm\"},\"type\":\"length\"}},\"interface\":{\"envelopes\":{\"ceiling\":{\"depth\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"kind\":\"cutOut\",\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}}},\"wall\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0.05,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1.2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"kind\":\"cutOut\",\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}}},\"works\":{\"kind\":\"installation\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[\"hole\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[\"hole\"],\"op\":\"ref\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[-0.005,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[0.005,{\"m\":1}],\"op\":\"lit\"},\"id\":\"trim\",\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[0.006,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"+\"}}}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
       "digest": "sha256-1ee5e0403e141681eddad942407164ae2c39ac4fadede2ffb1880e12ee1377b9"
+    },
+    {
+      "name": "mesh placer",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-placer\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"a\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7\"],\"op\":\"lit\"},\"id\":\"b\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"c\",\"op\":\"mesh\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-fdc2287c03656de63deb44516b9809f8b53b1db38386f168fda5b547216ccd2d"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "mesh a",
+      "bytes": "{\"faceVertexIndices\":[0,2,1,0,1,3,0,3,2,1,2,3],\"points\":[[0,0,0],[0.5,0,0],[0,0.5,0],[0,0,0.5]]}",
+      "digest": "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"
+    },
+    {
+      "name": "mesh b",
+      "bytes": "{\"faceVertexIndices\":[0,1,2,0,3,1,0,2,3,1,3,2],\"points\":[[0,0,0],[0.5,0,0],[0,0.5,0],[0,0,0.5]]}",
+      "digest": "sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7"
     }
   ],
   "trig": [
@@ -2171,6 +2189,58 @@
         },
         "Clearance.works": {
           "envelope": "works",
+          "inherits": {}
+        }
+      }
+    },
+    {
+      "name": "supplied meshes, one placed twice",
+      "definition": "example.org/test/mesh-placer@1.0.0",
+      "digest": "sha256-fdc2287c03656de63deb44516b9809f8b53b1db38386f168fda5b547216ccd2d",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "mesh",
+              "path": "#/representations/0/ops/0",
+              "frames": [
+                {
+                  "origin": [0, 0, 0]
+                }
+              ],
+              "digest": "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"
+            },
+            {
+              "record": "mesh",
+              "path": "#/representations/0/ops/1",
+              "frames": [
+                {
+                  "origin": [1, 0, 0]
+                }
+              ],
+              "digest": "sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7"
+            },
+            {
+              "record": "mesh",
+              "path": "#/representations/0/ops/2",
+              "frames": [
+                {
+                  "origin": [2, 0, 0]
+                }
+              ],
+              "digest": "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "records": [0, 1, 2],
           "inherits": {}
         }
       }

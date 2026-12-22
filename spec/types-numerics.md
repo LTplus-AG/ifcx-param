@@ -351,7 +351,8 @@ are strict JSON. Each holds a `scope` and `cases`:
   array of these.
 * `error` is `"load"` or `"evaluation"`, with `why` naming the rule. Error codes are in the
   [registry](error-codes.md); a case does not pin a code. `typing: true` marks a load error that
-  only typechecking finds.
+  only typechecking finds: the expression lowers. An error without the mark, such as one of the
+  `lookup` rules or an enum member under `<`, may come from lowering or from typechecking.
 
 An implementation conforms on a case when it lowers, typechecks and evaluates the expression with
 the scope's values and gives the result's type and the exact bits of its value, or fails with the

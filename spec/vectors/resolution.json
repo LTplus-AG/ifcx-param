@@ -860,6 +860,113 @@
         }
       ]
     },
+    "example.org/test/errors@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/errors",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "a": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 0
+        },
+        "b": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 0
+        },
+        "k": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 1
+        },
+        "s": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "1",
+            "u": "m"
+          }
+        }
+      },
+      "tables": {
+        "t": {
+          "keys": [
+            "k"
+          ],
+          "columns": {
+            "k": {
+              "role": "lookup",
+              "type": "integer"
+            },
+            "v": {
+              "role": "lookup",
+              "type": "length"
+            }
+          },
+          "rows": {
+            "one": {
+              "k": 1,
+              "v": {
+                "q": "0.5",
+                "u": "m"
+              }
+            }
+          }
+        }
+      },
+      "derived": {
+        "root": {
+          "type": "length",
+          "expr": "= 1 m * sqrt(0.0 - a)"
+        },
+        "sum": {
+          "type": "integer",
+          "expr": "= 9007199254740991 + b"
+        },
+        "found": {
+          "type": "length",
+          "expr": "= lookup(t, [k], \"v\", \"exact\")"
+        },
+        "step": {
+          "type": "length",
+          "expr": "= roundTo(1 m, s)"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "box",
+              "op": "block",
+              "at": {
+                "origin": [
+                  "= root",
+                  "= found",
+                  "= step"
+                ]
+              },
+              "x": [
+                "= 0 m",
+                "= 1 m"
+              ],
+              "y": [
+                "= 0 m",
+                "= 1 m"
+              ],
+              "z": [
+                "= 0 m",
+                "= if(sum > 0, 1 m, 2 m)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/order@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -5805,6 +5912,11 @@
     {"id":"occurrence-row-shape","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::row":600},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"occ","attribute":"ifcxparam::row"}]}},
     {"id":"order-flex-range","section":"value-resolution.md#flex-cases","definition":"example.org/test/order@1.0.0","flex":{"values":{"a":{"q":"2.5","u":"m"},"b":{"q":"2.5","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/a"}}},
     {"id":"order-flex-derived","section":"evaluation.md#evaluation-order","note":"a flex case reports what an occurrence with the same values reports","definition":"example.org/test/order@1.0.0","flex":{"values":{"n":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/derived/per/expr","at":"#/representations/0/ops/1/z"}}},
+    {"id":"error-sqrt-negative","section":"builtins.md#catalogue","definition":"example.org/test/errors@1.0.0","flex":{"values":{"a":1}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"sqrtNegative","path":"#/derived/root/expr","at":"#/representations/0/ops/0/at/origin"}}},
+    {"id":"error-integer-overflow","section":"types-numerics.md#integers","definition":"example.org/test/errors@1.0.0","flex":{"values":{"b":1}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"integerOverflow","path":"#/derived/sum/expr","at":"#/representations/0/ops/0/z"}}},
+    {"id":"error-round-to-step","section":"builtins.md#rounding","definition":"example.org/test/errors@1.0.0","flex":{"values":{"s":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"roundToStep","path":"#/derived/step/expr","at":"#/representations/0/ops/0/at/origin"}}},
+    {"id":"error-lookup-miss","section":"builtins.md#lookup","definition":"example.org/test/errors@1.0.0","flex":{"values":{"k":9}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"lookupMiss","path":"#/derived/found/expr","at":"#/representations/0/ops/0/at/origin"}}},
+    {"id":"order-list-elements","section":"evaluation.md#evaluation-order","note":"all three elements of origin fail; the first in the list is reported, though found comes first by name","definition":"example.org/test/errors@1.0.0","flex":{"values":{"a":1,"k":9,"s":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"sqrtNegative","path":"#/derived/root/expr","at":"#/representations/0/ops/0/at/origin"}}},
     {"id":"hollow-wall-rect-zero","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"0","u":"m"},"round":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/0/ops/0/profile/wall"}}},
     {"id":"hollow-wall-circle-zero","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"0","u":"m"},"round":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/1/ops/0/profile/wall"}}},
     {"id":"hollow-wall-rect-negzero","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0","u":"m"},"round":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/0/ops/0/profile/wall"}}},

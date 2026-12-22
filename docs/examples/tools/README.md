@@ -131,9 +131,12 @@ property, a `property` column whose key the writer sets itself or the definition
 cell of another form; a `successor` without a `#` names a row of the same table. It
 also rejects a `form` other than `source` and `canonical`, a `kind` other than `definition` and `package`, a package in source form or without `for`, a `null` `licence` or
 `outputGrant`, a `repeat` index that is not a name (`true` and `false` included), a `lit` holding
-`null` or and a `lit` holding `{q, u}`. Lowering writes every enum member as an object and rejects one without an `id`. It rejects a
+`null` or `{q, u}`. Lowering writes every enum member as an object and rejects one without an `id`. It rejects a
 frame with a member other than `origin`, `axis`, `refDirection` and `rotate`, a `rotate` with a
 member other than `axis` and `angle`, and a mirror plane that is not exactly one of `x`, `y`, `z`.
+
+Where one expression has several faults, the tools may report another of them than the crate does,
+and so another code. Each code names a fault the text has, and both refuse it.
 
 **Release check.** One table in `lower.mjs`, `SINCE`, holds the Release columns of the sketch's
 tables ([Release](../../spec-sketch.md#definition-documents)): for each construct, the release that
@@ -150,9 +153,9 @@ returns beside the document. A document with no `language` gets no release check
 keeps the releases of derived record members in its own short table, `RECORD_SINCE`, and applies
 the same comparison.
 
-The tools do not implement the `mesh` op or `allowed` and `steps`; lowering
-rejects each of them. It takes a `cutOut` envelope, which `build.mjs` and `verify.mjs` do not bake:
-they fail on a definition that has one. Lowering checks a package's `accessories`
+The tools do not implement `allowed` and `steps`; lowering rejects both. It takes a `mesh` op, but no
+tool here reads a supplied mesh. It takes a `cutOut` envelope, which `build.mjs` and `verify.mjs` do
+not bake: they fail on a definition that has one. Lowering checks a package's `accessories`
 and the columns that name them. `expandRow` writes the selected ones into `ifcxparam::catalog` and
 `verify.mjs` compares them; `build.mjs` does not write them, since no example has one.
 
@@ -201,9 +204,9 @@ no input that a `use` of the slot binds), with the [codes](../../../spec/value-r
 `slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType` and `enumMember`; every baked node's `outputDigest`, content path and
 non-empty mesh; each entry of the bake profile with a solid op, its own or in a group, baked
 on every evaluated occurrence (what only a repeat, a switch, a boolean or a `use` draws is not followed); baked child edges against each record's `outputDigest` map, in both directions;
-baked child names within the effective bake profile (`Void` allowed), and a child whose name has the form
-of a representation or a generated child is one of them (a child under another name is the writer's
-own and gives a note); a
+baked child names within the effective bake profile (`Void` allowed), and a child that takes the name of a
+representation, or the id of an op before a `:` or `~`, is one of them (a child under another name is the
+writer's own and gives a note); a
 derived record on every pinned node except type nodes (a `*Type` edge target, or marked by a
 `*Type` class, a row or catalog fields) and failed first evaluations (no record, no baked
 children); a baked node no record lists is reported as a note, not a failure, since it may await
@@ -214,8 +217,8 @@ present exactly when the definition declares ports; the shape of the ports and t
 alone (`portShape`, `portDigest`); ranges and steps of the values an instance is
 evaluated with; the plain wall's `cuts`, `baseKnown` and `BodyBase`; pinned `id@version`, on type nodes
 too;
-properties, the whole port map and, under `Clearance`, a mesh for each
-envelope whose `when` holds and no other, evaluated with the record's
+properties, the whole port map and, under `Clearance` where the
+definition has no representation of that name, a mesh for each envelope whose `when` holds and no other, evaluated with the record's
 `context`; classification and catalog fields present exactly when the source supplies them, and no
 other catalog field; `TypeName` equal to the row id; `ifcxparam::ifc` equal to the evaluated
 `ifc.type` on type nodes and `ifc.occurrence` on instances, and absent where the definition
@@ -259,8 +262,8 @@ A malformed file gives failed checks and exit 1, not a crash.
 - Strings: encoding for export or display, lone surrogates outside embedded documents, bidi
   controls. Two project nodes, two documents with one `id@version`, and the content of
   `ifcxparam::stale` and of stored slot `values`.
-- Nested use sites: it does not expand a non-shared `use`. A child named through one (`~` in
-  the name) fails with "cannot resolve nested child name", and a non-shared `use` whose
+- Nested use sites: it does not expand a non-shared `use`. A child named through one (`~` after
+  the id of an op) fails with "cannot resolve nested child name", and a non-shared `use` whose
   definition is not embedded or generates children fails with "cannot check generated
   children". No example has one.
 - Generated children under a second `repeat`, or under an ancestor op with its own `when` or

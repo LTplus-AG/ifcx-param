@@ -50,8 +50,8 @@ const VECTORS: &[Vectors] = vectors![
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 135, 135),
     ("numerics.json", Expressions, 185, 185),
-    ("records.json", Records, 20, 20),
-    ("resolution.json", Resolution, 450, 450),
+    ("records.json", Records, 21, 21),
+    ("resolution.json", Resolution, 455, 455),
     ("transforms.json", Transforms, 39, 39),
 ];
 
@@ -535,6 +535,17 @@ fn well_formed_cases_pass() {
         format!(r#"{{"definition": "a.b/c@1.0.0", "digest": "{digest}", "values": {{}}}}"#);
     assert_eq!(is_set(slot, &pinned), "Pass");
     assert!(is_set(slot, "{}").starts_with("Fail"));
+    // The pin, the digest and the ids of the values follow the patterns of common-1.schema.json.
+    for (from, to) in [
+        ("a.b/c@1.0.0", "a.b/c@1"),
+        ("a.b/c@1.0.0", "A.b/c@1.0.0"),
+        ("sha256-0", "sha256-g"),
+        (r#""values": {}"#, r#""values": {"1a": 1}"#),
+    ] {
+        let edited = pinned.replacen(from, to, 1);
+        assert_ne!(edited, pinned);
+        assert!(is_set(slot, &edited).starts_with("Fail"), "{edited}");
+    }
     // A material or slot default of another shape is a load error, not a set input.
     let default = |ty: &str, d: &str| {
         let case = format!(
@@ -545,6 +556,7 @@ fn well_formed_cases_pass() {
     };
     assert_eq!(default(r#""material""#, "42"), "Pass");
     assert_eq!(default(r#""material""#, r#"{"uri": "x"}"#), "Pass");
+    assert_eq!(default(r#""material""#, r#"{"uri": "https:///m"}"#), "Pass");
     assert_eq!(default(slot, "{}"), "Pass");
     assert!(default(r#""material""#, r#"{"uri": "https://x.org/m"}"#).starts_with("Fail"));
     // A quantity cell may take a compound unit; two rows with one key tuple fail the table.

@@ -194,13 +194,16 @@ export function verify(file) {
     walk(doc?.representations, null, false);
     return { ops, nested, deep };
   };
+  // `:` and `~` follow the id of an op in a derived name. After any other word they are the writer's own.
+  const opIds = (doc) => { const ids = new Set(); JSON.stringify(doc.representations, (k, x) => { if (typeof x?.op === 'string' && typeof x.id === 'string') ids.add(x.id); return x; }); return ids; };
+  const namesOp = (ids, name) => /[:~]/.test(name) && ids.has(name.split(/[:~]/)[0]);
   const generated = []; // [parent, child name, child path]
   for (const n of data) {
     const doc = pinned(composed(n)); if (!doc) continue;
-    const { ops, nested, deep } = generatedOps(doc);
+    const { ops, nested, deep } = generatedOps(doc); const ids = opIds(doc);
     for (const [name, p] of Object.entries(n.children || {})) {
       const site = name.split(':')[0];
-      if (name.includes('~') || nested.some((u) => u.id === site)) ok(false, `cannot resolve nested child name ${name} of ${n.path}`);
+      if ((name.includes('~') && namesOp(ids, name)) || nested.some((u) => u.id === site)) ok(false, `cannot resolve nested child name ${name} of ${n.path}`);
       // Here, not only in the instance check, so a node without a record cannot pass such an edge.
       else if (deep.includes(site)) ok(false, `cannot check generated child ${name} of ${n.path} under a nested repeat or a conditional ancestor`);
       else if (ops.has(site)) generated.push([n, name, p]);
@@ -316,11 +319,12 @@ export function verify(file) {
     expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     // A child is baked, generated or the writer's own (an occurrence of its own). One that takes the
-    // name of a representation and is no baked node is neither.
+    // name of a representation, or the id of an op before a `:` or `~`, and is no such node is neither.
+    const ids = opIds(doc);
     for (const [name, p] of Object.entries(n.children || {})) {
       if (baked.has(p) || generated.some(([parent, g]) => parent === n && g === name)) continue;
       const named = ['Body', 'BodyBase', 'Clearance', 'Void', ...doc.representations.map((r) => r.identifier)].includes(name.split(/[.@]/)[0]);
-      if (ok(!named && !/[:~]/.test(name), `child ${name} of ${n.path} has the name of a derived child and is none`)) lines.push(`note: child ${name} of ${n.path} is not a derived one`);
+      if (ok(!named && !namesOp(ids, name), `child ${name} of ${n.path} has the name of a derived child and is none`)) lines.push(`note: child ${name} of ${n.path} is not a derived one`);
     }
     // Children named after the effective bake profile's identifiers only (Void is v1.1).
     ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);
@@ -378,7 +382,8 @@ export function verify(file) {
       }
       // Presence is checked above; a stored null is never the empty map.
       if (Object.hasOwn(rec, 'ports')) ok(same(rec.ports, evalPorts(doc, ev)), `ports ${n.path}`);
-      if (eff.representations.includes('Clearance')) {
+      // A definition without envelopes may have a representation of that name, whose children are parts (item 56).
+      if (eff.representations.includes('Clearance') && !doc.representations.some((r) => r.identifier === 'Clearance')) {
         const want = envelopeMeshes(doc, ev);
         const stored = Object.keys(n.children || {}).filter((k) => k.startsWith('Clearance.')).map((k) => k.slice(10));
         for (const id of new Set([...Object.keys(want), ...stored])) {
