@@ -111,11 +111,14 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 - `param_check` lints a definition with a `frameConvention` at its defaults, with at most one warning,
   at `#/frameConvention`. When the centrelines of all its ports, two or more, meet in one point, the
   origin should be that point, and when they share one line, on it. Otherwise it should be on a
-  boundary plane of the bounds of the `Body`. An offset of up to 0.5 mm passes, as catalogue lengths
-  are rounded to whole millimetres, and directions within 0.1 deg are parallel. There is no warning
+  boundary plane of the bounds of the `Body`. An offset of up to 0.5 mm from the plane or from every
+  centreline passes, as catalogue lengths are rounded to whole millimetres, and directions within
+  0.1 deg are parallel. There is no warning
   when the defaults do not evaluate. The lint cannot see which side is the front, which way the axes
-  point, whether the plane is the mounting surface, nor any size but the default one. Where a
-  `difference` makes the bounds larger than the solid, only an origin outside them gives a warning.
+  point, whether the plane is the mounting surface, nor any size but the default one. The planes are
+  unbounded, so an origin beside a face but in its plane passes. After a `difference` there is a
+  warning only when the origin lies outside the bounds on every axis, because the cut solid may have
+  a boundary plane inside them.
 - `warnings` is a list of `{ path, message }` that leaves `ok` as it is. `param_flex` and
   `param_preview` warn of a bare number, other than 0, for a length or another quantity in `values`:
   it is read in SI, so `700` is 700 m. Write the unit, `{"q": "700", "u": "m"}` or

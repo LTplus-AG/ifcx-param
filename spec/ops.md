@@ -445,7 +445,7 @@ cap's ear clipping reads those coordinates, in triangle order.
 [vectors/meshes.json](vectors/meshes.json) holds the rounding rule, sweep
 segment counts, `block`, `extrude` and `revolve` meshes of every profile kind, among them profiles with their own
 frames, turned and turned over, I, T and HEA 200 sections at angles where the placed points have no ear, a polygon turned over that has ears only in its given order, one turned over exactly whose points nearly touch its edges, a `cutOut` envelope in no frame and in a turned one (`envelope` names its kind, and its one frame is the envelope's `at`), and the failing cases with
-their reason, profile frames that leave the plane, a section whose web a frame collapses, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. Where a case trips more than one
+their reason, profile frames that leave the plane, a section whose web a frame collapses, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. A `cutOut` case alone does not show that an implementation knows envelopes, since its op has the same mesh as a solid; the `cutOut` example of [vectors/records.json](vectors/records.json) does. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
 mesh coordinate that is not finite is reported at its op, in step 7, [E1](evaluation.md#decisions)). Meshes that need `sin` or

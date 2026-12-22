@@ -26,20 +26,19 @@ function centreline({ frame }) {
   return { point: frame.origin, direction: axis.map((v) => v / length) };
 }
 
-/** Where all of `lines`, two or more, meet: `{point}`, or `{line}` when they are one line.
- * Undefined when they do not. */
+/** The point where all of `lines`, two or more, meet. Undefined when they do not, or are one line. */
 function meeting(lines) {
   const [first, ...rest] = lines;
   const sine = (line) => Math.hypot(...cross(first.direction, line.direction));
   const other = rest.reduce((a, b) => (sine(b) > sine(a) ? b : a));
-  if (sine(other) < PARALLEL) return rest.every((l) => distance(l.point, first) <= NEAR) ? { line: first } : undefined;
+  if (sine(other) < PARALLEL) return undefined;
   // Halfway between the points of the two lines that lie nearest to each other.
   const between = sub(other.point, first.point);
   const n = cross(first.direction, other.direction);
   const [s, t] = [other, first].map((l) => dot(cross(between, l.direction), n) / dot(n, n));
   const [p, q] = [along(first, s), along(other, t)];
-  const point = p.map((v, i) => (v + q[i]) / 2);
-  return lines.every((l) => distance(point, l) <= NEAR) ? { point } : undefined;
+  const middle = p.map((v, i) => (v + q[i]) / 2);
+  return lines.every((l) => distance(middle, l) <= NEAR) ? middle : undefined;
 }
 
 /** The bounds in mm of what `instance` and its shared children draw as `Body`, one for each that
@@ -65,12 +64,14 @@ export function frameWarnings(doc, flex, mesh) {
   const values = flex('values');
   if (values.sourceHash === undefined || own(values.truncated, '/ports') !== undefined) return [];
   const lines = Object.values(values.ports ?? {}).map(centreline);
-  const met = lines.length > 1 ? meeting(lines) : undefined;
-  if (met?.point) {
-    if (Math.hypot(...met.point) <= NEAR) return [];
-    return warn(`at the defaults the centrelines of the ${lines.length} ports meet at ${point(met.point.map((v) => v * 1000))} mm: etim-mc has the origin at that point`);
+  if (lines.length > 1) {
+    // Tested on the lines and not on the point: at a shallow angle a small offset of one line moves
+    // the point far along the other. Ports that share one centreline pass here too.
+    if (lines.every((l) => distance([0, 0, 0], l) <= NEAR)) return [];
+    const met = meeting(lines);
+    if (met && Math.hypot(...met) <= NEAR) return [];
+    if (met) return warn(`at the defaults the centrelines of the ${lines.length} ports meet at ${point(met.map((v) => v * 1000))} mm: etim-mc has the origin at that point`);
   }
-  if (met?.line && distance([0, 0, 0], met.line) <= NEAR) return [];
 
   const geometry = flex('geometry');
   if (!geometry.records || geometry.truncated) return [];
@@ -79,7 +80,8 @@ export function frameWarnings(doc, flex, mesh) {
   const min = [0, 1, 2].map((i) => Math.min(...parts.map((p) => p.min[i])));
   const max = [0, 1, 2].map((i) => Math.max(...parts.map((p) => p.max[i])));
   const near = NEAR * 1000;
-  // Bounds that may be larger than the solid: any plane between them may be its boundary.
+  // Within bounds that may be larger than the solid any plane may be its boundary, so only an
+  // origin outside them on every axis is on none.
   const upper = parts.some((p) => p.upperBound);
   const touches = (lo, hi) => (upper ? lo <= near && hi >= -near : Math.min(Math.abs(lo), Math.abs(hi)) <= near);
   if (min.some((lo, i) => touches(lo, max[i]))) return [];

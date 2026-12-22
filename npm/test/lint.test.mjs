@@ -53,6 +53,20 @@ test('an offset is rounding up to half a millimetre', () => {
   says(lint([], instance([box([1, 1, 0.0006], [2, 2, 2])])), PLANE);
 });
 
+test('at a shallow bend the origin is near the centrelines and not their crossing', () => {
+  // The second line passes `gap` beside the origin, at `deg` to the first, which passes through it.
+  const bend = (deg, gap) => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    return [port([0, 0, -0.1], [0, 0, -1]), port([gap * c + 0.1 * s, 0, -gap * s + 0.1 * c], [s, 0, c])];
+  };
+  for (const deg of [90, 45, 15, 5, 1]) {
+    assert.deepEqual(lint(bend(deg, 0.0004), instance([AWAY])), [], `${deg} deg`);
+    says(lint(bend(deg, 0.0006), instance([AWAY])), MEET);
+  }
+  // Both lines off the origin.
+  assert.deepEqual(lint([port([0.0004, 0, 0], [0, 0, 1]), port([0, 0, 0.0004], [1, 0, 0])], instance([AWAY])), []);
+});
+
 test('ports that share one centreline want the origin on it, or on the Body', () => {
   const straight = (y) => [port([0, y, -0.1], [0, 0, -1]), port([0, y, 0.1], [0, 0, 1])];
   assert.deepEqual(lint(straight(0), instance([AWAY])), []);
@@ -71,6 +85,8 @@ test('otherwise the origin is on a boundary plane of the Body', () => {
     says(lint(ports, instance([box([-1, -1, -1], [1, 1, 1])])), /bounds are \[-1000, -1000, -1000\] to \[1000, 1000, 1000\] mm/);
     says(lint(ports, instance([AWAY])), PLANE);
   }
+  // The planes are unbounded: an origin beside a face but in its plane passes.
+  assert.deepEqual(lint([], instance([box([5, 5, 0], [6, 6, 1])])), []);
   // The bounds are those of every record together, so a face between two of them is none.
   says(lint([], instance([box([-1, -1, 0], [1, 1, 1]), box([-1, -1, -1], [1, 1, 0])])), PLANE);
 });
@@ -89,9 +105,12 @@ test('the Body is its entries of every view and its shared children, and no othe
   assert.deepEqual(lint([], set({ Body: [{ record: 'mesh', digest: 'd', frames: [] }] }), { mesh: (d) => d === 'd' && mesh }), []);
 });
 
-test('bounds that may be larger than the solid warn only of an origin outside them', () => {
+test('bounds that may be larger than the solid warn only of an origin outside them on every axis', () => {
   const cut = (operand) => instance([{ record: 'boolean', operation: 'difference', frames: [], operands: [operand, AWAY] }]);
   assert.deepEqual(lint([], cut(box([-1, -1, -1], [1, 1, 1]))), []);
+  // Outside on one axis: the solid may have a boundary plane at x = 0 or y = 0.
+  assert.deepEqual(lint([], cut(box([-1, -1, 9], [1, 1, 10]))), []);
+  says(lint([], instance([box([-1, -1, 9], [1, 1, 10])])), PLANE);
   says(lint([], cut(AWAY)), PLANE);
 });
 

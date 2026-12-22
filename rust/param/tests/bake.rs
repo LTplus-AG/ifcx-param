@@ -622,6 +622,17 @@ fn cut_out_envelopes_bake_beside_the_body() {
         assert!(levels[..16].iter().all(|v| *v == 0.0), "{name}");
         assert!(levels[16..32].iter().all(|v| *v == 0.1), "{name}");
     }
+    // A depth of zero or below fails at the envelope, and only where the profile bakes it.
+    for depth in [0.0, -0.1] {
+        let given = BTreeMap::from([("depth".into(), Value::Number(depth))]);
+        assert!(def.evaluate(&given, &[]).is_ok());
+        let failed = def.evaluate(&given, &["Clearance".into()]);
+        assert!(
+            matches!(&failed, Err(Failure::Evaluation { code: "nonPositiveSize", path, .. })
+                if path == "#/interface/envelopes/ceiling/depth"),
+            "{depth}"
+        );
+    }
 }
 
 /// A child name with `/`, which an outputDigest key cannot hold, does not bake (provisional).

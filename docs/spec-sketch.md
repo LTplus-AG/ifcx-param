@@ -440,16 +440,19 @@ the defaults do not evaluate (provisional, [Annex C](#annex-c-open-items) item 1
 
 * L1: when the centrelines of all ports, two or more, meet in one point, the origin should be that
   point. A centreline is the line through the origin of a port's `frame` along its `axis`.
-* When all of them are one line, as in a straight coupling, the origin may be anywhere on it.
+* An origin within the tolerance of every one of them passes, so when they are one line, as in a
+  straight coupling, it may be anywhere on it.
 * L2: otherwise the origin should lie on a boundary plane of the bounds of the `Body`, shared
-  children included. Where a `difference` leaves only bounds that may be larger than the solid, the
-  origin should not be outside them.
+  children included. After a `difference`, whose bounds may be larger than the solid, there is a
+  warning only when the origin lies outside them on every axis, since the cut solid may have a
+  boundary plane inside them.
 
 Lengths compare within 0.5 mm: catalogues round them to whole millimetres, so a smaller offset is
 rounding in the data. Directions within 0.1 deg are parallel, since where such lines cross says
 nothing. The lint cannot see which side is the front, so a definition with its front at the back
 passes, nor the directions of the axes, whether the plane it finds is the mounting surface, or any
-size but the default one.
+size but the default one. The planes are unbounded, so an origin beside a face but in its plane
+passes.
 
 ## Geometry
 
