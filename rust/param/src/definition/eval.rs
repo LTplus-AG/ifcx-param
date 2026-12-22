@@ -17,8 +17,8 @@ use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
-    item, token, utf16_order, Definition, Frame, Input, Member, Op, Port, PortMember, Profile,
-    Solid, SourceSpan, UNTYPED,
+    item, token, utf16_order, Definition, Fate, Frame, Input, Member, Op, Port, PortMember,
+    Profile, Solid, SourceSpan, UNTYPED,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -114,8 +114,8 @@ pub enum Failure {
         /// The field path of the member whose work tripped it.
         path: String,
     },
-    /// A per-instance charge of step 4 (`limitUseDepth`, `limitUseCount`, `limitCost`) that the
-    /// slot values in effect fail (`spec/limits.md`, The walks).
+    /// A per-instance charge of step 4 (`limitUseDepth`, `limitUseCount`, `limitCost`,
+    /// `limitBooleanDepth`) that the slot values in effect fail (`spec/limits.md`, The walks).
     Charge {
         /// The registry code.
         code: &'static str,
@@ -333,7 +333,7 @@ pub struct Evaluation {
     pub(super) entries: Vec<(String, Range<usize>)>,
     /// The first baked child name two partition entries share, and why (provisional).
     pub(super) collision: Option<String>,
-    /// Each supplied mesh placed, by its digest.
+    /// Each supplied mesh step 6 resolved, by its digest, whether or not a record places it.
     pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
 }
 
@@ -342,6 +342,16 @@ impl Evaluation {
     /// and its own evaluation. Each child owns its nested shared instances.
     pub fn shared_children(&self) -> &BTreeMap<String, (Vec<Value>, Evaluation)> {
         &self.children
+    }
+
+    /// Adds to `into` every supplied mesh this evaluation resolved, those of its shared children
+    /// included.
+    pub(super) fn resolved(&self, into: &mut BTreeMap<String, Arc<Mesh>>) {
+        let meshes = self.meshes.iter();
+        into.extend(meshes.map(|(digest, mesh)| (digest.clone(), Arc::clone(mesh))));
+        for (_, child) in self.children.values() {
+            child.resolved(into);
+        }
     }
 
     /// The identity of each of [`Evaluation::shared_children`], by use site, under the node at
@@ -780,6 +790,8 @@ impl Definition {
             node: nodes.as_ref().map(|nodes| (nodes, 0)),
             passed: BTreeMap::new(),
             lifted: None,
+            fate: Fate::Drawn,
+            unplaced: false,
             meshes: BTreeMap::new(),
         };
         self.finish(&mut run, trace, context)
@@ -1312,7 +1324,14 @@ pub(super) struct Run<'d> {
     /// The `at` of the failure being returned, when it is a field path of the run that many
     /// runs up, which sets it once the failure has been re-rooted that far.
     pub(super) lifted: Option<(usize, String)>,
-    /// Each supplied mesh placed so far, by its digest, over every use the instance expands.
+    /// Where the records of this run go: a non-shared `use` that a boolean names, or that is
+    /// hidden, passes that on to the definition it expands.
+    pub(super) fate: Fate,
+    /// Whether the failure being returned is a `sharedOperand` whose boolean a run further up
+    /// holds, which gives it its path.
+    pub(super) unplaced: bool,
+    /// Each supplied mesh resolved so far, by its digest, over every non-shared use the instance
+    /// expands, whether or not a record in the record set places it.
     pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
 }
 
@@ -1488,9 +1507,10 @@ impl Run<'_> {
         }
     }
 
-    /// The record of a solid op whose `when` holds, or none when its profile's `when` is false.
-    /// Members evaluate in name order. Its `frames` are its own `at`, then those of the ops
-    /// enclosing it, innermost first.
+    /// The record of a solid op whose `when` holds, or none when its profile's `when` is false; a
+    /// boolean's lacks its `operands`, which the end of its scope adds ([`super::expand`]). Members
+    /// evaluate in name order. Its `frames` are its own `at`, then those of the ops enclosing it,
+    /// innermost first.
     pub(super) fn record(
         &mut self,
         op: &Op,
@@ -1503,7 +1523,8 @@ impl Run<'_> {
         let kind = match solid {
             Solid::Revolve { .. } => "revolve",
             Solid::Mesh(_) => "mesh",
-            _ => "extrude",
+            Solid::Boolean(_) => "boolean",
+            Solid::Block(_) | Solid::Extrude { .. } => "extrude",
         };
         let mut r = BTreeMap::from([
             ("record".to_string(), Value::String(kind.into())),
@@ -1573,14 +1594,21 @@ impl Run<'_> {
                 r.insert("digest".into(), Value::String(digest));
                 self.material(op, material, &mut r)?;
             }
+            Solid::Boolean(boolean) => {
+                let operation = match boolean.difference {
+                    true => "difference",
+                    false => "union",
+                };
+                r.insert("operation".into(), Value::String(operation.into()));
+                self.material(op, material, &mut r)?;
+            }
         }
-        self.part(op, &r)?;
         Ok(Some(Value::Object(r)))
     }
 
     /// A `mesh` op's digest, evaluated at `path`: a mesh digest (`meshDigest`), then on the pin
     /// list with bytes that resolve (`meshUnresolved`, Annex C item 51). A literal digest passed
-    /// the pin list at load. The mesh is kept for bake.
+    /// the pin list at load. The mesh is kept for bake and `dependencies`.
     fn mesh(&mut self, digest: &Node, path: &str) -> Result<String, Failure> {
         let Val::String(d) = self.eval(digest, path)? else {
             return Err(Self::fail(path.to_string(), "meshDigest"));
@@ -1778,9 +1806,12 @@ impl Run<'_> {
 
     /// Notes the material of the part of record `r`: a record whose part already holds another
     /// material is `partMaterial` at its path, since one baked child inherits one material
-    /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11).
-    fn part(&mut self, op: &Op, r: &BTreeMap<String, Value>) -> Result<(), Failure> {
-        let (Some(Value::String(part)), Some(material)) = (r.get("part"), r.get("material")) else {
+    /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11). Only a drawn solid's record is tested, a boolean's where it stands, whether or not its
+    /// result turns out empty (provisional, Annex C item 129).
+    pub(super) fn part(&mut self, op: &Op, r: &Value) -> Result<(), Failure> {
+        let (Some(Value::String(part)), Some(material)) =
+            (r.get_member("part"), r.get_member("material"))
+        else {
             return Ok(());
         };
         let key = (self.key.clone(), part.clone());

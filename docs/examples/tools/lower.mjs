@@ -4,6 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
+import { ofErrors } from './booleans.mjs';
 import { ifcAttributes, ifcError } from './types.mjs';
 import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
@@ -748,6 +749,8 @@ function loadChecks(d, checkNames) {
   const nameReads = { ...derivedReads, ...datumReads };
   acyclic(nameReads, 'datum');
   acyclic(opOf, 'op');
+  // What the `of` of a boolean may name.
+  for (const { path, why } of ofErrors(d)) throw new Error(`${path}: ${why}`);
   // `ifc.type` reads no instance-scoped input and no context, directly or through derived values and datums.
   const reads = new Set(); const pendingReads = [...refsOf(d.ifc?.type)];
   while (pendingReads.length) {

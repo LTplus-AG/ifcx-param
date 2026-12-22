@@ -23,7 +23,10 @@ nested input it binds.
 
 **Acyclic.** [Step 3](../docs/spec-sketch.md#steps) rejects a cycle in `derived`, in op references
 and in `use` bindings within a document, and a cycle between definitions through `ref`, as load
-errors; a cycle that closes through a slot value is `slotCycle` in step 4. In v1.0 no cycle can
+errors; a cycle that closes through a slot value is `slotCycle` in step 4. A cycle of op references
+is one error, at the `of` that closes it: the walk takes an entry's ops in document order and goes
+from each op to those it holds, then to those its `of` names, and the error is at the last `of` on
+the way when it returns to an op of the way (provisional, Annex C item 130). In v1.0 no cycle can
 close through `values`: a binding is an expression in the parent scope, a name there resolves to a
 parent input, derived value, table, `handedness` or `repeat` index ([rule 5](grammar-and-lowering.md#lowering)),
 and no expression in a parent reads a value of a nested definition. So every binding edge runs from
@@ -62,7 +65,7 @@ in parallel. Three rules fix what it observes:
 1. **Step 4, resolution.** The validation errors of [Value resolution](value-resolution.md#stored-values),
    all of them; with any, the instance is not evaluable and nothing below runs. Then the value
    tests of the occurrence's own keys, in input id order. Then `slotCycle`, then the per-instance
-   charges in this order: `limitUseDepth`, `limitUseCount`, `limitCost`
+   charges in this order: `limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth`
    ([registry](error-codes.md#resource-limits)).
 2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
    fails when its expression is false or raises an error; an error gives it severity `error`. The
@@ -76,13 +79,16 @@ in parallel. Three rules fix what it observes:
    `mixedPartition` for a key is tested right after the ops of the last entry sharing it, so an op
    error in any of them comes first. `partMaterial` is tested on a solid's record once all its
    members have evaluated, so an error in any of them comes first
-   ([Material partition](hashes-records.md#material-partition)). Within an op, `when` first;
+   ([Material partition](hashes-records.md#material-partition)). An op that an `of` names is evaluated
+   where it stands in the list, whatever becomes of its boolean, and a boolean's `partMaterial` is
+   tested where the boolean stands (provisional, Annex C item 129). Within an op, `when` first;
    then
    * `repeat`: `at`, then `count`; then for each index from 0, its `key`, then its `body`. The
      `at` is evaluated even when `count` is 0 ([E4](#decisions));
    * `switch`: `at`, then `on`, then the case it selects. The `at` is evaluated even when no case
      is selected ([E4](#decisions));
-   * `use`: `at`, then for a slot `use` its slot, read at the `slot` member (an unset slot is
+   * `use`: `at`, then for a shared `use` in an operand `sharedOperand` (provisional, Annex C
+     item 128), then for a slot `use` its slot, read at the `slot` member (an unset slot is
      `unsetInput`), then each binding of `values` in input id order, then the value tests of the
      nested inputs in input id order, then the nested definition's steps 5 and 6 in this order, at
      its use site. For a non-shared `use`, step 6 runs over only the nested entries with the key of
@@ -212,8 +218,8 @@ A loader finds every load error of a document ([E2](#decisions)) and reports at 
 
 * **Order.** Errors are sorted by field path, by the UTF-16 code units of the pointer as reported,
   as ids and keys are ordered, so `/representations/10` comes before `/representations/2`. Errors at
-  one path are sorted by code: `limitUseDepth`, `limitUseCount` and `limitCost` first, in that
-  order, then the other codes by their code units. Two errors with one whole path and one code are
+  one path are sorted by code: `limitUseDepth`, `limitUseCount`, `limitCost` and
+  `limitBooleanDepth` first, in that order, then the other codes by their code units. Two errors with one whole path and one code are
   one error; members whose paths differ only past the cut are reported alike and each counts.
 * **Total.** A report that leaves errors out says how many the load found. Up to 1,000 errors the
   list itself gives the number. A loader need not remember the errors it leaves out, so one it finds
@@ -267,7 +273,7 @@ is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) under that number.
 | Id | Annex C | Point | Decision |
 |---|---|---|---|
 | E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, when a shared child's outputs evaluate, how [O7](ops.md#decisions)'s order meets an expression error raised in an `extrude` or `revolve` or its profile, or in a profile op on its own, where a [mesh](ops.md#meshes) coordinate that is not finite falls and which member it names, which failure an instance or type node reports when a limit metered per instance trips, the members of its diagnostic, what a type node's meter counts over, and what `expect.checks` records for a root check a `limitLookup` or `limitListBytes` reaches | outputs after geometry, as [Canonical order](#canonical-order) item 4 says; a shared child's outputs after its geometry at its use site, in the same order; a mesh coordinate that is not finite, a placed supplied-mesh point included, in step 7 at its op; the limit rules of [Diagnostics](#diagnostics) and of `expect.error` at the end of [Canonical order](#canonical-order); other gaps follow the step order. Still open, since the step order does not settle them: how O7's order meets an expression error raised in an `extrude`, or inside a profile against that profile's own O7 tests (an `extrude`'s, a `revolve`'s or one on its own; a `revolve`'s own tests follow every member, ruled 2026-12-11), whether the step 7 rule moves the coordinates O7 orders out of step 6, which member a non-finite mesh coordinate names, and the `expect.checks` record |
-| E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which of several load errors of one document a loader reports; which members locate a load error; the kind of the step 2 outcomes and of a candidate that fails to load; whether a mesh whose placement or digest depends on values is a load error ([Annex C 51](../docs/spec-sketch.md#annex-c-open-items)); whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load; and the members of a per-instance charge or `slotCycle` | the code `load`; a loader reports every load error of a document, sorted by field path, except that JSON nesting is found first while parsing and stops it ([Limits](limits.md#rules)), and, ruled 2026-12-18, that names past `limitName` stop it too and that the [load report](#load-report) lists the first 1,000; the order of load errors that no field path locates, such as step 2 outcomes, is open; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`, since the failure belongs to the document and a node only decides which instance it reaches; the mesh case `meshUnresolved` of kind `load` too, an exception to the Error kinds rule that a load error never depends on a node's values, also for a digest chosen by value that is not on the pin list (Annex C item 51); a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Limits](limits.md#the-table) rows' "evaluation, step 4" covers only the charges a slot value adds |
+| E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which of several load errors of one document a loader reports; which members locate a load error; the kind of the step 2 outcomes and of a candidate that fails to load; whether a mesh whose placement or digest depends on values is a load error ([Annex C 51](../docs/spec-sketch.md#annex-c-open-items)); whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth`, `limitUseCount` or `limitBooleanDepth` fails to load; and the members of a per-instance charge or `slotCycle` | the code `load`; a loader reports every load error of a document, sorted by field path, except that JSON nesting is found first while parsing and stops it ([Limits](limits.md#rules)), and, ruled 2026-12-18, that names past `limitName` stop it too and that the [load report](#load-report) lists the first 1,000; the order of load errors that no field path locates, such as step 2 outcomes, is open; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`, since the failure belongs to the document and a node only decides which instance it reaches; the mesh case `meshUnresolved` of kind `load` too, an exception to the Error kinds rule that a load error never depends on a node's values, also for a digest chosen by value that is not on the pin list (Annex C item 51); a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Limits](limits.md#the-table) rows' "evaluation, step 4" covers only the charges a slot value adds |
 | E3 | 119 | The outcome when a boolean's work-budget trip comes before an evaluation error in the [canonical order](#canonical-order) | pending; a tool stops at the trip, so the later error is not reported. An error before the trip is the instance's failure |
 | E4 | – | Clarification, 2026-12-11: where a `repeat`'s or a `switch`'s own `at` falls, which the list above left out | right after the op's `when` and before `count` or `on`, always, so a failing `at` fails the instance even when `count` is 0 or no case is selected. Vectors `switch-at-no-case` and `repeat-at-count-0` |
 
@@ -359,5 +365,5 @@ that a case expects `notPinned` exactly at each literal digest off `pins` of a `
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):
 `load` at an attribute that is not settable, whose literal is not a member of its enumeration or
 whose value is not of its kind, and `ifcBound` at a literal outside its IFC bound and nowhere
-else. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
+else, and every error at the `of` of a `difference` or `union`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
 outcome.

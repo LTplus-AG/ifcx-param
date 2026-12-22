@@ -23,7 +23,7 @@ Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` o
 | `op` | the op name, a row of [Ops](#ops) | required | another name is a load error |
 | `id` | an op id, `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). An error that reaches `when` stops evaluation, as for every geometry argument (Annex C item 53). |
-| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). |
+| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or `use` it hides everything the op expands, a generated child included, and an op in there that an `of` names still takes part (provisional, Annex C item 126). |
 | `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a profile it places the outline and keeps the profile plane ([Profile frames](transforms-identity.md#profile-frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
 | `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
 | `material` | an expression of type `material` | none | solids and `mesh` only; a solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47) |
@@ -82,6 +82,19 @@ representation entry in the same scope as the boolean: an op inside a `repeat` b
 case is named only from within that body or case, and a profile is never named. Any other operand,
 and an empty `of`, is a load error ([O2](#decisions)).
 
+Provisional, until the maintainer rules on them:
+
+* An operand that is a `group`, `switch`, `repeat` or non-shared `use` stands for the solids it
+  draws: for their `union`, in their order, when they are two or more, for the solid itself when
+  there is one, and for an empty operand when there is none (Annex C item 124).
+* Several booleans may name one op, and each takes its own copy of it; an `of` that names one op
+  twice is a load error (Annex C item 125).
+* A shared `use` in an operand, at any depth of the ops the operand holds or names, is a load error.
+  One that only a slot value brings there is the evaluation error `sharedOperand`, at the `of` that
+  names the innermost operand around it, the first in document order when several do. It is raised
+  in step 6 where the shared `use` stands, after its `at`, whatever becomes of the boolean. One that
+  is hidden there or whose `when` is false is no error (Annex C item 128).
+
 #### Revolve orientation
 
 The axis is local y through the local origin. A positive `angle` turns by the right-hand rule about
@@ -132,7 +145,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
 | a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); a polygon whose doubled signed area or extent overflows ([O7](#decisions), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
-| `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
+| `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands, those of nested unions included ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh, or a digest chosen by value that is not on the pin list: `meshUnresolved` at step 6, not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
 | `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested evaluation error is one of the top-level instance; a nested budget trip leaves it pending |
@@ -141,7 +154,8 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 An empty result is not an error: a representation with no triangles is not stored
 ([What is stored](../docs/spec-sketch.md#ifcx-carrier)). A `difference` whose first operand is
 empty is empty; an empty operand after the first changes nothing. A `union` of empty operands is
-empty. [O6](#decisions) confirms these rules.
+empty. [O6](#decisions) confirms these rules. A boolean that is empty by its operands emits no
+record (provisional, Annex C item 126).
 
 A boolean known to be degraded is never a success
 ([ADR 0004](../docs/adr/0004-numeric-determinism.md#decision-outcome)). When the kernel's work budget
@@ -372,7 +386,10 @@ basin `Body` is the block's 8 points then the tail's 34: 42 points and 76 triang
 
 A `difference` or `union` contributes the kernel's mesh at its position. Its points and triangles
 are kernel-specific, and a boolean decides no conformance pass (Annex C item 57). In a `union`, a supplied mesh operand skips the boolean: its
-triangles follow the kernel's result of the other operands, in `of` order.
+triangles follow the kernel's result of the other operands, in `of` order. That holds at any depth
+of nested unions, the `union` an operand stands for included: every supplied mesh below a `union`
+skips the kernel, and their triangles follow in the order of the records (provisional, Annex C
+item 124).
 
 For every valid record but a boolean's, these rules give a closed mesh with each triangle
 counter-clockwise seen from outside, before rounding. Rounding can collapse a triangle to zero

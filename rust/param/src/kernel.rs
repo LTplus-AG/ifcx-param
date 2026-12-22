@@ -172,7 +172,7 @@ pub enum KernelFailure {
 /// are counter-clockwise seen from outside. Its points and triangles, and their order, are the
 /// kernel's own. An informational note on a result the kernel keeps is not a failure.
 ///
-/// No `boolean` record is evaluated yet, so nothing calls these methods. Whether an operand's
+/// No `boolean` record bakes yet, so nothing calls these methods. Whether an operand's
 /// points are rounded first is open (`docs/implementation.md`, Kernel seam).
 ///
 /// ```

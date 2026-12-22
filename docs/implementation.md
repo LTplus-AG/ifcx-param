@@ -119,8 +119,8 @@ The trait has one method per boolean, both on meshes in the object's frame:
 
 Each returns a mesh, `Rejected` with a reason, or `Pending` when its work budget trips. An empty
 mesh is a valid result; one left by a failure is `Rejected`
-([Geometry calls](../spec/ops.md#geometry-calls)). There are no default bodies. Boolean records are
-not evaluated yet, so nothing calls the trait in 0.5.0; `Evaluation::bake` already takes the kernel,
+([Geometry calls](../spec/ops.md#geometry-calls)). There are no default bodies. Boolean records
+do not bake yet, so nothing calls the trait in 0.5.0; `Evaluation::bake` already takes the kernel,
 so its callers change once. Clip planes (v1.2) have no method yet.
 
 Open: whether bake rounds an operand's points to 10^-6 before the boolean. The spec rounds baked

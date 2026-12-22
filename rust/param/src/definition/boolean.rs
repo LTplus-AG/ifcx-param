@@ -1,0 +1,349 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Loading what the `of` of a `difference` or `union` names (`spec/ops.md`, Solids, O2; the
+//! sketch's Supplied meshes, Union only), once every op of a representation entry has loaded, and
+//! how deep booleans nest (`spec/limits.md`, The static recurrence). [`super::expand`] puts the
+//! records together.
+//!
+//! Load errors, each at the `of` that breaks the rule: an id that names no op of the entry in the
+//! boolean's scope, an id named twice, a cycle of op references, a supplied mesh in an operand of
+//! a `difference`, and a shared `use` in an operand (provisional, Annex C item 128).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::cost::GraphSlot;
+use super::{invalid, Fate, Loader, Member, OpKind, Solid, Target};
+use crate::expr::is_id;
+use crate::jcs::Value;
+
+/// `limitBooleanDepth`: how deep booleans nest. Each level nests its operands' records two JSON
+/// levels deeper, so a record set stays within the 600 levels of `limitJsonDepth`, and every
+/// recursive walk of a record is bounded (provisional, Annex C item 127).
+pub(super) const MAX_BOOLEAN_DEPTH: u32 = 256;
+
+/// A `difference` or `union`.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Boolean {
+    /// A `difference`; otherwise a `union`.
+    pub(super) difference: bool,
+    /// The graph slots of its operands, in `of` order.
+    pub(super) of: Vec<usize>,
+}
+
+/// What the ops of one entry hold at any depth, a non-shared `use` by `ref` followed to the
+/// entries it merges in: every case, every body and every op regardless of `when` and `emit`.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Holds {
+    /// A `mesh` op.
+    pub(super) mesh: bool,
+    /// A shared `use`.
+    pub(super) shared: bool,
+}
+
+impl Holds {
+    pub(super) fn add(&mut self, other: Holds) {
+        self.mesh |= other.mesh;
+        self.shared |= other.shared;
+    }
+}
+
+/// Booleans(d) of the definition whose ops are `graph` (`spec/limits.md`, The static recurrence):
+/// the most booleans one record nests, a composed operand counting as the `union` it stands for.
+/// `order` lists the slots of each entry with a boolean, each op after those it holds and names,
+/// `past` gives what a `use` that failed to load reached in the slot it left empty, and `reach`
+/// what the `use` in a slot reaches.
+pub(super) fn depth(
+    graph: &[impl GraphSlot],
+    order: &[usize],
+    past: impl Fn(usize) -> Option<u32>,
+    reach: impl Fn(usize, &Target) -> u32,
+) -> u32 {
+    let mut depth = vec![0u32; graph.len()];
+    for (slot, op) in graph.iter().enumerate() {
+        depth[slot] = match op.op().map(|op| &op.kind) {
+            Some(OpKind::Use { target, .. }) => reach(slot, target),
+            Some(_) => 0,
+            None => past(slot).unwrap_or(0),
+        };
+    }
+    for &slot in order {
+        let Some(op) = graph[slot].op() else { continue };
+        let most = |ops: &[usize]| ops.iter().map(|&o| depth[o]).max().unwrap_or(0);
+        depth[slot] = match &op.kind {
+            OpKind::Solid {
+                solid: Solid::Boolean(boolean),
+                ..
+            } => {
+                let operand = |&o: &usize| {
+                    let composed = match graph[o].op() {
+                        Some(op) => op.kind.expands(),
+                        None => past(o).is_some(),
+                    };
+                    depth[o].saturating_add(composed.into())
+                };
+                let most = boolean.of.iter().map(operand).max();
+                most.unwrap_or(0).saturating_add(1)
+            }
+            OpKind::Solid { .. } | OpKind::Use { .. } => continue,
+            OpKind::Group(ops) => most(ops),
+            OpKind::Repeat { body, .. } => most(body),
+            OpKind::Switch { cases, .. } => cases.values().map(|c| most(c)).max().unwrap_or(0),
+        };
+    }
+    depth.into_iter().max().unwrap_or(0)
+}
+
+/// Depth of booleans a `use` reaches at load: its definition's by `ref`, and none through a slot,
+/// whose candidate step 4 counts.
+pub(super) fn at_load(target: &Target) -> u32 {
+    match target {
+        Target::Ref(d) => d.boolean_depth,
+        Target::Slot(_) => 0,
+    }
+}
+
+/// Where an op stands: the op that holds it, and its scope. A scope is the ops of one
+/// representation entry, of one `repeat` body or of one `switch` case, those a `group` there
+/// holds included.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Place {
+    pub(super) holder: Option<usize>,
+    pub(super) scope: usize,
+}
+
+/// An op of an entry as the document writes it, whether or not it loaded.
+pub(super) struct Written<'v> {
+    pub(super) slot: usize,
+    pub(super) value: &'v Value,
+    /// Its path, kept for a `difference` or `union` only.
+    pub(super) path: Option<String>,
+}
+
+pub(super) fn is_boolean(op: &str) -> bool {
+    matches!(op, "difference" | "union")
+}
+
+fn string<'v>(v: &'v Value, member: &str) -> Option<&'v str> {
+    match v.get_member(member) {
+        Some(Value::String(s)) => Some(s),
+        _ => None,
+    }
+}
+
+/// The ops with `seed`, and every op that holds or names one of them, found upwards.
+fn above(mut seed: Vec<bool>, up: &[Vec<usize>]) -> Vec<bool> {
+    let mut stack: Vec<usize> = (0..seed.len()).filter(|&n| seed[n]).collect();
+    while let Some(n) = stack.pop() {
+        for &over in &up[n] {
+            if !std::mem::replace(&mut seed[over], true) {
+                stack.push(over);
+            }
+        }
+    }
+    seed
+}
+
+impl Loader<'_> {
+    /// What the op `written` in an entry with record-set key `key` holds itself: a `mesh`, a
+    /// shared `use`, or what a non-shared `use` by `ref` merges in.
+    fn holds(&self, written: &Written<'_>, key: Option<&str>) -> Holds {
+        let shared = written.value.get_member("shared") == Some(&Value::Bool(true));
+        match string(written.value, "op") {
+            Some("mesh") => Holds {
+                mesh: true,
+                shared: false,
+            },
+            Some("use") if shared => Holds {
+                mesh: false,
+                shared: true,
+            },
+            Some("use") => match self.graph[written.slot].as_ref().map(|op| &op.kind) {
+                Some(OpKind::Use {
+                    target: Target::Ref(def),
+                    ..
+                }) => key.and_then(|k| def.holds.get(k)).copied(),
+                _ => None,
+            }
+            .unwrap_or_default(),
+            _ => Holds::default(),
+        }
+    }
+
+    /// Resolves the `of` of every boolean among `ops`, the ops of one entry with record-set key
+    /// `key` in document order, whose graph slots start at `base`, marks the ops they name
+    /// consumed, and ranks every op.
+    pub(super) fn booleans(&mut self, base: usize, ops: &[Written<'_>], key: Option<&str>) {
+        let mut all = Holds::default();
+        let own: Vec<Holds> = ops.iter().map(|op| self.holds(op, key)).collect();
+        own.iter().for_each(|&h| all.add(h));
+        if let Some(key) = key {
+            self.holds.entry(key.to_string()).or_default().add(all);
+        }
+        if ops.iter().all(|op| op.path.is_none()) {
+            return;
+        }
+        let count = self.graph.len() - base;
+        // By slot from `base`: whether an op is a `difference`, the ops it holds, those its `of`
+        // names, and the ops that hold or name it.
+        let mut difference = vec![false; count];
+        let mut holds: Vec<Vec<usize>> = vec![Vec::new(); count];
+        let mut of: Vec<Vec<usize>> = vec![Vec::new(); count];
+        let mut up: Vec<Vec<usize>> = vec![Vec::new(); count];
+        let (mut mesh, mut shared) = (vec![false; count], vec![false; count]);
+        let mut paths: BTreeMap<usize, &str> = BTreeMap::new();
+        let mut ids: BTreeMap<(usize, &str), usize> = BTreeMap::new();
+        for (op, own) in ops.iter().zip(own) {
+            let n = op.slot - base;
+            (mesh[n], shared[n]) = (own.mesh, own.shared);
+            difference[n] = string(op.value, "op") == Some("difference");
+            let place = self.places[op.slot];
+            if let Some(holder) = place.holder {
+                holds[holder - base].push(n);
+                up[n].push(holder - base);
+            }
+            if let Some(id) = string(op.value, "id") {
+                // A second op with one id is an error of its own.
+                ids.entry((place.scope, id)).or_insert(n);
+            }
+            if let Some(path) = &op.path {
+                paths.insert(n, path);
+            }
+        }
+        for op in ops {
+            let n = op.slot - base;
+            let (Some(path), Some(Value::Array(list))) = (paths.get(&n), op.value.get_member("of"))
+            else {
+                continue;
+            };
+            let scope = self.places[op.slot].scope;
+            let mut unknown = None;
+            let mut seen = BTreeSet::new();
+            let mut twice = None;
+            for id in list {
+                // An item that is not an id is reported where the op loads.
+                let Value::String(id) = id else { continue };
+                match ids.get(&(scope, id.as_str())) {
+                    Some(_) if !seen.insert(id.as_str()) => {
+                        twice.get_or_insert(id);
+                    }
+                    Some(&operand) => {
+                        of[n].push(operand);
+                        up[operand].push(n);
+                    }
+                    None => {
+                        unknown.get_or_insert(id);
+                    }
+                }
+            }
+            // One error for each `of`, however many of its ids break a rule.
+            let message = match (unknown, twice) {
+                (Some(id), _) => format!("{id:?} names no op of this entry in the boolean's scope"),
+                (None, Some(id)) => format!("{id:?} is named twice"),
+                (None, None) => continue,
+            };
+            self.report(invalid(&format!("{path}/of"), message));
+        }
+        let (meshed, shares) = (above(mesh, &up), above(shared, &up));
+        for (&n, path) in &paths {
+            let any = |held: &[bool]| of[n].iter().any(|&o| held[o]);
+            if difference[n] && any(&meshed) {
+                let what = "a supplied mesh in an operand of a difference";
+                self.report(invalid(&format!("{path}/of"), what));
+            }
+            if any(&shares) {
+                let what = "a shared use in an operand (Annex C item 128)";
+                self.report(invalid(&format!("{path}/of"), what));
+            }
+        }
+        // Depth first in document order, each op after those it holds and names. A reference that
+        // returns to an op of the chain closes a cycle, reported at the last `of` on it.
+        let mut state = vec![0u8; count];
+        for root in ops.iter().map(|op| op.slot - base) {
+            if state[root] != 0 {
+                continue;
+            }
+            state[root] = 1;
+            let mut chain = vec![(root, 0)];
+            while let Some((n, next)) = chain.last_mut() {
+                let n = *n;
+                let edge = match holds[n].get(*next) {
+                    Some(&held) => Some(held),
+                    None => of[n].get(*next - holds[n].len()).copied(),
+                };
+                *next += 1;
+                match edge {
+                    Some(to) if state[to] == 0 => {
+                        state[to] = 1;
+                        chain.push((to, 0));
+                    }
+                    Some(to) if state[to] == 1 => {
+                        // An op stands in one place, so a cycle takes at least one `of`.
+                        let last = chain.iter().rev().map(|(n, _)| *n);
+                        if let Some(n) = last.into_iter().find(|n| paths.contains_key(n)) {
+                            let path = format!("{}/of", paths[&n]);
+                            self.report(invalid(&path, "a cycle of op references"));
+                        }
+                    }
+                    Some(_) => {}
+                    None => {
+                        state[n] = 2;
+                        if let Some(op) = &mut self.graph[base + n] {
+                            op.rank = self.ranked.len();
+                        }
+                        self.ranked.push(base + n);
+                        chain.pop();
+                    }
+                }
+            }
+        }
+        for (n, operands) in of.into_iter().enumerate() {
+            for &o in &operands {
+                if let Some(op) = &mut self.graph[base + o] {
+                    op.fate = Fate::Consumed;
+                }
+            }
+            if let Some(OpKind::Solid {
+                solid: Solid::Boolean(boolean),
+                ..
+            }) = self.graph[base + n].as_mut().map(|op| &mut op.kind)
+            {
+                boolean.of = operands.into_iter().map(|o| base + o).collect();
+            }
+        }
+    }
+
+    /// The `of` of a `difference` or `union` as written: a list of op ids, not empty. The ids are
+    /// resolved by [`Loader::booleans`] once the entry has loaded.
+    pub(super) fn boolean(
+        &mut self,
+        name: &str,
+        of: Option<&Value>,
+        path: &str,
+    ) -> Option<Boolean> {
+        match of {
+            Some(Value::Array(ids)) if ids.is_empty() => {
+                self.report(invalid(path, "an empty of (O2)"));
+                None
+            }
+            Some(Value::Array(ids)) => {
+                let mut ok = true;
+                for (i, id) in ids.iter().enumerate() {
+                    if !matches!(id, Value::String(id) if is_id(id)) {
+                        self.report(invalid(&format!("{path}/{i}"), "not an op id"));
+                        ok = false;
+                    }
+                }
+                ok.then(|| Boolean {
+                    difference: name == "difference",
+                    ..Boolean::default()
+                })
+            }
+            _ => {
+                self.report(invalid(path, "missing or not an array"));
+                None
+            }
+        }
+    }
+}

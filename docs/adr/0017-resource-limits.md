@@ -83,6 +83,10 @@ the total, each path at most 4,096 characters
 that copies a name was tried and dropped: every new copy needed its own charge. The memory
 [watchdog](../../spec/limits.md#watchdogs-and-per-file-limits) covers what the limits leave open.
 
+Provisional, 2026-12-22, for the maintainer to rule: booleans nest at most 256 deep
+(`limitBooleanDepth`, item 127), and `limitRecords` counts every record a boolean holds, each copy
+before it is made (item 125).
+
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked
 body with a diagnostic. Two mechanisms are distinct: **preflight ceilings** reject input from
@@ -119,4 +123,4 @@ Related: [0003](0003-expression-language-units-and-geometric-types.md),
 [0010](0010-composition-iteration-and-generated-identity.md),
 [0011](0011-versioning-distribution-and-resolution.md),
 [spec sketch](../spec-sketch.md#evaluation-and-errors), [Expression and structure
-limits](../../spec/limits.md) (decisions L1 to L7, Annex C items 111 to 115, 122 and 123).
+limits](../../spec/limits.md) (decisions L1 to L7, Annex C items 111 to 115, 122, 123, 125 and 127).

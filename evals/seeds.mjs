@@ -217,10 +217,10 @@ export const UNSEEDED = {
   'release 1.1 or later': ['contextField', 'contextUnbound', 'limitListLength'],
   'raised by a file, a node or a value given to an instance, not by a definition': [
     'limitFileBytes', 'limitEmbedded', 'limitMesh', 'limitStructure', 'inheritsConflict', 'nullValue', 'typeOverride', 'missingMaterial',
-    'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'slotCycle', 'slotClass', 'slotRequires', 'slotBound', 'childValue',
+    'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'slotCycle', 'sharedOperand', 'slotClass', 'slotRequires', 'slotBound', 'childValue',
   ],
   'needs the difference op or a kernel, which this evaluator does not cover': ['meshDifference', 'kernelBoolean'],
-  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitUseDepth', 'limitUseCount'],
+  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitUseDepth', 'limitUseCount', 'limitBooleanDepth'],
   'no failure of the document': ['unsupported', 'stale', 'checkFailed'],
 };
 

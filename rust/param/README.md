@@ -39,7 +39,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance
   entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among them, each profile with a
   frame of its own in its plane if it has an `at`, composed through `group`, `switch` and
-  `repeat`, block envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
+  `repeat`, `difference` and `union` of these solids, block envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
   packages. Inline and pinned lookup tables share a per-instance lookup budget. Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
@@ -80,9 +80,14 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   edge, each child's outputDigest and node path), places the points through the record frames and
   rounds them. A `BakedChild` keeps its mesh packed: `write_attributes` streams its attributes as
   RFC 8785 text, and `to_attributes` builds them as `jcs::Value`s, which take several times the
-  memory. A supplied mesh is placed and rounded the same way. The `kernel::Kernel` it takes is for
-  booleans, which are not evaluated yet, so nothing calls it. `Evaluation::derived` writes the
-  derived record, with the evaluated ports.
+  memory. A supplied mesh is placed and rounded the same way. A `difference` or `union` loads and
+  evaluates to its record, which holds the records of its operands; baking one gives
+  `BakeError::Unsupported`, so nothing calls the `kernel::Kernel` that `Evaluation::bake` takes for
+  booleans. An operand that is a `group`, `switch`, `repeat` or non-shared `use` enters as the
+  `union` of its records, or as the one record it has. Booleans nest at most 256 deep
+  (`limitBooleanDepth`). A shared `use` in an operand is a load error, and `sharedOperand` in
+  evaluation when only a slot value brings it. These rules are provisional (Annex C items 124 to
+  131). `Evaluation::derived` writes the derived record, with the evaluated ports.
 - `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
   bindings and `@ifc-lite/wasm` both expose. `Document::load` takes a definition document as JSON
   text in source form (`=` expression text, lowered by position) or canonical form, and fails
@@ -117,6 +122,11 @@ allocate;
 `tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind
 revolves closed and outward, in a frame of its own too, and pins the elbow's outputDigest under
 the pinned trig on every CI target;
+`tests/boolean.rs` checks the records of a `difference` or `union` whose operands expand other ops
+or stand under a use site, booleans nested to the limit, what `limitRecords` counts, and that a
+boolean does not bake;
+`tests/live_records.rs` reads the process's peak memory, on Linux only, to check that booleans hold
+no copy of an operand that `limitRecords` does not count;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner

@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { bake as place, block as blockMesh, extrude, revolve } from './geometry.mjs';
 import * as trig from './trig.mjs';
-import { EvaluationError, evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
+import { consumedIds, EvaluationError, evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The numbers of limits.md ----
 
@@ -151,6 +151,16 @@ const costing = (n) => {
   const b = Math.floor((n - 3 - cost(1)) / each) + 1;
   filled(b, n - cost(b));
 };
+// n iterations that hold 10 records each and draw none: three blocks, the union that stands for their
+// group, a union that takes it, a second that takes a copy of its 4, and no record for the empty
+// difference that names both. Then m blocks.
+define('held', [
+  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 10_000, body: [
+    { op: 'difference', id: 'd', of: ['none', 'u', 'v'] }, { ...block('none'), when: '= false' },
+    { op: 'union', id: 'u', of: ['g'] }, { op: 'union', id: 'v', of: ['g'] }, { op: 'group', id: 'g', ops: [block('a'), block('b'), block('c')] },
+  ] },
+  { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: block('e') },
+], { inputs: counters('n', 'm') });
 // Three checks: one that looks up 10,000 units, one that fails, and one that looks up again.
 const found = { expr: `= lookup(t, ["${PROBE}"], "v", "exact") == 1`, severity: 'error', message: { en: 'found' } };
 define('checked', [block('a')], {
@@ -250,6 +260,8 @@ metered('cost', 1, 'slot-cost', 'holder', { s: ref(`cost-${left}`) }, { s: ref(`
 // outside the BMP: the length is in code points.
 const held = (n) => ({ s: { ...ref('reads'), values: { s: '\u{1f600}' + 'a'.repeat(n - 1) } } });
 boundary('slot-string', 'holder', held(LIMIT_STRING), held(LIMIT_STRING + 1), 'limitString');
+// The same for records that only booleans hold.
+metered('records', 1, 'held-records', 'held', { n: 10_000 }, { n: 10_000, m: 1 });
 
 const FIELDS = {
   format: 'ifcx-param-file-limit-vectors/1',
@@ -285,10 +297,10 @@ function nodes(x) {
 // Cost(o) and Cost(d) of the static recurrence, every op weighing 1; `slots` maps a slot input to
 // its candidate, and a slot without one counts as at load.
 function costOf(op, slots) {
-  const { ops, body, profile, key, ...own } = op;
+  const { ops, body, profile, key, of, ...own } = op;
   const [leaf, swept] = [() => 0, () => costOf(profile, slots)];
-  const inner = { block: leaf, polygon: leaf, rectangleHollow: leaf, extrude: swept, revolve: swept,
-    group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * (nodes(key ?? null) + costOf(body, slots)),
+  const inner = { block: leaf, polygon: leaf, rectangleHollow: leaf, difference: leaf, union: leaf, extrude: swept, revolve: swept,
+    group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * (nodes(key ?? null) + [].concat(body).reduce((s, o) => s + costOf(o, slots), 0)),
     use: () => { const d = reached(op, slots); return d ? costOfDefinition(d, {}) : 0; } }[op.op] ?? unknown(op.op);
   return 1 + nodes(own) + inner();
 }
@@ -300,12 +312,12 @@ function reached(op, slots) { return docs[op.ref?.definition ?? slots[op.slot]?.
 // Uses(d) and Depth(d) over the same ops.
 const usesOf = (op, slots) => {
   if (op.op === 'use') { const d = reached(op, slots); return d ? 1 + usesOfDefinition(d, {}) : 0; }
-  return (op.max ?? 1) * [...(op.ops ?? []), ...(op.body ? [op.body] : [])].reduce((s, o) => s + usesOf(o, slots), 0);
+  return (op.max ?? 1) * [...(op.ops ?? []), ...[].concat(op.body ?? [])].reduce((s, o) => s + usesOf(o, slots), 0);
 };
 const usesOfDefinition = (d, slots) => d.representations[0].ops.reduce((s, o) => s + usesOf(o, slots), 0);
 const depthOf = (op, slots) => {
   if (op.op === 'use') { const d = reached(op, slots); return d ? 1 + depthOfDefinition(d, {}) : 0; }
-  return Math.max(0, ...[...(op.ops ?? []), ...(op.body ? [op.body] : [])].map((o) => depthOf(o, slots)));
+  return Math.max(0, ...[...(op.ops ?? []), ...[].concat(op.body ?? [])].map((o) => depthOf(o, slots)));
 };
 const depthOfDefinition = (d, slots) => Math.max(0, ...d.representations[0].ops.map((o) => depthOf(o, slots)));
 
@@ -328,6 +340,33 @@ function* chargesOf(n, d, ev) {
 
 // The mesh of each solid op, from its evaluated members.
 const SOLIDS = { block: blockMesh, extrude, revolve };
+// The records the booleans of one `of` scope add once its ops have evaluated (limits.md, Counting
+// records). `nodes` holds {op, named, kids} by id for each op of the scope whose `when` holds; `size`
+// is the records an op gives in all, those it holds included, and `taken` whether a boolean has it.
+function* assemble(nodes) {
+  const settle = function* (node) {
+    if (node.size !== undefined) return node.size;
+    const { op, named, kids } = node;
+    node.size = 1;
+    if (op.op === 'group') {
+      let [records, size] = [0, 0];
+      for (const kid of kids) if (!kid.named) { const n = yield* settle(kid); size += n; records += n ? (kid.op.op === 'group' ? kid.records : 1) : 0; }
+      node.records = records;
+      if (named && records > 1) { yield ['records', 1]; size += 1; }
+      node.size = size;
+    } else if (op.of) {
+      const operands = [];
+      for (const id of op.of) operands.push(nodes.has(id) && (yield* settle(nodes.get(id))) ? nodes.get(id) : null);
+      const full = operands.filter(Boolean);
+      if (!full.length || (op.op === 'difference' && !operands[0])) { node.size = 0; return 0; }
+      if (!named) unknown('a drawn boolean, which does not bake yet');
+      for (const o of full) { if (o.taken) yield ['records', o.size]; o.taken = true; node.size += o.size; }
+      yield ['records', 1];
+    } else if (op.op !== 'block') unknown(`${op.op} beside a boolean`);
+    return node.size;
+  };
+  for (const node of nodes.values()) yield* settle(node);
+}
 // Steps 5 and 6 of a definition: the charges as they come, and into `out` each of its solids and,
 // in `children`, the same of each shared child. A failed check ends them.
 // With `placed`, a shared placement that reads the same as one before it is made but charges none of
@@ -342,11 +381,27 @@ function* expand(d, values, out, placed) {
     return got;
   };
   for (const id of Object.keys(d.checks ?? {}).sort()) if (!(yield* read(d.checks[id].expr))) yield ['check', 1];
-  const run = function* (op) {
+  const consumed = consumedIds(d.representations);
+  // The ops of one `of` scope. An op in a named group is held with it.
+  const scope = function* (ops) {
+    const nodes = new Map();
+    for (const op of ops) yield* run(op, nodes, null);
+    if ([...nodes.values()].some(({ op }) => op.of)) yield* assemble(nodes);
+  };
+  const run = function* (op, nodes, around) {
     if (op.when !== undefined && !(yield* read(op.when))) return;
-    if (Object.hasOwn(SOLIDS, op.op)) { out.solids.push(yield* evaluated(op)); yield ['records', 1]; }
-    else if (op.op === 'group') for (const o of op.ops) yield* run(o);
-    else if (op.op === 'repeat') { const n = yield* read(op.count); for (let i = 0; i < n; i++) yield* run(op.body); }
+    const node = { op, named: consumed.has(op.id), kids: [] };
+    node.held = node.named || !!around?.held;
+    nodes.set(op.id, node);
+    around?.kids.push(node);
+    if (Object.hasOwn(SOLIDS, op.op)) {
+      const solid = yield* evaluated(op);
+      yield ['records', 1];
+      if (!node.held) out.solids.push(solid);
+    } else if (op.of) return;
+    else if (op.op === 'group') for (const o of op.ops) yield* run(o, nodes, node);
+    else if (node.held) unknown(`${op.op} in an operand`);
+    else if (op.op === 'repeat') { const n = yield* read(op.count); for (let i = 0; i < n; i++) yield* scope([].concat(op.body)); }
     else if (op.op === 'use') {
       const { definition, values: set } = op.ref ?? values[op.slot];
       const bound = { ...set };
@@ -362,7 +417,7 @@ function* expand(d, values, out, placed) {
       yield* inner;
     } else unknown(op.op);
   };
-  for (const op of d.representations[0].ops) yield* run(op);
+  yield* scope(d.representations[0].ops);
 }
 // Step 7: the parent's meshes, then each shared child's. No op above has a material, so an
 // instance has one baked node, whose stored mesh grows by each mesh in turn.

@@ -4,14 +4,14 @@
 
 // Reference computation for spec/hashes-records.md: the procedural records of one evaluation,
 // the material partition into baked children, and the body key preimage. It covers the ops the
-// worked examples use (block, extrude, revolve, group, the profiles, block envelopes) and throws
-// on any other, so a vector can never rest on a rule this file does not implement.
+// worked examples use (block, extrude, revolve, difference, union, group, switch, repeat, the
+// profiles, block envelopes) and throws on any other, so a vector can never rest on a rule this file does not implement.
 
 import { isDeepStrictEqual } from 'node:util';
-import { evaluator, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
+import { evaluator, consumedIds, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
 import { profileLoops, profileFrame } from './geometry.mjs';
 
-const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve' };
+const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve', difference: 'boolean', union: 'boolean' };
 const PROFILES = {
   rectangle: ['x', 'y'], rectangleHollow: ['x', 'y', 'wall'], circle: ['radius'], circleHollow: ['radius', 'wall'],
 };
@@ -58,42 +58,88 @@ function materialAndPart(op, values, doc) {
   return out;
 }
 
-// Records of one solid op with the frames that enclose it, innermost first.
+// The record of one solid op with the frames that enclose it, innermost first; a boolean's without
+// its operands.
 function solidRecord(op, path, frames, ev, values, doc) {
   const kind = SOLID_RECORDS[op.op];
   if (!kind) throw new Error(`no record for op ${op.op}`);
   const r = { record: kind, path, frames: withAt(op, frames, ev) };
-  if (op.op === 'block') r.block = { x: ev(op.x), y: ev(op.y), z: ev(op.z) };
+  if (kind === 'boolean') r.operation = op.op;
+  else if (op.op === 'block') r.block = { x: ev(op.x), y: ev(op.y), z: ev(op.z) };
   else if (op.op === 'extrude') { r.profile = profileRecord(op.profile, ev); r.depth = ev(op.depth); }
   else { r.profile = profileRecord(op.profile, ev); r.angle = ev(op.angle); }
   return { ...r, ...materialAndPart(op, values, doc) };
 }
 
-function walk(ops, base, frames, ev, values, doc, out) {
-  ops.forEach((op, i) => {
-    const path = `${base}/${i}`;
-    if (op.when !== undefined && ev(op.when) !== true) return;
-    if (op.emit === false) return;
-    if (op.op === 'group') {
-      walk(op.ops, `${path}/ops`, withAt(op, frames, ev), ev, values, doc, out);
-      return;
+// What evaluating `ops`, a list of [op, path], reaches, as a tree: for each op whose `when` holds,
+// {op, scope} with its `record`, or for an op that expands others the `frames` it puts its ops in and
+// their nodes `kids`. `scope` maps the ids an `of` there can name to their nodes: one map per entry,
+// per `switch` case taken and per `repeat` iteration (O2).
+function walk(ops, { frames, ev, evWith, locals, scope }, doc, values) {
+  const nodes = [];
+  for (const [op, path] of ops) {
+    if (op.when !== undefined && ev(op.when) !== true) continue;
+    const node = { op, path: `#${path}`, scope };
+    // The nodes of a member, one op or a list, inside this op's frame.
+    const inside = (x, p, more = {}) => walk(Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]],
+      { frames: node.frames, ev, evWith, locals, scope, ...more }, doc, values);
+    if (['group', 'switch', 'repeat'].includes(op.op)) {
+      node.frames = withAt(op, frames, ev); node.kids = [];
     }
-    out.push(solidRecord(op, `#${path}`, frames, ev, values, doc));
-  });
+    if (op.op === 'group') node.kids = inside(op.ops, `${path}/ops`);
+    else if (op.op === 'switch') {
+      const on = ev(op.on);
+      if (Object.hasOwn(op.cases, on)) node.kids = inside(op.cases[on], `${path}/cases/${pointer(on)}`, { scope: new Map() });
+    } else if (op.op === 'repeat') {
+      const count = ev(op.count);
+      if (!(count >= 0 && count <= op.max)) throw new Error('repeatCount');
+      for (let i = 0; i < count; i++) {
+        const bound = { ...locals, [op.index]: i };
+        node.kids.push(...inside(op.body, `${path}/body`, { scope: new Map(), locals: bound, ev: (n) => evWith(bound, n) }));
+      }
+    } else node.record = solidRecord(op, node.path, frames, ev, values, doc);
+    if (op.id !== undefined) scope.set(op.id, node);
+    nodes.push(node);
+  }
+  return nodes;
+}
+
+// The records `nodes` draw where they stand: none of an op that an `of` names or whose `emit` is
+// false, nor of what it expands (Annex C items 4 and 126).
+const drawn = (nodes, consumed) => nodes.filter(({ op }) => op.emit !== false && !consumed.has(op.id)).flatMap((n) => records(n, consumed));
+
+// The records an op gives, whatever its `emit`: those its ops draw, or its own. A boolean's `operands`
+// are what the ops `of` names give, in that order, an empty one left out; a `difference` whose first
+// operand is empty, and a `union` of none, give none (O6).
+function records({ op, record, scope, kids }, consumed) {
+  if (kids) return drawn(kids, consumed);
+  if (record.record !== 'boolean') return [record];
+  const operands = op.of.map((id) => (scope.has(id) ? operand(scope.get(id), consumed) : null));
+  if (operands.every((r) => r === null) || (op.op === 'difference' && operands[0] === null)) return [];
+  return [{ ...record, operands: operands.filter((r) => r !== null) }];
+}
+
+// The one record an op is as an operand, or null when it is empty: of two or more records, which only
+// an op that expands others gives, their union, at that op and in its frames (Annex C item 124).
+function operand(node, consumed) {
+  const given = records(node, consumed);
+  if (given.length < 2) return given[0] ?? null;
+  return { record: 'boolean', path: node.path, frames: node.frames, operation: 'union', operands: given };
 }
 
 // The records of one evaluation: representation entries in the effective profile, merged by
 // identifier and view in list order, then the envelopes when the profile includes Clearance.
 export function emitRecords(doc, values, profile, packages = {}) {
-  const { ev } = evaluator(doc, values, packages);
+  const { ev, evWith } = evaluator(doc, values, packages);
+  const consumed = consumedIds(doc.representations);
   const eff = effectiveProfile(doc, profile).representations;
   const representations = {};
   (doc.representations || []).forEach((entry, i) => {
     if (!eff.includes(entry.identifier)) return;
     if (entry.when !== undefined && ev(entry.when) !== true) return;
     const key = entry.targetView === undefined ? entry.identifier : `${entry.identifier}@${entry.targetView}`;
-    const list = [];
-    walk(entry.ops, `/representations/${i}/ops`, [], ev, values, doc, list);
+    const ops = entry.ops.map((op, j) => [op, `/representations/${i}/ops/${j}`]);
+    const list = drawn(walk(ops, { frames: [], ev, evWith, locals: {}, scope: new Map() }, doc, values), consumed);
     if (list.length) (representations[key] ??= []).push(...list);
   });
   const set = { representations };
