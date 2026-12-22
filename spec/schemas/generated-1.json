@@ -43,6 +43,33 @@
         "quantityKind": "Thermodynamic temperature"
       }
     },
+    "dimensionless": {
+      "value": {
+        "dataType": "Real"
+      }
+    },
+    "pressure": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Pressure"
+      }
+    },
+    "time": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Time"
+      }
+    },
+    "volumetricFlow": {
+      "value": {
+        "dataType": "Real"
+      }
+    },
+    "voltage": {
+      "value": {
+        "dataType": "Real"
+      }
+    },
     "integer": {
       "value": {
         "dataType": "Integer"

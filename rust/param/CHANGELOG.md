@@ -18,11 +18,15 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `document`: `digest` hashes the canonical text as it is written and no longer holds it.
 - **Breaking:** `kernel`: `block`, `extrude` and `revolve` bake the crate's own mesh rules, and the
   `Kernel` trait serves booleans only: `difference(first, others)` and `union(operands)`, with no
-  default bodies (ruled 2026-12-21, ADR 0005). Every baked mesh and digest is the
-  same.
+  default bodies (ruled 2026-12-21, ADR 0005). Every baked mesh and digest is the same.
 - **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
   `BakeError::marker` writes that code for it, where it gave `None`.
 - **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
+- `conformance`: `limits.json` runs 73/73 and `file-limits.json` 46/46, with new cases for
+  `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, both numbers of
+  `limitOutput`, `limitUseDepth`, `limitUseCount` and `limitCost` in step 4, and `limitString` on a
+  string read from an input, a slot value or a `lookup`. A `Limits` case may have a `part`.
+- `definition`: a data package nested deeper than 600 is the load error `limitJsonDepth`, not `load`.
 - `definition`: a `difference` or `union` loads and evaluates to its procedural record, which holds
   the records of the ops its `of` names (`spec/ops.md`, `spec/hashes-records.md`). It was
   `LoadError::Unsupported`. An operand that is a `group`, `switch`, `repeat` or non-shared `use`
@@ -43,6 +47,17 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   into a `difference` is `meshDifference`, which `Document::flex` and `Document::run_case` report too.
 - `definition`: the operands of booleans and all the kernel returns count against `limitOutput`, and
   `Evaluation::exceeds_output_vertices` counts the operands.
+- `expr`, `definition`: five more value types for inputs, derived values and table columns:
+  `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`
+  (`spec/types-numerics.md`, Units of an input's literals). No digest of an existing definition
+  changes.
+- `expr`: the unit `1` of a dimensionless literal, `{"q": "0.35", "u": "1"}`, as a whole `u` or
+  `displayUnit` only. A bare number for a dimensionless input's literal is a load error.
+- `expr`: an input's literals of volumetric flow take `m3/s`, `m3/h` or `l/s`. The step test adds
+  bases and steps in these units exactly.
+- `definition`: `IfcTendon` `FrictionCoefficient` and `PreStress` are settable. A
+  `FrictionCoefficient` outside 0..1 is `ifcBound`, a load error as a literal and an evaluation
+  error when computed (`spec/settable-attributes.md`, decision 4).
 
 ## 0.4.0 (2026-12-18)
 

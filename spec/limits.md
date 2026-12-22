@@ -197,8 +197,8 @@ node's other attributes do not count. The first test that fails decides. A mesh 
 the per-file vertices and `limitOutput`, in vertices or in bytes, stops the evaluation of the file
 and leaves its instance pending. One that exceeds `limitOutput` alone fails its instance, whose later
 meshes are not counted. A mesh whose points [Solids](ops.md#solids-1) fixes needs no kernel, so no
-kernel failure changes its count. The mesh of a boolean is counted
-when the kernel returns it, and an empty one counts nothing.
+kernel failure changes its count. The mesh of a boolean is counted when the kernel returns it, and an
+empty one counts nothing.
 
 Provisional, until the maintainer rules (Annex C item 133): what a boolean makes on the way to its
 result counts too, so these limits bound the meshes that are alive at once and what all the kernel
@@ -341,8 +341,10 @@ check. Document cases are load vectors; the example tools do not evaluate them. 
 checked against the limits those tools do not enforce, `limitCost` among them; the `cost-*` cases
 recount by the recurrence with the provisional weights above.
 
-The file holds `format`, `description`, `limits` (each tested code to its number) and `cases`. A case has an
-`id`, the `code` it tests, the `count` it reaches under that code's rule, and one of:
+The file holds `format`, `description`, `limits` (each tested code to its number, and
+`limitTable.cells` to the second number of `limitTable`) and `cases`. A case has an
+`id`, the `code` it tests, the `count` it reaches under that code's rule, `part: "cells"` when that
+is the count of the second number, and one of:
 
 * `text` or `value`: an expression, with an optional `scope`, evaluated as the
   [numeric vectors](types-numerics.md#vectors) evaluate one, in a position that imposes no type;
@@ -366,19 +368,24 @@ The `name-*` cases hold a name of 256 and of 257 characters. Those whose name ne
 identifier start it with `😀`, so that a count of UTF-16 code units refuses the first.
 `name-unknown-256` is an unknown member, which breaks another rule: its outcome is `{kind}` alone.
 
+The rows of the `table-cells` cases are empty: `limitTable` counts rows times columns, whichever
+cells a row leaves out. The tables have 10,000 rows of 100 columns and 9,901 rows of 101. The
+`string-input`, `string-default` and `string-lookup` cases read a string from an input's stored
+value, from its default and from a table cell; each starts with `😀`, as the names do.
+
 The `boolean-depth` cases chain unions; `boolean-depth-groups` nests half as many, each over a
 `group` that counts one more; `boolean-depth-use` has a `union` of a `use`.
 
-No vectors exist yet for the limits below; their cases follow in M1a unless the item says otherwise:
+The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords` and
+`limitOutput`, which trip while an instance evaluates or bakes, of `limitUseDepth`,
+`limitUseCount` and `limitCost` in step 4, and of `limitString` on a string read from a slot value.
+No boundary vectors exist yet for:
 
-* the intake limits, which need a vector format for IFCX files, and some of whose cases are files of hundreds of megabytes;
-* `limitTable` cells, whose smallest case is a table of over 6 MB;
-* `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry; the
-  [file vectors](#file-vectors) hold two `limitOutput` cases on bytes and two `limitRecords` cases on
-  records held as operands;
-* `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins;
-* `limitString` on strings read from inputs, slot values and `lookup`, which the example tools do
-  not yet enforce.
+* the intake limits, which need a vector format for IFCX files, and some of whose cases are files of
+  hundreds of megabytes; they follow in M1a;
+* `limitName`, `limitJsonDepth` and `limitTable` on a data package, since no format here carries a
+  package; they follow in M1b;
+* `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:
 
@@ -390,7 +397,8 @@ node tools/limits.mjs --write   # regenerates vectors/limits.json
 ## File vectors
 
 [vectors/file-limits.json](vectors/file-limits.json) holds the vectors of the
-[per-file limits](#watchdogs-and-per-file-limits), in strict JSON with one definition and one case
+[per-file limits](#watchdogs-and-per-file-limits) and of the per-instance limits that need an
+instance to trip, in strict JSON with one definition and one case
 per line. The file holds `format`, `description`, `limits` (each per-file limit's number in the
 table: `instances`, `vertices`, `cost` and `lookup`), `definitions`, a map from `<id>@<version>` to
 source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in the
@@ -407,9 +415,28 @@ source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in t
   generated children included; `failed` with the `code`, which a failed check has not; or `pending`.
 
 `tools/file-limits.mjs` generates the file. In CI it checks that the file is what it generates and
-counts each case again: it walks the ops with the example tools' evaluator and the block mesh of
+counts each case again: it walks the ops with the example tools' evaluator and the meshes of
 `tools/geometry.mjs`, and reads the limits from the tables above. Each per-file limit has a case at
-its total and one past it. The `bytes-*` cases rest on the provisional
+its total and one past it.
+
+The `*-at-instance-limit` and `*-past-instance-limit` cases hold one instance at a per-instance limit
+and one past it by the least a charge can add, which fails alone: the instance after it evaluates.
+They are:
+
+* `list-bytes`, `records`, `vertices` and `bytes`: `limitListBytes`, `limitRecords` and the two
+  numbers of `limitOutput`. The least is a list of one element (8 bytes), a record, a vertex and a
+  byte;
+* `held-records`: `limitRecords` on records that booleans hold as operands and none draws;
+* `slot-use-depth`, `slot-use-count` and `slot-cost`: `limitUseDepth`, `limitUseCount` and
+  `limitCost` in step 4. The candidate in the slot loads on its own, and its use passes the limit;
+* `slot-string`: `limitString` on a string read from a slot value, one character longer;
+* `shared-lookup`, `shared-list-bytes` and `shared-records`: the count spread over two placements of
+  a shared child that read the same. In the last two the parent makes the last charge. An evaluator
+  that reuses the second placement and does not charge it misses the limit, and the check of the
+  file runs such an evaluator to show that the case past the limit catches it. `shared-lookup` passes
+  its limit by one lookup in each placement.
+
+The `bytes-*` cases rest on the provisional
 [count of a mesh](#counting-a-mesh), and the `held-records-*` cases on the provisional
 [count of records](#counting-records); no case rests on another provisional point or covers a flex
 case or a supplied mesh.

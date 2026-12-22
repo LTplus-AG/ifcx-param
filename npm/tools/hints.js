@@ -8,7 +8,7 @@
 
 /** The id grammar (spec sketch, Definition documents). */
 const ID = 'An id is a letter, then letters, digits or _ (`frameWidth`, not `frame-width`), and not `true` or `false`.';
-const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text.';
+const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text. A dimensionless one has the unit 1: {"q": "0.35", "u": "1"}.';
 const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
 const PIN = 'Compute the digest with param_pin and put the pinned document in the bundle.';
 
@@ -20,7 +20,7 @@ const LOAD_AT = [
   ['/inputs/*/step', `${LITERAL} A step is positive.`],
   ['/inputs/*/allowed/**', `${LITERAL} Only a length input takes allowed, and no value twice.`],
   ['/inputs/*/steps/**', `${LITERAL} Each segment is {"range": [low, high], "step": ...}, in ascending order, on a length input.`],
-  ['/inputs/*/type', 'A type is a quantity such as "length" or "angle", "integer", "boolean", "string", "material", {"enum": "<name>"} or a slot.'],
+  ['/inputs/*/type', 'A type is a quantity ("length", "angle", "area", "volume", "mass", "power", "temperatureDifference", "pressure", "time", "volumetricFlow", "voltage" or "dimensionless"), "integer", "boolean", "string", "material", {"enum": "<name>"} or a slot.'],
   ['/inputs/*', `An input needs a type, and a default unless it is optional. ${ID}`],
   ['/derived/*/expr', EXPRESSION],
   ['/derived/*', `A derived value is {"type", "expr"}. ${ID}`],

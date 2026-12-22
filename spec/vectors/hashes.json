@@ -3485,6 +3485,350 @@
       },
       "bytes": "{\"class\":\"IfcDiscreteAccessory\",\"form\":\"canonical\",\"id\":\"example.org/test/handle-pair\",\"inputs\":{\"spare\":{\"default\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[-0.1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"left\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[0.1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"right\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle\"}},{\"id\":\"extra\",\"op\":\"use\",\"slot\":\"spare\"}]}]}",
       "digest": "sha256-78d8a22ff19dc8549409a7f661ea6d66ab88318e88ceb3a0a852effed33705b4"
+    },
+    {
+      "name": "an input of each value type of Annex C item 65",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/value-types",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "ratio": {
+            "type": "dimensionless",
+            "default": {
+              "q": "0.35",
+              "u": "1"
+            },
+            "displayUnit": "1"
+          },
+          "drop": {
+            "type": "pressure",
+            "default": {
+              "q": "0.25",
+              "u": "bar"
+            },
+            "displayUnit": "kPa"
+          },
+          "delay": {
+            "type": "time",
+            "default": {
+              "q": "1.5",
+              "u": "min"
+            }
+          },
+          "flow": {
+            "type": "volumetricFlow",
+            "default": {
+              "q": "1.1",
+              "u": "m3/h"
+            },
+            "range": [
+              {
+                "q": "0",
+                "u": "l/s"
+              },
+              {
+                "q": "1",
+                "u": "m3/s"
+              }
+            ]
+          },
+          "supply": {
+            "type": "voltage",
+            "default": {
+              "q": "230",
+              "u": "V"
+            }
+          }
+        },
+        "derived": {
+          "half": {
+            "type": "dimensionless",
+            "expr": {
+              "op": "/",
+              "args": [
+                {
+                  "op": "ref",
+                  "args": ["ratio"]
+                },
+                {
+                  "op": "lit",
+                  "args": [2]
+                }
+              ]
+            }
+          },
+          "heat": {
+            "type": "power",
+            "expr": {
+              "op": "*",
+              "args": [
+                {
+                  "op": "ref",
+                  "args": ["flow"]
+                },
+                {
+                  "op": "ref",
+                  "args": ["drop"]
+                }
+              ]
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/value-types",
+        "language": "ifcx-param/1.0",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "ratio": {
+            "type": "dimensionless",
+            "default": {
+              "q": "0.35",
+              "u": "1"
+            }
+          },
+          "drop": {
+            "type": "pressure",
+            "default": {
+              "q": "0.25",
+              "u": "bar"
+            }
+          },
+          "delay": {
+            "type": "time",
+            "default": {
+              "q": "1.5",
+              "u": "min"
+            }
+          },
+          "flow": {
+            "type": "volumetricFlow",
+            "default": {
+              "q": "1.1",
+              "u": "m3/h"
+            },
+            "range": [
+              {
+                "q": "0",
+                "u": "l/s"
+              },
+              {
+                "q": "1",
+                "u": "m3/s"
+              }
+            ]
+          },
+          "supply": {
+            "type": "voltage",
+            "default": {
+              "q": "230",
+              "u": "V"
+            }
+          }
+        },
+        "derived": {
+          "half": {
+            "type": "dimensionless",
+            "expr": {
+              "op": "/",
+              "args": [
+                {
+                  "op": "ref",
+                  "args": ["ratio"]
+                },
+                {
+                  "op": "lit",
+                  "args": [2]
+                }
+              ]
+            }
+          },
+          "heat": {
+            "type": "power",
+            "expr": {
+              "op": "*",
+              "args": [
+                {
+                  "op": "ref",
+                  "args": ["flow"]
+                },
+                {
+                  "op": "ref",
+                  "args": ["drop"]
+                }
+              ]
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"derived\":{\"half\":{\"expr\":{\"args\":[{\"args\":[\"ratio\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},\"type\":\"dimensionless\"},\"heat\":{\"expr\":{\"args\":[{\"args\":[\"flow\"],\"op\":\"ref\"},{\"args\":[\"drop\"],\"op\":\"ref\"}],\"op\":\"*\"},\"type\":\"power\"}},\"form\":\"canonical\",\"id\":\"example.org/test/value-types\",\"inputs\":{\"delay\":{\"default\":{\"q\":\"1.5\",\"u\":\"min\"},\"type\":\"time\"},\"drop\":{\"default\":{\"q\":\"0.25\",\"u\":\"bar\"},\"type\":\"pressure\"},\"flow\":{\"default\":{\"q\":\"1.1\",\"u\":\"m3/h\"},\"range\":[{\"q\":\"0\",\"u\":\"l/s\"},{\"q\":\"1\",\"u\":\"m3/s\"}],\"type\":\"volumetricFlow\"},\"ratio\":{\"default\":{\"q\":\"0.35\",\"u\":\"1\"},\"type\":\"dimensionless\"},\"supply\":{\"default\":{\"q\":\"230\",\"u\":\"V\"},\"type\":\"voltage\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
+      "digest": "sha256-a6b34d92ccc8203ce351dd00e67605005512093064bd12ce920c682b62f188fd"
     }
   ],
   "packages": [
@@ -4942,6 +5286,43 @@
       },
       "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.1\",\"digest\":\"sha256-7cb7c15655d335950885c9bf8e87249e3abaf200472a5f64580ee61e515113ee\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
       "digest": "sha256-dbb759a96c37d23e3d5958475ca2461d9b8598e680e6b5d0f5b80d14abadef84"
+    },
+    {
+      "name": "stored values of the types of Annex C item 65",
+      "definition": "example.org/test/value-types@1.0.0",
+      "type": {
+        "ifcxparam::ref": {
+          "definition": "example.org/test/value-types@1.0.0",
+          "digest": "sha256-fcd44ad7ff9e4f870c084b2cd24126a722fde7ca1ff7c6f7461057ef58a89947"
+        },
+        "ifcxparam::value::org.example::test.value-types::drop": 25000,
+        "ifcxparam::value::org.example::test.value-types::delay": 90,
+        "ifcxparam::value::org.example::test.value-types::flow": 0.00030555555555555555,
+        "ifcxparam::value::org.example::test.value-types::supply": 400,
+        "ifcxparam::value::org.example::test.value-types::ratio": 1
+      },
+      "occurrence": {
+        "bsi::ifc::class": {
+          "code": "IfcBuildingElementProxy",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcBuildingElementProxy"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-inputs/1",
+        "attributes": {
+          "ifcxparam::ref": {
+            "definition": "example.org/test/value-types@1.0.0",
+            "digest": "sha256-fcd44ad7ff9e4f870c084b2cd24126a722fde7ca1ff7c6f7461057ef58a89947"
+          },
+          "ifcxparam::value::org.example::test.value-types::drop": 25000,
+          "ifcxparam::value::org.example::test.value-types::delay": 90,
+          "ifcxparam::value::org.example::test.value-types::flow": 0.00030555555555555555,
+          "ifcxparam::value::org.example::test.value-types::supply": 400,
+          "ifcxparam::value::org.example::test.value-types::ratio": 1
+        }
+      },
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/value-types@1.0.0\",\"digest\":\"sha256-fcd44ad7ff9e4f870c084b2cd24126a722fde7ca1ff7c6f7461057ef58a89947\"},\"ifcxparam::value::org.example::test.value-types::delay\":90,\"ifcxparam::value::org.example::test.value-types::drop\":25000,\"ifcxparam::value::org.example::test.value-types::flow\":0.00030555555555555555,\"ifcxparam::value::org.example::test.value-types::ratio\":1,\"ifcxparam::value::org.example::test.value-types::supply\":400},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-5ce04f659f466122b41b6862925235589a59a4caf3d0bdbd62fa4d6f6e89e0e4"
     }
   ],
   "sourceHash": [
@@ -5731,6 +6112,64 @@
       },
       "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-ec5b20248acbc149501e9ecdbc0c46a442c23660f7ce3df98c85c73271dfd40f\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"mount\":\"sha256-3772e28d0afbae5316786189d209f172754067fde38a912a87f5802d7eafff39\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"frame\":{\"definition\":\"example.org/test/frame\",\"values\":{\"bracket\":{\"definition\":\"example.org/test/bracket\",\"values\":{}}}}}}",
       "digest": "sha256-c688343cda14c1fbee6667418caa304ebd5ef33ba56ff0d69cdcec08032418b3"
+    },
+    {
+      "name": "defaults of the types of Annex C item 65",
+      "definition": "example.org/test/value-types@1.0.0",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-a6b34d92ccc8203ce351dd00e67605005512093064bd12ce920c682b62f188fd",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "ratio": 0.35,
+          "drop": 25000,
+          "delay": 90,
+          "flow": 0.00030555555555555555,
+          "supply": 230
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-a6b34d92ccc8203ce351dd00e67605005512093064bd12ce920c682b62f188fd\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"delay\":90,\"drop\":25000,\"flow\":0.00030555555555555555,\"ratio\":0.35,\"supply\":230}}",
+      "digest": "sha256-97141fab8798fa2e485276bae18827570ae6931e87994612a856115ddbbe895e"
+    },
+    {
+      "name": "stored values of the types of Annex C item 65",
+      "definition": "example.org/test/value-types@1.0.0",
+      "given": {
+        "drop": 25000,
+        "delay": 90,
+        "flow": 0.00030555555555555555,
+        "supply": 400,
+        "ratio": 1
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-a6b34d92ccc8203ce351dd00e67605005512093064bd12ce920c682b62f188fd",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "ratio": 1,
+          "drop": 25000,
+          "delay": 90,
+          "flow": 0.00030555555555555555,
+          "supply": 400
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-a6b34d92ccc8203ce351dd00e67605005512093064bd12ce920c682b62f188fd\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"delay\":90,\"drop\":25000,\"flow\":0.00030555555555555555,\"ratio\":1,\"supply\":400}}",
+      "digest": "sha256-0f74b5859789422c8dd5b07cb8274a3ae91b9d57fd0c83aca24bb52dd70d9b24"
     },
     {
       "name": "two supplied meshes, one placed twice",

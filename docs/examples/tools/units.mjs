@@ -39,21 +39,30 @@ function compound(u) {
   const denominator = m[2] ?? m[3];
   return factors(m[1], 1) && (denominator === undefined || factors(denominator, -1)) ? [n, d, dim] : undefined;
 }
-// A named or compound unit: [numerator, denominator, dimension], or undefined. Compounds are cached.
+// The unit `1` of a dimensionless literal: written only as a whole `u` or `displayUnit`, so it is no
+// named unit and joins no compound.
+const ONE = [1n, 1n, {}];
+// A named or compound unit or `1`: [numerator, denominator, dimension], or undefined. Compounds are cached.
 const COMPOUNDS = new Map();
 export function unitOf(u) {
   if (typeof u !== 'string') return undefined;
+  if (u === '1') return ONE;
   if (UNITS.has(u)) return UNITS.get(u);
   if (!COMPOUNDS.has(u)) COMPOUNDS.set(u, compound(u));
   return COMPOUNDS.get(u);
 }
 // The value types of the sketch's value-type table: dimension (null for a type that is not a
-// quantity), and the IFCX dataType and quantity kind of a generated value schema.
-const quantityType = (dim, quantityKind) => ({ dim, dataType: 'Real', quantityKind });
+// quantity), the IFCX dataType and quantity kind of a generated value schema (IFCX has no kind for
+// some), and the units an input's literals take: the named units of the dimension unless listed.
+const unitsOf = (dim) => [...UNITS].filter(([, u]) => sameDim(u[2], dim)).map(([name]) => name);
+const sameDim = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, e]) => b[k] === e);
+const quantityType = (dim, quantityKind, units = unitsOf(dim)) => ({ dim, dataType: 'Real', ...(quantityKind && { quantityKind }), units });
 export const VALUE_TYPES = {
   length: quantityType({ m: 1 }, 'Length'), angle: quantityType({ rad: 1 }, 'Plane angle'),
   area: quantityType({ m: 2 }, 'Area'), volume: quantityType({ m: 3 }, 'Volume'), mass: quantityType({ kg: 1 }, 'Mass'),
   power: quantityType({ kg: 1, m: 2, s: -3 }, 'Power'), temperatureDifference: quantityType({ K: 1 }, 'Thermodynamic temperature'),
+  dimensionless: quantityType({}, undefined, ['1']), pressure: quantityType(PA, 'Pressure'), time: quantityType({ s: 1 }, 'Time'),
+  volumetricFlow: quantityType({ m: 3, s: -1 }, undefined, ['m3/s', 'm3/h', 'l/s']), voltage: quantityType({ kg: 1, m: 2, s: -3, A: -1 }),
   integer: { dim: null, dataType: 'Integer' }, boolean: { dim: null, dataType: 'Boolean' }, string: { dim: null, dataType: 'String' },
 };
 // The fixed double used for degree literals: the binary64 nearest to pi/180.
@@ -118,14 +127,14 @@ export const norm = (v) => (v === 0 ? 0 : v);
 // in, equals v. Integer steps compare integers.
 export function onStep(v, step, base) {
   if (typeof step === 'number') { const b = base ?? 0; return b + Math.round((v - b) / step) * step === v; }
-  const s = UNITS.get(step.u);
+  const s = unitOf(step.u);
   // A quotient midway between two integers, or a difference or quotient that is not finite, is off the step.
   const quotient = (v - (base ? quantity(base).value : 0)) / quantity(step).value;
   if (!Number.isFinite(quotient) || Math.abs(quotient - Math.trunc(quotient)) === 0.5) return false;
   const k = BigInt(Math.round(quotient));
   let [bn, bd] = base ? decimalRational(base.q) : [0n, 1n];
   if (base && base.u !== step.u) {
-    const b = UNITS.get(base.u);
+    const b = unitOf(base.u);
     if (base.u === 'deg' || step.u === 'deg') throw new Error(`a step in ${step.u} with a base in ${base.u} has no exact decimal`);
     bn *= b[0] * s[1]; bd *= b[1] * s[0];
   }

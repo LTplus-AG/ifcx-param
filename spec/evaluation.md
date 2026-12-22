@@ -363,7 +363,7 @@ required member, which the case expects at that member, so a schema validator's 
 does not enter a case.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
-documents and bundle definitions the schemas accept but for such a missing member, codes of kind `load` in the registry, paths whose parent member is in
+documents and bundle definitions the schemas accept but for such a missing member, codes of kind `load` in the registry or the codes of a [slot value](value-resolution.md#slots-and-nested-values) at a slot `default`, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
 that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):

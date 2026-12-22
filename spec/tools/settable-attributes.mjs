@@ -22,6 +22,7 @@ const OWNED = {
 const VALUE = {
   IfcLabel: 'string', IfcText: 'string', IfcIdentifier: 'string', IfcBoolean: 'boolean', IfcInteger: 'integer',
   IfcPositiveLengthMeasure: 'length', IfcLengthMeasure: 'length', IfcAreaMeasure: 'area',
+  IfcNormalisedRatioMeasure: 'dimensionless', IfcPressureMeasure: 'pressure',
 };
 
 // The parts of an EXPRESS schema the rules read: enumerations, and entities with their supertype,
