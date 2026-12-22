@@ -495,7 +495,7 @@ In this order. **Lands in** says which repository takes the PR.
 
 PRs into this repository pass its own checks, called **CI** in the table:
 
-- the `Rust` job of `.github/workflows/ci.yml` on ubuntu-latest (x86_64), macos-latest (aarch64)
+- the `Rust` checks of `.github/workflows/ci.yml` on ubuntu-latest (x86_64), macos-latest (aarch64)
   and windows-latest: `cargo test --workspace --locked`, and on ubuntu also `cargo fmt --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings` with the determinism bans in
   `clippy.toml` (FMA, platform `libm` functions, `HashMap` and `HashSet`), the wasm32 build, and
