@@ -4,21 +4,61 @@
 
 //! The static recurrence of `spec/limits.md` that bounds a definition's expansion before anything
 //! is evaluated: Uses(d) against `limitUseCount` and Cost(d) against `limitCost`. Depth(d) is
-//! read off the pins ([`super::nest`]). Every op weighs 1 for now: the kernel weights come in M1a, and as each is
-//! at least 1 this never rejects a document the measured weights accept (provisional,
-//! `spec/limits.md`, 2026-12-11).
+//! read off the pins ([`super::nest`]). The op weights come from the instruction counts of
+//! `rust/op-bench` and are provisional until v1.0 (Annex C item 22).
 
 use std::collections::BTreeMap;
 
 use super::body_key::Slots;
 use super::{LoadError, Op, OpKind, Solid, Target};
 use crate::expr::{Lit, Node, NodeKind};
+use crate::jcs::Value;
 
 /// `limitCost`: the weighted cost of the root definition.
 pub(super) const MAX_COST: u64 = 10_000_000;
 
-/// The provisional weight w(o) of every op, a profile op included.
-const WEIGHT: u64 = 1;
+/// The least weight of an op: what one that failed to load counts, so the count is a lower bound.
+const LEAST: u64 = 1;
+
+/// What a placed `use` pays for each input and package of its definition and each member of its slot
+/// value (`spec/limits.md`, Op weights).
+const INPUT: u64 = 1;
+const PACKAGE: u64 = 11;
+const MEMBER: u64 = 3;
+
+/// M(o) of `spec/limits.md` (The static recurrence) for the `values` of a slot value.
+pub(super) fn members(values: &BTreeMap<String, Value>) -> u64 {
+    MEMBER * values.len() as u64
+}
+
+/// w(o) of `spec/limits.md` (Op weights), the profile's added to an `extrude` or `revolve`.
+/// Those of `difference` and `union` are placeholders until a kernel can be measured.
+fn op_weight(kind: &OpKind) -> u64 {
+    match kind {
+        OpKind::Group(_) => 1,
+        OpKind::Switch { .. } => 1,
+        OpKind::Repeat { .. } => 1,
+        OpKind::Use { .. } => 13,
+        OpKind::Solid { solid, .. } => match solid {
+            Solid::Block(_) => 49,
+            Solid::Mesh(_) => 69,
+            Solid::Boolean(_) => 1,
+            Solid::Extrude { profile, .. } => 1 + profile_weight(profile.op),
+            Solid::Revolve { profile, .. } => 309 + profile_weight(profile.op),
+        },
+    }
+}
+
+fn profile_weight(op: &str) -> u64 {
+    match op {
+        "rectangle" => 68,
+        "rectangleHollow" => 141,
+        "circle" => 334,
+        "circleHollow" => 645,
+        "polygon" => 55,
+        _ => unreachable!("PROFILES has no other op"),
+    }
+}
 
 /// The nodes Cost(d) counts in an expression: as `limitAstNodes` counts them, but a string `lit`
 /// of n code points counts 1 + ⌊n / 64⌋.
@@ -106,6 +146,14 @@ pub(super) struct Recurrence {
     pub(super) envelopes: Vec<usize>,
     pub(super) entries: Vec<usize>,
     pub(super) reps: Vec<Option<usize>>,
+    /// What each placement pays for this definition, [`placed`].
+    pub(super) placed: u64,
+}
+
+/// E(d) of `spec/limits.md` (The static recurrence): the `inputs` of a definition and its `packages`,
+/// which each placement of it reads again.
+pub(super) fn placed(inputs: usize, packages: usize) -> u64 {
+    INPUT * inputs as u64 + PACKAGE * packages as u64
 }
 
 /// A slot of an op graph: an op, or while loading, an op or the gap an error left.
@@ -126,12 +174,13 @@ impl GraphSlot for Option<Op> {
 }
 
 /// What one `use` adds below its own nodes: Cost and Uses of what it reaches, the use itself
-/// included in Uses. At load a `ref` reaches its definition and a `slot` nothing yet.
+/// included in Uses, and in Cost what it pays to place it. At load a `ref` reaches its definition
+/// and a `slot` nothing yet.
 pub(super) fn at_load(target: &Target) -> Bounds {
     match target {
         Target::Ref(d) => Bounds {
             uses: d.uses.saturating_add(1),
-            cost: d.cost,
+            cost: d.cost.saturating_add(d.recurrence.placed),
             slots: d.slots,
             placed: d.placed,
             booleans: d.boolean_depth,
@@ -143,7 +192,7 @@ pub(super) fn at_load(target: &Target) -> Bounds {
 
 /// The bounds of a definition whose expressions weigh `weight` in all, given each graph slot's
 /// own weight (a `repeat`'s key included), the slots of its envelopes and those of its entries'
-/// ops, and what the `use` in each slot reaches. A slot an error left empty weighs one op and
+/// ops, and what the `use` in each slot reaches. A slot an error left empty weighs [`LEAST`] and
 /// none of its nodes, which may be a key a `max` of 0 never charges, and reaches no use, so
 /// each bound is a lower bound that can be reported next to that error; an empty slot in `past`
 /// adds its bounds. A shared `use` places a child with body keys of its own. Saturates rather than
@@ -171,11 +220,6 @@ pub(super) fn bounds(
                 let b = &p.bounds;
                 (0, b.cost, b.uses.saturating_add(1), b.placed)
             }),
-            // An `extrude` or `revolve` adds its profile op's weight.
-            Some(OpKind::Solid {
-                solid: Solid::Extrude { .. } | Solid::Revolve { .. },
-                ..
-            }) => (n, WEIGHT, 0, 0),
             Some(OpKind::Solid { .. }) => (n, 0, 0, 0),
             Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops), sum(&placed, ops)),
             Some(OpKind::Switch { cases, .. }) => {
@@ -204,7 +248,8 @@ pub(super) fn bounds(
                 (n, b.cost, b.uses, below)
             }
         };
-        cost[slot] = WEIGHT.saturating_add(n).saturating_add(inner);
+        let w = op.op().map_or(LEAST, |op| op_weight(&op.kind));
+        cost[slot] = w.saturating_add(n).saturating_add(inner);
         uses[slot] = reached;
         placed[slot] = below;
     }

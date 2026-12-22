@@ -154,6 +154,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::definition::Failure
 pub ifcx_param::definition::FileLimit::Cost
 pub ifcx_param::definition::FileLimit::Instances
 pub ifcx_param::definition::FileLimit::Lookup
+pub ifcx_param::definition::FileLimit::ValueBytes
 pub ifcx_param::definition::FileLimit::Vertices
 impl core::clone::Clone for ifcx_param::definition::FileLimit
 pub fn ifcx_param::definition::FileLimit::clone(&self) -> ifcx_param::definition::FileLimit
@@ -352,6 +353,7 @@ pub struct ifcx_param::definition::FileLimits
 pub ifcx_param::definition::FileLimits::cost: u64
 pub ifcx_param::definition::FileLimits::instances: u64
 pub ifcx_param::definition::FileLimits::lookup: u64
+pub ifcx_param::definition::FileLimits::value_bytes: u64
 pub ifcx_param::definition::FileLimits::vertices: u64
 impl core::clone::Clone for ifcx_param::definition::FileLimits
 pub fn ifcx_param::definition::FileLimits::clone(&self) -> ifcx_param::definition::FileLimits

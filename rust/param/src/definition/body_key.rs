@@ -6,17 +6,17 @@
 //! restricts the `sourceHash` preimage to the names and non-shared uses that representation
 //! reads in any branch, closed over derived values, plus nested candidate digests in `slots`.
 //!
-//! A slot stands in the preimage under every path of uses to it, whatever a `max` or a branch. The
-//! walk reads each definition once and follows a path again only to a slot. `limitSlotBytes` bounds
-//! those paths, counted by [`paths`].
+//! A slot stands in the preimage under every path of uses to it, whatever a `max` or a branch. What a
+//! representation reads of a definition is found once, where that loads ([`reads`]), and the walk
+//! follows a path only to a slot. `limitSlotBytes` bounds those paths, counted by [`paths`].
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use super::cost::{self, GraphSlot};
 use super::eval::{Failure, Meter, Run};
 use super::step4::Nodes;
-use super::{Definition, Entry, Frame, Member, OpKind, Solid, Target};
+use super::{Definition, Entry, Frame, Member, Op, OpKind, Solid, Target};
+use crate::expr::Node;
 use crate::hash::value_digest;
 use crate::jcs::Value;
 
@@ -99,33 +99,21 @@ fn preimage_for(
     meter: &Meter<'_>,
 ) -> Result<Value, Failure> {
     meter.exhausted(|| "#".into())?;
-    let mut walk = Walk {
-        rep,
-        at: REPS.iter().position(|r| *r == rep),
-        meter,
-        seen: BTreeSet::new(),
-        slots: BTreeMap::new(),
-        read: BTreeMap::new(),
+    let Some(at) = REPS.iter().position(|r| *r == rep) else {
+        unreachable!("load takes no other identifier")
     };
-    walk.definition(def, "", root_node)?;
-    let read_sites = walk.sites(def, true).sites.clone();
-    let Walk {
-        mut seen, slots, ..
-    } = walk;
-
-    // Close `seen` transitively over root `derived` expressions.
-    let mut stack: Vec<String> = seen.iter().cloned().collect();
-    while let Some(name) = stack.pop() {
-        if let Some(node) = def.derived.get(&name) {
-            let mut deps = BTreeSet::new();
-            node.collect_reads(&mut deps);
-            for dep in deps {
-                if seen.insert(dep.clone()) {
-                    stack.push(dep);
-                }
-            }
-        }
+    let reads = &def.reads[at];
+    let mut walk = Walk {
+        at,
+        meter,
+        handed: false,
+        slots: BTreeMap::new(),
+    };
+    if let Some((nodes, n)) = root_node {
+        walk.definition(def, "", nodes, n)?;
     }
+    let Walk { handed, slots, .. } = walk;
+    let seen = |k: &str| reads.names.contains(k) || (handed && k == "handedness");
 
     let member = |k: &str| {
         source_preimage
@@ -136,7 +124,7 @@ fn preimage_for(
     let under_site = |k: &str| {
         k.split([':', '/'])
             .next()
-            .is_some_and(|site| read_sites.contains(site))
+            .is_some_and(|site| reads.sites.contains(site))
     };
     let pick = |k: &str, keep: &dyn Fn(&str) -> bool| -> Value {
         let Some(Value::Object(map)) = source_preimage.get_member(k) else {
@@ -158,15 +146,12 @@ fn preimage_for(
         (
             "packages".to_string(),
             pick("packages", &|k| {
-                seen.contains(k) || (k.contains('/') && under_site(k))
+                seen(k) || (k.contains('/') && under_site(k))
             }),
         ),
         ("representation".to_string(), Value::String(rep.to_string())),
-        ("values".to_string(), pick("values", &|k| seen.contains(k))),
-        (
-            "context".to_string(),
-            pick("context", &|k| seen.contains(k)),
-        ),
+        ("values".to_string(), pick("values", &seen)),
+        ("context".to_string(), pick("context", &seen)),
         ("cuts".to_string(), member("cuts")),
     ]);
     if !slots.is_empty() {
@@ -231,89 +216,111 @@ pub(super) fn paths(
     count
 }
 
-/// Where the non-shared uses of one definition lead, in the entries of one representation.
-#[derive(Default)]
-struct Sites<'d> {
-    /// The slots they read.
-    slots: BTreeSet<&'d str>,
-    /// The graph slot, the id and the definition of each `use` by `ref`.
-    refs: Vec<(usize, &'d str, &'d Definition)>,
-    /// Those of `refs` that lead to a slot in this representation, which each path follows.
-    slotted: Vec<(usize, &'d str, &'d Definition)>,
-    /// The ids of all of them, kept for the root only.
-    sites: BTreeSet<&'d str>,
+/// What one representation reads of a definition, in any branch: found once, where it loads, since
+/// each shared placement has a body key of its own.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Reads {
+    /// The names it reads as a root, closed over derived values, its envelopes read as entries of
+    /// `Clearance`. `handedness` also when a definition reads it that a non-shared `use` by `ref`
+    /// reaches, at any depth: the only name it shares with them.
+    names: BTreeSet<String>,
+    /// Whether `handedness` is one of them without the envelopes.
+    handed: bool,
+    /// The ids of its non-shared uses.
+    sites: BTreeSet<String>,
+    /// The slots these read.
+    slots: BTreeSet<String>,
+    /// The graph slots of those by `ref` that lead to a slot in this representation, which each path
+    /// follows.
+    slotted: Vec<usize>,
 }
 
-/// The walk of one body key preimage.
-struct Walk<'w, 'd> {
-    rep: &'w str,
-    /// Its place in [`REPS`].
-    at: Option<usize>,
-    meter: &'w Meter<'w>,
-    /// The names of the root the representation reads.
-    seen: BTreeSet<String>,
-    slots: BTreeMap<String, Value>,
-    /// Each definition read so far, by its address.
-    read: BTreeMap<*const Definition, Rc<Sites<'d>>>,
+/// [`Reads`] of a definition for each of [`REPS`].
+pub(super) fn reads(
+    graph: &[Op],
+    entries: &[Entry],
+    envelopes: &[(String, usize)],
+    derived: &BTreeMap<String, Node>,
+) -> [Reads; REPS.len()] {
+    std::array::from_fn(|at| {
+        let mut reads = Reads::default();
+        let mut ops = Vec::new();
+        for entry in entries.iter().filter(|e| e.identifier == REPS[at]) {
+            if let Some(when) = &entry.when {
+                when.collect_reads(&mut reads.names);
+            }
+            ops.extend(entry.ops.iter().copied());
+        }
+        reads.ops(at, graph, ops);
+        close(&mut reads.names, derived);
+        reads.handed |= reads.names.contains("handedness");
+        if REPS[at] == "Clearance" && !envelopes.is_empty() {
+            reads.ops(at, graph, envelopes.iter().map(|(_, slot)| *slot).collect());
+            close(&mut reads.names, derived);
+        }
+        if reads.handed {
+            reads.names.insert("handedness".into());
+        }
+        reads
+    })
 }
 
-impl<'d> Walk<'_, 'd> {
-    /// Follows the definition `def` at slot path prefix `prefix`, the root's empty.
-    fn definition(
-        &mut self,
-        def: &'d Definition,
-        prefix: &str,
-        node: Option<(&Nodes<'_>, usize)>,
-    ) -> Result<(), Failure> {
-        self.meter.exhausted(|| "#".into())?;
-        let first = !self.read.contains_key(&std::ptr::from_ref(def));
-        let sites = self.sites(def, prefix.is_empty());
-        if let Some((nodes, n)) = node {
-            for slot in &sites.slots {
-                if let Some(candidate) = nodes.slot_node(n, slot) {
-                    self.slot(nodes, format!("{prefix}{slot}"), candidate)?;
+/// Adds to `names` those that the derived values in it read, at any depth.
+fn close(names: &mut BTreeSet<String>, derived: &BTreeMap<String, Node>) {
+    let mut stack: Vec<String> = names.iter().cloned().collect();
+    while let Some(name) = stack.pop() {
+        if let Some(node) = derived.get(&name) {
+            let mut deps = BTreeSet::new();
+            node.collect_reads(&mut deps);
+            for dep in deps {
+                if names.insert(dep.clone()) {
+                    stack.push(dep);
                 }
             }
         }
-        // Reached again, a definition adds the slots under this path and nothing else, so only the
-        // first visit goes over every use: the others cost no more than the slots they lead to.
-        let refs = match first {
-            true => &sites.refs,
-            false => &sites.slotted,
-        };
-        for &(i, id, nested) in refs {
-            if !self.slotted(nested) && self.read.contains_key(&std::ptr::from_ref(nested)) {
-                continue;
+    }
+}
+
+/// The walk of one body key preimage to its slots.
+struct Walk<'w> {
+    /// The place of its representation in [`REPS`].
+    at: usize,
+    meter: &'w Meter<'w>,
+    /// Whether a candidate reads `handedness`.
+    handed: bool,
+    slots: BTreeMap<String, Value>,
+}
+
+impl Walk<'_> {
+    /// Follows the definition `def`, node `n`, at slot path prefix `prefix`, the root's empty.
+    fn definition(
+        &mut self,
+        def: &Definition,
+        prefix: &str,
+        nodes: &Nodes<'_>,
+        n: usize,
+    ) -> Result<(), Failure> {
+        self.meter.exhausted(|| "#".into())?;
+        let reads = &def.reads[self.at];
+        for slot in &reads.slots {
+            if let Some(candidate) = nodes.slot_node(n, slot) {
+                self.slot(nodes, format!("{prefix}{slot}"), candidate)?;
             }
-            let node = node.and_then(|(nodes, n)| Some((nodes, nodes.reached(n, i)?)));
-            self.definition(nested, &format!("{prefix}{id}/"), node)?;
+        }
+        for &i in &reads.slotted {
+            let OpKind::Use {
+                id,
+                target: Target::Ref(nested),
+                ..
+            } = &def.graph[i].kind
+            else {
+                continue;
+            };
+            if let Some(n) = nodes.reached(n, i) {
+                self.definition(nested, &format!("{prefix}{id}/"), nodes, n)?;
+            }
         }
         Ok(())
-    }
-
-    /// Whether a path to `def` leads to a slot in this representation.
-    fn slotted(&self, def: &Definition) -> bool {
-        self.at.is_some_and(|rep| def.slots[rep].count > 0)
-    }
-
-    /// What `def` holds, read on the first call: the names it reads go into `seen`, all of them for
-    /// the root and `handedness` alone for a nested definition.
-    fn sites(&mut self, def: &'d Definition, is_root: bool) -> Rc<Sites<'d>> {
-        let address = std::ptr::from_ref(def);
-        if let Some(sites) = self.read.get(&address) {
-            return Rc::clone(sites);
-        }
-        let (mut sites, names) = read(def, self.rep, is_root);
-        let refs = sites.refs.iter().copied();
-        sites.slotted = refs.filter(|(.., d)| self.slotted(d)).collect();
-        if is_root {
-            self.seen.extend(names);
-        } else if reads_handedness(def, names) {
-            self.seen.insert("handedness".into());
-        }
-        let sites = Rc::new(sites);
-        self.read.insert(address, Rc::clone(&sites));
-        sites
     }
 
     /// The slot value at `path`, whose candidate is node `candidate`, and those nested in it.
@@ -321,9 +328,7 @@ impl<'d> Walk<'_, 'd> {
         // Asked at each slot path.
         self.meter.exhausted(|| "#".into())?;
         let def = nodes.def(candidate);
-        if def.reads_handedness {
-            self.seen.insert("handedness".into());
-        }
+        self.handed |= def.reads_handedness;
         for (id, candidate) in nodes.set(candidate) {
             self.slot(nodes, format!("{path}.{id}"), candidate)?;
         }
@@ -333,98 +338,63 @@ impl<'d> Walk<'_, 'd> {
     }
 }
 
-/// Whether a nested definition reads `handedness` through `names`, closed over its derived values:
-/// the only name it shares with the root.
-fn reads_handedness(def: &Definition, names: BTreeSet<String>) -> bool {
-    let mut stack: Vec<String> = names.into_iter().collect();
-    let mut visited = BTreeSet::new();
-    while let Some(name) = stack.pop() {
-        if name == "handedness" {
-            return true;
-        }
-        let derived = def.derived.get(&name);
-        if let (Some(node), true) = (derived, visited.insert(name)) {
-            let mut deps = BTreeSet::new();
-            node.collect_reads(&mut deps);
-            stack.extend(deps);
-        }
-    }
-    false
-}
-
-/// The non-shared uses in the entries of `def` for `rep`, and the names those entries read in any
-/// branch. The root's envelopes are read as entries of `Clearance`.
-fn read<'d>(def: &'d Definition, rep: &str, is_root: bool) -> (Sites<'d>, BTreeSet<String>) {
-    let mut sites = Sites::default();
-    let mut names = BTreeSet::new();
-    let mut ops = Vec::new();
-    for entry in &def.entries {
-        if entry.identifier != rep {
-            continue;
-        }
-        if let Some(when) = &entry.when {
-            when.collect_reads(&mut names);
-        }
-        ops.extend(entry.ops.iter().copied());
-    }
-    if is_root && rep == "Clearance" {
-        ops.extend(def.envelopes.iter().map(|(_, slot)| *slot));
-    }
-
-    while let Some(i) = ops.pop() {
-        let op = &def.graph[i];
-        if let OpKind::Use { shared: true, .. } = &op.kind {
-            continue;
-        }
-        if let Some(when) = &op.when {
-            when.collect_reads(&mut names);
-        }
-        if let Some(frame) = &op.at {
-            collect_frame(frame, &mut names);
-        }
-        match &op.kind {
-            OpKind::Solid { material, solid } => {
-                if let Some(mat) = material {
-                    names.insert(mat.clone());
-                }
-                collect_solid(solid, &mut names);
+impl Reads {
+    /// Adds what the ops at `ops` and those they hold read, for the representation at `at`.
+    fn ops(&mut self, at: usize, graph: &[Op], mut ops: Vec<usize>) {
+        let names = &mut self.names;
+        while let Some(i) = ops.pop() {
+            let op = &graph[i];
+            if let OpKind::Use { shared: true, .. } = &op.kind {
+                continue;
             }
-            OpKind::Group(children) => ops.extend(children.iter().copied()),
-            OpKind::Switch { on, cases } => {
-                on.collect_reads(&mut names);
-                for branch in cases.values() {
-                    ops.extend(branch.iter().copied());
-                }
+            if let Some(when) = &op.when {
+                when.collect_reads(names);
             }
-            OpKind::Repeat {
-                count, key, body, ..
-            } => {
-                count.collect_reads(&mut names);
-                if let Some(k) = key {
-                    k.collect_reads(&mut names);
-                }
-                ops.extend(body.iter().copied());
+            if let Some(frame) = &op.at {
+                collect_frame(frame, names);
             }
-            OpKind::Use {
-                id, target, values, ..
-            } => {
-                if is_root {
-                    sites.sites.insert(id);
+            match &op.kind {
+                OpKind::Solid { material, solid } => {
+                    names.extend(material.clone());
+                    collect_solid(solid, names);
                 }
-                for expr in values.values() {
-                    expr.collect_reads(&mut names);
+                OpKind::Group(children) => ops.extend(children.iter().copied()),
+                OpKind::Switch { on, cases } => {
+                    on.collect_reads(names);
+                    ops.extend(cases.values().flatten().copied());
                 }
-                match target {
-                    Target::Slot(slot) => {
-                        names.insert(slot.clone());
-                        sites.slots.insert(slot);
+                OpKind::Repeat {
+                    count, key, body, ..
+                } => {
+                    count.collect_reads(names);
+                    if let Some(k) = key {
+                        k.collect_reads(names);
                     }
-                    Target::Ref(nested) => sites.refs.push((i, id, nested)),
+                    ops.extend(body.iter().copied());
+                }
+                OpKind::Use {
+                    id, target, values, ..
+                } => {
+                    self.sites.insert(id.clone());
+                    for expr in values.values() {
+                        expr.collect_reads(names);
+                    }
+                    match target {
+                        Target::Slot(slot) => {
+                            names.insert(slot.clone());
+                            self.slots.insert(slot.clone());
+                        }
+                        Target::Ref(nested) => {
+                            self.handed |= nested.reads[at].handed;
+                            if nested.slots[at].count > 0 {
+                                self.slotted.push(i);
+                            }
+                        }
+                    }
                 }
             }
         }
     }
-    (sites, names)
 }
 
 fn collect_frame(frame: &Frame, out: &mut BTreeSet<String>) {

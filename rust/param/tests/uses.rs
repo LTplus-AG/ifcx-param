@@ -339,8 +339,8 @@ fn use_occurrences_are_bounded_by_limit_use_count() {
 
 #[test]
 fn a_use_costs_its_definition() {
-    // A definition that repeats a block 10,000 times costs about 10^5 units: a hundred uses
-    // stay under limitCost, a thousand pass it.
+    // A definition that repeats a block 10,000 times costs about 6 × 10^5 units: one use stays
+    // under limitCost, a thousand pass it.
     let costly = (
         "costly",
         definition(

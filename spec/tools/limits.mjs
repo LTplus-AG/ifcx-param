@@ -8,7 +8,8 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { load } from './schemas.mjs';
-import { lower, evaluator } from '../../docs/examples/tools/lib.mjs';
+import { WEIGHTS, placed as entriesOf } from './weights.mjs';
+import { isAstNode, lower, evaluator } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The table of limits.md: code to its Checked cell and the numbers of its Number cell ----
 
@@ -136,31 +137,65 @@ pair('limitPoints', (n) => {
     profile: { op: 'polygon', id: 'p', points: `= [${pts.map(([x, y]) => `[${x} m,${y} m]`).join(',')}]` } })) }]];
 });
 pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, body: block })) }]]);
-// Weighted cost, every op weighing 1 until the M1a kernel weights (limits.md, 2026-12-11): two
-// nested repeats over an empty group, work no record meters, cost 2 + a × (2 + b); a derived
-// value of k nodes makes up the rest.
-pair('limitCost', (n) => {
-  const [a, b] = [1000, 9997];
-  const k = n - (2 + a * (2 + b));
-  const inner = { op: 'repeat', id: 's', index: 'j', count: 1, max: b, body: { op: 'group', id: 'g', ops: [] } };
-  return [['cost', { document: doc(`cost-${n}`, {
-    derived: { a: { type: 'integer', expr: `= max(${list(k - 1, () => '0').join(', ')})` } },
-    ...body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: a, body: inner }),
-  }) }]];
-});
-// A union of three blocks in two nested repeats: each block costs 10 where it stands, its weight
-// and the 9 nodes of its members, and the union 1, not its operands again. Cost
-// 2 + 32 × (2 + 10,000 × 31), and a derived value makes up the rest.
-pair('limitCost', (n) => {
-  const [a, b] = [32, 10_000];
-  const k = n - (2 + a * (2 + b * 31));
-  const parts = ['p', 'q', 's'].map((id) => ({ ...block, id }));
-  const inner = { op: 'repeat', id: 'c', index: 'j', count: 1, max: b, body: [{ op: 'union', id: 'u', of: ['p', 'q', 's'] }, ...parts] };
-  return [['cost-union', { document: doc(`cost-union-${n}`, {
-    derived: { a: { type: 'integer', expr: `= max(${list(k - 1, () => '0').join(', ')})` } },
-    ...body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: a, body: inner }),
-  }) }]];
-});
+// Weighted cost: two nested repeats over an empty group, work no record meters, and a derived value
+// of k nodes that makes up the rest. Then one case per weight of limits.md (Op weights): the op
+// next to those repeats, so that a weight one too low or too high moves the outcome.
+{
+  const w = (...ops) => ops.reduce((s, o) => s + WEIGHTS.get(o), 0);
+  // The document that costs n in all, `cost` of it in the ops given.
+  const costing = (name, n, ops, cost, members = {}) => {
+    const a = 1000;
+    const outer = w('repeat') + 1; // its weight and its count
+    const b = Math.floor((n - cost - 2 * outer - 2) / (a * w('group'))) - Math.ceil(outer / w('group'));
+    const k = n - cost - outer - a * (outer + b * w('group'));
+    const inner = { op: 'repeat', id: 's', index: 'j', count: 1, max: b, body: { op: 'group', id: 'g', ops: [] } };
+    return doc(name.toLowerCase(), {
+      ...members,
+      derived: { a: { type: 'integer', expr: `= max(${list(k - 1, () => '0').join(', ')})` } },
+      ...body(...ops, { op: 'repeat', id: 'r', index: 'i', count: 1, max: a, body: inner }),
+    });
+  };
+  const LENGTH = '= 1 m';
+  // Each profile and its nodes. A polygon's are its list, three points and their coordinates.
+  const PROFILES = {
+    rectangle: [{ x: LENGTH, y: LENGTH }, 2],
+    rectangleHollow: [{ x: LENGTH, y: LENGTH, wall: '= 0.1 m' }, 3],
+    circle: [{ radius: LENGTH }, 1],
+    circleHollow: [{ radius: LENGTH, wall: '= 0.1 m' }, 2],
+    polygon: [{ points: '= [[0 m, 0 m], [1 m, 0 m], [0 m, 1 m]]' }, 10],
+  };
+  const solid = (op, profile) => {
+    const [members, nodes] = PROFILES[profile];
+    const own = op === 'extrude' ? { depth: LENGTH } : { angle: '= 90 deg' };
+    return [{ op, id: 'x', ...own, profile: { op: profile, ...members } }, w(op, profile) + 1 + nodes];
+  };
+  const leaf = doc('cost-empty', body());
+  const count = { type: 'integer', default: 0 };
+  const KEYED = { key: '= format(i, "0")', keyKind: 'ordinal' };
+  const both = { side: { type: { enum: 'Side' }, default: { enum: 'Side', member: 'left' } } };
+  // Each placement of it reads the two inputs again, and pays nothing for the use that no iteration reaches.
+  const placed = doc('cost-placed', { inputs: { a: count, b: count }, ...body({ ...KEYED, op: 'repeat', id: 'r', index: 'i', count: 0, max: 0, body: useOf(leaf) }) });
+  const placing = (shared) => [`placed${shared ? '-shared' : ''}`, { ...useOf(placed), id: 'x', ...(shared && { shared }) }, w('use') + 2 + w('repeat') + 1];
+  const one = [
+    ['switch', { op: 'switch', id: 'x', on: '= side', cases: { left: [], right: [] } }, w('switch') + 1, { enums: { Side: ['left', 'right'] }, inputs: both }],
+    ['use', { ...useOf(leaf), id: 'x' }, w('use')],
+    placing(false), placing(true),
+    // Its three members are lists of two numbers.
+    ['block', { ...block, id: 'x' }, w('block') + 9],
+    // A digest chosen by value is resolved in step 6, so the case loads without the mesh.
+    ['mesh', { op: 'mesh', id: 'x', digest: `= if(true, "${ZERO}", "${ZERO}")` }, w('mesh') + 1 + 1 + 2 * 2],
+    ...Object.keys(PROFILES).map((p) => [`extrude-${p}`, ...solid('extrude', p)]),
+    ['revolve-rectangle', ...solid('revolve', 'rectangle')],
+    // Three blocks beside a boolean of them, which counts its own weight and not its operands again.
+    ...['union', 'difference'].map((op) => [op, { op: 'group', id: 'x', ops: [{ op, id: 'y', of: ['p', 'q', 't'] }, ...['p', 'q', 't'].map((id) => ({ ...block, id }))] },
+      w('group', op) + 3 * (w('block') + 9)]),
+  ];
+  pair('limitCost', (n) => [
+    ['cost', { document: costing(`cost-${n}`, n, [], 0) }],
+    ...one.map(([name, op, cost, members]) => [`cost-${name}`, { document: costing(`cost-${name}-${n}`, n, [op], cost, members),
+      ...(op.op === 'use' && { bundle: { [key(leaf)]: leaf, ...(name !== 'use' && { [key(placed)]: placed }) } }) }]),
+  ]);
+}
 // Nested booleans: a chain of n unions over a block; n / 2 unions, each of a group that holds the
 // next and counts one more for the union it stands for, with one union around them when n is odd;
 // and a union of a use, which counts one, of a definition with n - 2.
@@ -346,14 +381,19 @@ const recount = {
   limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
-  // The derived max call and its arguments, then each repeat's weight, count and max times its
-  // body: the group weighing 1, or a list of a union, which weighs 1 whatever it names, and
-  // blocks, each 1 and per member a list and the numbers in it.
-  limitCost: (c) => {
-    const r = c.document.representations[0].ops[0];
-    const interval = (t) => 1 + t.split(',').length;
-    const each = [].concat(r.body.body).reduce((s, o) => s + 1 + (o.op === 'block' ? interval(o.x) + interval(o.y) + interval(o.z) : 0), 0);
-    return c.document.derived.a.expr.split(',').length + 1 + 2 + r.max * (2 + r.body.max * each);
+  // Every op's weight and the nodes of its lowered expressions, a repeat's body `max` times. It
+  // holds for these shapes: a key only where `max` is 0, one case or none that costs. A use adds what
+  // it places: the inputs and the cost of its definition.
+  limitCost: function cost(c) {
+    const { doc: d } = lower(c.document);
+    const placed = (d) => entriesOf(lower(d).doc) + cost({ ...c, document: d });
+    const costed = (x) => {
+      if (x === null || typeof x !== 'object') return 0;
+      if (isAstNode(x)) return x.op === 'lit' ? 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0) : 1 + costed(x.args);
+      const { body: inner, key: _, ...own } = x;
+      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * costed(inner) : 0);
+    };
+    return costed(d.derived) + costed(d.representations);
   },
   // Booleans(d) by recursion over the ops these cases use, whose ids are unique in their document.
   limitBooleanDepth: (c) => {

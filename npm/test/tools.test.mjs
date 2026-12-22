@@ -715,24 +715,30 @@ test('a name holds at most 256 characters and a load reports at most 1,000 error
   assert.deepEqual([loaded.ok, loaded.diagnostics.length, loaded.truncated], [false, 1_000, { '/diagnostics': 1_001 }]);
 });
 
+/** `rows` times 10,000 solids that each name a URI of 4,096 characters, which a record holds: about 40 MB a row. */
+const wall = (rows) => {
+  const uri = `https://example.org/${'u'.repeat(4_076)}`;
+  const row = { op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) };
+  return source({
+    inputs: { mat: { type: 'material', default: { uri } }, rows: { type: 'integer', default: rows } },
+    ...body({ op: 'repeat', count: '= rows', max: 10, index: 'j', body: row }),
+  });
+};
+
 test('a document that would take too much memory is pending, and the module still works', () => {
-  // 10,000 solids that each name a URI of 3 MB, which a record holds.
-  const uri = `https://example.org/${'u'.repeat(3_000_000)}`;
-  const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
-  const r = t.param_flex({ doc });
+  const r = t.param_flex({ doc: wall(10) });
   assert.equal(r.pending?.length, 1, JSON.stringify(r).slice(0, 300));
   assert.deepEqual(codes(r), []);
   ok(t.param_check({ doc: basin }));
 });
 
 test('a call gives one answer whatever ran before it and whatever is held open', () => {
-  const flex = (characters) => {
-    const uri = `https://example.org/${'u'.repeat(characters)}`;
-    const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
-    return evaluator.load(doc).document.flex({}, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending ? 'pending' : 'ok';
+  const flex = (rows) => {
+    const { document } = evaluator.load(wall(rows));
+    return document.flex({}, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending ? 'pending' : 'ok';
   };
-  // About 1,000 and 100 MiB; the first leaves the linear memory past the limit.
-  assert.deepEqual([100_000, 10_000, 100_000, 10_000].map(flex), ['pending', 'ok', 'pending', 'ok']);
+  // More than 390 MiB and about 40, in URIs alone. The first leaves the linear memory past the limit.
+  assert.deepEqual([10, 1, 10, 1].map(flex), ['pending', 'ok', 'pending', 'ok']);
   const large = source({ derived: many(80_000, (i) => [`d${i}`, { type: 'length', expr: '= 1 m' }]) });
   const held = Array.from({ length: 3 }, () => evaluator.load(large));
   assert.deepEqual(held.map((r) => r.ok), [true, true, true]);

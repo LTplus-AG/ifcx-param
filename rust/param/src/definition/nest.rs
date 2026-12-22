@@ -10,6 +10,7 @@
 //! the leaves up, so loading never recurses and what a pin resolves to does not depend on where it
 //! is used.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -41,12 +42,47 @@ pub trait Resolve {
     }
 
     /// Whether the host has run out of what it can spend on this load or evaluation, such as
-    /// memory: a watchdog (`spec/limits.md`, Watchdogs). Once true, the document or the instance
-    /// is pending, so it stays true until the load or evaluation ends. Asked before each op,
+    /// memory: a watchdog (`spec/limits.md`, Watchdogs). Its first `true` leaves the document or the
+    /// instance pending, whatever it would answer later in that load or evaluation. Asked before each op,
     /// expression, table row and nested document, so it must be fast. `false`, the default, sets
     /// no watchdog.
     fn exhausted(&self) -> bool {
         false
+    }
+}
+
+/// The caller's resolver for one load or evaluation. What stops on a watchdog asks here, so its first
+/// `true` holds until the end: a caller that measures memory has room again once the stopped work is
+/// dropped, and a later `false` would let what is left of that work pass as whole.
+pub(crate) struct Host<'r> {
+    resolver: &'r dyn Resolve,
+    stopped: Cell<bool>,
+}
+
+impl<'r> Host<'r> {
+    pub(crate) fn new(resolver: &'r dyn Resolve) -> Self {
+        Self {
+            resolver,
+            stopped: Cell::new(false),
+        }
+    }
+
+    /// As [`Resolve::exhausted`], and true from its first `true` on.
+    pub(super) fn exhausted(&self) -> bool {
+        if !self.stopped.get() {
+            self.stopped.set(self.resolver.exhausted());
+        }
+        self.stopped.get()
+    }
+
+    /// As [`Resolve::resolve`].
+    pub(super) fn resolve(&self, definition: &str, digest: &str) -> Option<String> {
+        self.resolver.resolve(definition, digest)
+    }
+
+    /// As [`Resolve::meshes`].
+    fn meshes(&self) -> Option<&Meshes> {
+        self.resolver.meshes()
     }
 }
 
@@ -150,7 +186,7 @@ struct Held {
 
 /// The nested definitions of one root load.
 pub(crate) struct Nest<'r> {
-    pub(super) resolver: &'r dyn Resolve,
+    pub(super) resolver: &'r Host<'r>,
     loaded: BTreeMap<Pin, Nested>,
     /// Depth(d) of each pin read and not on a cycle.
     depths: BTreeMap<Pin, u32>,
@@ -160,7 +196,7 @@ pub(crate) struct Nest<'r> {
     candidates: BTreeMap<Pin, Option<Arc<Facts>>>,
     held: Held,
     /// The pins each definition loaded names.
-    refs: BTreeMap<Pin, Vec<Pin>>,
+    refs: Refs,
     /// A digest read under each `<id>@<version>`.
     digests: BTreeMap<String, String>,
     /// Whether one `<id>@<version>` was read under two digests.
@@ -169,7 +205,7 @@ pub(crate) struct Nest<'r> {
 }
 
 impl<'r> Nest<'r> {
-    pub(crate) fn new(resolver: &'r dyn Resolve) -> Self {
+    pub(crate) fn new(resolver: &'r Host<'r>) -> Self {
         Self {
             resolver,
             loaded: BTreeMap::new(),
@@ -177,7 +213,7 @@ impl<'r> Nest<'r> {
             root: None,
             candidates: BTreeMap::new(),
             held: Held::default(),
-            refs: BTreeMap::new(),
+            refs: Refs::default(),
             digests: BTreeMap::new(),
             twins: false,
             meshes: resolver.meshes().cloned().unwrap_or_default(),
@@ -360,7 +396,7 @@ impl<'r> Nest<'r> {
                         let depth = self.depth(&refs);
                         self.depths.insert(pin.clone(), depth);
                         let nested = self.load(doc);
-                        self.refs.insert(pin.clone(), refs);
+                        self.refs.insert(&pin, &refs);
                         self.loaded.insert(pin, nested);
                     }
                 }
@@ -468,7 +504,7 @@ pub(super) struct Candidates<'r> {
 impl<'r> Candidates<'r> {
     /// Candidates resolved through `resolver`, with the supplied meshes `meshes`, the root's, so
     /// one instance sees one pin list.
-    pub(super) fn new(resolver: &'r dyn Resolve, meshes: &Meshes) -> Self {
+    pub(super) fn new(resolver: &'r Host<'r>, meshes: &Meshes) -> Self {
         let mut nest = Nest::new(resolver);
         nest.meshes = meshes.clone();
         Self { nest }
@@ -486,7 +522,18 @@ impl<'r> Candidates<'r> {
             }
         }
         let loaded = self.nest.load_root(pin);
-        if self.nest.twins && (loaded.is_err() || self.nest.reaches_cycle(pin)) {
+        if !self.nest.twins {
+            return loaded;
+        }
+        let resolver = self.nest.resolver;
+        let cycle = match loaded {
+            Ok(_) => self.nest.refs.reaches_cycle(pin, || resolver.exhausted()),
+            Err(_) => Some(true),
+        };
+        let Some(cycle) = cycle else {
+            return Err(NotLoaded::Pending);
+        };
+        if cycle {
             let mut alone = Self::new(self.nest.resolver, &self.nest.meshes);
             std::mem::swap(&mut alone.nest.held, &mut self.nest.held);
             let loaded = alone.nest.load_root(pin);
@@ -516,7 +563,7 @@ impl Nest<'_> {
             Ok((def, ..)) => {
                 let def = Arc::new(def);
                 self.depths.insert(pin.clone(), self.depth(&refs));
-                self.refs.insert(pin.clone(), refs);
+                self.refs.insert(pin, &refs);
                 self.loaded
                     .insert(pin.clone(), Nested::Loaded(Arc::clone(&def)));
                 return Ok(def);
@@ -537,22 +584,80 @@ impl Nest<'_> {
             e => NotLoaded::Code(e.map_or("load", LoadError::registry_code)),
         })
     }
+}
 
-    /// Whether `pin`, loaded, reaches a cycle over `<id>@<version>`, whatever the digests.
-    fn reaches_cycle(&self, pin: &Pin) -> bool {
-        let mut ids: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-        let mut seen = BTreeSet::from([pin]);
-        let mut todo = vec![pin];
-        while let Some(pin) = todo.pop() {
-            let to = ids.entry(&pin.0).or_default();
-            for child in self.refs.get(pin).into_iter().flatten() {
-                to.insert(&child.0);
-                if seen.insert(child) {
-                    todo.push(child);
+/// The refs between the definitions loaded, each pin and each `<id>@<version>` by a number, since
+/// where one has two digests every candidate goes over all the refs below it.
+#[derive(Default)]
+struct Refs {
+    pins: BTreeMap<Pin, usize>,
+    names: BTreeMap<String, usize>,
+    /// The number of its `<id>@<version>` and the pins it names, for each pin; none until it loads.
+    of: Vec<(usize, Vec<usize>)>,
+}
+
+impl Refs {
+    fn number(&mut self, pin: &Pin) -> usize {
+        if let Some(&n) = self.pins.get(pin) {
+            return n;
+        }
+        let next = self.names.len();
+        let name = *self.names.entry(pin.0.clone()).or_insert(next);
+        self.pins.insert(pin.clone(), self.of.len());
+        self.of.push((name, Vec::new()));
+        self.of.len() - 1
+    }
+
+    fn insert(&mut self, pin: &Pin, refs: &[Pin]) {
+        let to = refs.iter().map(|p| self.number(p)).collect();
+        let n = self.number(pin);
+        self.of[n].1 = to;
+    }
+
+    /// Whether `pin`, loaded, reaches a cycle over `<id>@<version>`, whatever the digests, or None
+    /// when `stopped`, asked at each definition, says to stop.
+    fn reaches_cycle(&self, pin: &Pin, stopped: impl Fn() -> bool) -> Option<bool> {
+        let start = self.pins[pin];
+        // The pins reached of each `<id>@<version>`, and the refs that lead to it.
+        let mut pins: Vec<Vec<usize>> = vec![Vec::new(); self.names.len()];
+        let mut into = vec![0usize; self.names.len()];
+        let mut seen = vec![false; self.of.len()];
+        seen[start] = true;
+        let mut todo = vec![start];
+        while let Some(n) = todo.pop() {
+            if stopped() {
+                return None;
+            }
+            let (name, refs) = &self.of[n];
+            pins[*name].push(n);
+            for &c in refs {
+                into[self.of[c].0] += 1;
+                if !std::mem::replace(&mut seen[c], true) {
+                    todo.push(c);
                 }
             }
         }
-        !cyclic(&ids).is_empty()
+        // Takes away each one that no ref leads to any more, the first being `pin`'s. Those on a
+        // cycle, and those below one, stay.
+        let mut left = pins.iter().filter(|p| !p.is_empty()).count();
+        let first = self.of[start].0;
+        let mut free: Vec<usize> = (into[first] == 0).then_some(first).into_iter().collect();
+        while let Some(name) = free.pop() {
+            left -= 1;
+            for &n in &pins[name] {
+                if stopped() {
+                    return None;
+                }
+                for &c in &self.of[n].1 {
+                    let to = self.of[c].0;
+                    into[to] -= 1;
+                    if into[to] == 0 {
+                        free.push(to);
+                    }
+                }
+            }
+        }
+        Some(left > 0)
     }
 }
 
@@ -725,7 +830,8 @@ mod tests {
             resolved.set(resolved.get() + 1);
             Some(child.clone())
         };
-        let mut nest = Nest::new(&resolver);
+        let host = Host::new(&resolver);
+        let mut nest = Nest::new(&host);
         let prepared = nest.prepare(&pinning(&names, &child));
         assert_eq!(nest.held.parsed, 3);
         // Each pin asks the resolver once in the walk and once as a candidate, as before.
@@ -742,14 +848,17 @@ mod tests {
         }
 
         // Text that does not parse fails alike under each name.
-        let mut nest = Nest::new(&|_: &str, _: &str| Some("[".to_string()));
+        let resolver = |_: &str, _: &str| Some("[".to_string());
+        let host = Host::new(&resolver);
+        let mut nest = Nest::new(&host);
         let prepared = nest.prepare(&pinning(&names, "["));
         assert_eq!(nest.held.parsed, 1);
         let failed = |n: &Nested| matches!(n, Nested::Failed(codes, _) if codes.contains("load"));
         assert!(prepared.uses.values().all(failed));
 
         // A document that is not the one of the digest says nothing of the next pin.
-        let mut nest = Nest::new(&resolver);
+        let host = Host::new(&resolver);
+        let mut nest = Nest::new(&host);
         nest.prepare(&pinning(&names, "other"));
         assert_eq!(nest.held.parsed, 2 * names.len());
     }
@@ -765,7 +874,8 @@ mod tests {
             .map(|i| format!("example.org/a{i}@1.0.0"))
             .collect();
         let resolver = |_: &str, _: &str| Some(child.clone());
-        let mut nest = Nest::new(&resolver);
+        let host = Host::new(&resolver);
+        let mut nest = Nest::new(&host);
         let prepared = nest.prepare(&pinning(&names, &child));
         let found: Vec<&Arc<str>> = [&prepared.uses, &nest.loaded]
             .into_iter()
@@ -785,7 +895,8 @@ mod tests {
     fn an_empty_pin_names_no_document() {
         for child in ["{}", r#"{"version":"1.0.0"}"#] {
             let resolver = |_: &str, _: &str| Some(child.to_string());
-            let mut nest = Nest::new(&resolver);
+            let host = Host::new(&resolver);
+            let mut nest = Nest::new(&host);
             let prepared = nest.prepare(&pinning(&[String::new()], child));
             let nested: Vec<&Nested> = prepared.uses.values().collect();
             assert!(matches!(nested[..], [Nested::PinMismatch(_)]), "{nested:?}");
@@ -827,7 +938,8 @@ mod tests {
                 name.strip_prefix("example.org/")?.strip_suffix("@1.0.0")?,
             )),
         };
-        let mut candidates = Candidates::new(&resolver, &Meshes::default());
+        let host = Host::new(&resolver);
+        let mut candidates = Candidates::new(&host, &Meshes::default());
         for name in ["one", "two"] {
             let pin = (format!("example.org/{name}@1.0.0"), String::new());
             candidates.load(&pin).expect_err("no package");
@@ -836,5 +948,28 @@ mod tests {
         // Twice for the first two, then twice for each candidate that loads again.
         assert_eq!(leaves.get(), 6);
         assert_eq!(packages.get(), 1);
+    }
+
+    fn pin(name: &str, digest: &str) -> Pin {
+        (name.into(), digest.into())
+    }
+
+    /// A cycle over `<id>@<version>` is found where a candidate reaches both digests of `x`, and by no
+    /// candidate that reaches one, though both are loaded.
+    #[test]
+    fn a_cycle_through_two_digests_is_of_the_candidates_that_reach_both() {
+        let (x1, x2, y) = (pin("x", "1"), pin("x", "2"), pin("y", "1"));
+        let mut refs = Refs::default();
+        refs.insert(&x1, &[]);
+        refs.insert(&y, std::slice::from_ref(&x1));
+        refs.insert(&x2, std::slice::from_ref(&y));
+        refs.insert(&pin("one", "1"), &[y.clone(), x1.clone()]);
+        refs.insert(&pin("both", "1"), &[y, x2.clone()]);
+        let reaches = |pin: &Pin| refs.reaches_cycle(pin, || false);
+        assert_eq!(reaches(&x1), Some(false));
+        assert_eq!(reaches(&pin("one", "1")), Some(false));
+        assert_eq!(reaches(&x2), Some(true));
+        assert_eq!(reaches(&pin("both", "1")), Some(true));
+        assert_eq!(refs.reaches_cycle(&x1, || true), None);
     }
 }

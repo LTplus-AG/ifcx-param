@@ -16,15 +16,15 @@
 //! (provisional, Annex C items 124 to 126).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::eval::{json, under, Failure, Run, Trace};
-use super::slot;
 use super::step4::Origin;
 use super::token;
 use super::{Definition, Fate, Member, Op, OpKind, Solid, Target};
 use crate::expr::{Node, NodeKind, Type, Val, Values};
 use crate::identity::{is_key, step_site};
-use crate::jcs::Value;
+use crate::jcs::{Length, Value};
 
 /// `limitRecords`: the procedural records one instance emits or holds as operands.
 const MAX_RECORDS: usize = 100_000;
@@ -560,7 +560,16 @@ impl<'d> Run<'d> {
         let (def, set): (&'d Definition, _) = match (target, self.node) {
             (Target::Ref(def), _) => (def, None),
             (Target::Slot(input), Some((nodes, from))) => match reached {
-                Some((_, n)) => (nodes.def(n), nodes.slot(from, input).map(|s| (input, s))),
+                Some((_, n)) => {
+                    let read = nodes.read(from, input, self.meter.host());
+                    if read.is_some_and(|read| read.cut) {
+                        return Err(Failure::Pending {
+                            path: op.path.clone(),
+                        });
+                    }
+                    let set = nodes.slot(from, input).zip(read);
+                    (nodes.def(n), set.map(|(s, read)| (input, s, read)))
+                }
                 None => return Err(Run::fail(format!("{}/slot", op.path), "unsetInput")),
             },
             (Target::Slot(_), None) => unreachable!("a definition with a slot input has nodes"),
@@ -626,70 +635,59 @@ impl<'d> Run<'d> {
                 // A material binding is a bare reference to a material input, typed at load: it
                 // passes that input's form, so a default URI stays `{uri}`.
                 (Type::Material, NodeKind::Ref(names)) => {
-                    let Some(form) = self.material_form(&names[0]) else {
-                        return Err(Run::fail(path, "unsetInput"));
-                    };
-                    materials.insert(input.clone(), form);
+                    let form = self.material_form(&names[0], &path)?;
+                    materials.insert(input.clone(), Arc::new(form));
                 }
                 _ => {}
             }
             values.input(input, Some(v));
         }
         // The slot value's `values`, which its carrier checks passed in step 4 and no binding
-        // overlaps (`slotBound`).
-        if let Some((holder, (value, origin))) = set {
-            for (input, member) in &value.values {
-                let Some(declared) = def.inputs.get(input) else {
-                    continue;
-                };
-                let Ok(v) = slot::read(member, &declared.ty, value.form, &def.enums) else {
-                    continue;
-                };
-                if let Some(code) = declared.test.as_ref().and_then(|t| t.test_val(&v)) {
-                    let path = nested(input);
-                    let member = |at: &str| format!("{at}/values/{}", token(input));
-                    let failure = match origin.map(|o| o.member(input)) {
-                        // Given to the instance: on its slot key, at the member.
-                        Some(Origin::Given {
-                            input: key,
+        // overlaps (`slotBound`), read once for every use that places it.
+        if let Some((holder, (_, origin), read)) = set {
+            for (input, code) in &read.failed {
+                let path = nested(input);
+                let member = |at: &str| format!("{at}/values/{}", token(input));
+                let failure = match origin.map(|o| o.member(input)) {
+                    // Given to the instance: on its slot key, at the member.
+                    Some(Origin::Given {
+                        input: key,
+                        pointer,
+                    }) => (
+                        Failure::SlotMember {
+                            code,
+                            path,
+                            key,
                             pointer,
-                        }) => (
-                            Failure::SlotMember {
+                        },
+                        None,
+                    ),
+                    // A `default`: `at` its member, in this run's definition or, passed down by
+                    // bindings, further up.
+                    _ => {
+                        let (at, lifted) = match self.passed.get(holder.as_str()) {
+                            Some(&(up, id)) => (None, Some((up, member(&default(id))))),
+                            None => (Some(member(&default(holder))), None),
+                        };
+                        (
+                            Failure::Evaluation {
                                 code,
                                 path,
-                                key,
-                                pointer,
+                                at,
+                                source: None,
                             },
-                            None,
-                        ),
-                        // A `default`: `at` its member, in this run's definition or, passed
-                        // down by bindings, further up.
-                        _ => {
-                            let (at, lifted) = match self.passed.get(holder.as_str()) {
-                                Some(&(up, id)) => (None, Some((up, member(&default(id))))),
-                                None => (Some(member(&default(holder))), None),
-                            };
-                            (
-                                Failure::Evaluation {
-                                    code,
-                                    path,
-                                    at,
-                                    source: None,
-                                },
-                                lifted,
-                            )
-                        }
-                    };
-                    failed.insert(input.as_str(), failure);
-                }
-                if (shared || self.sites.is_some()) && declared.ty != Type::Slot {
-                    bound.insert(input.as_str(), json(&v));
-                }
-                if declared.ty == Type::Material {
-                    materials.insert(input.clone(), member.clone());
-                }
-                values.input(input, Some(v));
+                            lifted,
+                        )
+                    }
+                };
+                failed.insert(input.as_str(), failure);
             }
+            if shared || self.sites.is_some() {
+                let stored = read.stored.iter();
+                bound.extend(stored.map(|(input, v)| (input.as_str(), v.clone())));
+            }
+            materials.extend(read.materials.iter().cloned());
+            values = values.with_set(&read.inputs);
         }
         // An input set by neither reads its default, which passed its test at load.
         if let Some((failure, lifted)) = failed.into_values().next() {
@@ -697,6 +695,21 @@ impl<'d> Run<'d> {
             return Err(failure);
         }
         let mut stored = BTreeMap::new();
+        if let (true, Some((nodes, n))) = (shared || self.sites.is_some(), reached) {
+            if !nodes.read_defaults(n, self.meter.host()) {
+                return Err(Failure::Pending {
+                    path: op.path.clone(),
+                });
+            }
+        }
+        if shared {
+            // Before they are written and hashed for the child.
+            let slot = |id: &str, out: &mut Length| {
+                reached.is_some_and(|(nodes, n)| nodes.count_source_form(n, id, out))
+            };
+            let count = |most| def.site_bytes(&bound, &materials, slot, most);
+            self.meter.values(&op.path, count)?;
+        }
         if shared || self.sites.is_some() {
             // Each slot input with a slot value in effect, stored as its candidate declares.
             if let Some((nodes, n)) = reached {

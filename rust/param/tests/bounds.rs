@@ -26,17 +26,23 @@ fn source(id: &str, members: &str, ops: &str) -> String {
 }
 
 /// The documents uses name, by digest, and how often a load or an evaluation may ask
-/// [`Resolve::exhausted`] before it is true.
+/// [`Resolve::exhausted`] before it is true: from then on, or `once` and false again, as for a host
+/// that measures memory.
 struct Host {
     docs: Vec<String>,
     asks: Cell<usize>,
+    once: bool,
 }
 
 impl Host {
     fn of(docs: &[String]) -> Self {
         let docs = docs.to_vec();
         let asks = Cell::new(usize::MAX);
-        Self { docs, asks }
+        Self {
+            docs,
+            asks,
+            once: false,
+        }
     }
 }
 
@@ -50,7 +56,11 @@ impl Resolve for Host {
 
     fn exhausted(&self) -> bool {
         let left = self.asks.get();
-        self.asks.set(left.saturating_sub(1));
+        let next = match (left, self.once) {
+            (0, true) => usize::MAX,
+            _ => left.saturating_sub(1),
+        };
+        self.asks.set(next);
         left == 0
     }
 }
@@ -342,44 +352,47 @@ fn a_watchdog_leaves_the_document_or_the_instance_pending() {
         r#"{BLOCK}, {{"op": "use", "id": "u", "ref": {child_pin}}}, {{"op": "use", "id": "v", "slot": "s"}}"#
     );
     let text = source("w", &members, &ops);
-    let host = Host::of(&[child]);
-    let mut loads = 0;
-    let doc = loop {
-        host.asks.set(loads);
-        match Document::load_with(&text, &host) {
-            Ok(doc) => break doc,
-            Err(e) => {
-                assert_eq!((e.len(), e.total()), (1, 0), "after {loads}: {e:?}");
-                assert!(e[0].pending && e[0].kind.is_none() && e[0].code.is_none());
-                let report = e.report_within(usize::MAX);
-                assert!(member(&report, &["pending"]).is_some());
-                assert_eq!(
-                    member(&report, &["diagnostics"]),
-                    Some(&Value::Array(vec![]))
-                );
+    for once in [false, true] {
+        let mut host = Host::of(std::slice::from_ref(&child));
+        host.once = once;
+        let mut loads = 0;
+        let doc = loop {
+            host.asks.set(loads);
+            match Document::load_with(&text, &host) {
+                Ok(doc) => break doc,
+                Err(e) => {
+                    assert_eq!((e.len(), e.total()), (1, 0), "after {loads}: {e:?}");
+                    assert!(e[0].pending && e[0].kind.is_none() && e[0].code.is_none());
+                    let report = e.report_within(usize::MAX);
+                    assert!(member(&report, &["pending"]).is_some());
+                    assert_eq!(
+                        member(&report, &["diagnostics"]),
+                        Some(&Value::Array(vec![]))
+                    );
+                }
             }
+            loads += 1;
+        };
+        assert!(loads > 10, "{loads}");
+        let mut evaluations = 0;
+        loop {
+            host.asks.set(evaluations);
+            let flex = doc.flex_in(
+                &BTreeMap::new(),
+                &["Body".into()],
+                &Context::default(),
+                &host,
+            );
+            let found = flex.diagnostics();
+            if found.is_empty() {
+                break;
+            }
+            assert!(
+                found.len() == 1 && found[0].pending,
+                "after {evaluations}: {found:?}"
+            );
+            evaluations += 1;
         }
-        loads += 1;
-    };
-    assert!(loads > 10, "{loads}");
-    let mut evaluations = 0;
-    loop {
-        host.asks.set(evaluations);
-        let flex = doc.flex_in(
-            &BTreeMap::new(),
-            &["Body".into()],
-            &Context::default(),
-            &host,
-        );
-        let found = flex.diagnostics();
-        if found.is_empty() {
-            break;
-        }
-        assert!(
-            found.len() == 1 && found[0].pending,
-            "after {evaluations}: {found:?}"
-        );
-        evaluations += 1;
+        assert!(evaluations > 5, "{evaluations}");
     }
-    assert!(evaluations > 5, "{evaluations}");
 }

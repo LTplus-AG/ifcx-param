@@ -9,6 +9,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
+import { digestOf } from '../../docs/examples/tools/canon.mjs';
+import { WEIGHTS, members as valuesOf, placed as entriesOf } from './weights.mjs';
 import { bake as place, block as blockMesh, extrude, revolve } from './geometry.mjs';
 import * as trig from './trig.mjs';
 import { consumedIds, EvaluationError, evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
@@ -24,7 +26,8 @@ const column = (start, i) => {
 };
 const [instances, vertices] = column('| Per file | Instances evaluated, vertices baked |', 3);
 const [each] = column('| Per file | Weighted cost and `lookup` units', 3);
-const PER_FILE = { instances, vertices, cost: each, lookup: each };
+const [values] = column('| Per file | Values of shared children', 3);
+const PER_FILE = { instances, vertices, cost: each, lookup: each, values };
 // The instance limit a charge may also exceed, with its code.
 const PER_INSTANCE = {
   vertices: ['limitOutput', column('| Baked output |', 4)[0]],
@@ -38,7 +41,10 @@ const PER_INSTANCE = {
   lookup: ['limitLookup', column('| `lookup` units |', 4)[0]],
   listBytes: ['limitListBytes', column('| List bytes |', 4)[0]],
   records: ['limitRecords', column('| Emitted records |', 4)[0]],
+  values: ['limitValueBytes', column('| Values of shared children |', 4)[0]],
 };
+// The most that the slot values given times their ops may be for a charge to name a slot key.
+const NAMED = ints(/times the ops that `limitNodeOps` counts, are more than ([\d,]+)/.exec(readFileSync(new URL('../evaluation.md', import.meta.url), 'utf8').replaceAll('\n', ' '))[1])[0];
 const LIMIT_STRING = column('| String length |', 4)[0];
 
 // ---- Definitions, each with the charges the cases below count on ----
@@ -47,6 +53,7 @@ const ZERO = 'sha256-' + '0'.repeat(64);
 const pin = (name) => `example.org/file-limits/${name}@1.0.0`;
 const definitions = {};
 const docs = {};
+const packages = {};
 // Adds a definition and returns its canonical form.
 const define = (name, ops, members = {}) => {
   const d = definitions[pin(name)] = {
@@ -60,11 +67,12 @@ const block = (id) => ({ op: 'block', id, x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', 
 const ref = (name) => ({ definition: pin(name), digest: ZERO });
 const shared = (id, name, rest = {}) => ({ op: 'use', id, ref: ref(name), shared: true, ...rest });
 const count = { n: { type: 'integer', scope: 'instance', default: 1 } };
-// 8 vertices, cost 10.
+// 8 vertices, cost 49 + 9 = 58.
 define('one', [block('a')]);
-// 16 vertices in two meshes, cost 20.
+// 16 vertices in two meshes, cost 116.
 define('two', [block('a'), block('b')]);
-// Two placements of one child, which read the same: 3 instances, 16 vertices, cost 22.
+// Two placements of one child, which read the same: 3 instances, 16 vertices, cost
+// 2 × (13 + 58) = 142.
 define('pair', [shared('a', 'one'), shared('b', 'one')]);
 // n lookups of 100 × (1 + 99) = 10,000 units, and no record.
 const PROBE = 'k'.repeat(99);
@@ -96,7 +104,7 @@ define('brim', [
 // Cost 2 + 1,000 × (2 + 4,998) = 5,000,002.
 define('heavy', [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
   body: { op: 'repeat', id: 's', index: 'j', count: 1, max: 4998, body: { op: 'group', id: 'g', ops: [] } } }]);
-// With `heavy` in its slot, cost 2 × (1 + 5,000,002) = 10,000,006, over limitCost.
+// With `heavy` in its slot, cost 2 × (13 + 5,000,002) = 10,000,030, over limitCost.
 define('host', [{ op: 'use', id: 'a', slot: 's' }, { op: 'use', id: 'b', slot: 's' }], {
   inputs: { s: { type: { slot: { class: 'IfcBuildingElementProxy', requires: {} } }, optional: true } },
 });
@@ -125,19 +133,27 @@ define('half-blocks', [tens(5000)], { inputs: counters('n') });
 const twice = (name, rest) => [shared('a', name, { values: { n: '= n' } }), shared('b', name, { values: { n: '= n' } }), rest];
 define('lists-twice', twice('half-lists', narrow), { inputs: counters('n', 'm'), tables: { narrow: LISTS.tables.narrow } });
 define('blocks-twice', twice('half-blocks', more), { inputs: counters('n', 'm') });
-// 6,250 × n hollow extrudes of 16 vertices and m more; then, with `odd`, a triangle's extrude of 6
+// 6,250 × n hollow extrudes of 16 vertices and m more, at most 62,500 in all, whose static cost is
+// just within limitCost; then, with `odd`, a triangle's extrude of 6
 // vertices and its revolve of 9 rings of 3. The coordinates are short, so the bytes stay within
 // their limit.
 const triangle = (id) => ({ op: 'polygon', id, points: '= [[0 m, 0 m], [1 m, 0 m], [0 m, 1 m]]' });
 const hollow = (id) => ({ op: 'extrude', id, depth: '= 1 m', profile: { op: 'rectangleHollow', id: `${id}p`, x: '= 4 m', y: '= 4 m', wall: '= 1 m' } });
 define('hollows', [
-  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 10, body: { op: 'repeat', id: 's', index: 'j', count: 6250, max: 6250, body: hollow('a') } },
+  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 9, body: { op: 'repeat', id: 's', index: 'j', count: 6250, max: 6250, body: hollow('a') } },
   { op: 'repeat', id: 't', index: 'i', count: '= m', max: 6250, body: hollow('b') },
   { op: 'group', id: 'g', when: '= odd', ops: [
     { op: 'extrude', id: 'c', depth: '= 1 m', profile: triangle('cp') }, { op: 'revolve', id: 'd', angle: '= 45 deg', profile: triangle('dp') }] },
 ], { inputs: { ...counters('n', 'm'), odd: { type: 'boolean', scope: 'instance', default: false } } });
 // Reads the string a slot value gives its input.
 define('reads', [{ op: 'group', id: 'g', when: '= s == "x"', ops: [] }], { inputs: { s: { type: 'string', scope: 'instance', default: '' } } });
+// A block that reads a material, and two uses of one whose default URI is at `limitString` and past it.
+const clad = (name, uri) => define(name, [{ ...block('a'), material: '= m' }], { inputs: { m: { type: 'material', scope: 'instance', default: { uri } } } });
+clad('clad', 'https://example.org/m');
+for (const [side, n] of [['at', LIMIT_STRING], ['past', LIMIT_STRING + 1]]) {
+  clad(`clad-${side}`, 'https://example.org/'.padEnd(n, 'm'));
+  define(`cladding-${side}`, [{ ...shared('u', `clad-${side}`), shared: false }]);
+}
 define('holder', [{ op: 'use', id: 'a', slot: 's' }], { inputs: definitions[pin('host')].inputs });
 // Candidates for the slot of `holder`, whose use of one adds 1 to its depth and its uses: a chain of
 // n uses down to `one`; at most n uses of `one`, of which one is made; and a cost of n, which two
@@ -145,10 +161,10 @@ define('holder', [{ op: 'use', id: 'a', slot: 's' }], { inputs: definitions[pin(
 const unshared = (id, name) => ({ op: 'use', id, ref: ref(name) });
 for (let i = 1; i <= PER_INSTANCE.depth[1]; i++) define(`chain-${i}`, [unshared('a', i === 1 ? 'one' : `chain-${i - 1}`)]);
 const many = (n) => define(`uses-${n}`, [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: unshared('a', 'one') }]);
-const costing = (n) => {
-  const filled = (b, k) => define(`cost-${n}`, [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
+const costing = (n, name = `cost-${n}`, members = {}, ops = []) => {
+  const filled = (b, k) => define(name, [...ops, { op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
     body: { op: 'repeat', id: 's', index: 'j', count: 1, max: b, body: { op: 'group', id: 'g', ops: [] } } }],
-  { derived: { a: { type: 'integer', expr: `= max(${Array(k - 1).fill(0).join(', ')})` } } });
+  { ...members, derived: { a: { type: 'integer', expr: `= max(${Array(k - 1).fill(0).join(', ')})` } } });
   const cost = (b) => costOfDefinition(filled(b, 3), {}) - 3;
   const each = cost(2) - cost(1);
   const b = Math.floor((n - 3 - cost(1)) / each) + 1;
@@ -209,7 +225,25 @@ const empty = (k) => Array.from({ length: k }, (_, i) => ({ op: 'group', id: `g$
 define('groups', empty(474), { inputs: { p: SLOT, q: SLOT } });
 define('heavy-fan', [fanned(45, 'groups', (i) => ({ p: '= p', q: `= c${i}` }))], { inputs: { ...preset(45, 'reads', (i) => ({ s: `${i}` })), p: SLOT } });
 define('heavy-fans', [fanned(46, 'heavy-fan', (i) => ({ p: `= c${i}` })), ...empty(2025)], { inputs: { ...preset(46, 'one'), t: SLOT } });
-define('keyed', [{ op: 'use', id: 'a', slot: 'c0' }], { inputs: { ...Object.fromEntries(Array.from({ length: 62 }, (_, i) => [`c${i}`, SLOT])), t: SLOT } });
+define('keyed', [{ op: 'use', id: 'a', slot: 'c0' }], { inputs: { ...Object.fromEntries(Array.from({ length: 78 }, (_, i) => [`c${i}`, SLOT])), t: SLOT } });
+// 2,048 placements of a shared child that takes one value, the last one `w` and the others `v`: 64 below each
+// of 31 non-shared uses, and 64 here. A child for each type whose value can be long: a string, a
+// material and a slot value.
+const TEXTS = {
+  string: { type: 'string', scope: 'instance', default: '' },
+  material: { type: 'material', scope: 'instance', default: { uri: 'https://example.org/m' } },
+  slot: SLOT,
+};
+const PLACES = 32 * 64;
+for (const [type, input] of Object.entries(TEXTS)) {
+  const taking = (k, from) => shared(`u${k}`, `takes-${type}`, { values: { v: `= ${from}` } });
+  define(`takes-${type}`, [], { inputs: { v: input } });
+  define(`passes-${type}`, Array.from({ length: 64 }, (_, k) => taking(k, 'v')), { inputs: { v: input } });
+  define(`gives-${type}`, [
+    ...Array.from({ length: 31 }, (_, k) => ({ ...unshared(`p${k}`, `passes-${type}`), values: { v: '= v' } })),
+    ...Array.from({ length: 64 }, (_, k) => taking(k, k < 63 ? 'v' : 'w')),
+  ], { inputs: { v: input, w: input } });
+}
 // n iterations that hold 10 records each and draw none: three blocks, the union that stands for their
 // group, a union that takes it, a second that takes a copy of its 4, and no record for the empty
 // difference that names both. Then m blocks.
@@ -255,8 +289,8 @@ add('shared-instances-past-limit', { instances: 2 }, [at('a', 'pair')], [pending
 add('shared-vertices-at-limit', { vertices: 16 }, [at('a', 'pair')], [ok('a', 16)]);
 add('shared-vertices-past-limit', { vertices: 15 }, [at('a', 'pair')], [pending('a')], stop('vertices', 'a'));
 const costs = [at('a', 'one'), at('b', 'pair'), at('c', 'two')];
-add('cost-at-limit', { cost: 52 }, costs, [ok('a', 8), ok('b', 16), ok('c', 16)]);
-add('cost-past-limit', { cost: 51 }, costs, [ok('a', 8), ok('b', 16), pending('c')], stop('cost', 'c'));
+add('cost-at-limit', { cost: 316 }, costs, [ok('a', 8), ok('b', 16), ok('c', 16)]);
+add('cost-past-limit', { cost: 315 }, costs, [ok('a', 8), ok('b', 16), pending('c')], stop('cost', 'c'));
 const lookups = [at('a', 'scan', { n: 2 }), at('b', 'scans', { n: 2 })];
 add('lookup-at-limit', { lookup: 60_000 }, lookups, [ok('a', 0), ok('b', 0)]);
 add('lookup-past-limit', { lookup: 59_999 }, lookups, [ok('a', 0), pending('b')], stop('lookup', 'b'));
@@ -280,8 +314,8 @@ add('bytes-instance-limit-alone', { vertices: 8 * FAR }, [at('a', 'far')], [fail
 add('bytes-both-limits', { vertices: 8 * FAR - 1 }, [at('a', 'far')], [pending('a')], stop('vertices', 'a'));
 // The same for limitCost, which a slot value makes an evaluation error.
 const costBoth = [at('a', 'host', { s: ref('heavy') }), at('b', 'one')];
-add('cost-instance-limit-alone', { cost: 10_000_016 }, costBoth, [failed('a', 'limitCost', 's'), ok('b', 8)]);
-add('cost-both-limits', { cost: 10_000_005 }, costBoth, [pending('a'), pending('b')], stop('cost', 'a'));
+add('cost-instance-limit-alone', { cost: 10_000_088 }, costBoth, [failed('a', 'limitCost', 's'), ok('b', 8)]);
+add('cost-both-limits', { cost: 10_000_029 }, costBoth, [pending('a'), pending('b')], stop('cost', 'a'));
 // A failed check is the instance's failure: the lookup of the check after it charges nothing.
 const checks = [at('a', 'checked'), at('b', 'one')];
 add('failed-check-ends-charges', { lookup: 10_000 }, checks, [failed('a'), ok('b', 8)]);
@@ -305,7 +339,7 @@ metered('listBytes', 8, 'shared-list-bytes', 'lists-twice', { n: 64 }, { n: 64, 
 metered('records', 1, 'records', 'blocks', { n: 10_000 }, { n: 10_000, m: 1 }, 800_000);
 metered('records', 1, 'shared-records', 'blocks-twice', { n: 5000 }, { n: 5000, m: 1 }, 800_000);
 metered('bytes', 1, 'bytes', 'brim', { width: 10, depth: 10 }, { width: 1, depth: 100 }, 640_846);
-metered('vertices', 1, 'vertices', 'hollows', { n: 10 }, { n: 9, m: 6248, odd: true }, 1_000_000);
+metered('vertices', 1, 'vertices', 'hollows', { n: 9, m: 6250 }, { n: 9, m: 6248, odd: true }, 1_000_000);
 // The charges of step 4, which count the candidate in the slot. Each candidate loads on its own: its
 // use makes the difference.
 const [DEPTH, USES, COST] = ['depth', 'uses', 'cost'].map((k) => PER_INSTANCE[k][1]);
@@ -323,18 +357,80 @@ metered('slots', 1, 'slot-bytes-shared', 'twice-spread', spread(''), spread('x')
 const left = COST - costOfDefinition(docs[pin('holder')], {});
 for (const n of [left, left + 1]) costing(n);
 metered('cost', 1, 'slot-cost', 'holder', { s: ref(`cost-${left}`) }, { s: ref(`cost-${left + 1}`) }, 0, 's');
-// The slot key a failed charge names, with 64 slot values given and with 65: 62 of them in `c0` to `c61`,
-// of which the first is too deep, one in `t`, and one or two nested in that.
-const keys = (nested) => ({
-  ...Object.fromEntries(Array.from({ length: 62 }, (_, i) => [`c${i}`, ref(i ? 'one' : `chain-${DEPTH}`)])),
-  t: setting('pair-of-slots', nested),
+// The same with a candidate that has two inputs, which the slot value sets. The use pays for both and for
+// both members. The one past the limit costs one unit more itself.
+const TWO = { u: count.n, v: { type: 'string', scope: 'instance', default: '' } };
+const sets = (name) => ({ s: { ...ref(name), values: { u: 1, v: 'x' } } });
+const filling = (name, members, ops) => metered('cost', 1, `slot-cost-${name}`, 'holder', ...['at', 'past'].map((side, more) => {
+  const id = `${name}-${side}`;
+  costing(left, id, members(id), ops);
+  costing(left + more - entriesOf(docs[pin(id)]) - valuesOf(sets(id).s.values), id, members(id), ops);
+  return sets(id);
+}), 0, 's');
+filling('members', () => ({ inputs: TWO }));
+// The same with a candidate that also has an inline table, a data package and a `cutOut`, whose ops are
+// charged as any other. The use pays for the package and not for the inline table.
+const rows = { columns: { k: { role: 'lookup', type: 'integer' }, v: { role: 'lookup', type: 'integer' } }, keys: ['k'], rows: { r: { k: 1, v: 1 } } };
+const dataFor = (id) => packages[pin(`data-${id}`)] = {
+  form: 'canonical', kind: 'package', id: `example.org/file-limits/data-${id}`, version: '1.0.0', language: 'ifcx-param/1.0',
+  for: `example.org/file-limits/${id}`, licence: 'CC0-1.0', outputGrant: 'ifcx-param-output-1.0', ...rows,
+};
+filling('mixed', (id) => ({
+  inputs: TWO,
+  tables: { t: rows, p: { package: pin(`data-${id}`), digest: digestOf(dataFor(id)) } },
+  interface: { envelopes: { hole: { kind: 'cutOut', op: 'extrude', depth: '= 1 m', profile: { op: 'circle', radius: '= 0.1 m' } } } },
+}), ['t', 'p'].map((name) => ({ op: 'group', id: `g${name}`, when: `= lookup(${name}, [1], "v", "exact") == 1`, ops: [] })));
+// The slot key a failed charge names. The instance gives 80 slot values: `c0`, which is too deep, 77 more
+// that name 159 empty groups each, `t`, and one nested in it. The ops are 81 at the root, with its 79
+// inputs and the value nested in `t`, 9 on the chain below `c0`, 77 × 159, and for `t` its groups, its input
+// and the block of the nested candidate: 12,500 with 165 groups, so 1,000,000 with the slot values.
+const keys = (k) => ({
+  ...Object.fromEntries(Array.from({ length: 78 }, (_, i) => [`c${i}`, ref(i ? 'groups-159' : `chain-${DEPTH}`)])),
+  t: setting(`groups-${k}`, ['p']),
 });
-add('slot-key-at-64', null, [at('a', 'keyed', keys(['p']))], [failed('a', 'limitUseDepth', 'c0')]);
-add('slot-key-past-64', null, [at('a', 'keyed', keys(['p', 'q']))], [failed('a', 'limitUseDepth')]);
+define('groups-159', empty(159));
+for (const k of [165, 166]) define(`groups-${k}`, empty(k), { inputs: { p: SLOT } });
+add('slot-key-at-bound', null, [at('a', 'keyed', keys(165))], [failed('a', 'limitUseDepth', 'c0')]);
+add('slot-key-past-bound', null, [at('a', 'keyed', keys(166))], [failed('a', 'limitUseDepth')]);
+COUNTS['slot-key-at-bound'] = ['ops', 12_500];
+COUNTS['slot-key-past-bound'] = ['ops', 12_501];
 // limitString on a string an expression reads from a slot value, which starts with a character
 // outside the BMP: the length is in code points.
 const held = (n) => ({ s: { ...ref('reads'), values: { s: '\u{1f600}' + 'a'.repeat(n - 1) } } });
 boundary('slot-string', 'holder', held(LIMIT_STRING), held(LIMIT_STRING + 1), 'limitString');
+// limitString on the material a block reads: a node path given, one in a slot value and a default URI.
+const path = (n) => ({ m: { ref: '\u{1f600}'.padEnd(n + 1, 'a') } });
+boundary('material-path', 'clad', path(LIMIT_STRING), path(LIMIT_STRING + 1), 'limitString', 8);
+const inSlot = (n) => ({ s: { ...ref('clad'), values: path(n) } });
+boundary('slot-material', 'holder', inSlot(LIMIT_STRING), inSlot(LIMIT_STRING + 1), 'limitString', 8);
+add('material-default-at-instance-limit', null, [at('a', 'cladding-at')], [ok('a', 8)]);
+add('material-default-past-instance-limit', null, [at('a', 'cladding-past'), at('b', 'one')], [failed('a', 'limitString'), ok('b', 8)]);
+// The values of shared children, all of one length and then one that is a byte longer. Their characters
+// take two bytes each, since a string that an expression reads has at most 4,096 of them.
+const LONG = {
+  string: (text) => text,
+  material: (text) => ({ ref: text }),
+  slot: (text) => ({ ...ref('reads'), values: { s: text } }),
+};
+for (const [type, value] of Object.entries(LONG)) {
+  const child = docs[pin(`takes-${type}`)];
+  const left = PER_INSTANCE.values[1] / PLACES - bytesOf(child, { v: value('') });
+  const long = (more) => value('x'.repeat(left % 2 + more) + '\u00e9'.repeat(Math.floor(left / 2)));
+  metered('values', 1, `values-${type}`, `gives-${type}`, { v: long(0), w: long(0) }, { v: long(0), w: long(1) }, 0);
+}
+// The per-file limit on those bytes. The children of `scans` have the values `{"n":2}`, and those of `pair` none.
+const valued = [at('a', 'scans', { n: 2 }), at('b', 'pair')];
+add('values-at-limit', { values: 18 }, valued, [ok('a', 0), ok('b', 16)]);
+add('values-past-limit', { values: 17 }, valued, [ok('a', 0), pending('b')], stop('values', 'b'));
+// The last placement of `a` is 1,001 bytes past limitValueBytes, of which the file is charged one. `pair` adds
+// 4. One byte less than `a` charges, and the per-file limit applies.
+{
+  const value = (more) => LONG.slot('x'.repeat(PER_INSTANCE.values[1] / PLACES - bytesOf(docs[pin('takes-slot')], { v: LONG.slot('') }) + more));
+  const both = [at('a', 'gives-slot', { v: value(0), w: value(1001) }), at('b', 'pair')];
+  const charged = PER_INSTANCE.values[1] + 1;
+  add('values-instance-limit-alone', { values: charged + 4 }, both, [failed('a', 'limitValueBytes'), ok('b', 16)]);
+  add('values-both-limits', { values: charged - 1 }, both, [pending('a'), pending('b')], stop('values', 'a'));
+}
 // The same for records that only booleans hold.
 metered('records', 1, 'held-records', 'held', { n: 10_000 }, { n: 10_000, m: 1 });
 
@@ -347,6 +443,7 @@ const FIELDS = {
 const lines = (open, items, close) => `${open}\n${items.map((i) => `    ${i}`).join(',\n')}\n  ${close}`;
 const text = `{\n${Object.entries(FIELDS).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},\n`).join('')}`
   + `  "definitions": ${lines('{', Object.entries(definitions).map(([k, d]) => `${JSON.stringify(k)}: ${JSON.stringify(d)}`), '}')},\n`
+  + `  "packages": ${lines('{', Object.entries(packages).map(([k, d]) => `${JSON.stringify(k)}: ${JSON.stringify(d)}`), '}')},\n`
   + `  "cases": ${lines('[', cases.map((c) => JSON.stringify(c)), ']')}\n}\n`;
 const FILE = new URL('../vectors/file-limits.json', import.meta.url);
 
@@ -357,7 +454,7 @@ if (process.argv.includes('--write')) { writeFileSync(FILE, text); console.log(`
 const { validate } = load();
 let failures = 0;
 const check = (cond, what) => { if (!cond) { failures++; console.log('FAIL ' + what); } };
-for (const [key, d] of Object.entries(definitions)) {
+for (const [key, d] of Object.entries({ ...definitions, ...packages })) {
   check(validate(d), `${key} fails the wire schema: ${JSON.stringify(validate.errors?.[0])}`);
 }
 function unknown(what) { throw new Error(`file-limits.mjs does not count ${what}`); }
@@ -369,18 +466,18 @@ function nodes(x) {
   if (x.op === 'lit') return 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0);
   return 1 + nodes(x.args);
 }
-// Cost(o) and Cost(d) of the static recurrence, every op weighing 1; `slots` maps a slot input to
-// its candidate, and a slot without one counts as at load.
+// Cost(o) and Cost(d) of the static recurrence; `slots` maps a slot input to its candidate, and a
+// slot without one counts as at load.
 function costOf(op, slots) {
   const { ops, body, profile, key, of, ...own } = op;
   const [leaf, swept] = [() => 0, () => costOf(profile, slots)];
-  const inner = { block: leaf, polygon: leaf, rectangleHollow: leaf, difference: leaf, union: leaf, extrude: swept, revolve: swept,
+  const inner = { block: leaf, polygon: leaf, circle: leaf, rectangleHollow: leaf, difference: leaf, union: leaf, extrude: swept, revolve: swept,
     group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * (nodes(key ?? null) + [].concat(body).reduce((s, o) => s + costOf(o, slots), 0)),
-    use: () => { const d = reached(op, slots); return d ? costOfDefinition(d, {}) : 0; } }[op.op] ?? unknown(op.op);
-  return 1 + nodes(own) + inner();
+    use: () => { const d = reached(op, slots); return d ? entriesOf(d) + valuesOf(slots[op.slot]?.values) + costOfDefinition(d, {}) : 0; } }[op.op] ?? unknown(op.op);
+  return WEIGHTS.get(op.op) + nodes(own) + inner();
 }
-function costOfDefinition({ representations, ...rest }, slots) {
-  return nodes(rest) + representations[0].ops.reduce((s, o) => s + costOf(o, slots), 0);
+function costOfDefinition({ representations, interface: { envelopes = {}, ...face } = {}, ...rest }, slots) {
+  return nodes(rest) + nodes(face) + Object.values(envelopes).reduce((s, o) => s + costOf(o, slots), 0) + representations[0].ops.reduce((s, o) => s + costOf(o, slots), 0);
 }
 // The definition a use reaches, if any.
 function reached(op, slots) { return docs[op.ref?.definition ?? slots[op.slot]?.definition]; }
@@ -467,6 +564,26 @@ const nodesOf = (d, values) => {
   return { nodes: seen.size, ops };
 };
 
+// The value of input `id` of d in its `sourceHash` form, `values` those set on it.
+function sourceValue(d, id, values) {
+  const { type, default: preset = null } = d.inputs[id];
+  const v = values[id] ?? preset;
+  if (v === null || ['integer', 'boolean', 'string'].includes(type)) return v;
+  if (type === 'material') return v.ref ?? v.uri;
+  if (!type.slot) unknown(`a value of type ${JSON.stringify(type)} in a shared child`);
+  const inner = docs[v.definition];
+  return {
+    definition: inner.id,
+    values: Object.fromEntries(Object.keys(v.values ?? {}).map((k) => [k, sourceValue(inner, k, v.values)])),
+  };
+}
+// What `limitValueBytes` counts for a shared child of d.
+function bytesOf(d, values) {
+  return Buffer.byteLength(jcs(Object.fromEntries(Object.keys(d.inputs ?? {}).map((id) => [id, sourceValue(d, id, values)]))), 'utf8');
+}
+// The tables of d by name, a pinned one as its data package.
+const tablesOf = (d) => Object.fromEntries(Object.entries(d.tables ?? {}).map(([name, t]) => [name, t.package ? packages[t.package] : t]));
+
 // The charges of evaluating an expression: 8 bytes for each element of a list, and the units of each
 // lookup, R × (K + L).
 function* chargesOf(n, d, ev) {
@@ -476,7 +593,7 @@ function* chargesOf(n, d, ev) {
   if (n.op === 'lookup') {
     const [table, keys] = n.args;
     yield* chargesOf(keys, d, ev);
-    const t = d.tables[isAstNode(table) ? table.args[0] : table];
+    const t = tablesOf(d)[isAstNode(table) ? table.args[0] : table];
     const length = ev(keys).reduce((s, k) => s + (typeof k === 'string' ? [...k].length : 0), 0);
     yield ['lookup', Object.keys(t.rows).length * (t.keys.length + length)];
     return;
@@ -518,7 +635,7 @@ function* assemble(nodes) {
 // With `placed`, a shared placement that reads the same as one before it is made but charges none of
 // this, the mistake the shared cases must catch.
 function* expand(d, values, out, placed) {
-  const { ev } = evaluator(d, values);
+  const { ev } = evaluator(d, values, tablesOf(d));
   const read = function* (n) { yield* chargesOf(n, d, ev); return ev(n); };
   // A solid or its profile with its expressions evaluated.
   const evaluated = function* (o) {
@@ -543,7 +660,14 @@ function* expand(d, values, out, placed) {
     nodes.set(op.id, node);
     around?.kids.push(node);
     if (Object.hasOwn(SOLIDS, op.op)) {
-      const solid = yield* evaluated(op);
+      const { material, ...members } = op;
+      if (material) {
+        // Its name comes first among the members of a block.
+        if (op.op !== 'block') unknown(`a material on ${op.op}`);
+        const { ref: node, uri } = values[material.args[0]] ?? d.inputs[material.args[0]].default;
+        if ([...(node ?? uri)].length > LIMIT_STRING) throw new EvaluationError('material over the cap', 'limitString');
+      }
+      const solid = yield* evaluated(members);
       yield ['records', 1];
       if (!node.held) out.solids.push(solid);
     } else if (op.of) return;
@@ -553,7 +677,11 @@ function* expand(d, values, out, placed) {
     else if (op.op === 'use') {
       const { definition, values: set } = op.ref ?? values[op.slot];
       const bound = { ...set };
-      for (const [k, n] of Object.entries(op.values ?? {})) bound[k] = yield* read(n);
+      for (const [k, n] of Object.entries(op.values ?? {})) {
+        const input = n.op === 'ref' && d.inputs?.[n.args[0]];
+        // A material or a slot value passes on as it is, with the default that stands for it.
+        bound[k] = input && (input.type === 'material' || input.type.slot) ? values[n.args[0]] ?? input.default : yield* read(n);
+      }
       if (!op.shared) { yield* expand(docs[definition], bound, out, placed); return; }
       const child = { solids: [], children: [] };
       out.children.push(child);
@@ -561,14 +689,15 @@ function* expand(d, values, out, placed) {
       const same = jcs([definition, bound]);
       if (placed?.has(same)) { for (const _ of inner); return; }
       placed?.add(same);
+      yield ['values', bytesOf(docs[definition], bound)];
       yield ['instances', 1];
       yield* inner;
     } else unknown(op.op);
   };
   yield* scope(d.representations[0].ops);
 }
-// Step 7: the parent's meshes, then each shared child's. No op above has a material, so an
-// instance has one baked node, whose stored mesh grows by each mesh in turn.
+// Step 7: the parent's meshes, then each shared child's. No instance above has two materials, so it
+// has one baked node, whose stored mesh grows by each mesh in turn.
 function* bake(out) {
   let before = 0;
   for (const solid of out.solids) {
@@ -592,10 +721,10 @@ const STEP4 = {
 // The slot values an instance gives, those nested in them included.
 const givenBy = (definition, values) => sum(taken(definition, values), ([, v]) => 1 + givenBy(v.definition, v.values));
 // The one slot key such that the charge would pass with that slot unset, which counts its uses as at load
-// (evaluation.md, Diagnostics); none past 64 slot values.
+// (evaluation.md, Diagnostics); none where the slot values given times the ops pass the bound.
 const keyOf = (limit, { definition, values = {} }) => {
-  if (!STEP4[limit] || givenBy(definition, values) > 64) return undefined;
   const d = docs[definition];
+  if (!STEP4[limit] || givenBy(definition, values) * nodesOf(d, values).ops > NAMED) return undefined;
   const passes = taken(definition, values).map(([k]) => k).filter((k) => {
     const { default: _, ...input } = d.inputs[k];
     const { [k]: __, ...rest } = values;
@@ -617,7 +746,7 @@ function* charges({ definition, values = {} }, placed) {
 
 function outcome({ limits, instances: list }, reuse) {
   const most = { ...PER_FILE, ...limits };
-  const file = { instances: 0, vertices: 0, cost: 0, lookup: 0 };
+  const file = { instances: 0, vertices: 0, cost: 0, lookup: 0, values: 0 };
   let stopped;
   const counts = {};
   const results = list.toSorted((a, b) => (a.path < b.path ? -1 : 1)).map((instance) => {
@@ -625,8 +754,10 @@ function outcome({ limits, instances: list }, reuse) {
     if (stopped) return pending(path);
     const own = counts[path] = Object.fromEntries(Object.keys(PER_INSTANCE).map((k) => [k, 0]));
     try {
-      for (const [limit, units] of charges(instance, reuse && new Set())) {
+      for (const [limit, counted] of charges(instance, reuse && new Set())) {
         if (limit === 'check') return failed(path);
+        // Values past the instance limit are counted up to the byte that passes it.
+        const units = limit === 'values' ? Math.min(counted, PER_INSTANCE.values[1] - own.values + 1) : counted;
         if (limit in file) {
           file[limit] += units;
           if (file[limit] > most[limit]) { stopped = stop(limit, path); return pending(path); }

@@ -566,7 +566,7 @@ impl Pinned {
     /// document of that digest. The error is of the package as a whole, at the empty path, or
     /// pending at the row where a watchdog stopped the check.
     pub(super) fn read(
-        resolver: &dyn super::Resolve,
+        resolver: &super::Host<'_>,
         text: &str,
         digest: &str,
     ) -> (Result<Self, LoadError>, bool) {
@@ -583,7 +583,7 @@ impl Pinned {
     }
 
     fn of(
-        resolver: &dyn super::Resolve,
+        resolver: &super::Host<'_>,
         doc: &Value,
         digest: &str,
         own: bool,
@@ -635,7 +635,7 @@ impl Pinned {
 
 impl Checked {
     /// The table of the package `doc`, or pending when a watchdog stops its check.
-    fn of(resolver: &dyn super::Resolve, doc: &Value) -> Result<Option<Self>, LoadError> {
+    fn of(resolver: &super::Host<'_>, doc: &Value) -> Result<Option<Self>, LoadError> {
         let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
             (doc.get_member("columns"), doc.get_member("rows"))
         else {

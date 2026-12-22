@@ -39,7 +39,7 @@
 mod ast;
 mod builtins;
 mod eval;
-pub(crate) use eval::{evaluate_tracking, Charge};
+pub(crate) use eval::{evaluate_tracking, past_string_cap, Charge};
 mod lexer;
 mod lower;
 mod parser;
@@ -58,7 +58,7 @@ pub use builtins::Builtin;
 pub use eval::{
     evaluate, evaluate_metered, EvalError, EvalErrorCode, LookupMeter, Row, Val, Values,
 };
-pub(crate) use eval::{Defaults, TableRows};
+pub(crate) use eval::{Defaults, Inputs, TableRows};
 pub use lower::lower;
 pub(crate) use lower::{lower_item, resolve_names};
 pub use print::to_text;

@@ -93,6 +93,7 @@ pub use file::{
     SchemaIssue,
 };
 pub use mesh::Meshes;
+pub(crate) use nest::Host;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
 pub use package::{Catalog, Package};
@@ -331,6 +332,8 @@ pub struct Definition {
     /// Slots(d, R) for each identifier R, at load: none when no non-shared use in an entry for R, at
     /// any depth, reads a slot.
     slots: body_key::Slots,
+    /// What each representation reads of it, for its body keys and those of what uses it.
+    reads: [body_key::Reads; body_key::REPS.len()],
     /// Placed(d), at load.
     placed: u64,
     /// Booleans(d), and the slots it is counted over, each op after those it holds and names;
@@ -876,7 +879,7 @@ impl Definition {
     /// As [`Definition::load`], with each definition a `use` pins by `ref` found through
     /// `resolver` and loaded first, in either form, each pin once.
     pub fn load_with(bytes: &str, resolver: &dyn Resolve) -> Result<Self, LoadErrors> {
-        Self::load_in(bytes, &mut nest::Nest::new(resolver))
+        Self::load_in(bytes, &mut nest::Nest::new(&Host::new(resolver)))
     }
 
     /// Loads a parsed document in the form its `form` member names, as
@@ -1022,7 +1025,7 @@ impl From<LoadError> for LoadFailure {
 #[derive(Default)]
 struct Loader<'r> {
     /// The caller, asked whether a watchdog stops the load.
-    host: Option<&'r dyn Resolve>,
+    host: Option<&'r Host<'r>>,
     /// Whether the document is in source form: expression positions hold text or JSON values,
     /// lowered by position, rather than AST nodes.
     source: bool,
@@ -1094,7 +1097,7 @@ impl Loader<'_> {
 
     /// Whether a watchdog stops the load, reported at `path`.
     fn stopped(&mut self, path: &str) -> bool {
-        let stopped = self.host.is_some_and(Resolve::exhausted);
+        let stopped = self.host.is_some_and(Host::exhausted);
         if stopped {
             self.report(LoadError::Pending {
                 path: path.to_string(),
@@ -1317,9 +1320,7 @@ impl Loader<'_> {
         }
         if costly {
             let (n, max) = (bounds.cost, cost::MAX_COST);
-            let message = format!(
-                "a cost of at least {n} units, past limitCost ({max}), with every op weighing 1"
-            );
+            let message = format!("a cost of at least {n} units, past limitCost ({max})");
             self.report(coded("limitCost", "", message));
         }
         let failed = |slot: usize| self.past.get(&slot).map(|p| p.bounds.booleans);
@@ -1398,6 +1399,8 @@ impl Loader<'_> {
             )
         }))
         .with_tables(std::mem::take(&mut self.lookup_tables));
+        let placed = cost::placed(inputs.len(), self.packages.len());
+        let reads = body_key::reads(&graph, &entries, &envelopes, &derived);
         let def = Definition {
             defaults,
             evaluation_digest: value_digest(&evaluation_projection(doc))
@@ -1424,6 +1427,7 @@ impl Loader<'_> {
                 envelopes: envelope_ops,
                 entries: entry_ops,
                 reps,
+                placed,
             },
             inputs,
             derived,
@@ -1444,6 +1448,7 @@ impl Loader<'_> {
             uses: bounds.uses,
             cost: bounds.cost,
             slots: bounds.slots,
+            reads,
             placed: bounds.placed,
             boolean_depth: bounds.booleans,
             ranked: self.ranked,

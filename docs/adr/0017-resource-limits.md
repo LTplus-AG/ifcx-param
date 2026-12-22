@@ -73,7 +73,10 @@ names in one unit string, the magnitude of a dimension exponent, and a `repeat`'
 (maintainer): those four limits and the M0 table rows are decided as
 [Limits](../../spec/limits.md#decisions) states (`limitDigits` stays 400; items 111 to 115);
 per-op cost weights are calibrated from the kernel bench in M1a and stay provisional until v1.0
-(item 22).
+(item 22). Provisional, 2026-12-22, for the maintainer to rule: the
+[op weights](../../spec/limits.md#op-weights) are counted in wasm instructions, which a second run
+repeats exactly, and not timed, so a shared machine can measure them
+([research note 13](../research/13-op-cost-weights.md)).
 
 Ruled 2026-12-18 (maintainer): field paths, use sites and messages are built from names, so names
 are bounded where they enter. A name in a definition or data package has at most 256 characters,
@@ -102,10 +105,29 @@ before it is done. Three bounds do that.
 * `limitUseCount` bounds the nodes of step 4 too. Every other count comes after the nodes exist, so this
   one is checked before each is added.
 * `limitNodeOps` bounds what those nodes hold. The walks go over every op of every node, so it counts all
-  that a walk goes over, not the uses alone.
+  that a walk goes over, not the uses alone. At the limit step 4 takes up to about 6 seconds on the
+  test machine ([research note 13](../research/13-op-cost-weights.md)).
 
-What each placement of a `use` pays in Cost for the declarations of its definition is an open
-calibration point (item 142).
+A failed charge of step 4 names its slot key only where the slot values given times those ops are at most
+1,000,000. Finding the key goes over the ops again for each slot key, so the product bounds the time, to
+about 2 seconds on the test machine. An instance with many slot values and few ops still gets its key.
+
+These bounds do not cover what each placement of a `use` reads again: the inputs and the data
+packages of its definition, and the members of its slot value. `limitCost` counts them, for a shared
+placement and for any other (item 142). It does not count how long they are: `limitValueBytes` does, where
+a shared placement writes them.
+
+Provisional, 2026-12-22, for the maintainer to rule (item 144): `limitValueBytes` bounds the values of
+shared children. Each placement writes and hashes them, so their length is work and storage.
+`limitCost` cannot charge for it, since it is counted before a string has a length. So the bytes are
+added up while the instance evaluates, each placement before its values are written. 1,000 placements
+with 1 KB of values each take 1 MB. A file may count 100 times the instance limit over all its instances
+and flex cases, 1,677,721,600 bytes, as it may 100 times `limitCost` and `limitLookup`.
+
+Provisional, 2026-12-22, for the maintainer to rule (item 145): `limitString` bounds the node path or URI
+of a material as it bounds any string an expression reads, since each procedural record holds a copy.
+A record's other strings are bounded already: `part` and the names in `path` by `limitName`, a mesh
+`digest` by its form. How deep a `path` goes, and the copies together, are left to the memory watchdog.
 
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked

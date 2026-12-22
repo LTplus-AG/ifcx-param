@@ -77,15 +77,38 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `hash::evaluation_projection`: a slot value in a table cell reduces its pin to the id.
 - `definition`: value resolution looks for a type node's row in every inline table, as
   `spec/value-resolution.md` says, those with only `lookup` columns included.
-- `conformance`: a `Load` or `Limits` case may hold a data package, and a `Resolution` file
-  `packages`.
-- `conformance`: `limits.json` runs 89/89 and `file-limits.json` 58/58, with new cases for
+- `conformance`: a `Load` or `Limits` case may hold a data package, and a `Resolution` or
+  `FileLimits` file `packages`.
+- `conformance`: `limits.json` runs 115/115 and `file-limits.json` 78/78, with new cases for
   data packages and for
-  `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, both numbers of
+  `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, `limitValueBytes`, both numbers of
   `limitOutput`, `limitUseDepth`, `limitUseCount`, `limitNodeOps`, `limitSlotBytes` and
-  `limitCost` in step 4, and `limitString` on a string read from an input, a slot value or a `lookup`. A `Limits` case may have a `part`.
+  `limitCost` in step 4, and `limitString` on a string read from an input, a slot value or a `lookup` and on a material. A `Limits` case may have a `part`.
+- `definition`: `limitCost` counts each op with a measured weight, from 1 for a `group` to 645 for
+  a `circleHollow` profile (`spec/limits.md`, Op weights; provisional, Annex C item 22). Every op
+  weighed 1, so a definition with nested repeats of high `max` that loaded may now fail to load.
+- `definition`: in `limitCost` every placed `use`, shared or not, also pays for the inputs
+  and the data packages of its definition, and in step 4 for the members of its slot value, since
+  each placement reads them again. The prices are measured (`spec/limits.md`, Op weights; provisional, Annex C
+  item 142).
+- `definition`: what a body key reads of a definition is found once, where it loads, not again for
+  each shared placement.
+- `definition`: where a charge of step 4 fails, only the quantity it bounds is measured again for each
+  slot key that may be at fault.
+- `definition`: where one `<id>@<version>` has two digests, the cycle check of each slot candidate asks
+  `Resolve::exhausted` at every definition it goes over.
+- `definition`: the node path or URI of a material that an op or a binding reads is `limitString` when it is
+  longer than 4,096 code points, as a string that an expression reads is (`spec/limits.md`, The table;
+  provisional, Annex C item 145).
 - `definition`: the body key reads each nested definition once and asks `Resolve::exhausted` on the
   way. Every body key is the same.
+- `definition`: `limitValueBytes`, a new code, bounds the values of the shared children an instance places,
+  16 MiB of canonical JSON in all. Each placement writes and hashes them. The bytes are counted before
+  they are written, and an instance past the limit fails with `Failure::Limit` (`spec/limits.md`, The
+  table; provisional, Annex C item 144).
+- **Breaking:** `definition`: `FileLimits` has the field `value_bytes`, 1,677,721,600, the most such bytes
+  over the instances and flex cases of a file, and `FileLimit` the value `ValueBytes` (`spec/limits.md`,
+  Watchdogs and per-file limits; provisional, Annex C item 144).
 - `definition`: `limitSlotBytes`, a new code, bounds the slots by path that the body keys of an
   instance can hold, its own and those of its shared children, to 16 MiB, each path's bytes and 77
   more. It is a load error at `#` and, with the slot values in effect, a `Failure::Charge` of step 4
@@ -97,10 +120,19 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   Annex C item 141). `Failure::Charge` then has no `key`.
 - `definition`: step 4 loads each definition once, holds each slot value once, writes a slot path only
   for a diagnostic, and asks `Resolve::exhausted` for each definition it measures.
+- `definition`: the `values` of a slot value are read once for all the uses that place it, not again for
+  each use of the slot, and the read asks `Resolve::exhausted` before each member.
+- `definition`, fix: the first `true` of `Resolve::exhausted` holds until the load or evaluation ends, so
+  the document or the instance is pending even when a later answer is `false`. The npm package keeps it
+  until the next call.
+- `definition`: an enum literal of a slot `default` is checked against the members its candidate declares,
+  whatever else is wrong with them. A candidate with a member id outside the grammar is now found when an
+  instance loads it, no longer as `enumMember` in the definition that holds the default.
 - `definition`: a load reads a slot candidate's declarations once and asks `Resolve::exhausted` before it
   checks each slot `default`.
-- `definition`: a failed charge of step 4 names no slot key when the instance gives more than 64 slot
-  values, nested ones included, which bounds the work of finding it (provisional, Annex C item 141).
+- `definition`: a failed charge of step 4 names no slot key when the slot values the instance gives, nested
+  ones included, times the ops that `limitNodeOps` counts, are more than 1,000,000, which bounds the work
+  of finding it (provisional, Annex C item 141).
 - `conformance`: a failed instance of `file-limits.json` may state the `slot` its charge names.
 - `definition`: finding the slot key a failed charge names asks `Resolve::exhausted` for each key, and
   measures again only what the key reaches.

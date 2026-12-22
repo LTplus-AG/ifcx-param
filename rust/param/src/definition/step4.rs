@@ -13,6 +13,7 @@
 //! `limitCost` and `limitBooleanDepth`, counted with the candidates in effect. Iterative
 //! throughout, since a chain of candidates can be as long as the resolver makes it.
 
+use std::cell::OnceCell;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
@@ -24,11 +25,11 @@ use super::boolean;
 use super::cost::{self, Bounds};
 use super::eval::{under, Failure, ValidationError};
 use super::file::{self, FileMeter};
-use super::nest::{self, Candidates, NotLoaded, Pin, Resolve};
+use super::nest::{self, Candidates, Host, NotLoaded, Pin};
 use super::slot::{self, Facts, SlotValue};
 use super::{token, Definition, OpKind, Solid, Target};
 use crate::expr::NodeKind;
-use crate::jcs::{canonical_string, Value};
+use crate::jcs::{canonical_string, Length, Value};
 
 /// A node's definition: the root, borrowed, or one a `use` or slot value reaches.
 #[derive(Clone)]
@@ -94,6 +95,8 @@ struct Passed {
     /// A number that equal slot values have in common; none for one too deep to write, which is
     /// like no other.
     same: Option<usize>,
+    /// What [`SlotValue::read`] gives, once a use places it.
+    read: Rc<OnceCell<slot::Read>>,
 }
 
 /// A slot value set from above with its origin; `None` for a value that is not a slot value,
@@ -144,15 +147,18 @@ enum Step {
 /// A use of a node: its graph slot and the node it reaches.
 type Edge = (usize, usize);
 
-/// The most slot values an instance gives, those nested in them included, for a failed charge to name
-/// a slot key (`spec/evaluation.md`, Diagnostics), which bounds the work of finding it.
-const MAX_NAMED: usize = 64;
+/// The most that the slot values an instance gives, those nested in them included, times the ops
+/// `limitNodeOps` counts may be for a failed charge to name a slot key (`spec/evaluation.md`,
+/// Diagnostics), which bounds the work of finding it.
+const MAX_NAMED: u64 = 1_000_000;
 
 /// The nodes of one instance, the root first.
 pub(super) struct Nodes<'d> {
     nodes: Vec<Node<'d>>,
     /// The slot values the instance gives, those nested in them included.
-    given: usize,
+    given: u64,
+    /// What `limitNodeOps` counts.
+    ops: u64,
 }
 
 /// Walks the nodes from `root`, whose instance gives `given`. Fails with the first candidate,
@@ -165,7 +171,7 @@ pub(super) struct Nodes<'d> {
 pub(super) fn walk<'d>(
     root: &'d Definition,
     given: BTreeMap<String, Option<SlotValue>>,
-    resolver: &dyn Resolve,
+    resolver: &Host<'_>,
 ) -> Result<(Nodes<'d>, Vec<ValidationError>), Failure> {
     let mut w = Walker {
         resolver,
@@ -203,16 +209,16 @@ pub(super) fn walk<'d>(
     }
     // Without an error each is a slot value for a slot input, and the walk has met them all.
     let given = |origin: &&Origin| matches!(origin, Origin::Given { .. });
-    let given = w.places.keys().filter(given).count();
-    let nodes = w.nodes;
-    Ok((Nodes { nodes, given }, w.errors))
+    let given = w.places.keys().filter(given).count() as u64;
+    let (nodes, ops) = (w.nodes, w.ops);
+    Ok((Nodes { nodes, given, ops }, w.errors))
 }
 
 /// A loaded candidate and the facts its carrier checks read.
 type Candidate = (Arc<Definition>, Rc<Facts>);
 
 struct Walker<'d, 'r> {
-    resolver: &'r dyn Resolve,
+    resolver: &'r Host<'r>,
     /// The definitions of the candidates.
     loads: Candidates<'r>,
     nodes: Vec<Node<'d>>,
@@ -259,6 +265,7 @@ impl<'d> Walker<'d, '_> {
         Passed {
             value: Rc::new(value),
             same,
+            read: Rc::default(),
         }
     }
 
@@ -617,6 +624,29 @@ impl<'d> Nodes<'d> {
         Some((&value.value, place.as_ref().map(|p| &p.origin)))
     }
 
+    /// The `values` of the slot value in effect for slot input `id` of node `n`, read once for all the
+    /// nodes it is in effect on.
+    pub(super) fn read(&self, n: usize, id: &str, host: Option<&Host<'_>>) -> Option<&slot::Read> {
+        let held = self.nodes[n].slots.get(id)?;
+        Some(self.read_of(held, host))
+    }
+
+    fn read_of<'n>(
+        &'n self,
+        (value, _, candidate): &'n (Passed, Option<Rc<Place>>, usize),
+        host: Option<&Host<'_>>,
+    ) -> &'n slot::Read {
+        let candidate = &self.nodes[*candidate].def;
+        value.read.get_or_init(|| value.value.read(candidate, host))
+    }
+
+    /// Reads the slot `default`s in effect on node `n`, whose literals [`Self::source_forms`] and
+    /// [`Self::count_source_form`] take. False when a watchdog stopped a read.
+    pub(super) fn read_defaults(&self, n: usize, host: Option<&Host<'_>>) -> bool {
+        let mut held = self.nodes[n].slots.values();
+        held.all(|held| held.0.value.form != slot::Form::Literal || !self.read_of(held, host).cut)
+    }
+
     /// The node of the candidate in effect for slot input `id` of node `n`.
     pub(super) fn slot_node(&self, n: usize, id: &str) -> Option<usize> {
         self.nodes[n].slots.get(id).map(|&(_, _, c)| c)
@@ -630,17 +660,23 @@ impl<'d> Nodes<'d> {
     }
 
     /// The `sourceHash` form of each slot value in effect on node `n`, by slot input, its
-    /// `values` stored as its candidate declares them.
+    /// `values` stored as its candidate declares them. [`Self::read_defaults`] comes first.
     pub(super) fn source_forms(&self, n: usize) -> impl Iterator<Item = (&str, Value)> + '_ {
-        self.nodes[n]
-            .slots
-            .iter()
-            .map(|(id, (value, _, candidate))| {
-                (
-                    id.as_str(),
-                    value.value.source_form_of(&self.nodes[*candidate].def),
-                )
-            })
+        self.nodes[n].slots.iter().map(move |(id, held)| {
+            let form = held.0.value.source_form_of(|| self.read_of(held, None));
+            (id.as_str(), form)
+        })
+    }
+
+    /// Counts in `out` the RFC 8785 bytes of the form [`Self::source_forms`] gives slot input `id` of
+    /// node `n`; false when no slot value is in effect there. [`Self::read_defaults`] comes first.
+    pub(super) fn count_source_form(&self, n: usize, id: &str, out: &mut Length) -> bool {
+        let held = self.nodes[n].slots.get(id);
+        if let Some(held) = held {
+            let read = || self.read_of(held, None);
+            held.0.value.count_source_form(read, out);
+        }
+        held.is_some()
     }
 }
 
@@ -687,7 +723,7 @@ impl Nodes<'_> {
     pub(super) fn charge(
         &self,
         file: Option<&FileMeter>,
-        resolver: &dyn Resolve,
+        resolver: &Host<'_>,
     ) -> Result<(), Failure> {
         let order = self.acyclic(resolver)?;
         let nested = self.nested();
@@ -695,7 +731,7 @@ impl Nodes<'_> {
         let mut all = vec![Measured::default(); self.nodes.len()];
         for &n in &order {
             stopped(resolver)?;
-            all[n] = self.measure(n, &nested, |_| true, |c| all[c]);
+            all[n] = self.measure(n, None, &nested, |_| true, |c| all[c]);
         }
         let code = failed(&all[0]);
         if matches!(code, None | Some("limitCost" | "limitBooleanDepth")) {
@@ -704,7 +740,7 @@ impl Nodes<'_> {
         let Some(code) = code else {
             return Ok(());
         };
-        if self.given > MAX_NAMED {
+        if self.given.saturating_mul(self.ops) > MAX_NAMED {
             return Err(Failure::Charge { code, key: None });
         }
         // The instance's slot key whose candidates the charge fails through: the one key such
@@ -712,7 +748,8 @@ impl Nodes<'_> {
         // (`spec/evaluation.md`, Diagnostics). A later charge may still fail then, and names
         // its own key where exactly one qualifies for it. A key's candidate can sit below a
         // `use` by `ref` that passes it on, so every node that reaches one is measured again: at
-        // worst the ops `limitNodeOps` allows, for each of [`MAX_NAMED`] keys.
+        // worst all their ops for each key, [`MAX_NAMED`] in all. Only what `code`
+        // bounds is: a key left out makes no bound greater, so those that passed still pass.
         let mut keys: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         let mut users: Vec<Vec<usize>> = vec![Vec::new(); self.nodes.len()];
         let mut rank = vec![0; self.nodes.len()];
@@ -734,13 +771,12 @@ impl Nodes<'_> {
                 below.extend(new);
             }
             let kept = |c: usize| self.nodes[c].key.as_deref() != Some(key);
-            let mut again: BTreeMap<usize, Measured> = BTreeMap::new();
+            let mut again: Vec<Option<Measured>> = vec![None; self.nodes.len()];
             for (_, n) in above {
-                let of = |c| again.get(&c).copied().unwrap_or(all[c]);
-                let measured = self.measure(n, &nested, kept, of);
-                again.insert(n, measured);
+                let of = |c: usize| again[c].unwrap_or(all[c]);
+                again[n] = Some(self.measure(n, Some(code), &nested, kept, of));
             }
-            if again.get(&0).is_some_and(|root| failed(root) != Some(code)) {
+            if again[0].is_some_and(|root| failed(&root) != Some(code)) {
                 if passing.is_some() {
                     passing = None;
                     break;
@@ -772,18 +808,36 @@ impl Nodes<'_> {
     }
 
     /// Depth and bounds of node `n` from those `of` gives for the nodes it reaches, counting a
-    /// candidate only when `kept` keeps its node, and otherwise its use as at load.
+    /// candidate only when `kept` keeps its node, and otherwise its use as at load. With `code`, only
+    /// what that charge bounds, the rest being 0.
     fn measure(
         &self,
         n: usize,
+        code: Option<&str>,
         nested: &[Paths],
         kept: impl Fn(usize) -> bool,
         of: impl Fn(usize) -> Measured,
     ) -> Measured {
         let node = &self.nodes[n];
         let reached = |slot| node.uses.get(&slot).copied().filter(|&c| kept(c));
-        let depths = node.uses.values().filter(|&&c| kept(c));
-        let depth = depths.map(|&c| of(c).depth.saturating_add(1)).max();
+        let wanted = |other| code.is_none_or(|code| code == other);
+        let mut measured = Measured::default();
+        if wanted("limitUseDepth") {
+            let depths = node.uses.values().filter(|&&c| kept(c));
+            let depth = depths.map(|&c| of(c).depth.saturating_add(1)).max();
+            measured.depth = depth.unwrap_or(0);
+        }
+        if wanted("limitBooleanDepth") {
+            let reach = |slot, _: &Target| reached(slot).map_or(0, |c| of(c).bounds.booleans);
+            let (graph, ranked) = (&node.def.graph, &node.def.ranked);
+            measured.bounds.booleans = boolean::depth(graph, ranked, |_| None, reach);
+        }
+        if !["limitUseCount", "limitSlotBytes", "limitCost"]
+            .map(wanted)
+            .contains(&true)
+        {
+            return measured;
+        }
         let r = &node.def.recurrence;
         let mut bounds = cost::bounds(
             &node.def.graph,
@@ -791,27 +845,38 @@ impl Nodes<'_> {
             &BTreeMap::new(),
             r.weight,
             (&r.envelopes, &r.entries),
-            |slot, _| match reached(slot).map(|c| of(c).bounds) {
-                Some(b) => Bounds {
+            |slot, target| {
+                let Some(c) = reached(slot) else {
+                    return Bounds::default();
+                };
+                let b = of(c).bounds;
+                // The use reads the members of its slot value each time it places the candidate.
+                let members = match target {
+                    Target::Slot(id) => {
+                        let set = node.slots.get(id);
+                        set.map_or(0, |(v, ..)| cost::members(&v.value.values))
+                    }
+                    Target::Ref(_) => 0,
+                };
+                let placed = self.nodes[c].def.recurrence.placed.saturating_add(members);
+                Bounds {
                     uses: b.uses.saturating_add(1),
+                    cost: b.cost.saturating_add(placed),
                     ..b
-                },
-                None => Bounds::default(),
+                }
             },
         );
-        let held = |id: &str| match self.slot_node(n, id) {
-            Some(c) if kept(c) => nested[c],
-            _ => Paths::default(),
-        };
-        let below = |slot, _: &Definition| of(node.uses[&slot]).bounds.slots;
-        let none = |_| Slots::default();
-        bounds.slots = body_key::paths(&node.def.graph, &r.reps, none, held, below);
-        let reach = |slot, _: &Target| reached(slot).map_or(0, |c| of(c).bounds.booleans);
-        bounds.booleans = boolean::depth(&node.def.graph, &node.def.ranked, |_| None, reach);
-        Measured {
-            depth: depth.unwrap_or(0),
-            bounds,
+        if wanted("limitSlotBytes") {
+            let held = |id: &str| match self.slot_node(n, id) {
+                Some(c) if kept(c) => nested[c],
+                _ => Paths::default(),
+            };
+            let below = |slot, _: &Definition| of(node.uses[&slot]).bounds.slots;
+            let none = |_| Slots::default();
+            bounds.slots = body_key::paths(&node.def.graph, &r.reps, none, held, below);
         }
+        bounds.booleans = measured.bounds.booleans;
+        Measured { bounds, ..measured }
     }
 
     /// The nodes in an order that puts each after every node it reaches, or `slotCycle` when a
@@ -820,7 +885,7 @@ impl Nodes<'_> {
     /// tested against any chain that reaches it again, so each use of a node costs the same
     /// however much is below it. A cycle of `ref` uses alone fails to load, so a cycle here closes
     /// through a slot.
-    fn acyclic(&self, resolver: &dyn Resolve) -> Result<Vec<usize>, Failure> {
+    fn acyclic(&self, resolver: &Host<'_>) -> Result<Vec<usize>, Failure> {
         let mut numbers: BTreeMap<&str, usize> = BTreeMap::new();
         let defs: Vec<usize> = (self.nodes.iter())
             .map(|node| {
@@ -910,7 +975,7 @@ impl Nodes<'_> {
 }
 
 /// Pending, at the root, when a watchdog stops the evaluation.
-fn stopped(resolver: &dyn Resolve) -> Result<(), Failure> {
+fn stopped(resolver: &Host<'_>) -> Result<(), Failure> {
     match resolver.exhausted() {
         true => Err(Failure::Pending { path: "#".into() }),
         false => Ok(()),
@@ -940,13 +1005,15 @@ pub(super) mod tests {
     use std::cell::Cell;
     use std::collections::BTreeMap;
 
-    use super::super::nest::Nest;
-    use super::{Definition, Failure, Resolve};
+    use super::super::{nest::Nest, Resolve};
+    use super::{Definition, Failure, Host};
     use crate::jcs::parse;
 
     thread_local! {
         /// The bytes written to number slot values.
         pub(super) static WRITTEN: Cell<usize> = const { Cell::new(0) };
+        /// The members of slot values read as inputs.
+        pub(in crate::definition) static VALUES: Cell<usize> = const { Cell::new(0) };
         /// The candidate documents read for the load checks of slot `default`s.
         pub(in crate::definition) static READ: Cell<usize> = const { Cell::new(0) };
         /// The steps of the slot paths written.
@@ -956,7 +1023,8 @@ pub(super) mod tests {
     /// The root `text`, in source form, which [`Definition::load_with`] does not take.
     fn load(text: &str, resolve: &dyn Resolve) -> Definition {
         let parsed = parse(text).expect("JSON");
-        let loaded = Definition::load_any(parsed, &mut Nest::new(resolve));
+        let host = Host::new(resolve);
+        let loaded = Definition::load_any(parsed, &mut Nest::new(&host));
         loaded.map_err(|f| f.errors).expect("loads").0
     }
 
@@ -1007,6 +1075,150 @@ pub(super) mod tests {
         let once = written(1, 4000);
         assert!((4000..4500).contains(&once), "{once}");
         assert_eq!(written(500, 4000), once);
+    }
+
+    fn pin(name: &str) -> String {
+        let zeros = "0".repeat(64);
+        format!(r#""definition": "example.org/test/{name}@1.0.0", "digest": "sha256-{zeros}""#)
+    }
+
+    /// Definition `name` in source form, with an enum `Hand`.
+    fn definition(name: &str, inputs: &str, ops: &str) -> String {
+        format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
+            "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+            "enums": {{"Hand": ["left", "right"]}}, "inputs": {{{inputs}}},
+            "representations": [{{"identifier": "Body", "ops": [{ops}]}}]}}"#
+        )
+    }
+
+    /// The `values` of a slot value are read once for all the uses that place it, shared or not, here
+    /// and in the definitions it is passed to: those of a value given and the literals of a
+    /// `default`.
+    #[test]
+    fn the_values_of_a_slot_value_are_read_once_however_many_uses_place_it() {
+        let slot =
+            r#""s": {"type": {"slot": {"class": "IfcWall", "requires": {}}}, "optional": true}"#;
+        let held = r#""t": {"type": "string", "scope": "instance", "default": ""},
+            "n": {"type": "integer", "scope": "instance", "default": 0},
+            "h": {"type": {"enum": "Hand"}, "default": {"enum": "Hand", "member": "left"}}"#;
+        let placing = |n: usize| {
+            let uses = (0..n).map(|i| {
+                let shared = i % 2 == 1;
+                format!(r#"{{"op": "use", "id": "u{i}", "slot": "s", "shared": {shared}}}"#)
+            });
+            uses.collect::<Vec<_>>().join(", ")
+        };
+        let drawn = r#"{"op": "block", "id": "b", "when": "= t == \"long\" && n == 2 && h == Hand.right",
+            "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
+        let resolve = |name: &str, _: &str| match name {
+            "example.org/test/below@1.0.0" => Some(definition("below", slot, &placing(10))),
+            "example.org/test/held@1.0.0" => Some(definition("held", held, drawn)),
+            _ => None,
+        };
+        let read = |n: usize, default: bool| {
+            let below = pin("below");
+            let below = format!(
+                r#", {{"op": "use", "id": "below", "ref": {{{below}}}, "values": {{"s": "= s"}}}}"#
+            );
+            let hand = match default {
+                true => r#"{"enum": "Hand", "member": "right"}"#,
+                false => r#""right""#,
+            };
+            let value = format!(
+                r#"{{{}, "values": {{"t": "long", "n": 2, "h": {hand}}}}}"#,
+                pin("held")
+            );
+            let (slot, given) = match default {
+                true => (
+                    slot.replace(r#""optional": true"#, &format!(r#""default": {value}"#)),
+                    BTreeMap::new(),
+                ),
+                false => {
+                    let value = parse(&value).expect("JSON");
+                    (slot.to_string(), BTreeMap::from([("s".to_string(), value)]))
+                }
+            };
+            let root = load(&definition("root", &slot, &(placing(n) + &below)), &resolve);
+            VALUES.with(|v| v.set(0));
+            let evaluated = root
+                .evaluate_with(&given, &[], &resolve)
+                .expect("evaluates");
+            assert_eq!(evaluated.shared_children().len(), n / 2 + 5);
+            VALUES.with(Cell::get)
+        };
+        for default in [false, true] {
+            // At most once for the carrier checks and once as inputs, three members each.
+            let once = read(2, default);
+            assert!((3..=6).contains(&once), "{once}");
+            assert_eq!(read(200, default), once);
+        }
+    }
+
+    /// A caller that asks to stop at its answer `after`, counted from 0, and at the later ones, or only
+    /// at that one, as a caller may that watches memory. It counts its answers.
+    struct Stops<'a> {
+        resolve: &'a dyn Fn(&str, &str) -> Option<String>,
+        after: usize,
+        once: bool,
+        asked: Cell<usize>,
+    }
+
+    impl Resolve for Stops<'_> {
+        fn resolve(&self, definition: &str, digest: &str) -> Option<String> {
+            (self.resolve)(definition, digest)
+        }
+        fn exhausted(&self) -> bool {
+            self.asked.set(self.asked.get() + 1);
+            let answer = self.asked.get() - 1;
+            answer == self.after || (answer > self.after && !self.once)
+        }
+    }
+
+    /// The read of a slot value asks the watchdog before each member, and wherever it stops the
+    /// instance is pending: no value counts that was read in part.
+    #[test]
+    fn a_watchdog_stops_the_read_of_a_slot_value() {
+        const MEMBERS: usize = 40;
+        let each =
+            |one: &dyn Fn(usize) -> String| (0..MEMBERS).map(one).collect::<Vec<_>>().join(", ");
+        let held = each(&|i| format!(r#""n{i}": {{"type": "integer", "default": 0}}"#));
+        let resolve = |name: &str, _: &str| match name {
+            "example.org/test/held@1.0.0" => Some(definition("held", &held, "")),
+            _ => None,
+        };
+        let evaluate = |members: &str, shared: bool, after: usize, once: bool| {
+            let slot = format!(
+                r#""s": {{"type": {{"slot": {{"class": "IfcWall", "requires": {{}}}}}},
+                "default": {{{}, "values": {{{members}}}}}}}"#,
+                pin("held")
+            );
+            let using = format!(r#"{{"op": "use", "id": "u", "slot": "s", "shared": {shared}}}"#);
+            let root = load(&definition("root", &slot, &using), &resolve);
+            let host = Stops {
+                resolve: &resolve,
+                after,
+                once,
+                asked: Cell::new(0),
+            };
+            let result = root.evaluate_with(&BTreeMap::new(), &[], &host);
+            (result.err(), host.asked.get())
+        };
+        let all = each(&|i| format!(r#""n{i}": {i}"#));
+        for shared in [false, true] {
+            let (failure, least) = evaluate("", shared, usize::MAX, false);
+            assert_eq!(failure, None);
+            let (failure, asked) = evaluate(&all, shared, usize::MAX, false);
+            assert_eq!(failure, None);
+            assert_eq!(asked, least + MEMBERS);
+            for (after, once) in (0..asked).flat_map(|after| [(after, false), (after, true)]) {
+                let (failure, _) = evaluate(&all, shared, after, once);
+                assert!(
+                    matches!(failure, Some(Failure::Pending { .. })),
+                    "after {after}, once {once}: {failure:?}"
+                );
+            }
+        }
     }
 
     /// A chain of 60 slot `default`s, none of which a `use` names, writes no slot path when it

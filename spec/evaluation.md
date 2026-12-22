@@ -199,7 +199,7 @@ free text and is not compared.
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; provisional, Annex C item 135) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
-A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitOutput`)
+A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitValueBytes`, `limitOutput`)
 carries `kind` and `code`. On a type node only `limitLookup` and `limitListBytes` meter, over the
 whole expansion, and the limit is a validation error that also carries `node`. A `limitLookup` or
 `limitListBytes` that reaches the failing check is reported in its place ([Canonical
@@ -217,9 +217,10 @@ one. A per-instance charge or `slotCycle` of a slot value carries `node` and `at
 key that selects the candidate, where one slot key does. For a charge, that is the one slot key of
 the instance such that, with that slot's uses counted as at load, a charge with that code would
 pass. A later charge may still fail then, and names its own key where exactly one qualifies for it.
-A charge names no key when the instance gives more than 64 slot values, which bounds the work of
-finding the key. Each slot value of a slot key counts, and each slot value nested in the
-`values` of one, at any depth; a `default` does not. The diagnostic then carries `kind` and `code`
+A charge names no key when the slot values the instance gives, times the ops that `limitNodeOps` counts,
+are more than 1,000,000, which bounds the work of finding the key. Each slot value
+of a slot key counts, and each slot value nested in the `values` of one, at any depth; a `default` does
+not. The diagnostic then carries `kind` and `code`
 alone, as where no key or several qualify (provisional, Annex C item 141). `slotCycle` keeps its key,
 which the cycle itself gives.
 

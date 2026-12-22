@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use super::report::Found;
 use super::{
     after, coded, eval, invalid, names, nest, obj, release_of, str_member, table, token,
-    Definition, Input, LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
+    Definition, Host, Input, LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
 };
 use crate::expr::{norm, Scope, Type, Val};
 use crate::hash::digest;
@@ -40,11 +40,7 @@ impl Package {
         Self::load_parsed(doc, bytes, None)
     }
 
-    fn load_parsed(
-        doc: Value,
-        bytes: &str,
-        host: Option<&dyn Resolve>,
-    ) -> Result<Self, LoadErrors> {
+    fn load_parsed(doc: Value, bytes: &str, host: Option<&Host<'_>>) -> Result<Self, LoadErrors> {
         if canonical_string(&doc).ok().as_deref() != Some(bytes) {
             return Err(invalid("", "the bytes are not in canonical form").into());
         }
@@ -95,7 +91,7 @@ impl Package {
     fn check_with(
         &self,
         definition: &Definition,
-        host: Option<&dyn Resolve>,
+        host: Option<&Host<'_>>,
     ) -> Result<Catalog, LoadErrors> {
         let id = |pin: &str| pin.rsplit_once('@').map_or("", |(id, _)| id).to_string();
         let wanted = id(&definition.pin);
@@ -168,7 +164,7 @@ impl Package {
         let mut index: BTreeMap<Vec<u32>, Vec<u32>> = BTreeMap::new();
         let mut row_ids = Vec::with_capacity(rows.len());
         for (row, cells) in rows {
-            if host.is_some_and(Resolve::exhausted) {
+            if host.is_some_and(Host::exhausted) {
                 let path = format!("/rows/{}", token(row));
                 return Err(LoadError::Pending { path }.into());
             }
@@ -360,11 +356,12 @@ impl Definition {
         digest: &str,
         resolver: &dyn Resolve,
     ) -> Result<Catalog, LoadErrors> {
-        if resolver.exhausted() {
+        let host = &Host::new(resolver);
+        if host.exhausted() {
             let path = String::new();
             return Err(LoadError::Pending { path }.into());
         }
-        let bytes = resolver
+        let bytes = host
             .resolve(package, digest)
             .ok_or_else(|| coded("unresolved", "", package))?;
         let doc = parse_document(&bytes).map_err(LoadError::from_json)?;
@@ -374,6 +371,6 @@ impl Definition {
         {
             return Err(coded("pinMismatch", "", package).into());
         }
-        Package::load_parsed(doc, &bytes, Some(resolver))?.check_with(self, Some(resolver))
+        Package::load_parsed(doc, &bytes, Some(host))?.check_with(self, Some(host))
     }
 }

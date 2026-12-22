@@ -1,0 +1,24 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# The op cost bench behind the weights of spec/limits.md (The static recurrence). A workspace of its
+# own, so neither the published crate nor its lockfile knows its engine. README.md says how to run it.
+[workspace]
+members = ["guest"]
+
+[package]
+name = "ifcx-param-op-bench"
+version = "0.0.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+ifcx-param = { path = "../param" }
+op-bench-guest = { path = "guest" }
+# Only its fuel count is used: one unit per wasm instruction executed.
+wasmtime = { version = "=36.0.9", default-features = false, features = ["cranelift", "runtime", "std"] }
+
+[profile.release]
+debug = false

@@ -757,7 +757,7 @@ fn a_slot_use_counts_its_candidate_in_step_4() {
     assert_eq!(uses("many", 1000, false), charge("limitUseCount", None));
     assert_eq!(uses("many", 1000, true), charge("limitUseCount", Some("s")));
     assert_eq!(uses("many", 800, true), None);
-    // 1000 × a candidate of about 10^5 units passes limitCost.
+    // 1000 × a candidate of about 6 × 10^5 units passes limitCost.
     assert_eq!(uses("costly", 1000, false), charge("limitCost", None));
     assert_eq!(uses("costly", 1000, true), charge("limitCost", Some("s")));
     // Slot `a` alone fails the depth charge; unset, the instance still fails, on Uses through
@@ -1054,10 +1054,11 @@ fn named(bundle: &[(String, String)]) -> Vec<(&str, String)> {
     named.collect()
 }
 
-/// A body key reads each nested definition once and asks for the watchdog at each, so one more level
-/// adds one ask for each of its `n` definitions.
+/// A body key visits no nested definition that leads to no slot, since what it reads of one is found
+/// where that loads: the walk asks for the watchdog at each visit, and more levels of definitions add
+/// no ask. A walk of each definition once would add `n`.
 #[test]
-fn a_body_key_reads_a_nested_definition_once() {
+fn a_body_key_visits_no_definition_without_a_slot() {
     let block = r#"{"op": "block", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
     let asks = |n, levels| {
         let (root, bundle) = layers(n, levels, "", block);
@@ -1076,7 +1077,7 @@ fn a_body_key_reads_a_nested_definition_once() {
     };
     for n in 2..=4 {
         for levels in [2, 7] {
-            assert_eq!(asks(n, levels + 1) - asks(n, levels), n, "{n} at {levels}");
+            assert_eq!(asks(n, levels + 1), asks(n, levels), "{n} at {levels}");
         }
     }
 }
@@ -1233,20 +1234,13 @@ fn nested_slot_values_count_by_path_in_step_4() {
     assert_eq!(given(34).err(), Some(past_slot_bytes()));
 }
 
-/// A failed charge names its slot key while the instance gives at most 64 slot values, nested ones
-/// included, and none past that, though the one key given is the only one it could be.
+/// How many slot values an instance gives does not alone keep a failed charge from naming its key:
+/// here 100, nested ones included, over a few hundred ops. The vectors `slot-key-*` hold the bound.
 #[test]
-fn a_charge_names_no_key_past_64_slot_values() {
-    let given = |n: usize| {
-        evaluate(
-            &passing("root", 64, "mid"),
-            &passed_to(),
-            &nested_values(n - 1),
-        )
-    };
-    assert_eq!(given(64).err(), Some(past_slot_bytes()));
-    let code = "limitSlotBytes";
-    assert_eq!(given(65).err(), Some(Failure::Charge { code, key: None }));
+fn a_charge_names_its_key_whatever_the_slot_values_alone() {
+    let root = passing("root", 64, "mid");
+    let given = evaluate(&root, &passed_to(), &nested_values(99));
+    assert_eq!(given.err(), Some(past_slot_bytes()));
 }
 
 /// The slots of shared children add up in step 4 too, each with the slot values in effect: two
