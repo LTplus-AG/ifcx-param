@@ -61,12 +61,11 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 * **Meshes.** Curves tessellate under the [segment-count rule](../../spec/ops.md#tessellation),
   and the [mesh rules](../../spec/ops.md#meshes) fix the mesh of every record but a boolean's;
   boolean meshes are kernel-specific. Meshes are compared by volume, area, bounding box and
-  Hausdorff distance within a tolerance the verifier chooses. The meaning of the stored
-  `tolerance` is open, and so is whether the meshes the rules fix become conformance values
-  ([Annex C](../spec-sketch.md#annex-c-open-items)); until then a `Body` `outputDigest` verifies
-  the stored mesh and is not a cross-implementation conformance value.
-  Amended 2026-12-07 (maintainer): the stored `tolerance` is dropped from v1.0 (Annex C item 20),
-  and meshes the rules fix, for representations without a boolean, are conformance values
+  Hausdorff distance within a tolerance the verifier chooses. A `Body` `outputDigest` verifies
+  the stored mesh.
+  Amended 2026-12-07 (maintainer): the stored `tolerance`, whose meaning was open, is dropped from
+  v1.0 ([Annex C](../spec-sketch.md#annex-c-open-items) item 20), and meshes
+  the rules fix, for representations without a boolean, are conformance values
   (item 96, [0013](0013-conformance-and-second-implementation.md)); boolean meshes are not.
   Amended 2026-12-22 (provisional, the maintainer has yet to rule): a circle has 32 points and no
   longer 16 (Annex C item 14, [below](#sides-of-a-circle)).

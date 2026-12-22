@@ -141,18 +141,17 @@ open; "specified" means normative text under `spec/`, provisional items in Annex
 A proposed mapping of the envelope kinds onto three of the five ISO 16757-2 space types is in
 [Envelopes](spec-sketch.md#envelopes) ([public sample](https://cdn.standards.iteh.ai/samples/62080/b0a642c4da6d44a6b634ee6ccc422d4c/ISO-16757-2-2016.pdf)).
 
-A comparison study on the ISO 16757-5 silencer example and a manufacturer's VDI 3805 twin should
-come before any language detail is frozen. It would measure variant coverage, geometry, port and
-space agreement, how many functions need
-code, and authoring time. A partial run from public previews is in
-[research note 10](research/10-iso-16757-comparison.md): a VDI 3805 twin was checked against a
-public manufacturer file (the committed example is synthetic), and the ISO 16757-5 silencer annex
-was not available.
+A comparison study took a manufacturer's VDI 3805 silencer and measured variant coverage, geometry,
+port and space agreement, how many functions need code, and authoring time. The results are in
+[research note 10](research/10-iso-16757-comparison.md): the silencer was checked against a public
+manufacturer file, and the committed example is synthetic. It is partial: the ISO texts were read
+from public previews only, and authoring time was not measured in a way that counts. The silencer
+example of ISO 16757-5 is not in the previews and was dropped from the study
+([M0 exit record](milestones/m0-exit.md)).
 
 The planned IFC4 export will be checked against the EN 17549-2 subset. Options for building
 services are an IFCX binding of ISO 16757, or feeding a non-executable expression layer into
-the part 1 revision. Whether to fold this work into an IFCX binding of ISO 16757 is decided after
-the comparison study.
+the part 1 revision. Whether to fold this work into an IFCX binding of ISO 16757 is still open.
 
 ## Conformance
 
@@ -169,7 +168,8 @@ self-testing, not buildingSMART certification.
 | Exporter | Its exports meet the [export acceptance](adr/0012-ifc4-export.md#export-acceptance) criterion. |
 
 Comparing a boolean's mesh is a separate diagnostic. A planned second evaluator would
-share the normative maths library, so it would not count as an external implementation.
+share the [reference math library](adr/0004-numeric-determinism.md), so it would not count as an
+external implementation.
 
 ## Governance, namespace, licence and IPR
 

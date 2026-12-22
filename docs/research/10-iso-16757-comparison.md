@@ -156,7 +156,9 @@ These come before any language detail is frozen.
 
 ## What would complete this
 
-- Annex G of ISO 16757-5 (bought or lent), to author the ISO silencer and count its JavaScript.
+The ISO 16757-5 silencer is no longer wanted: the maintainer dropped that half of the comparison
+([M0 exit record](../milestones/m0-exit.md)). What is left:
+
 - VDI 3805 Part 14 text, to confirm the field readings marked above.
 - An attempt at the insertion-loss function with lookup tables, to settle whether insertion loss fits without code.
 - A person authoring a silencer from a manufacturer datasheet, timed.

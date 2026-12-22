@@ -112,14 +112,15 @@ Two observations matter here:
    contract is its list of typed inputs plus its published parameters. That is a good
    shape for a standard's "parametric type" signature.
 
-The IBM APAR list shows the kind of breakage this produces in practice: parameter and
-relation sets not instantiated when the destination lacks matching sets
-([APAR HD06015 and related, IBM Support](https://www.ibm.com/support/pages/apar/HD06015)),
-and UDF output naming changing between V5R17 and V5R19 (auto-numbered `xyz.1`), so scripts
-that relied on feature names broke
-([IBM APAR search results](https://www.ibm.com/support/pages/apar/HD93518)). The lesson:
-identity derived from display names is not identity, and a version upgrade of the host
-silently changed it.
+Two IBM APARs show breakage of this kind (read 2026-12-22). A rule that deactivates an output
+works in a PowerCopy and fails in a UDF, which IBM closed as a permanent restriction
+([HD06015](https://www.ibm.com/support/pages/apar/HD06015)). A plane renamed `My_plane` in a UDF's
+output keeps that name in V5R17 when it is copied from an instance and pasted as result with link
+into another part; in V5R19 it is called `Plane.1`
+([HD93504](https://www.ibm.com/support/pages/apar/HD93504)). The report covers that one scenario
+and calls the change a defect. A script that finds the pasted plane by its name would break; that
+is my inference, not in the report. The lesson: a display name is not an identity, since an
+upgrade of the host can change it.
 
 ### 2.4 Skeletons and publications
 
@@ -188,7 +189,7 @@ fabricators and to other tools was explicit geometry plus that identifier.
   source on the underlying problem)**
 - **Update cycles and order dependence.** Rules and reactions that write parameters can loop
   or need several update passes **(unverified)**.
-- **Identity by display name.** UDF output renaming between releases broke scripts (IBM APAR
+- **Identity by display name.** A UDF output lost its given name between two releases (IBM APAR
   above, sourced).
 - **Instance-definition drift.** Neither PowerCopy nor UDF instances follow edits to the
   reference (sourced, CATIA help).
@@ -316,9 +317,10 @@ Three products turn definitions into callable functions:
 
 - **Rhino.Compute** is open source, built on Rhino.Inside, and "exposes the RhinoCommon SDK
   as a stateless REST API". **Hops** is the Grasshopper client that calls a definition
-  hosted on a Compute server; Compute runs on Windows only
+  hosted on a Compute server; Compute runs on Windows and Linux servers
   ([What is Hops](https://developer.rhino3d.com/guides/compute/what-is-hops/);
   [How Hops works](https://developer.rhino3d.com/guides/compute/how-hops-works/);
+  [Compute on Linux](https://developer.rhino3d.com/guides/compute/compute-linux-getting-started/), read 2026-12-22;
   [compute.rhino3d.appserver](https://github.com/mcneel/compute.rhino3d.appserver)).
 - **ShapeDiver** hosts uploaded Grasshopper definitions and exposes them through its
   Geometry Backend API; inputs and outputs are declared with Grasshopper components at
@@ -462,7 +464,11 @@ re-evaluate, and make the evaluator identity and version part of the data.
   viewer or validator. Keep imperative rules/reactions out of the core, or isolated.
 - **Version everything the result depends on.** Language version stored with the model, std
   library imports pinned, old versions evaluate forever, upgrades are explicit and never
-  silent, no behaviour backports (FeatureScript policy).
+  silent, no behaviour backports. In Onshape this holds for a saved version, which is view only,
+  and for an import from another document, which names a version. An import inside the active
+  workspace follows every change of the other tab
+  ([Imports](https://cad.onshape.com/FsDoc/imports.html), read 2026-12-22). A published definition
+  is the first case, a draft in an editor the second.
 - **Variant tables as plain typed data** bound to declared parameter names (SolidWorks/CATIA
   design tables without the Excel dependency).
 - **Stable instance identity for generated instances** independent of display names, and

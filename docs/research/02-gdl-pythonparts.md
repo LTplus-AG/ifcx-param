@@ -100,7 +100,7 @@ This is powerful (one object draws a reflected ceiling plan symbol or an electri
 
 GDL scripts can `OPEN`, `INPUT`, and `OUTPUT` external files through host add-ons (Text I/O, Data I/O, File Manager I/O). `OPEN` returns -2 if the add-on is missing. Library data files can be read from any script, but writing is only allowed from the parameter, UI and property scripts ([File operations](https://gdl.graphisoft.com/?p=885); [Data I/O Add-On](https://gdl.graphisoft.com/reference-guide/gdl-data-io-add-on/)). The Data I/O add-on maps a file identifier to a real path through an Open/Save dialog, remembered afterwards.
 
-So GDL is sandboxed by **capability**: the language has no syscalls, and all side effects go through named host add-ons that the host can withhold. That is a sound design. I found no Graphisoft document describing a security model or signing for library parts.
+GDL reaches files only through named host add-ons, and a missing add-on makes `OPEN` fail. That is not a sandbox. The Text I/O add-on writes outside the loaded libraries: a relative path goes to a subfolder of the application data folder, the `FULLPATH` keyword takes a full path, and outside the loaded libraries the 2D and 3D scripts may write too ([Text I/O Add-On](https://gdl.graphisoft.com/reference-guide/gdl-text-io-add-on/), read 2026-12-22). I found no Graphisoft document describing a security model or signing for library parts.
 
 ### 1.10 IFC export
 
@@ -245,7 +245,7 @@ So a PythonPart is arbitrary CPython with the host API and any PyPI dependency. 
 | Handles | Hotspots, 3-4 calls per parameter, bit flags | `HandleProperties` objects |
 | 2D | Separate 2D script, binary symbol, or PROJECT2 | Script emits 2D views |
 | Determinism | Depends on view, scale, MVO, REQUEST globals | Depends on whatever Python reads; stored geometry hides drift |
-| Sandboxing | Capability add-ons for I/O, no syscalls | None found |
+| Sandboxing | None found; I/O through named add-ons, Text I/O can write to a full path | None found |
 | Versioning | Main/Revision GUID, forward and backward migration scripts | `<Version>` + lazy `migrate_parameter` |
 | Diffability | Binary `.gsm`; XML/HSF via converter, unstable output | Plain text XML + Python |
 | Portability | Archicad only, despite 1999 "open" | Allplan only |
@@ -261,7 +261,7 @@ Level-of-detail is solved in both by parameters and view context, never by the f
 
 **Imperative vs declarative.** Both systems are imperative at the core, and both paid for it: GDL with unanalysable constraints and host-enforced loop limits, PythonParts with unbounded code. Their best features are the declarative islands: the PythonParts palette XML, GDL `VALUES`/`RANGE`, hotspot semantics, the migration split between stored and deleted parameters. A portable standard should make the schema, constraints, handles and migrations declarative data, and confine imperative code to a pure geometry function.
 
-**Sandboxing.** GDL's model is the right shape: no ambient authority; every side effect is a named host capability that can be missing. For ifc-lite the natural target is a WASM or tightly restricted JS/expression evaluator with no I/O, fuel/step limits, memory caps, and deterministic math. PythonParts shows what happens without one.
+**Sandboxing.** One part of GDL's model is worth keeping: a side effect goes through a named host add-on that can be missing. Its limits are not: with Text I/O present, a script can write to a full path (1.9). For ifc-lite the natural target is a WASM or tightly restricted JS/expression evaluator with no I/O, fuel/step limits, memory caps, and deterministic math. PythonParts shows what happens without one.
 
 **Purity and context.** GDL objects read view, scale, story and MVO globals at will. That makes output non-reproducible from stored data. A standard should declare all context inputs (detail level, view kind, scale, host element) in the schema, pass them explicitly, and treat output as a pure function of (parameters, declared context, generator version).
 
@@ -285,7 +285,7 @@ Level-of-detail is solved in both by parameters and view context, never by the f
 - **Visibility/enable/lock as declarative conditions** in the schema, not imperative calls.
 - **Handles as first-class metadata** binding a parameter to a geometric projection (length along a line, angle about an axis, combined 2D/3D drags, paper-space scaled values).
 - **Per-object migration** with an explicit distinction between parameters that persist and parameters that were removed (`STORED_PAR_VALUE` vs `DELETED_PAR_VALUE`), chained step by step across versions.
-- **Capability-based side effects** (GDL add-ons): no ambient I/O; every external call is a named, withholdable capability.
+- **Named side effects** (GDL add-ons): I/O goes through a named add-on that can be missing. Go further than GDL and give a definition no I/O at all.
 - **Stored evaluated geometry** next to parameters, so the object survives without its generator (PythonParts views; IFC export behaviour).
 - **Parameter-hash definition sharing** (Allplan): identical parameter sets reuse one evaluated definition, which maps naturally to IFCX type/occurrence and instancing.
 - Mapping parameters to **ordinary properties** (Allplan `<AttributeId>`) so schedules and other tools see them without understanding the generator.
