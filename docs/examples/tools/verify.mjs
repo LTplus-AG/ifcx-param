@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
-  lower, consumedIds, isWritten, propExpr, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
+  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -73,8 +73,15 @@ export function verify(file) {
   const same = (a, b) => (a === undefined) === (b === undefined) && (a === undefined || jcs(a) === jcs(b));
   // An evaluation error or a malformed node is a failed check, never a crash of the verifier.
   const attempt = (what, fn) => { try { fn(); } catch (e) { ok(false, `${what}: ${e.message}`); } };
-  // Every property the definition computes, as stored on a node's attributes A.
-  const checkProps = (doc, A, ev, where) => { for (const [k, node] of Object.entries(doc.properties || {})) ok(Object.is(own(A, k), isWritten(node, ev) ? ev(propExpr(node)) : undefined), `property ${k} ${where}`); };
+  // Every property the definition computes, as stored on a node: on a type node `A` its attributes, which hold none
+  // that reads an instance-scoped input or a context, and on an instance the composed ones, where `held` are its own.
+  const checkProps = (doc, A, ev, where, held) => {
+    for (const [k, node] of Object.entries(doc.properties || {})) {
+      const read = instanceRead(doc, node);
+      if (read !== undefined && !held) { ok(!Object.hasOwn(A, k), `property ${k} ${where} reads ${read}, so it belongs on the occurrence`); continue; }
+      ok(Object.is(own(read === undefined ? A : held, k), isWritten(node, ev) ? ev(propExpr(node)) : undefined), `property ${k} ${where}`);
+    }
+  };
   ok(Array.isArray(file?.data) && file.data.every((n) => n && typeof n === 'object'), 'data is a list of nodes');
   const data = Array.isArray(file?.data) ? file.data.filter((n) => n && typeof n === 'object') : [];
   const nodes = new Map(data.map((n) => [n.path, n]));
@@ -336,7 +343,7 @@ export function verify(file) {
       const { ev, evWith, run } = evaluator(doc, given, pk.packages, rec.context || {});
       // A failed `error` check ends evaluation: such an occurrence has no geometry to bake. A warning does not.
       ok(run((id, err) => ok(false, `check ${id} of ${n.path}: ${err.message}`)).geometry, `error checks of ${n.path} allow geometry`);
-      checkProps(doc, A, ev, n.path);
+      checkProps(doc, A, ev, n.path, n.attributes);
       // The node's own key, not the composed one: a type node's `type` member never stands for the occurrence.
       ok(same(n.attributes['ifcxparam::ifc'], evalIfc(doc, 'occurrence', ev)), `ifc attributes ${n.path} are the evaluated ifc.occurrence`);
       // Each entry of the profile that draws a solid has a baked child: one of its own solid ops, or of

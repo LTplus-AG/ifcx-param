@@ -91,6 +91,29 @@ const wasteSet = (scope, { default: on = false, article, given } = {}) => (f) =>
   typeRow(f, 'B500').attributes[P + 'catalog'].accessories = { waste: { articleNumber: 'WS-500' } };
   if (given) typeRow(f, 'B600').attributes[P + 'catalog'].accessories = { waste: { articleNumber: given } };
 };
+// Give the basin the property `Side`, whose expression reads `handedness` through a derived value, or the
+// instance-scoped input `left`, or that one through the datum `edge` as well, which makes the basin a definition
+// of 1.1. `on` says which nodes hold it: 'type', 'occurrence', 'both' or 'none'.
+const sided = (on, reads = 'handedness') => (f) => {
+  const key = 'org.example::prop::Side';
+  const lit = (v) => ({ op: 'lit', args: [v] }); const name = (n) => ({ op: 'ref', args: [n] });
+  const types = f.data.filter((n) => n.attributes?.[P + 'row']);
+  const instances = f.data.filter((n) => types.some((t) => Object.values(n.inherits ?? {}).includes(t.path)));
+  for (const n of [...(['type', 'both'].includes(on) ? types : []), ...(['occurrence', 'both'].includes(on) ? instances : [])]) n.attributes[key] = false;
+  if (reads === 'handedness') for (const n of instances) n.attributes[P + 'derived'].context = { handedness: 'normal' };
+  editBasin(f, (d) => {
+    if (reads === 'left') d.inputs.left = { type: 'boolean', default: false, scope: 'instance' };
+    if (reads === 'edge') {
+      d.language = 'ifcx-param/1.1'; for (const n of instances) n.attributes[P + 'derived'].language = d.language;
+      d.inputs.left = { type: 'length', default: { q: '0', u: 'm' }, scope: 'instance' };
+      d.datums = { edge: { plane: 'x', at: name('left') } };
+    }
+    const expr = { left: name('left'), edge: { op: '>', args: [name('edge'), { op: 'lit', args: [0, { m: 1 }] }] },
+      handedness: { op: '==', args: [name('handedness'), lit('mirrored')] } }[reads];
+    d.derived = { ...d.derived, side: { type: 'boolean', expr } };
+    d.properties[key] = name('side'); d.version = '1.0.1';
+  });
+};
 // Release the basin catalog with one accessory selected by `input`.
 const accessory = (input, article = 'WS-600') => (f) => editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => {
   d.accessories = { waste: { input } }; d.columns.wasteNo = { role: 'article', accessory: 'waste' }; d.version = '2026.1.1';
@@ -190,6 +213,12 @@ const cases = [
     editBasin(f, (d) => { d.manufacturer = null; });
     for (const n of f.data) if (n.attributes?.[P + 'catalog']?.manufacturer === 'Example Sanitary Ltd') n.attributes[P + 'catalog'].manufacturer = null; }],
   ['classification removed from the B600 type', 'caught', (f) => { delete typeRow(f, 'B600').attributes[P + 'classification']; }],
+  ...[['handedness', 'handedness'], ['left', 'left'], ['edge', 'left', ' through a datum']].flatMap(([by, reads, how = '']) => [
+    [`a property that reads ${reads}${how} on each occurrence`, 'ignored', sided('occurrence', by)],
+    [`a property that reads ${reads}${how} on the type nodes`, 'caught', sided('type', by), new RegExp(`Side of type node \\S+ reads ${reads}, so it belongs on the occurrence`)],
+    [`a property that reads ${reads}${how} on the type nodes and on each occurrence`, 'caught', sided('both', by), new RegExp(`Side of type node \\S+ reads ${reads}`)],
+    [`a property that reads ${reads}${how} on no node`, 'caught', sided('none', by), /property org\.example::prop::Side/],
+  ]),
   ['property column value changed on the B600 type', 'caught', (f) => { typeRow(f, 'B600').attributes['bsi::ifc::prop::Description'] = 'other'; }],
   ['package width cell differs from the type value, mustMatchRow true', 'caught', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],

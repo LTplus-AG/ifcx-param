@@ -609,13 +609,11 @@ differ in length so that the bytes meet the limit.
 
 The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords`, `limitFrames`, `limitRecordText`,
 `limitValueBytes` and `limitOutput`, which trip while an instance evaluates or bakes, of `limitUseDepth`,
-`limitUseCount`, `limitNodeOps`, `limitSlotBytes` and `limitCost` in step 4, and of `limitString` on a
+`limitUseCount`, `limitNodeOps`, `limitSlotBytes`, `limitCost` and `limitBooleanDepth` in step 4, and of `limitString` on a
 string read from a slot value and on a material.
 The [intake vectors](#intake-vectors) hold the cases of the intake limits.
-No boundary vectors exist yet for:
-
-* `limitBooleanDepth` in step 4, through a slot value, which only a test of the crate covers;
-* `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins.
+No boundary vectors exist yet for `limitListLength`, which no v1.0 construct reaches; its cases come with
+the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:
 
@@ -695,6 +693,8 @@ and one past it by the least a charge can add. In every case past the limit but 
 * `slot-cost-mixed`: the same for a candidate that also has an inline table, a table that pins a data
   package and a `cutOut` envelope. The `use` pays for the package and not for the inline table, and the
   `cutOut` counts as its `extrude` and `circle`;
+* `slot-boolean-depth`: `limitBooleanDepth` in step 4, by a `union` of a slot `use` whose candidate chains
+  unions and loads on its own. They stand in a `group` whose `when` is false, so they count but need no kernel;
 * `slot-nodes`: `limitUseCount` in step 4 by the nodes, not by the uses expanded;
 * `slot-nodes-shared`: the same number of nodes, nearly all below one definition that the root and two
   candidates use by `ref`. An evaluator that tells its nodes apart by who uses them counts three times

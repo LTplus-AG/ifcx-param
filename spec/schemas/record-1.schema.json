@@ -163,6 +163,8 @@
       }
     },
     "instanceMembers": {
+      "if": { "required": ["language"], "properties": { "language": { "const": "ifcx-param/1.0" } } },
+      "then": { "properties": { "outputs": false, "cuts": false, "baseKnown": false } },
       "dependentRequired": { "ports": ["portsDigest"], "portsDigest": ["ports"] },
       "properties": {
         "inputsHash": { "$ref": "#/$defs/digest" },
@@ -178,7 +180,7 @@
       }
     },
     "derived": {
-      "description": "ifcxparam::derived by role (spec/hashes-records.md, Derived record). Whether `ports` is present, and the release of each member, are validator checks.",
+      "description": "ifcxparam::derived by role (spec/hashes-records.md, Derived record). The members of release 1.1 are no part of a record whose `language` is 1.0. Whether `ports` is present is a validator check. The record of a plain host has no `language`: it is itself a feature of release 1.1, so there is no release to compare.",
       "oneOf": [
         { "description": "Occurrence or generated child.",
           "type": "object",

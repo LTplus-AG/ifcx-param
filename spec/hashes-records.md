@@ -232,7 +232,8 @@ two basins that differ only there share a `Body` key and have different `sourceH
 `ifcxparam::derived` on an instance. One core schema descriptor serves every role
 ([Wire schemas](wire-schemas.md#core-schema)); the role table fixes the members, and
 [record-1.schema.json](schemas/record-1.schema.json) `#/$defs/derived` encodes it. A record that
-lacks a member its role requires, or holds one its role does not list, is a validation error.
+lacks a member its role requires, or holds one its role does not list, is a validation error. So is one
+that holds a member of a later release than its `language`, such as `cuts` in a record of 1.0.
 v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 
 | Role | Release | Required | Optional |

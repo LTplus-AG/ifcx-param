@@ -235,7 +235,7 @@ present exactly when the definition declares ports; the shape of the ports and t
 alone (`portShape`, `portDigest`); ranges and steps of the values an instance is
 evaluated with; the plain wall's `cuts`, `baseKnown` and `BodyBase`; pinned `id@version`, on type nodes
 too;
-properties, the whole port map and, under `Clearance` where the
+properties, one that reads an instance-scoped input or `handedness` only on the occurrence; the whole port map and, under `Clearance` where the
 definition has no representation of that name, a mesh for each envelope whose `when` holds and no other, evaluated with the record's
 `context`; classification and catalog fields present exactly when the source supplies them, and no
 other catalog field; `TypeName` equal to the row id; `ifcxparam::ifc` equal to the evaluated
@@ -254,8 +254,8 @@ A malformed file gives failed checks and exit 1, not a crash.
 
 - That classification, catalog fields or port codes are true of the product. It checks only
   that they match the definition and the pinned package row.
-- On a type node: the range and step of its values, and that a property sits on the type node
-  or the occurrence as its scope requires.
+- On a type node: the range and step of its values.
+- That an occurrence does not repeat a property that belongs on its type node.
 - Layer composition. It reads one layer and composes over one `*Type` edge; it does not apply
   attribute layers, masks or deletions, so it cannot show that an inherited change leaves a
   baked digest fixed.
