@@ -7,7 +7,7 @@
 // the generated glue and the wasm must match; `WASM_BINDGEN` names the binary if it is not on PATH.
 // Then the same crate with the conformance runner, in pkg/conformance/, and the suite it runs, in pkg/suite/.
 // The example files whose definitions some cases name stay out while the licence of the stock schemas in
-// them is open (docs/README.md, Licence).
+// them is unclear (docs/README.md, Licence).
 // Last, the registry and the examples the authoring tools serve (tool-data.mjs).
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

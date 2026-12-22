@@ -71,6 +71,14 @@ listing". The grant is recommended on a definition and required on a data packag
   examples and the inlined copies of the stock schemas, and the contribution route, still need
   confirming. A formal
   submission would require the relevant buildingSMART IPR participation arrangements.
+  Amended 2026-12-23 (maintainer): every example, test and data file that we made may be passed on, in this
+  repository and as a copy in another project. A file, or a document inside one, that names a licence keeps it; all
+  else in them that is ours is MPL-2.0, the licence of the repository. Parts from outside are not covered. The
+  copies of stock schema entries in our example files, those of the reference products included, and in the
+  Python package may stay and be passed on. They come from files on ifcx.dev by buildingSMART International and, for
+  the `usd::` keys, from one that names OpenUSD as its author. These files state no licence, and the
+  maintainer accepts that while IFCX is alpha. This is no permission from either. The contribution route is
+  still open.
 
 We do not define an encrypted definition format. Reading stored geometry when evaluation
 is unavailable remains required.

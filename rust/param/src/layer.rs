@@ -1434,7 +1434,7 @@ fn record(
 }
 
 /// The descriptors of the stock keys the writer itself writes, as `ifc@v5a.ifcx`, `prop@v5a.ifcx` and
-/// `usd@v1.ifcx` of ifcx.dev have them. Whether they may be passed on is open (`docs/README.md`,
+/// `usd@v1.ifcx` of ifcx.dev have them. They state no licence (`docs/README.md`,
 /// Licence), so the package of this crate leaves the file out, and only `.cargo/config.toml` of the
 /// repository names it.
 fn stock() -> &'static Attributes {
@@ -1443,7 +1443,7 @@ fn stock() -> &'static Attributes {
         match parse(include_str!(env!(
             "IFCX_PARAM_STOCK_SCHEMAS",
             "the feature `layer` needs the stock schemas, which the published crate leaves out \
-        because their licence is open: build it in a checkout of \
+        because their licence is unclear: build it in a checkout of \
         https://github.com/LTplus-AG/ifcx-param"
         ))) {
             Ok(Value::Object(schemas)) => schemas,

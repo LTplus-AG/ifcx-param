@@ -7,7 +7,7 @@
 [target.wasm32-wasip1]
 runner = ["wasmtime", "-W", "max-memory-size=402653184"]
 
-# The feature `layer` reads the stock schemas from here. Whether they may be passed on is open
+# The feature `layer` reads the stock schemas from here. They state no licence
 # (docs/README.md, Licence), so the package of the crate leaves them out, and a build of it with the
 # feature stops with that message.
 [env]

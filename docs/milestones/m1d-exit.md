@@ -85,7 +85,7 @@ Both are from the CI job "Docs and examples" of the run with the
 | Upload of the exports to the buildingSMART validation service | the maintainer |
 | Flex panel. Written, not merged | ifc-lite |
 | Placement tools | ifc-lite |
-| First release of the wheel on PyPI, with 0.6.0. It waits for the [licence of the stock schemas](../../python/THIRD-PARTY.md#stock-schemas) | the maintainer |
+| First release of the wheel on PyPI, with 0.6.0 | the maintainer |
 | A kernel for the booleans in the wheel, after its first release | this repository and ifc-lite |
 | Annex C item 186, the first storey and building of a file | the maintainer |
 | Announcement of v1.0, after M1a and M1b | the maintainer |

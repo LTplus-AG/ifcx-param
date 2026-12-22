@@ -137,8 +137,8 @@ node has no edge to a material.
 The shape of this input is provisional and may change in any release before 1.0.
 
 The writer puts the stock schemas of ifcx.dev that a file uses into the file, so the wheel holds them.
-[THIRD-PARTY.md](https://github.com/LTplus-AG/ifcx-param/blob/main/python/THIRD-PARTY.md#stock-schemas) says what
-is open about their licence.
+No licence is stated for them, see
+[THIRD-PARTY.md](https://github.com/LTplus-AG/ifcx-param/blob/main/python/THIRD-PARTY.md#stock-schemas).
 
 ## Limits
 
@@ -178,7 +178,7 @@ claim: the runner does not check its results, only that every case has an outcom
 
 Some hash and record cases name definitions that are only in two example files of the repository. The package leaves these
 files out, because the [licence](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence) of the stock
-schemas in them is open. The runner lists these cases and counts them as `not yet`, that is, not run.
+schemas in them is unclear. The runner lists these cases and counts them as `not yet`, that is, not run.
 
 The exit code is 0 when every case that ran passed, 1 when a case failed, 2 for wrong arguments, and 3 when there are no
 vector files or no case ran.
@@ -201,10 +201,7 @@ load it.
 
 ## Releasing
 
-Nothing is released yet. The first wheel comes with version 0.6.0. No wheel is released before the licence of the stock
-schemas is settled
-([THIRD-PARTY.md](https://github.com/LTplus-AG/ifcx-param/blob/main/python/THIRD-PARTY.md#stock-schemas)): until then
-the first step of the workflow below refuses every tag. Remove it when that is done.
+Nothing is released yet. The first wheel comes with version 0.6.0.
 
 `.github/workflows/release-pypi.yml` publishes through PyPI trusted publishing: no token, with attestations. A tag
 `ifcx-param-py-v<version>` on a commit of `main` runs it. It checks the tag against the version of the workspace in

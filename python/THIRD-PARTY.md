@@ -54,9 +54,12 @@ DEALINGS IN THE SOFTWARE.
 ## Stock schemas
 
 The module also holds the descriptors of the `bsi::` and `usd::` keys that buildingSMART publishes on
-ifcx.dev (`rust/param/src/schema/stock.json`), and `write_layer` copies those a file uses into it. Whether
-they may be passed on is open ([Licence](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence)).
-No wheel is released before that is settled.
+ifcx.dev (`rust/param/src/schema/stock.json`), and `write_layer` copies those a file uses into it. The `bsi::`
+ones come from files by buildingSMART International, the `usd::` ones from a file that names OpenUSD as its author.
+
+These files state no licence. The maintainer accepts that while IFCX is alpha (2026-12-23), so the wheel contains and
+copies them ([Licence](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence)). This is not a
+permission from either, and the MIT licence above does not cover these descriptors.
 
 ## Unicode data
 

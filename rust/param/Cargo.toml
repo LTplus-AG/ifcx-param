@@ -17,7 +17,7 @@ categories = ["parser-implementations"]
 readme = "README.md"
 rust-version = "1.82"
 # The tests read the spec's vectors and examples from the repository at compile time, so they
-# run from a checkout, not from the package. Whether the stock schemas may be passed on is open
+# run from a checkout, not from the package. The stock schemas state no licence
 # (docs/README.md, Licence): the package leaves them out, and `layer` builds from a checkout only.
 include = ["src/**", "!src/schema/stock.json", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
 

@@ -99,5 +99,18 @@ The specification text is licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The example tools and reference code are
 MPL-2.0 ([LICENSE](../LICENSE)), subject to dependency review. The reference math library ports
 MIT and Sun fdlibm code; its notices are in
-[rust/param/src/math/NOTICE.md](../rust/param/src/math/NOTICE.md). Redistribution of the example
-data and its inlined stock schemas is still open ([ADR 0018](adr/0018-licence-and-output-grant.md)).
+[rust/param/src/math/NOTICE.md](../rust/param/src/math/NOTICE.md).
+
+Every example, test and data file that we made may be passed on (the maintainer, 2026-12-23), so copies of them
+can be used elsewhere, such as in the tests of ifc-lite. A file, or a document inside one, that names a licence has
+that licence, as our definitions (Apache-2.0) and data packages (CC0-1.0) do. All else in them that is ours is MPL-2.0.
+Parts from outside are not covered. The [standard property sets](examples/tools/README.md) keep their
+[MIT licence](examples/tools/standard-sets.LICENSE.txt), and the [ETIM notice](../reference/README.md) applies to the
+ETIM codes.
+
+The stock schemas are such a part. [catalog-products.ifcx](examples/catalog-products.ifcx) and
+[casement-in-wall.ifcx](examples/casement-in-wall.ifcx) hold copies of a few short entries, and so does the
+[Python package](../python/THIRD-PARTY.md#stock-schemas). They come from [ifcx.dev](https://ifcx.dev): the `bsi::` ones
+from files by buildingSMART International, the `usd::` ones from a file that names OpenUSD as its author. These
+files state no licence. The maintainer accepts that while IFCX is alpha; it is not a permission from either
+([ADR 0018](adr/0018-licence-and-output-grant.md)).

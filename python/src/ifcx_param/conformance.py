@@ -36,7 +36,7 @@ that did not run and those that failed.
                   results, only that every case has an outcome. A case left out fails.
 
 Some hash and record cases name definitions that are only in two example files of the repository. The
-package leaves these files out, because the licence of the stock schemas in them is open. The cases do
+package leaves these files out, because the licence of the stock schemas in them is unclear. The cases do
 not run.
 
 Exit codes: 0 when every case that ran passed, 1 when a case failed, 2 for wrong arguments, 3 when there
@@ -45,7 +45,7 @@ are no vector files or no case ran.
 
 LEFT_OUT = """\
 The definitions these cases need are in two example files that the package leaves out, because the
-licence of the stock schemas in them is open: https://github.com/LTplus-AG/ifcx-param/tree/main/docs/examples"""
+licence of the stock schemas in them is unclear: https://github.com/LTplus-AG/ifcx-param/tree/main/docs/examples"""
 
 OUTCOMES = ("pass", "fail", "notYet")
 

@@ -35,7 +35,7 @@ def copy_licences() -> None:
 
 def copy_suite() -> None:
     """The vector files, as they are. The example files whose definitions some cases name stay out while the
-    licence of the stock schemas in them is open (docs/README.md, Licence)."""
+    licence of the stock schemas in them is unclear (docs/README.md, Licence)."""
     suite = HERE / "src" / "ifcx_param" / "suite"
     shutil.rmtree(suite, ignore_errors=True)
     (suite / "vectors").mkdir(parents=True)
