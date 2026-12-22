@@ -3217,7 +3217,7 @@ impl Loader<'_> {
                 "phases" => Some(Type::Integer),
                 "crossSection" => Some(Type::Quantity(dimension(AREA))),
                 // A list of URIs: every element must type as a string, checked below. Whether
-                // each is a URI is not checked in v1.0 (Annex C).
+                // each is a URI is not checked in v1.0 (Annex C item 199).
                 "connectionTypes" => None,
                 _ => continue,
             };
