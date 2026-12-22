@@ -44,8 +44,9 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   lowering writes every member as an object. In IFCX an
   enum value is its member id, typed `String`; validation checks membership against the
   pinned definition.
-* **Unset inputs.** A missing value key or a `null` cell writes no value, so the input reads its
-  declared default. An input with no value and no default is unset, and reading it is an error
+* **Unset inputs.** An input without a value key reads its declared default. A row states the value of
+  every input that has a default: a `null` cell or one left out is a load error there, and leaves an input
+  without a default unset (provisional, 2026-12-22, Annex C item 168). An input with no value and no default is unset, and reading it is an error
   except inside `isSet(name)`
   ([Value resolution](../../spec/value-resolution.md#unset-and-optional-inputs)).
 * **Allowed values.** A quantity or integer input may take `range` and `step`, either or both. A `length` input may
@@ -64,8 +65,9 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   24). None of these affect evaluation results; an error that reaches only `ui.enabled` or
   `ui.visible` does not fail the instance (item 53).
 * **Schedule identity.** An input marked `schedulable: true` requires a `uri`; schedules
-  group by `(uri, portCode?)`, where `portCode` names the port a per-connection feature
-  belongs to. A bSDD URI is preferred; otherwise any https URL with dimension and unit per
+  group by `(uri, portCode?, part?)`, where `portCode` names the port a per-connection feature
+  belongs to and `part` (`min`, `max`, `x`, `y`, `z`) the end of a range or the coordinate of a
+  point (`part` provisional, 2026-12-22, Annex C item 166). A bSDD URI is preferred; otherwise any https URL with dimension and unit per
   ISO 23386.
 * **Classification.** `classification: [{system, code, version?, uri?}]` on a definition is
   copied to each of its type nodes; a type node carries it exactly when the definition does.

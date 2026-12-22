@@ -241,6 +241,12 @@
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/booleans\",\"inputs\":{\"bore\":{\"default\":{\"q\":\"100\",\"u\":\"mm\"},\"type\":\"length\"},\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"rest\":{\"default\":true,\"type\":\"boolean\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"w\":{\"default\":{\"q\":\"2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"cut\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"both\",\"hole\",\"slot\"],\"op\":\"difference\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"left\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"both\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"right\",\"left\"],\"op\":\"union\"},{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"holes\",\"op\":\"group\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0.5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"emit\":false,\"id\":\"hole\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[\"bore\"],\"op\":\"ref\"}}},{\"id\":\"slot\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[3,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[3,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},{\"id\":\"right\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"emit\":false,\"id\":\"spare\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"aside\",\"op\":\"group\",\"ops\":[{\"id\":\"far\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"peg\"],\"op\":\"union\"}]},{\"id\":\"peg\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"gone\",\"op\":\"group\",\"ops\":[{\"id\":\"base\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"when\":{\"args\":[false],\"op\":\"lit\"}},{\"id\":\"never\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"base\",\"chip\"],\"op\":\"difference\"},{\"id\":\"chip\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"trim\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"bar\",\"end\"],\"op\":\"difference\"},{\"id\":\"bar\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"end\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
       "digest": "sha256-3ee731824ba48dba85eabd81817afbad4e9655d8dbcf4a8dbe92e25673d0b3d7"
+    },
+    {
+      "name": "whens",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/whens\",\"inputs\":{\"stated\":{\"default\":true,\"type\":\"boolean\"}},\"interface\":{\"ports\":{\"mains\":{\"domain\":\"CABLE\",\"flow\":\"SINK\",\"frame\":{},\"phases\":{\"expr\":{\"args\":[3],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"a::P\":{\"displayUnit\":\"mm\",\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}},\"a::Q\":{\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}},\"a::R\":{\"displayUnit\":\"mm\",\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-c7c98a0a0826f69e0545d378e3d2019d131b1afe552005a3743c1150dc0be12d"
     }
   ],
   "evaluation": [
@@ -4141,6 +4147,322 @@
       },
       "bytes": "{\"class\":\"IfcFurniture\",\"form\":\"canonical\",\"id\":\"example.org/test/bracket-rows\",\"inputs\":{\"bracket\":{\"optional\":true,\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"plate\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"tables\":{\"sizes\":{\"columns\":{\"bracket\":{\"role\":\"input\"}},\"rows\":{\"a\":{\"bracket\":{\"definition\":\"example.org/test/bracket\"}},\"b\":{\"bracket\":{\"definition\":\"example.org/test/bracket\",\"values\":{\"depth\":{\"q\":\"25\",\"u\":\"mm\"}}}}}}}}",
       "digest": "sha256-70bfe9d2de666242abba700df2a4724cd4602ddd9bcb1518d0fd6f6844014e2d"
+    },
+    {
+      "name": "a port member and properties with a when (Annex C item 165)",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/whens",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "stated": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "interface": {
+          "ports": {
+            "mains": {
+              "frame": {},
+              "domain": "CABLE",
+              "flow": "SINK",
+              "phases": {
+                "expr": {
+                  "op": "lit",
+                  "args": [3]
+                },
+                "when": {
+                  "op": "ref",
+                  "args": ["stated"]
+                }
+              }
+            }
+          }
+        },
+        "properties": {
+          "a::P": {
+            "expr": {
+              "op": "lit",
+              "args": [
+                1,
+                {
+                  "m": 1
+                }
+              ]
+            },
+            "displayUnit": "mm",
+            "when": {
+              "op": "ref",
+              "args": ["stated"]
+            }
+          },
+          "a::Q": {
+            "expr": {
+              "op": "lit",
+              "args": [
+                1,
+                {
+                  "m": 1
+                }
+              ]
+            },
+            "when": {
+              "op": "ref",
+              "args": ["stated"]
+            }
+          },
+          "a::R": {
+            "expr": {
+              "op": "lit",
+              "args": [
+                1,
+                {
+                  "m": 1
+                }
+              ]
+            },
+            "displayUnit": "mm"
+          }
+        }
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/whens",
+        "language": "ifcx-param/1.0",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "stated": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "interface": {
+          "ports": {
+            "mains": {
+              "frame": {},
+              "domain": "CABLE",
+              "flow": "SINK",
+              "phases": {
+                "expr": {
+                  "op": "lit",
+                  "args": [3]
+                },
+                "when": {
+                  "op": "ref",
+                  "args": ["stated"]
+                }
+              }
+            }
+          }
+        },
+        "properties": {
+          "a::P": {
+            "expr": {
+              "op": "lit",
+              "args": [
+                1,
+                {
+                  "m": 1
+                }
+              ]
+            },
+            "when": {
+              "op": "ref",
+              "args": ["stated"]
+            }
+          },
+          "a::Q": {
+            "expr": {
+              "op": "lit",
+              "args": [
+                1,
+                {
+                  "m": 1
+                }
+              ]
+            },
+            "when": {
+              "op": "ref",
+              "args": ["stated"]
+            }
+          },
+          "a::R": {
+            "op": "lit",
+            "args": [
+              1,
+              {
+                "m": 1
+              }
+            ]
+          }
+        }
+      },
+      "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/whens\",\"inputs\":{\"stated\":{\"default\":true,\"type\":\"boolean\"}},\"interface\":{\"ports\":{\"mains\":{\"domain\":\"CABLE\",\"flow\":\"SINK\",\"frame\":{},\"phases\":{\"expr\":{\"args\":[3],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"a::P\":{\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}},\"a::Q\":{\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}},\"a::R\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
+      "digest": "sha256-75506af48c5fe22a0aec227b4cd96f17333d7140d6a85a19c52656efa08b8e85"
     }
   ],
   "packages": [

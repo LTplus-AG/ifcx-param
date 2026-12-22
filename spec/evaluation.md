@@ -122,7 +122,8 @@ in parallel. Three rules fix what it observes:
    coordinate names, are still open (E1). Then the envelopes in id order, when the effective
    profile includes `Clearance`.
 4. **Outputs**, after geometry ([E1](#decisions)): the ports in id order, each `when` first,
-   then its members in name order, a frame's members in name order; the properties in key order;
+   then its members in name order, a frame's members in name order; the properties in key order; the
+   `when` of a port member or a property before its `expr`, which is not evaluated where that is false;
    the attributes of `ifc.occurrence` in name order. A shared child then evaluates its own
    `ifc.type` attributes in name order at the same use site (Annex C item 33).
 5. **Step 7, mesh.** The first `meshDifference` of the instance, over its representations in the
@@ -178,8 +179,9 @@ JSON Pointer into the canonical form of the definition used there, naming a memb
 | an op member | `/representations/0/ops/1/depth`, `/representations/0/ops/0/profile/x`, `/representations/0/ops/2/key`, a `use` op's `/representations/0/ops/1/slot` |
 | a `use` binding | `/representations/0/ops/3/values/projection` |
 | a frame member | `/representations/0/ops/1/at/axis` |
-| a port member | `/interface/ports/outlet/size` |
-| a property, an `ifc` attribute | `/properties/org.example::prop::Area`, `/ifc/occurrence/PredefinedType` |
+| a port member, bare or as `{expr, when}` | `/interface/ports/outlet/size` |
+| a property, bare or as an object, and an `ifc` attribute | `/properties/org.example::prop::Area`, `/ifc/occurrence/PredefinedType` |
+| the `when` of either | `/interface/ports/outlet/size/when` |
 | a slot default's nested value | `/inputs/handleModel/default/values/projection` |
 
 A pointer names a member, never a node inside its expression, so the source and canonical forms of
@@ -291,7 +293,8 @@ A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in t
    package family of the definition's catalog table, else the code is `catalogFamily`. Its `language`
    is no later than the definition's. Each `input` column names an input, and each accessory's
    `input` a boolean, type-scoped one. An `{"enum"}` column type names an enum of the definition, and
-   its cells members of it. Each cell of an `input` column is `null` or a literal of its input's
+   its cells members of it. Each cell of an `input` column is `null`
+   or left out, for an input without a default only, or a literal of its input's
    type, in a unit the type [lists](types-numerics.md#units-of-an-inputs-literals), and passes the
    input's [value test](value-resolution.md#range-step-and-allowed), as a `default` does. The cell of
    a slot input is a slot value, whose candidate is not read here: the
@@ -431,9 +434,10 @@ ways, so a schema validator's choice of failures does not enter a case:
 
 - it lacks a required member, which the case expects at that member;
 - a row id is outside the id grammar, which the case expects at that row;
-- a port `domain`, `flow` or `system` or a `keyKind` is outside its [closed set](../docs/spec-sketch.md#closed-sets-of-a-port),
+- a port `domain`, `flow` or `system`, a `keyKind` or an input's `part` is outside its [closed set](wire-schemas.md#closed-sets),
   which the case expects at that member;
 - a port of another domain than `CABLE` has a cable field, which the case expects at that field;
+- a `size` its port needs has a `when`, which the case expects at the `size`;
 - a profile has an `emit`, which the case expects at that member;
 - a value in a flex case's `expect.derived` or `expect.properties` is a bare number that is no safe
   integer, an AST node, `null` or a list, which the case expects at that value;
@@ -447,7 +451,7 @@ that a case expects `notPinned` exactly at each literal digest off `pins` of a `
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):
 `load` at an attribute that is not settable, whose literal is not a member of its enumeration or
 whose value is not of its kind, and `ifcBound` at a literal outside its IFC bound and nowhere
-else, every error of a closed set and every literal `portSize`, every cable field on a port that is not `CABLE` or of another
+else, every error of a closed set, every required `size` with a `when` and every literal `portSize`, every cable field on a port that is not `CABLE` or of another
 type than the field's, every `material` that is not a bare reference to a material input, every `emit` of a profile, every frame written as an expression before 1.2, every binding of a nested enum input that is refused, every slot `default` whose candidate does not fit, every `targetView` whose baked child name holds a `/` or could be taken twice, every error at the `of` of a `difference` or `union`, and every error of a data package or
 below `/tables`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
 outcome.

@@ -270,15 +270,16 @@ three first choices builds with v1.0 operators and length, angle, integer, boole
 | Voltage (V) | EC002883, EC000125 | Value type `voltage` for inputs and columns; a port's `voltage` can read such an input (item 65) | None needed |
 | Pascal, volume flow, dimensionless | EC011281 EF022436 Overpressure (Pa); fans (m³/h) | Value types `pressure`, `volumetricFlow` and `dimensionless` (item 65) | None needed |
 | Percentage (%) | EC010958 EF015709 | Value type `dimensionless`; `%` is not a unit, 35 % is written 0.35 | None needed; the importer divides by 100 |
-| Current (A), frequency, °C, dB | EC000125 EF000001 (A); EC010958 EF023182 (°C) | Not in item 65; `K` is a difference only | Leave out of the reference definitions, or add as text properties; ask before adding types |
+| Current (A) | EC000125 EF000001 | Value type `current` (item 167, provisional) | None needed |
+| Frequency, °C, dB | EC010958 EF023182 (°C) | Not in item 65; `K` is a difference only | Leave out of the reference definitions, or add as text properties; ask before adding types |
 | AC, DC **or both** | EC002883 EF002991 has AC, DC and AC/DC | A `CABLE` port's `voltageType` is `AC`, `DC` or `ACDC` (item 70, provisional) | Map AC/DC to `ACDC` |
 | Voltage and cross-section as ranges | EC002883 EF003840, EF008200 | Port fields hold one value; no range input | Two inputs per range; the definition picks the port value |
 | Phases | EC002883 has no phase count, only EF025053 | `phases` is an integer 1 to 3 (item 70) | Map the enum in the definition; leave `phases` out for "Other" |
-| Coordinate feature | MC000481 EF010979 | No `point` input (item 37) | Three length inputs. They would share one `uri`, and `(uri, portCode?)` is the schedule identity, so make none of them `schedulable`, or rule how a component is named |
+| Coordinate feature | MC000481 EF010979 | No `point` input (item 37) | Three length inputs with the same `uri` and the `part` `x`, `y` or `z` (item 166, provisional) |
 | Axis mapping | MC000481, any class with coordinates | `etim-mc`: Y away from the viewer | A stated mapping per reference definition, see below |
 | Enum codes | EF000443, EF022359 | Members hold a `code`, so EV codes fit; expressions cannot read it | None needed |
 | Long value lists | EF022359 (43 values in bSDD) | Works | Declare the subset a definition supports; other values are an import error |
-| Optional inputs | Flange features, unused for threads | `optional` and `isSet`; a `null` input cell reads its default, or is unset without one | No spec change. Declare them without a default, and test them with `isSet`, not through `lookup` (item 60) |
+| Optional inputs | Flange features, unused for threads | `optional` and `isSet`; a `null` input cell is unset, and a load error where the input has a default (item 168) | No spec change. Declare them without a default, and test them with `isSet`, not through `lookup` (item 60) |
 | Same feature on two ports | MC000092 EF020311 | `portCode` on the input | None needed |
 | Domes | MC000037 | `revolve` of a polygon, no arcs | Accept facets |
 | Closed sets for `domain`, `flow`, `system` | all | Listed 2026-12-22, provisional (item 42) | None: the three classes fit `PIPE` with `HEATING`, `DUCT` with `VENTILATION`, `CABLE` with `ELECTRICAL` |

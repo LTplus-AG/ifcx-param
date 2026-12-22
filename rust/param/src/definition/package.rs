@@ -162,13 +162,19 @@ impl Package {
             // Declared by the definition's load, so it fits.
             let _ = scope.declare_enum(name, members.iter().map(String::as_str));
         }
+        let needed: Vec<&str> = (kinds.iter())
+            .filter(|(_, kind)| matches!(kind, Kind::Input(input, _) if input.has_default))
+            .map(|(column, _)| *column)
+            .collect();
         for (row, cells) in rows {
             if host.is_some_and(Host::exhausted) {
                 let path = format!("/rows/{}", token(row));
                 return Err(LoadError::Pending { path }.into());
             }
             let mut set = Vec::new();
-            for (column, cell) in obj(cells, "")? {
+            let cells = obj(cells, "")?;
+            let mut written = 0;
+            for (column, cell) in cells {
                 let Some(kind) = kinds.get(column.as_str()) else {
                     continue;
                 };
@@ -182,6 +188,7 @@ impl Package {
                         }
                     }
                     Kind::Input(input, place) => {
+                        written += usize::from(input.has_default);
                         match (table::input_cell(cell, input, &scope, at), *place) {
                             (Ok(Some(value)), Some(place)) => {
                                 set.push((place, index.number(place, &value)));
@@ -192,6 +199,7 @@ impl Package {
                     }
                 }
             }
+            table::empty_cells(&mut found, "", row, cells, &needed, written);
             index.row(row, set);
         }
         if !found.is_empty() {
@@ -241,9 +249,9 @@ impl Catalog {
     }
 
     /// The rows, in id order, whose `input` cells equal `values`: the resolved value of each
-    /// input by id, in its stored form, defaults included and an unset input left out. A `null`
-    /// cell stands for the input's default, or for unset without one. Columns of material and
-    /// slot inputs are not compared.
+    /// input by id, in its stored form, defaults included and an unset input left out. An empty
+    /// cell, `null` or left out, stands for unset. Columns of material and slot inputs are not
+    /// compared.
     pub fn rows(&self, values: &BTreeMap<String, Value>) -> impl Iterator<Item = &str> {
         let found = self.index.matching(|input| values.get(input));
         found.iter().map(move |row| self.index.id(*row))

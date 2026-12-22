@@ -84,7 +84,8 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
 
 A table that breaks `limitTable` is split into several data packages
-([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). An op named in an `of` is consumed:
+([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). The cells its rows leave out are not reported,
+since they are no text and could be very many. An op named in an `of` is consumed:
 it emits no record of its own where it stands, only within its boolean's `operands`
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 4).
 

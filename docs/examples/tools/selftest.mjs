@@ -396,6 +396,16 @@ const direct = [
     const evaluated = (v) => { try { return evalPort(lowered(p(v)).interface.ports.p, evaluator(basin, {}).ev).voltageType; } catch (e) { return e.code; } };
     return ['AC', 'DC', 'ACDC', '= if(true, "AC", "DC")'].map(evaluated).join() === 'AC,DC,ACDC,AC'
       && ['AC/DC', 'ac', ''].every((v) => rejects(p(v), /is not AC, DC or ACDC/) && evaluated(`= if(true, "${v}", "AC")`) === 'portVoltageType'); }],
+  ['an optional port member and a property may be {expr, when}, left out where when is false; a required size may not (item 165)', () => {
+    const p = (m, more) => ({ interface: { ports: { p: { domain: 'CABLE', flow: 'SINK', frame: {}, ...m } } }, ...more });
+    const given = (when) => evalPort(lowered(p({ phases: { expr: '= 3', when } })).interface.ports.p, evaluator(basin, {}).ev);
+    const flexed = (when, properties) => runFlex(lowered(p({}, { properties: { 'x::P': { expr: '= 1 / 0', when } }, flex: [{ values: {}, expect: { properties } }] })))[0].problems.join();
+    return given('= true').phases === 3 && !Object.hasOwn(given('= false'), 'phases') && flexed('= false', {}) === ''
+      && flexed('= false', { 'x::P': 1 }) === 'property x::P: not written' && flexed('= true', {}).startsWith('expected error none')
+      && !throws(() => lowered(p({ size: { expr: '= 1 m', when: '= true' } })))
+      && [{ domain: 'PIPE' }, { height: '= 1 m' }].every((m) => rejects(p({ size: { expr: '= 1 m', when: '= true' }, ...m }), /is required, so it has no when/))
+      && rejects(p({ phases: { expr: '= 3' } }), /needs when/) && rejects(p({ phases: { when: '= true' } }), /needs expr/)
+      && rejects(p({ phases: { expr: '= 3', when: '= true', displayUnit: '1' } }), /displayUnit/) && rejects(p({ frame: { expr: '= 3', when: '= true' } }), /expr/); }],
   ['a port size or height of zero or below is portSize, a literal one when the port is lowered', () => {
     const p = (m) => ({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: {}, size: '= 400 mm', height: '= 200 mm', ...m } } } });
     const code = (f) => { try { f(); } catch (e) { return e.code; } };
@@ -486,7 +496,7 @@ const direct = [
     && !throws(() => lower({ enums: { A: ['x'] }, inputs: { e: { type: { enum: 'A' }, default: { enum: 'A', member: 'x' } }, b: { type: 'boolean', default: false }, w: { type: 'length', optional: true, range: [{ q: '0.4', u: 'm' }, { q: '900', u: 'mm' }], step: { q: '10', u: 'mm' } }, n: { type: 'integer', optional: true, range: [1, 8], step: 1 } } }))],
   ['structural members of inputs and tables are checked; structural plain values pass', () => [
     { type: '= x' }, { type: 'length', optional: ref('b') }, { type: 'length', scope: '= s' }, { type: 'length', schedulable: ref('b') },
-    { type: 'length', uri: '= u' }, { type: 'length', portCode: '= c' }, { type: 'length', displayUnit: ref('mm') },
+    { type: 'length', uri: '= u' }, { type: 'length', portCode: '= c' }, { type: 'length', part: '= x' }, { type: 'length', part: 'w' }, { type: 'length', displayUnit: ref('mm') },
     { type: 'length', ui: { group: ref('g') } },
   ].every((w) => throws(() => lower({ inputs: { w } })))
     && ['catalog', 'package', 'digest', 'mustMatchRow', 'keys', 'columns'].every((k) => throws(() => lower({ inputs: {}, tables: { t: { [k]: ['= x'] } } })))
@@ -918,10 +928,19 @@ const direct = [
       r: { type: 'dimensionless', default: { q: '0.35', u: '1' } }, w: { type: 'length', default: len('1') } };
     const doc = (id, cell) => ({ inputs, tables: { t: { columns: { [id]: { role: 'input' } }, rows: { a: { [id]: cell } } } } });
     const cellOf = (q, u) => ({ q, u });
-    const good = [['p', cellOf('250', 'mbar')], ['f', cellOf('36', 'm3/h')], ['r', cellOf('1', '1')], ['w', cellOf('600', 'mm')], ['f', null]];
+    const good = [['p', cellOf('250', 'mbar')], ['f', cellOf('36', 'm3/h')], ['r', cellOf('1', '1')], ['w', cellOf('600', 'mm')]];
     const bad = [['p', cellOf('1200', 'N/mm2')], ['f', cellOf('600', 'l/min')], ['r', cellOf('1', 'm/m')], ['r', 1], ['w', cellOf('600', 'mm.m/m')], ['w', cellOf('1', 'kg')], ['p', cellOf(`2${'0'.repeat(303)}`, 'bar')]];
     const lookup = { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'volumetricFlow' } }, rows: { a: { k: cellOf('600', 'l/min') } } } } };
     return good.every(([id, c]) => lowered(doc(id, c))) && bad.every(([id, c]) => rejects(doc(id, c), /\/rows\/a\/\w: not a literal/)) && !!lowered({ inputs: {}, ...lookup }); }],
+  ['a cell that is null or left out is a load error where the input has a default, and unset where it has none', () => {
+    const inputs = { w: { type: 'length', default: len('1') }, m: { type: 'material', default: { uri: 'https://example.org/oak' } }, n: { type: 'integer', optional: true } };
+    const columns = { w: { role: 'input' }, m: { role: 'input' }, n: { role: 'input' } };
+    const at = (rows, more = {}) => inlineTableErrors({ inputs, tables: { t: { columns: { ...columns, ...more }, rows } } }).map((e) => e.path.replace('#/tables/t', '')).join();
+    const full = { w: len('2'), m: { uri: 'https://example.org/ash' } };
+    const wide = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`a${i}`, { role: 'lookup', type: 'integer' }]));
+    const thousand = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`r${i}`, {}]));
+    return at({ a: full, b: { ...full, n: null } }) === '' && at({ a: { ...full, w: null }, b: {} }) === '/rows/a/w,/rows/b/m,/rows/b/w'
+      && at(thousand, wide) === '' && at({ ...thousand, r7: { w: null } }, wide) === ',/rows/r7/w'; }],
   ['a derived value read inside a repeat does not see the repeat index', () => {
     const e = evaluator(lowered({ derived: { d: { type: 'length', expr: '= i * 1 m' } } }), {});
     return throws(() => e.evWith({ i: 2 }, ref('d'))) && throws(() => e.ev(ref('d'))); }],

@@ -49,6 +49,7 @@ pub(crate) const PRESSURE: &[(&str, i32)] = &[("kg", 1), ("m", -1), ("s", -2)];
 const ENERGY: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -2)];
 pub(crate) const POWER: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -3)];
 pub(crate) const VOLTAGE: &[(&str, i32)] = &[("A", -1), ("kg", 1), ("m", 2), ("s", -3)];
+pub(crate) const CURRENT: &[(&str, i32)] = &[("A", 1)];
 pub(crate) const TEMPERATURE: &[(&str, i32)] = &[("K", 1)];
 pub(crate) const VOLUMETRIC_FLOW: &[(&str, i32)] = &[("m", 3), ("s", -1)];
 pub(crate) const DIMENSIONLESS: &[(&str, i32)] = &[];
@@ -84,7 +85,7 @@ pub(crate) const NAMED: &[Named] = &[
     unit("min", 6, 1, TIME),
     unit("h", 36, 2, TIME),
     unit("Hz", 1, 0, &[("s", -1)]),
-    unit("A", 1, 0, &[("A", 1)]),
+    unit("A", 1, 0, CURRENT),
     unit("K", 1, 0, TEMPERATURE),
     unit("mol", 1, 0, &[("mol", 1)]),
     unit("cd", 1, 0, &[("cd", 1)]),
@@ -868,6 +869,7 @@ mod tests {
             PRESSURE,
             TIME,
             VOLTAGE,
+            CURRENT,
             LENGTH,
         ] {
             let dim = dimension(dim);

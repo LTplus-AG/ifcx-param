@@ -390,6 +390,8 @@ struct Input {
     ty: Type,
     /// `scope: instance`; the default scope is `type`.
     instance: bool,
+    /// Whether it states a `default`, be it one of its type or not.
+    has_default: bool,
     /// A literal default. A material's default is a `{uri}`, not a value: it is kept apart,
     /// for flex (V5).
     default: Option<Lit>,
@@ -544,6 +546,8 @@ struct Output {
     /// The pointer of its expression, which for a property written as an object is its `expr`.
     pointer: String,
     node: Node,
+    /// A property's `when`: it is not written where that is false.
+    when: Option<Node>,
     /// What an attribute's IFC type asks of the value.
     bound: Bound,
 }
@@ -577,7 +581,11 @@ fn port_fault(member: &str, v: &Val) -> Option<&'static str> {
 
 #[derive(Debug, Clone)]
 enum PortMember {
-    Value(Node),
+    /// An expression, and the `when` of one written `{expr, when}`.
+    Value {
+        node: Node,
+        when: Option<Node>,
+    },
     Frame(Frame),
 }
 
@@ -796,6 +804,7 @@ const INPUT_MEMBERS: &[&str] = &[
     "displayUnit",
     "label",
     "optional",
+    "part",
     "portCode",
     "range",
     "schedulable",
@@ -1649,19 +1658,24 @@ impl Loader<'_> {
             for (key, v) in utf16_order(p) {
                 // One field path for either form (`spec/evaluation.md`, Field paths).
                 let path = format!("/properties/{}", token(key));
-                let (expr, pointer) = match v {
+                let (expr, when, pointer) = match v {
                     Value::Object(m) if !self.expression(v) => {
-                        self.only(m, &["expr", "displayUnit"], &path);
-                        (m.get("expr"), format!("{path}/expr"))
+                        self.only(m, &["expr", "displayUnit", "when"], &path);
+                        let when = m
+                            .get("when")
+                            .map(|w| self.expr(Some(w), &format!("{path}/when"), &Type::Boolean));
+                        (m.get("expr"), when, format!("{path}/expr"))
                     }
-                    v => (Some(v), path.clone()),
+                    v => (Some(v), None, path.clone()),
                 };
-                if let Some(node) = self.typed_at(expr, &path, &pointer, None, true) {
+                let node = self.typed_at(expr, &path, &pointer, None, true);
+                if let (Some(node), Some(when)) = (node, present(when)) {
                     out.push(Output {
                         property: Some(key.clone()),
                         path: format!("#{path}"),
                         pointer,
                         node,
+                        when,
                         bound: Bound::None,
                     });
                 }
@@ -1722,6 +1736,7 @@ impl Loader<'_> {
                     path: format!("#{path}"),
                     pointer: path,
                     node: typed,
+                    when: None,
                     bound,
                 });
             }
@@ -1878,7 +1893,8 @@ impl Loader<'_> {
 
     /// Checks what [`Loader::tables`] left of the inline tables (`spec/value-resolution.md`,
     /// Rows): `mustMatchRow` is a boolean, each `input` column names a declared input, and each
-    /// of its cells fits that input ([`table::input_cell`]). Returns each table's rows, which
+    /// of its cells fits that input ([`table::input_cell`]) and is set when the input has a
+    /// default. Returns each table's rows, which
     /// value resolution compares a type node with.
     fn rows(&mut self, tables: &[RowTable<'_>], inputs: &BTreeMap<String, Input>) -> Vec<Rows> {
         let mut out = Vec::new();
@@ -1905,6 +1921,11 @@ impl Loader<'_> {
                     }
                 }
             }
+            let needed: Vec<&str> = (of.iter().filter(|(_, (input, _))| input.has_default))
+                .map(|(column, _)| *column)
+                .collect();
+            // The cells a row leaves out are no text, so a table past `limitTable` is not searched.
+            let search = table::fits(table.columns, table.rows);
             for (row, cells) in table.rows {
                 if self.stopped(&path) {
                     return out;
@@ -1912,15 +1933,26 @@ impl Loader<'_> {
                 let mut set = Vec::new();
                 // Only the cells a row holds, so a table past `limitTable` costs its text.
                 if let (Value::Object(cells), false) = (cells, of.is_empty()) {
+                    let mut written = 0;
                     for (column, cell) in cells {
                         let Some((input, place)) = of.get(column.as_str()) else {
                             continue;
                         };
                         let at = || format!("{path}/rows/{}/{}", token(row), token(column));
+                        if input.has_default {
+                            if *cell != Value::Null {
+                                written += 1;
+                            } else if !search {
+                                self.report(table::empty_cell(&at(), row, column));
+                            }
+                        }
                         let value = table::input_cell(cell, input, &self.scope, at);
                         if let (Some(Some(v)), Some(place)) = (self.keep(value), *place) {
                             set.push((place, index.number(place, &v)));
                         }
+                    }
+                    if search {
+                        table::empty_cells(&mut self.errors, &path, row, cells, &needed, written);
                     }
                 }
                 index.row(row, set);
@@ -2065,6 +2097,7 @@ impl Loader<'_> {
         Some(Input {
             ty,
             instance,
+            has_default: decl.contains_key("default"),
             default,
             default_uri,
             slot,
@@ -2164,8 +2197,9 @@ impl Loader<'_> {
         want: Option<&Type>,
         evaluated: bool,
     ) -> Option<Node> {
+        // Of an object that holds an expression, its `expr` is missing.
         let Some(v) = v else {
-            self.report(invalid(path, "missing"));
+            self.report(invalid(pointer, "missing"));
             return None;
         };
         if self.stopped(path) {
@@ -3005,6 +3039,7 @@ impl Loader<'_> {
     /// the domain is `CABLE` and there is no `height` (Annex C item 78), and the cable fields only on a `CABLE` port.
     /// `domain`, `flow` and `system` are each in a closed set (item 42), and so is a literal
     /// `voltageType` (item 70). A literal `size` or `height` is above zero, else `portSize` (item 143).
+    /// An optional member that is an expression may be `{expr, when}` (item 165).
     fn port(&mut self, id: &str, v: &Value, path: &str) -> Option<Port> {
         let m = self.keep(obj(v, path))?;
         self.only(m, PORT_MEMBERS, path);
@@ -3028,7 +3063,8 @@ impl Loader<'_> {
         if !m.contains_key("frame") {
             self.report(invalid(&p("frame"), "missing"));
         }
-        if !m.contains_key("size") && (!cable || m.contains_key("height")) {
+        let sized = !cable || m.contains_key("height");
+        if !m.contains_key("size") && sized {
             let message = match cable {
                 true => "missing on a port with a height",
                 false => "missing on a port that is not CABLE",
@@ -3061,7 +3097,25 @@ impl Loader<'_> {
                 "connectionTypes" => None,
                 _ => continue,
             };
-            let Some(node) = self.typed(Some(v), &p(k), want.as_ref(), true) else {
+            // An object that is neither an expression nor has these members is one bad expression.
+            let (expr, when, pointer) = match v {
+                Value::Object(g)
+                    if !self.expression(v)
+                        && (g.contains_key("expr") || g.contains_key("when")) =>
+                {
+                    // One without either member is that error first.
+                    if k == "size" && sized && g.contains_key("expr") && g.contains_key("when") {
+                        self.report(invalid(&p(k), "a size that is required has no when"));
+                        continue;
+                    }
+                    self.only(g, &["expr", "when"], &p(k));
+                    let when = self.expr(g.get("when"), &format!("{}/when", p(k)), &Type::Boolean);
+                    (g.get("expr"), Some(when), format!("{}/expr", p(k)))
+                }
+                v => (Some(v), None, p(k)),
+            };
+            let node = self.typed_at(expr, &p(k), &pointer, want.as_ref(), true);
+            let (Some(node), Some(when)) = (node, present(when)) else {
                 continue;
             };
             if k == "connectionTypes" {
@@ -3083,17 +3137,16 @@ impl Loader<'_> {
                     _ => None,
                 };
                 if let Some((code, message)) = fault {
-                    let path = p(k);
                     self.report(LoadError::Invalid {
                         code,
                         message: message.into(),
-                        source: SourceSpan::of(path.clone(), node.span),
-                        path,
+                        source: SourceSpan::of(pointer, node.span),
+                        path: p(k),
                     });
                     continue;
                 }
             }
-            members.push((k.clone(), PortMember::Value(node)));
+            members.push((k.clone(), PortMember::Value { node, when }));
         }
         Some(Port {
             id: id.to_string(),

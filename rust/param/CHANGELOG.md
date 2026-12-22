@@ -19,6 +19,8 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   again.
 - A derived record with `ports` needs a `portsDigest`, which 0.4.0 did not write. Evaluate such objects
   again and write their records anew.
+- A row of a table, inline or in a data package, whose cell is `null` or left out for an input with a default
+  no longer loads. Write the value in the cell, also where it is the default, and repin the package.
 - The `ifcxparam::derived` schema descriptor has two new members. The one that 0.4.0 wrote is
   `schemaDiffers` in every file that holds it, with ports or without. Replace it with that of the new
   `core-1.ifcx`.
@@ -258,6 +260,19 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   Annex C item 35). No frame that evaluated before fails. A profile's own `at` within the
   bound whose `refDirection` leaves the profile plane, such as `axis` [0, 0, 1] with `refDirection`
   [1, 0, 1e-17], now gives `profileFrame` instead of `frameAxis`, at the same path.
+- `definition`: an optional member of a port, and a property, may be written `{expr, when}` (provisional, Annex C
+  item 165). Where `when` is false the member is not in the evaluated port, and the property is not in
+  `Evaluation::properties`. A `size` the port needs refuses the form with the load error `load`. The evaluation
+  digest keeps `when`; that of every other definition is as before.
+- `definition`, `schema`: an input may have a `part`, one of `min`, `max`, `x`, `y` and `z` (provisional, Annex C
+  item 166), for inputs that share a `uri`. Another value is the load error `load`. Like `portCode` it changes no
+  result, and it is part of the digests.
+- `expr`, `definition`, `schema`: the value type `current`, with the unit `A`, for inputs, derived values and table
+  columns (provisional, Annex C item 167). `generated-1.json` describes it with the kind `Electric current`. A
+  reader without this type refuses a definition that uses it.
+- **Breaking:** `definition`: an empty cell in an `input` column, `null` or left out, is the load error `load`
+  at the cell where the input has a default (provisional, Annex C item 168). The message names the row, the
+  column and the way out. An input without a default is unset, as before.
 
 ## 0.4.0 (2026-12-18)
 

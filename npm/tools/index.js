@@ -183,7 +183,7 @@ function rowValues({ evaluator, bundle }, doc, row, values) {
     if (must && Object.hasOwn(values, id) && mismatch(evaluator, doc, id, values[id], cell)) {
       return invalid('rowMismatch', id, `the table says mustMatchRow, and the row writes ${id} as ${JSON.stringify(cell)}`);
     }
-    // An empty cell writes no value, so the input reads its default.
+    // An empty cell writes no value, and its input has no default, so the input is unset.
     if (cell !== null) set.push([id, cell]);
   }
   return { values: Object.fromEntries(set) };

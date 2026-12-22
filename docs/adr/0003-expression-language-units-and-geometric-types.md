@@ -119,6 +119,7 @@ the types are `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage
 literal has the unit `1`, as in `{"q": "0.35", "u": "1"}`, and a volumetric flow input's literals
 take `m3/s`, `m3/h` or `l/s`
 ([Units of an input's literals](../../spec/types-numerics.md#units-of-an-inputs-literals)).
+Added 2026-12-22, provisional (Annex C item 167): the type `current`, in `A`.
 
 ### Consequences
 

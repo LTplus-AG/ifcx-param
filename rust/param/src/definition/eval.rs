@@ -429,7 +429,8 @@ impl Evaluation {
         self.ports.as_ref()
     }
 
-    /// Each declared property's value in its stored form, by its key: a quantity in SI.
+    /// Each declared property's value in its stored form, by its key: a quantity in SI. One whose
+    /// `when` is false is left out.
     pub fn properties(&self) -> &BTreeMap<String, Value> {
         &self.properties
     }
@@ -921,6 +922,11 @@ impl Definition {
         let mut properties = BTreeMap::new();
         for out in &self.outputs {
             if context.generated || !out.pointer.starts_with("/ifc/type/") {
+                if let Some(when) = &out.when {
+                    if !run.boolean(when, &format!("{}/when", out.path))? {
+                        continue;
+                    }
+                }
                 let v = run.eval_at(&out.node, &out.path, &out.pointer)?;
                 if !out.bound.holds(&v) {
                     return Err(Run::fail(out.path.clone(), out.bound.code()));
@@ -2048,7 +2054,8 @@ impl Run<'_> {
     /// A port's evaluated form, in the object frame: its `when`, then its members in name order.
     /// The frame is written as evaluated, with the object axes when the `at` gives none, since a
     /// derived port's frame has both axes (`record-1.schema.json`); then its labels and each
-    /// quantity in SI, unrounded. None when its `when` is false; a `phases` outside 1 to 3 is
+    /// quantity in SI, unrounded. None when its `when` is false, and a member whose own is false is
+    /// left out; a `phases` outside 1 to 3 is
     /// `portPhases`, a `size` or `height` of zero or below `portSize`, a `voltageType` outside its
     /// set `portVoltageType`.
     fn port(&mut self, port: &Port) -> Result<Option<Value>, Failure> {
@@ -2076,8 +2083,17 @@ impl Run<'_> {
                     }
                     frame
                 }
-                PortMember::Value(node) => {
-                    let v = self.eval(node, &path)?;
+                PortMember::Value { node, when } => {
+                    let v = match when {
+                        Some(when) => {
+                            if !self.boolean(when, &format!("{path}/when"))? {
+                                continue;
+                            }
+                            let pointer = format!("{}/expr", path.trim_start_matches('#'));
+                            self.eval_at(node, &path, &pointer)?
+                        }
+                        None => self.eval(node, &path)?,
+                    };
                     if let Some(code) = port_fault(name, &v) {
                         return Err(Self::fail(path, code));
                     }

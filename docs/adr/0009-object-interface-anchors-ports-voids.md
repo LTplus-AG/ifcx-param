@@ -59,6 +59,8 @@ port gains an optional `height`, `size` being the width when it is set, and a `h
 `size` is a load error (ruled 2026-12-18); envelope kinds take the
 ISO 16757-2 clause 5.3 definitions, the overall space is derived on export and no kind is added
 in v1.0; from v1.1 a `cutOut` envelope becomes a void rather than standing beside one (M2).
+An optional member of a port, and a property, may be `{expr, when}`, so a definition can leave it out for the
+products that do not state it (provisional, item 165).
 
 `representations` is a list of `{identifier, targetView?, when?, ops}`; entries with the
 same identifier and view merge. Identifiers follow IFC: `Body` and `Clearance` (v1.0),

@@ -28,9 +28,9 @@ pub(super) struct RowIndex {
 #[derive(Debug, Clone)]
 struct Compared {
     input: String,
-    /// What a `null` cell stands for: the input's default, or unset without one.
-    null: Key,
-    /// The number of each value a cell holds, unless it is `null`'s: rows compare by these, so a
+    /// The value a row leaves out of its `values`: the input's default, or unset without one.
+    left_out: Key,
+    /// The number of each value a cell holds, unless it is `left_out`: rows compare by these, so a
     /// long string that many rows hold is kept once.
     numbers: BTreeMap<Key, u32>,
 }
@@ -38,15 +38,16 @@ struct Compared {
 #[derive(Debug, Clone)]
 struct Row {
     id: String,
-    /// The cells whose value is not the one a `null` cell stands for, by the place of their column,
+    /// The cells whose value is not `left_out`, by the place of their column,
     /// each with the number of its value: all that tells rows apart.
     values: Box<[(u32, u32)]>,
-    /// The columns whose cell writes the value a `null` cell stands for.
+    /// The columns whose cell writes the input's default. A `null` cell is unset, of an input
+    /// without one.
     defaults: Box<[u32]>,
 }
 
-/// The number of the value a `null` cell stands for.
-const NULL: u32 = 0;
+/// The number of the value `left_out`.
+const LEFT_OUT: u32 = 0;
 
 /// A place in a list one document holds.
 fn place(n: usize) -> u32 {
@@ -61,10 +62,10 @@ impl RowIndex {
             return None;
         }
         let default = input.default.as_ref().map(Val::from_lit);
-        let null = key(default.as_ref().map(eval::json).as_ref()).unwrap_or(Key::Unset);
+        let left_out = key(default.as_ref().map(eval::json).as_ref()).unwrap_or(Key::Unset);
         self.columns.push(Compared {
             input: id.to_string(),
-            null,
+            left_out,
             numbers: BTreeMap::new(),
         });
         Some(place(self.columns.len() - 1))
@@ -74,8 +75,8 @@ impl RowIndex {
     pub(super) fn number(&mut self, column: u32, value: &Val) -> u32 {
         let key = key(Some(&eval::json(value))).expect("an input's value is a scalar");
         let column = &mut self.columns[column as usize];
-        if key == column.null {
-            return NULL;
+        if key == column.left_out {
+            return LEFT_OUT;
         }
         let next = place(column.numbers.len() + 1);
         *column.numbers.entry(key).or_insert(next)
@@ -84,7 +85,8 @@ impl RowIndex {
     /// Adds the row `id`, after those before it in id order, with the places and numbers of the
     /// cells that are set, in column order.
     pub(super) fn row(&mut self, id: &str, cells: Vec<(u32, u32)>) {
-        let (defaults, values): (Vec<_>, Vec<_>) = cells.into_iter().partition(|(_, n)| *n == NULL);
+        let (defaults, values): (Vec<_>, Vec<_>) =
+            cells.into_iter().partition(|(_, n)| *n == LEFT_OUT);
         self.rows.push(Row {
             id: id.to_string(),
             values: values.into(),
@@ -137,13 +139,13 @@ impl RowIndex {
     }
 
     /// The places of the rows, in id order, with these values by the place of their column, in that
-    /// order, and that of a `null` cell in the columns left out. `None` is a value no cell equals.
+    /// order, and `left_out` in the columns it gives none for. `None` is a value no cell equals.
     fn equal<K: Borrow<Key>>(&self, values: impl Iterator<Item = (usize, Option<K>)>) -> &[u32] {
         let mut wanted = Vec::new();
         for (at, key) in values {
             let column = &self.columns[at];
             let Some(key) = key else { return &[] };
-            if *key.borrow() != column.null {
+            if *key.borrow() != column.left_out {
                 let Some(number) = column.numbers.get(key.borrow()) else {
                     return &[];
                 };
@@ -168,7 +170,7 @@ impl RowIndex {
     }
 
     /// The inputs, in name order, whose cell in the row at `row` is not the value `value` gives: a
-    /// `null` cell matches only `None`, whatever the input's default.
+    /// `null` cell matches only `None`.
     pub(super) fn mismatches<'s, 'v: 's>(
         &'s self,
         row: u32,
@@ -180,14 +182,14 @@ impl RowIndex {
         self.columns.iter().enumerate().filter_map(move |(at, c)| {
             let at = place(at);
             let cell = match defaults.next_if_eq(&at) {
-                Some(_) => Some(NULL),
+                Some(_) => Some(LEFT_OUT),
                 None => values.next_if(|(column, _)| *column == at).map(|(_, n)| n),
             };
             let held = value(&c.input);
             let same = match (cell, held) {
                 (None, None) => true,
-                (Some(number), Some(_)) => key(held).is_some_and(|key| match key == c.null {
-                    true => number == NULL,
+                (Some(number), Some(_)) => key(held).is_some_and(|key| match key == c.left_out {
+                    true => number == LEFT_OUT,
                     false => c.numbers.get(&key) == Some(&number),
                 }),
                 _ => false,
@@ -204,7 +206,7 @@ impl RowIndex {
             .map(|r| 96 + r.id.len() + 8 * r.values.len() + 4 * r.defaults.len());
         let columns = self.columns.iter().map(|c| {
             let numbers: usize = c.numbers.keys().map(|k| 80 + k.len()).sum();
-            120 + c.input.len() + c.null.len() + numbers
+            120 + c.input.len() + c.left_out.len() + numbers
         });
         rows.chain(columns).sum()
     }

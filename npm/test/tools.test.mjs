@@ -141,12 +141,12 @@ const width = { width: { type: 'length', default: mm(600), range: [mm(400), mm(9
 const found = (r) => r.diagnostics.map((e) => [e.diagnostic.kind, e.diagnostic.code, e.diagnostic.path]);
 
 test('param_flex and param_preview warn of a bare number in values, and keep its value', () => {
-  const units = { len: 'length', turn: 'angle', size: 'area', room: 'volume', load: 'mass', heat: 'power', warm: 'temperatureDifference', drop: 'pressure', wait: 'time', flow: 'volumetricFlow', volts: 'voltage', ratio: 'dimensionless', n: 'integer' };
+  const units = { len: 'length', turn: 'angle', size: 'area', room: 'volume', load: 'mass', heat: 'power', warm: 'temperatureDifference', drop: 'pressure', wait: 'time', flow: 'volumetricFlow', volts: 'voltage', amps: 'current', ratio: 'dimensionless', n: 'integer' };
   const inputs = Object.fromEntries(Object.entries(units).map(([id, type]) => [id, { type, optional: true }]));
   const doc = source({ inputs, derived: Object.fromEntries(Object.entries(units).map(([id, type]) => [`${id}Read`, { type, expr: `= ${id}` }])), ...body(block()) });
   /** The literals a warning gives, in order. */
   const advice = (values) => (t.param_flex({ doc, values }).warnings ?? []).flatMap((w) => [...w.message.matchAll(/\{.*?\}/g)].map(([q]) => JSON.parse(q)));
-  for (const [id, si, other] of [['len', 'm', 'mm'], ['turn', 'rad', 'deg'], ['size', 'm2', 'mm2'], ['room', 'm3', 'mm3'], ['load', 'kg', 'g'], ['heat', 'W'], ['warm', 'K'], ['drop', 'Pa', 'bar'], ['wait', 's', 'min'], ['flow', 'm3/s', 'm3/h'], ['volts', 'V'], ['ratio']]) {
+  for (const [id, si, other] of [['len', 'm', 'mm'], ['turn', 'rad', 'deg'], ['size', 'm2', 'mm2'], ['room', 'm3', 'mm3'], ['load', 'kg', 'g'], ['heat', 'W'], ['warm', 'K'], ['drop', 'Pa', 'bar'], ['wait', 's', 'min'], ['flow', 'm3/s', 'm3/h'], ['volts', 'V'], ['amps', 'A'], ['ratio']]) {
     assert.deepEqual(advice({ [id]: 0.7 }), [si, other].filter(Boolean).map((u) => ({ q: '0.7', u })), id);
   }
   const read = (len) => ok(t.param_flex({ doc, values: { len } })).derived.lenRead;
@@ -408,17 +408,18 @@ test('param_flex refuses what the definition does not take', () => {
 });
 
 test('a row is found in one table, and mustMatchRow holds its values', () => {
-  const sizes = (extra, rows = { A: { w: mm(700) }, N: { w: null } }) => ({ columns: { w: { role: 'input' } }, rows, ...extra });
-  const doc = (tables) => source({ inputs: { w: { type: 'length', default: mm(500) } }, tables, properties: { 'org.example::prop::W': '= w' } });
+  const sizes = (extra, rows = { A: { w: mm(700) }, N: { w: mm(700), n: null } }) => ({ columns: { n: { role: 'input' }, w: { role: 'input' } }, rows, ...extra });
+  const doc = (tables) => source({ inputs: { n: { type: 'length', optional: true }, w: { type: 'length', default: mm(500) } }, tables, properties: { 'org.example::prop::W': '= if(isSet(n), n, w)' } });
   const w = (r) => ok(r).properties['org.example::prop::W'];
   assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A' })), 0.7);
-  assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'N' })), 0.5, 'an empty cell leaves the default');
+  assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'N' })), 0.7, 'an empty cell leaves the input unset');
+  assert.deepEqual(codes(t.param_flex({ doc: doc({ one: sizes({}, { A: { w: null } }) }), row: 'A' })), ['load'], 'an empty cell of an input with a default');
   assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(550) } })), 0.55, 'a value goes over the row');
   assert.deepEqual(codes(t.param_flex({ doc: doc({ one: sizes(), two: sizes() }), row: 'A' })), ['rowAmbiguous']);
   const must = doc({ one: sizes({ mustMatchRow: true }) });
   assert.deepEqual(codes(t.param_flex({ doc: must, row: 'A', values: { w: mm(701) } })), ['rowMismatch']);
   assert.equal(w(t.param_flex({ doc: must, row: 'A', values: { w: { u: 'm', q: '0.7' } } })), 0.7, 'compared in SI');
-  assert.deepEqual(codes(t.param_flex({ doc: must, row: 'N', values: { w: mm(700) } })), ['rowMismatch'], 'an empty cell matches no value');
+  assert.deepEqual(codes(t.param_flex({ doc: must, row: 'N', values: { n: mm(700) } })), ['rowMismatch'], 'an empty cell matches no value');
   assert.deepEqual(codes(t.param_flex({ doc: must, row: 'A', values: { w: 7 } })), ['rowMismatch'], 'a stored value is compared too');
   assert.equal(w(t.param_flex({ doc: must, row: 'A', values: { w: 0.7 } })), 0.7);
   assert.deepEqual(codes(t.param_flex({ doc: must, row: 'A', values: { w: 'x' } })), ['valueType']);

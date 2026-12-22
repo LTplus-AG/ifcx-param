@@ -156,7 +156,7 @@ mod tests {
             "ifcxparam::new": {"value": {"dataType": "String"}}}}"#;
         let generated = r#"{"value": {
             "voltage": {"value": {"dataType": "Real", "quantityKind": "Electric voltage"}},
-            "current": {"value": {"dataType": "Real"}}}}"#;
+            "charge": {"value": {"dataType": "Real"}}}}"#;
         Published {
             core: vec![json(CORE[0]), json(core)],
             generated: vec![json(GENERATED[0]), json(generated)],
@@ -171,8 +171,8 @@ mod tests {
         assert_eq!(two.generated("voltage", &volt), Match::Equal);
         assert_eq!(two.generated("voltage", &real("Volt")), Match::AddedKind);
         // Only version 2 has the type, and it lets none gain a kind.
-        assert_eq!(two.generated("current", &plain("Real")), Match::Equal);
-        assert_eq!(two.generated("current", &real("Current")), Match::Differs);
+        assert_eq!(two.generated("charge", &plain("Real")), Match::Equal);
+        assert_eq!(two.generated("charge", &real("Charge")), Match::Differs);
         // A reader of version 1 alone takes the kind of version 2 with a warning.
         assert_eq!(one.generated("voltage", &volt), Match::AddedKind);
     }

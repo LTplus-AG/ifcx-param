@@ -106,6 +106,7 @@ fn the_review_probes_are_load_errors() {
             "/inputs/w/displayUnit",
         ),
         (w("portCode").into(), r#""=x""#, "/inputs/w/portCode"),
+        (w("part").into(), r#""w""#, "/inputs/w/part"),
         (w("ui").into(), &widget, "/inputs/w/ui/widget"),
         (
             ["inputs", "mat", "default"].map(String::from).into(),

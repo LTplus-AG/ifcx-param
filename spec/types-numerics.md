@@ -55,7 +55,7 @@ as a JSON object ([Canonical AST](grammar-and-lowering.md#canonical-ast)).
 A **declared type** (of an input, a derived value or a table column) is a row of the
 [value-type table](../docs/spec-sketch.md#values-types-and-units): `length` is `Q({m: 1})`,
 `angle` is `Q({rad: 1})`, `dimensionless` is `Q({})`, `area`, `volume`, `mass`, `power`,
-`temperatureDifference`, `pressure`, `time`, `volumetricFlow` and `voltage` are the quantities of
+`temperatureDifference`, `pressure`, `time`, `volumetricFlow`, `voltage` and `current` are the quantities of
 the dimensions that table gives, and `integer`, `boolean`, `string` and `{"enum": E}` are the types
 of the same names. A derived value whose expression type does not
 unify with its declared type, or unifies to another type, is a load error; so a derived
@@ -141,7 +141,7 @@ the units the input's type lists. Any other unit is a load error, with the code 
 
 | Type | Units |
 |---|---|
-| `length`, `angle`, `area`, `volume`, `mass`, `power`, `temperatureDifference`, `pressure`, `time`, `voltage` | the [named units](#named-units) of its dimension |
+| `length`, `angle`, `area`, `volume`, `mass`, `power`, `temperatureDifference`, `pressure`, `time`, `voltage`, `current` | the [named units](#named-units) of its dimension |
 | `volumetricFlow` | `m3/s`, `m3/h`, `l/s` |
 | `dimensionless` | `1` |
 

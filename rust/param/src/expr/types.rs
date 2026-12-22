@@ -17,14 +17,14 @@ use std::sync::Arc;
 use super::ast::{dimension_json, members, Lit, Node, NodeKind};
 use super::units::{
     add_exponent, bounded, dimension, dimension_text, literal_units, named, si_unit, Dimension,
-    ANGLE, AREA, DIMENSIONLESS, LENGTH, MASS, POWER, PRESSURE, TEMPERATURE, TIME, VOLTAGE, VOLUME,
-    VOLUMETRIC_FLOW,
+    ANGLE, AREA, CURRENT, DIMENSIONLESS, LENGTH, MASS, POWER, PRESSURE, TEMPERATURE, TIME, VOLTAGE,
+    VOLUME, VOLUMETRIC_FLOW,
 };
 use super::{excerpt, nfc, Error, ErrorCode, Scope};
 use crate::jcs::Value;
 
 /// The declared quantity types and their dimensions (the spec sketch's value-type table).
-const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 12] = [
+const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 13] = [
     ("length", LENGTH),
     ("angle", ANGLE),
     ("area", AREA),
@@ -37,6 +37,7 @@ const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 12] = [
     ("time", TIME),
     ("volumetricFlow", VOLUMETRIC_FLOW),
     ("voltage", VOLTAGE),
+    ("current", CURRENT),
 ];
 
 /// The length past which [`Type::name`] stops listing a list's elements.

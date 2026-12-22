@@ -57,7 +57,7 @@ of a flex case, `param_flex` and `param_preview`.
 - **A ratio is `dimensionless`**, and its literal has the unit `1`: `{"q": "0.35", "u": "1"}`, `0.35`
   in expression text. There is no `%`. The other types are `length`, `angle`, `area`, `volume`,
   `mass`, `power`, `temperatureDifference`, `pressure` (`Pa`, `kPa`, `mbar`, `bar`), `time` (`s`,
-  `min`, `h`), `volumetricFlow` (`m3/s`, `m3/h`, `l/s`), `voltage` (`V`), `integer`, `boolean`,
+  `min`, `h`), `volumetricFlow` (`m3/s`, `m3/h`, `l/s`), `voltage` (`V`), `current` (`A`), `integer`, `boolean`,
   `string`, `material` and `{"enum": "<name>"}`.
 - **A bare number for a length is metres** in `param_flex` and `param_preview`: `"width": 900` is
   900 m, and only `warnings` says so when the input has no range. In a flex case it is `valueType`.

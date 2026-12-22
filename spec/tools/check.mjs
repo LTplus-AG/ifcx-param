@@ -32,7 +32,7 @@ import { normalAxis, orthogonal } from './geometry.mjs';
 
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
-const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, INPUT_KEY_PREFIXES, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex, PORT_SETS, KEY_KINDS, VOLTAGE_TYPES } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, INPUT_KEY_PREFIXES, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex, PORT_SETS, KEY_KINDS, VOLTAGE_TYPES, INPUT_PARTS } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { duplicateKey } = await import(pathToFileURL(resolve(EX, 'tools/verify.mjs')).href);
 const { validate, validateDerived, validateRecordSet, validateHostExchange, canonicalCurrent, core, generated, common } = load();
 
@@ -43,8 +43,8 @@ const valid = (doc, what) => { const v = validate(doc); ok(v, `${what}: ${errors
 const read = (f) => JSON.parse(readFileSync(resolve(EX, f), 'utf8'));
 
 ok(canonicalCurrent, 'definition-canonical-1.schema.json is stale: run node tools/schemas.mjs');
-ok(isDeepStrictEqual([common.portDomain, common.portFlow, common.portSystem, common.keyKind, common.portVoltageType].map((d) => d.enum), [PORT_SETS.domain, PORT_SETS.flow, PORT_SETS.system, KEY_KINDS, VOLTAGE_TYPES]),
-  'the example tools and the common schema list the same port sets, keyKind and voltageType');
+ok(isDeepStrictEqual([common.portDomain, common.portFlow, common.portSystem, common.keyKind, common.portVoltageType, common.inputPart].map((d) => d.enum), [PORT_SETS.domain, PORT_SETS.flow, PORT_SETS.system, KEY_KINDS, VOLTAGE_TYPES, INPUT_PARTS]),
+  'the example tools and the common schema list the same port sets, keyKind, voltageType and input parts');
 
 const files = readdirSync(EX).sort();
 const docs = {};
@@ -163,6 +163,8 @@ const cases = [
   ['a null licence', basin, (d) => { d.licence = null; }],
   ['an input id outside the id grammar', basin, (d) => { d.inputs._width = d.inputs.width; }],
   ['an unknown input member', basin, (d) => { d.inputs.width.unit = 'mm'; }],
+  ...['min', 'max', 'x', 'y', 'z'].map((part) => [`an input that is the ${part} of its uri`, basin, (d) => { d.inputs.width.part = part; }, true]),
+  ...['MIN', 'w', '', null, ['x'], { op: 'lit', args: ['x'] }].map((part) => [`the part ${JSON.stringify(part)} of an input`, basin, (d) => { d.inputs.width.part = part; }]),
   ['an input without default that is not optional', basin, (d) => { delete d.inputs.width.default; }],
   ['an optional input without default', basin, (d) => { delete d.inputs.width.default; d.inputs.width.optional = true; }, true],
   ['a schedulable input without uri', basin, (d) => { delete d.inputs.width.uri; }],
@@ -189,9 +191,13 @@ const cases = [
   ['a volumetric flow default in l/min', basin, (d) => { d.inputs.f = { type: 'volumetricFlow', default: { q: '6', u: 'l/min' } }; }],
   ['a volumetric flow default in a volume unit', basin, (d) => { d.inputs.f = { type: 'volumetricFlow', default: { q: '1', u: 'm3' } }; }],
   ['a voltage default in V', basin, (d) => { d.inputs.v = { type: 'voltage', default: { q: '230', u: 'V' } }; }, true],
+  ['a current default in A', basin, (d) => { d.inputs.i = { type: 'current', default: { q: '32', u: 'A' }, range: [{ q: '6', u: 'A' }, { q: '32', u: 'A' }], step: { q: '0.5', u: 'A' } }; }, true],
+  ['a current default in mA', basin, (d) => { d.inputs.i = { type: 'current', default: { q: '30', u: 'mA' } }; }],
+  ['a current default in V', basin, (d) => { d.inputs.i = { type: 'current', default: { q: '230', u: 'V' } }; }],
   ['a bare voltage default', basin, (d) => { d.inputs.v = { type: 'voltage', default: 230 }; }],
   ['allowed on a pressure input', basin, (d) => { d.inputs.p = { type: 'pressure', default: { q: '1', u: 'bar' }, allowed: [{ q: '1', u: 'bar' }] }; }],
   ['a derived value of each M1b type', basin, (d) => { for (const t of ['dimensionless', 'pressure', 'time', 'volumetricFlow', 'voltage']) d.derived[t] = { type: t, expr: 1 }; }, true],
+  ['a derived current', basin, (d) => { d.derived.amps = { type: 'current', expr: 1 }; }, true],
   ['a compound displayUnit', basin, (d) => { d.inputs.width.displayUnit = 'mm.m/m'; }, true],
   ['a displayUnit compound with deg', basin, (d) => { d.inputs.width.displayUnit = 'deg/s'; }],
   ['allowed together with range', basin, (d) => { d.inputs.width.allowed = [{ q: '600', u: 'mm' }]; }],
@@ -232,6 +238,14 @@ const cases = [
   ['a CABLE port with a height and a size', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.height = p.size; }, true],
   ['a voltageType on a PIPE port', basin, (d) => { d.interface.ports.waste.voltageType = 'AC'; }],
   ['a voltageType expression on a CABLE port', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.voltageType = '= if(true, "AC", "DC")'; }, true],
+  ['a phases with a when on a CABLE port', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.phases = { expr: '= 3', when: '= true' }; }, true],
+  ['a phases object without when', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.phases = { expr: '= 3' }; }],
+  ['a phases object with a displayUnit', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.phases = { expr: '= 3', when: '= true', displayUnit: '1' }; }],
+  ['a size with a when on a CABLE port', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.size = { expr: p.size, when: '= true' }; }, true],
+  ['a size with a when on a CABLE port with a height', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.height = p.size; p.size = { expr: p.size, when: '= true' }; }],
+  ['a size with a when on a PIPE port', basin, (d) => { const p = d.interface.ports.waste; p.size = { expr: p.size, when: '= true' }; }],
+  ['a frame with a when', basin, (d) => { const p = d.interface.ports.waste; p.frame = { expr: p.frame, when: '= true' }; }],
+  ['a property with a when', basin, (d) => { d.properties['bsi::ifc::prop::Width'] = { expr: '= width', when: '= true' }; }, true],
   ['a voltage on a PIPE port', basin, (d) => { d.interface.ports.waste.voltage = { q: '230', u: 'V' }; }],
   ...[['domain', 'WIRELESS'], ['domain', 'USERDEFINED'], ['domain', 'pipe'], ['flow', 'NOTDEFINED'], ['system', 'USERDEFINED'], ['system', 'NOTDEFINED'], ['system', '']]
     .map(([k, v]) => [`a port ${k} of ${JSON.stringify(v)}`, basin, (d) => { d.interface.ports.waste[k] = v; }]),

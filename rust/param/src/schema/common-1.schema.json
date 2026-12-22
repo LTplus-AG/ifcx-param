@@ -53,6 +53,10 @@
       "description": "The closed set of a CABLE port's voltageType (Annex C item 70); ACDC is a port that takes both.",
       "enum": ["AC", "ACDC", "DC"]
     },
+    "inputPart": {
+      "description": "The closed set of an input's part, which value of its uri the input holds (Annex C item 166).",
+      "enum": ["max", "min", "x", "y", "z"]
+    },
     "portSystem": {
       "description": "The closed set of a port's system (Annex C item 42).",
       "enum": [
@@ -125,6 +129,7 @@
     "quantity-time": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["s", "min", "h"] } } },
     "quantity-volumetricFlow": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m3/s", "m3/h", "l/s"] } } },
     "quantity-voltage": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["V"] } } },
+    "quantity-current": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["A"] } } },
     "enumLiteral": {
       "type": "object",
       "required": ["enum", "member"],
@@ -184,7 +189,7 @@
       ]
     },
     "valueTypeName": {
-      "enum": ["length", "angle", "area", "volume", "mass", "power", "temperatureDifference", "dimensionless", "pressure", "time", "volumetricFlow", "voltage", "integer", "boolean", "string"]
+      "enum": ["length", "angle", "area", "volume", "mass", "power", "temperatureDifference", "dimensionless", "pressure", "time", "volumetricFlow", "voltage", "current", "integer", "boolean", "string"]
     },
     "enumType": {
       "type": "object",

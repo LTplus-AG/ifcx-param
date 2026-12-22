@@ -341,6 +341,7 @@ fn declared_types_and_fit() {
         ("time", r#"{"s":1}"#),
         ("volumetricFlow", r#"{"m":3,"s":-1}"#),
         ("voltage", r#"{"A":-1,"kg":1,"m":2,"s":-3}"#),
+        ("current", r#"{"A":1}"#),
     ] {
         let ty = Type::declared(&Value::String(name.into())).unwrap();
         assert_eq!(canon(&ty.to_json()), dim, "{name}");
@@ -436,6 +437,7 @@ fn input_literals_of_the_types_of_item_65() {
         ("2.1", "l/s", "volumetricFlow", 0.0021),
         ("1", "m3/s", "volumetricFlow", 1.0),
         ("230", "V", "voltage", 230.0),
+        ("0.5", "A", "current", 0.5),
     ] {
         assert_eq!(si(q, u, ty), Ok(want), "{q} {u}");
     }
@@ -454,6 +456,8 @@ fn input_literals_of_the_types_of_item_65() {
         ("l/min", "volumetricFlow", ErrorCode::InvalidValue),
         ("W", "voltage", ErrorCode::Type),
         ("W/A", "voltage", ErrorCode::InvalidValue),
+        ("V", "current", ErrorCode::Type),
+        ("mA", "current", ErrorCode::InvalidValue),
     ] {
         assert_eq!(si("1", u, ty), Err(code), "{u} for {ty}");
     }

@@ -77,10 +77,15 @@ const METADATA = {
   validFrom: isDate, validTo: isDate, successor: isSuccessor,
 };
 
+const pastLimit = (columns, rows) => {
+  const height = Object.keys(rows).length;
+  return height > MAX_ROWS || height * Object.keys(columns).length > MAX_CELLS;
+};
+
 // The rules of one table, at `at`, but for its `input` columns; `enums` as for literalFault.
 function table({ keys, columns, rows }, enums, at, errors) {
   const width = Object.keys(columns).length; const height = Object.keys(rows).length;
-  if (height > MAX_ROWS || height * width > MAX_CELLS) errors.add(pointer(...at), `${height} rows and ${height * width} cells`, 'limitTable');
+  if (pastLimit(columns, rows)) errors.add(pointer(...at), `${height} rows and ${height * width} cells`, 'limitTable');
   (keys ?? []).forEach((k, i) => { if (own(columns, k)?.role !== 'lookup') errors.add(pointer(...at, 'keys', i), 'a key column that is not a lookup column'); });
   const seen = new Set(); const targets = new Set(); const typed = new Set();
   for (const id of sorted(columns)) {
@@ -132,17 +137,22 @@ const isSlotLiteral = (x) => isObject(x) && typeof x.definition === 'string' && 
   && (x.values === undefined || isObject(x.values)) && Object.keys(x).every((k) => ['definition', 'digest', 'values'].includes(k));
 
 // The `input` columns of a table against the inputs of `doc`: each cell is a literal of its input
-// and passes the input's range, step, `allowed` or `steps`.
+// and passes the input's range, step, `allowed` or `steps`. An input with a default needs one in every
+// row (Annex C item 168); the cells left out of a table past `limitTable` are not searched.
 function inputColumns(doc, enums, { columns, rows }, at, errors) {
   const inputs = new Map();
   for (const [id, c] of Object.entries(columns)) {
     if (c.role !== 'input') continue;
     const input = own(doc.inputs, id);
-    if (input) inputs.set(id, { type: input.type, test: valueTest(input) }); else errors.add(pointer(...at, 'columns', id), 'an input column that names no input');
+    if (input) inputs.set(id, { type: input.type, test: valueTest(input), needed: Object.hasOwn(input, 'default') }); else errors.add(pointer(...at, 'columns', id), 'an input column that names no input');
   }
+  const empty = (row, id) => errors.add(pointer(...at, 'rows', row, id), `row ${row} leaves column ${id} empty, and the input has a default: write the value`);
+  const needed = pastLimit(columns, rows) ? [] : [...inputs].filter(([, i]) => i.needed).map(([id]) => id);
+  for (const [row, cells] of Object.entries(rows)) for (const id of needed) if (!Object.hasOwn(cells, id)) empty(row, id);
   for (const [row, cells] of Object.entries(rows)) for (const [id, cell] of Object.entries(cells)) {
     const input = inputs.get(id);
-    if (!input || cell === null) continue;
+    if (!input) continue;
+    if (cell === null) { if (input.needed) empty(row, id); continue; }
     const { type, test } = input; let fault; let what = "not a literal of the input's type";
     // A material's cell holds a URI, and a slot's a slot value, whose candidate the type node's
     // carrier checks read.
@@ -239,9 +249,9 @@ export const comparedInputs = (doc, { columns }) => sorted(columns).filter((id) 
 export const leavesOpen = (doc, table, values) => comparedInputs(doc, table)
   .some((id) => doc.inputs[id].scope === 'instance' && own(values, id) === undefined);
 // The ids, in order, of the rows of a table or package that hold `values`, stored values by input id.
-// A `null` cell and an input without a value stand for the input's default, or for unset.
+// An input without a value has its default, or is unset, as a `null` cell is.
 export function matchingRows(doc, table, values) {
-  const stored = (id, cell) => { const v = cell ?? doc.inputs[id].default ?? null; return v === null ? null : si(v); };
-  const by = comparedInputs(doc, table).map((id) => [id, own(values, id) ?? stored(id, null)]);
-  return sorted(table.rows).filter((row) => by.every(([id, v]) => stored(id, own(table.rows[row], id)) === v));
+  const stored = (v) => (v == null ? null : si(v));
+  const by = comparedInputs(doc, table).map((id) => [id, own(values, id) ?? stored(doc.inputs[id].default)]);
+  return sorted(table.rows).filter((row) => by.every(([id, v]) => stored(own(table.rows[row], id)) === v));
 }

@@ -307,6 +307,9 @@
         "portCode": {
           "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
         },
+        "part": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/inputPart"
+        },
         "displayUnit": {
           "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit"
         },
@@ -578,6 +581,18 @@
           },
           "then": {
             "$ref": "#/$defs/literals-voltage"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "current"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-current"
           }
         },
         {
@@ -975,6 +990,27 @@
         },
         "step": {
           "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-voltage",
+          "properties": {
+            "q": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
+            }
+          }
+        }
+      }
+    },
+    "literals-current": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-current"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-current"
+          }
+        },
+        "step": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-current",
           "properties": {
             "q": {
               "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
@@ -2379,6 +2415,56 @@
         }
       }
     },
+    "portValue": {
+      "description": "An optional member of a port: an expression, or {expr, when}, left out of the record where when is false.",
+      "if": {
+        "type": "object",
+        "anyOf": [
+          {
+            "required": [
+              "expr"
+            ]
+          },
+          {
+            "required": [
+              "when"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "expr",
+          "when"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "expr": {
+            "$ref": "#/$defs/expr"
+          },
+          "when": {
+            "$ref": "#/$defs/expr"
+          }
+        }
+      },
+      "else": {
+        "$ref": "#/$defs/expr"
+      }
+    },
+    "requiredSize": {
+      "description": "The size of a port that needs one, which has no when.",
+      "properties": {
+        "size": {
+          "not": {
+            "type": "object",
+            "required": [
+              "expr",
+              "when"
+            ]
+          }
+        }
+      }
+    },
     "port": {
       "type": "object",
       "required": [
@@ -2401,31 +2487,31 @@
           "$ref": "urn:ifcx-param:schema:common:1#/$defs/portSystem"
         },
         "code": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "connectionTypes": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "nominalSize": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "size": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "height": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "voltage": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "voltageType": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "phases": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "crossSection": {
-          "$ref": "#/$defs/expr"
+          "$ref": "#/$defs/portValue"
         },
         "when": {
           "$ref": "#/$defs/expr"
@@ -2449,7 +2535,20 @@
           "size"
         ]
       },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "height"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/requiredSize"
+          }
+        }
+      ],
       "else": {
+        "$ref": "#/$defs/requiredSize",
         "required": [
           "size"
         ],
@@ -2604,7 +2703,7 @@
       }
     },
     "properties": {
-      "description": "A property key to an expression, or to {expr, displayUnit}.",
+      "description": "A property key to an expression, or to {expr, displayUnit, when}, not written where when is false.",
       "type": "object",
       "additionalProperties": {
         "anyOf": [
@@ -2620,6 +2719,9 @@
               },
               "displayUnit": {
                 "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit"
+              },
+              "when": {
+                "$ref": "#/$defs/expr"
               }
             }
           },

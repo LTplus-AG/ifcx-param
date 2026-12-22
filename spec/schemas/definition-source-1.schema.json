@@ -147,6 +147,7 @@
         "schedulable": { "type": "boolean" },
         "uri": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/httpsUri" },
         "portCode": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
+        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/inputPart" },
         "displayUnit": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit" },
         "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
         "description": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
@@ -178,6 +179,7 @@
         { "if": { "properties": { "type": { "const": "time" } } }, "then": { "$ref": "#/$defs/literals-time" } },
         { "if": { "properties": { "type": { "const": "volumetricFlow" } } }, "then": { "$ref": "#/$defs/literals-volumetricFlow" } },
         { "if": { "properties": { "type": { "const": "voltage" } } }, "then": { "$ref": "#/$defs/literals-voltage" } },
+        { "if": { "properties": { "type": { "const": "current" } } }, "then": { "$ref": "#/$defs/literals-current" } },
         { "if": { "properties": { "type": { "const": "integer" } } }, "then": { "$ref": "#/$defs/literals-integer" } },
         { "if": { "properties": { "type": { "const": "boolean" } } }, "then": { "$ref": "#/$defs/literals-other", "properties": { "default": { "type": "boolean" } } } },
         { "if": { "properties": { "type": { "const": "string" } } }, "then": { "$ref": "#/$defs/literals-other", "properties": { "default": { "type": "string" } } } },
@@ -293,6 +295,14 @@
         "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-voltage" },
         "range": { "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-voltage" } },
         "step": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-voltage", "properties": { "q": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal" } } }
+      }
+    },
+    "literals-current": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-current" },
+        "range": { "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-current" } },
+        "step": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-current", "properties": { "q": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal" } } }
       }
     },
     "literals-integer": {
@@ -689,6 +699,23 @@
         "description": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" }
       }
     },
+    "portValue": {
+      "description": "An optional member of a port: an expression, or {expr, when}, left out of the record where when is false.",
+      "if": { "type": "object", "anyOf": [{ "required": ["expr"] }, { "required": ["when"] }] },
+      "then": {
+        "required": ["expr", "when"],
+        "additionalProperties": false,
+        "properties": {
+          "expr": { "$ref": "#/$defs/expr" },
+          "when": { "$ref": "#/$defs/expr" }
+        }
+      },
+      "else": { "$ref": "#/$defs/expr" }
+    },
+    "requiredSize": {
+      "description": "The size of a port that needs one, which has no when.",
+      "properties": { "size": { "not": { "type": "object", "required": ["expr", "when"] } } }
+    },
     "port": {
       "type": "object",
       "required": ["frame", "domain", "flow"],
@@ -698,22 +725,24 @@
         "domain": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/portDomain" },
         "flow": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/portFlow" },
         "system": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/portSystem" },
-        "code": { "$ref": "#/$defs/expr" },
-        "connectionTypes": { "$ref": "#/$defs/expr" },
-        "nominalSize": { "$ref": "#/$defs/expr" },
-        "size": { "$ref": "#/$defs/expr" },
-        "height": { "$ref": "#/$defs/expr" },
-        "voltage": { "$ref": "#/$defs/expr" },
-        "voltageType": { "$ref": "#/$defs/expr" },
-        "phases": { "$ref": "#/$defs/expr" },
-        "crossSection": { "$ref": "#/$defs/expr" },
+        "code": { "$ref": "#/$defs/portValue" },
+        "connectionTypes": { "$ref": "#/$defs/portValue" },
+        "nominalSize": { "$ref": "#/$defs/portValue" },
+        "size": { "$ref": "#/$defs/portValue" },
+        "height": { "$ref": "#/$defs/portValue" },
+        "voltage": { "$ref": "#/$defs/portValue" },
+        "voltageType": { "$ref": "#/$defs/portValue" },
+        "phases": { "$ref": "#/$defs/portValue" },
+        "crossSection": { "$ref": "#/$defs/portValue" },
         "when": { "$ref": "#/$defs/expr" },
         "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
         "description": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" }
       },
       "if": { "properties": { "domain": { "const": "CABLE" } } },
       "dependentRequired": { "height": ["size"] },
+      "allOf": [{ "if": { "required": ["height"] }, "then": { "$ref": "#/$defs/requiredSize" } }],
       "else": {
+        "$ref": "#/$defs/requiredSize",
         "required": ["size"],
         "not": { "anyOf": [{ "required": ["voltage"] }, { "required": ["voltageType"] }, { "required": ["phases"] }, { "required": ["crossSection"] }] }
       }
@@ -750,7 +779,7 @@
       }
     },
     "properties": {
-      "description": "A property key to an expression, or to {expr, displayUnit}.",
+      "description": "A property key to an expression, or to {expr, displayUnit, when}, not written where when is false.",
       "type": "object",
       "additionalProperties": {
         "anyOf": [
@@ -760,7 +789,8 @@
             "additionalProperties": false,
             "properties": {
               "expr": { "$ref": "#/$defs/expr" },
-              "displayUnit": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit" }
+              "displayUnit": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit" },
+              "when": { "$ref": "#/$defs/expr" }
             }
           },
           { "$ref": "#/$defs/expr" }
