@@ -229,3 +229,19 @@ export function catalogErrors(pkg, doc) {
   }
   return errors.list();
 }
+
+// The inputs a table's rows are compared by (value-resolution.md, Tables that check themselves):
+// those of its `input` columns, a material's and a slot's left out.
+export const comparedInputs = (doc, { columns }) => sorted(columns).filter((id) => columns[id].role === 'input'
+  && own(doc.inputs, id) && doc.inputs[id].type !== 'material' && !doc.inputs[id].type.slot);
+// Whether a type node with `values`, stored values by input id, leaves an instance-scoped input a table
+// compares without a value: the occurrence is checked in its place.
+export const leavesOpen = (doc, table, values) => comparedInputs(doc, table)
+  .some((id) => doc.inputs[id].scope === 'instance' && own(values, id) === undefined);
+// The ids, in order, of the rows of a table or package that hold `values`, stored values by input id.
+// A `null` cell and an input without a value stand for the input's default, or for unset.
+export function matchingRows(doc, table, values) {
+  const stored = (id, cell) => { const v = cell ?? doc.inputs[id].default ?? null; return v === null ? null : si(v); };
+  const by = comparedInputs(doc, table).map((id) => [id, own(values, id) ?? stored(id, null)]);
+  return sorted(table.rows).filter((row) => by.every(([id, v]) => stored(id, own(table.rows[row], id)) === v));
+}

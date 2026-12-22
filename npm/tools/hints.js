@@ -10,6 +10,7 @@
 const ID = 'An id is a letter, then letters, digits or _ (`frameWidth`, not `frame-width`), and not `true` or `false`.';
 const ROW = 'A row id is a letter, then letters, digits or _, and not `true` or `false`. Put an article number or a GTIN in the `article` or `gtin` column, and give the row an id such as `B600` or `r4005176123456`.';
 const isNoId = (token) => !/^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$/.test(token);
+const NFC = 'Text that looks right may not be in NFC: a string stored in a file or in a slot value is compared as it is, so store it in NFC.';
 const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text. A dimensionless one has the unit 1: {"q": "0.35", "u": "1"}.';
 const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
 const EXPECTED = 'An expected value is a typed literal such as {"q": "0.76", "u": "m"} (or 3, true, "text", {"enum": "E", "member": "m"}): a quantity as the decimal of the evaluated double in SI, a dimensionless one with the unit 1, {"q": "0.35", "u": "1"}. A bare number is an integer.';
@@ -89,7 +90,7 @@ const HINTS = {
     { inputs: { offset: { type: 'length', optional: true } }, ...property('= if(isSet(offset), offset, 0 mm)') }],
   unsetCell: ['Fill the empty cell the lookup read, or look up another row or column.',
     table(sizes(null), '= lookup(sizes, [15], "od", "exact")'), table(sizes(V('18')), '= lookup(sizes, [15], "od", "exact")')],
-  lookupMiss: ['Add the row the key asks for, look up a key the table has, or use the mode "nearest" or "range" if the product allows it.',
+  lookupMiss: ['Add the row the key asks for, look up a key the table has, or use the mode "nearest" or "range" if the product allows it. ' + NFC,
     table(sizes(V('18')), '= lookup(sizes, [20], "od", "exact")'), table(sizes(V('18')), '= lookup(sizes, [15], "od", "exact")')],
   contextField: ['Read only fields the bound context provides (release 1.1).'],
   contextUnbound: ['Guard the read of an optional context with isBound (release 1.1).'],
@@ -177,8 +178,10 @@ const HINTS = {
   rowUnknown: ['Name a row id the definition\'s table or catalog package holds.'],
   rowAmbiguous: ['Give rows of different tables different ids.'],
   rowMismatch: ['Leave out the values the row sets, or give the same ones: the table says mustMatchRow.'],
+  rowNoMatch: ['Give a combination of input values that one row of the table holds, defaults included. A row that only another catalog package holds needs a type node that pins that package. ' + NFC],
+  catalogMissing: ['Pin the package the row comes from on the type node: `package` and `digest` in ifcxparam::catalog. An occurrence without a type node cannot pin one.'],
   slotClass: ['Choose a candidate of the IFC class the slot asks for.'],
-  slotRequires: ['Choose a candidate that declares every input and port the slot requires.'],
+  slotRequires: ['Choose a candidate that declares every input and port the slot requires, and whose enums have every member of the enums that a use of the slot binds to them.'],
   slotBound: ['Leave out the slot value\'s input that the use op binds already.'],
   childValue: ['Let the evaluator write the generated child, rather than editing its values.'],
   unresolved: [`The pinned document is not in the bundle under that digest. ${PIN}`],

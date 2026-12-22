@@ -17,8 +17,8 @@ use super::nest::{Host, Resolve};
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
-    item, port_fault, token, utf16_order, Definition, Fate, Frame, Input, Member, Op, Port,
-    PortMember, Profile, Solid, SourceSpan, UNTYPED,
+    item, port_fault, token, utf16_order, Catalogs, Definition, Fate, Frame, Input, Member, Op,
+    Port, PortMember, Profile, Solid, SourceSpan, UNTYPED,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -335,16 +335,34 @@ pub struct Evaluation {
     /// Each representation entry that wrote records, in the definition's order: its key and
     /// the range of its records in that key's list. Entries may share a key.
     pub(super) entries: Vec<(String, Range<usize>)>,
-    /// The first baked child name two partition entries share, and why (provisional).
-    pub(super) collision: Option<String>,
     /// Each supplied mesh step 6 resolved, by its digest, whether or not a record places it.
     pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
     /// The field path of each op whose records an `of` takes as their union, a boolean record at
     /// that path.
     pub(super) composed: BTreeSet<String>,
+    pub(super) other_row: Option<OtherRow>,
+}
+
+/// The row of a table that an occurrence's values match, when its type node names another
+/// ([`Evaluation::other_row`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct OtherRow {
+    /// The table's name.
+    pub table: String,
+    /// The first of the rows matched, in id order.
+    pub row: String,
 }
 
 impl Evaluation {
+    /// A warning, which has no registry code: the occurrence's values match other rows than the
+    /// one its type node names, so the article number of the type node may be another product's
+    /// (`spec/value-resolution.md`, Tables that check themselves). `None` for values given without
+    /// nodes.
+    pub fn other_row(&self) -> Option<&OtherRow> {
+        self.other_row.as_ref()
+    }
+
     /// Generated instances by use site, each with its placement frames (innermost first)
     /// and its own evaluation. Each child owns its nested shared instances.
     pub fn shared_children(&self) -> &BTreeMap<String, (Vec<Value>, Evaluation)> {
@@ -388,8 +406,7 @@ impl Evaluation {
     /// The material partition: each baked child name to its `representation`, `part` (absent
     /// when its records take the object's material), `records` (indices into that
     /// representation's list) and `inherits`, or for an envelope
-    /// its `envelope` and empty `inherits`. Where two entries share a name the later replaces
-    /// the earlier; [`Evaluation::bake`] reports that as [`super::BakeError::ChildName`].
+    /// its `envelope` and empty `inherits`.
     pub fn partition(&self) -> &Value {
         &self.partition
     }
@@ -474,10 +491,12 @@ impl Mixes {
 /// What an evaluation keeps beside its result: each derived value that evaluated and each root
 /// check's outcome, which a later failure does not discard; and, when asked for with `Some`, the
 /// root's `sourceHash` values and each expanded use site's values in that form. `file` is the
-/// budget of the file the instance belongs to, if any, which the evaluation charges.
+/// budget of the file the instance belongs to, if any, which the evaluation charges, and `catalogs`
+/// the catalog packages read for it.
 #[derive(Debug, Default)]
 pub(crate) struct Trace<'f> {
     pub(crate) file: Option<&'f FileMeter>,
+    pub(crate) catalogs: Option<&'f Catalogs>,
     pub(crate) derived: BTreeMap<String, Value>,
     pub(crate) checks: BTreeMap<String, bool>,
     pub(crate) values: Option<BTreeMap<String, Value>>,
@@ -898,7 +917,7 @@ impl Definition {
                 }
             }
         }
-        let (partition, collision) = partition(&representations, &envelopes);
+        let partition = partition(&representations, &envelopes);
         let mut set = BTreeMap::from([(
             "representations".to_string(),
             Value::Object(
@@ -991,9 +1010,9 @@ impl Definition {
                 .map(|(site, d)| (site, d.document_digest.clone()))
                 .collect(),
             entries,
-            collision,
             meshes: std::mem::take(&mut run.meshes),
             composed: std::mem::take(&mut run.composed),
+            other_row: None,
         })
     }
 
@@ -1306,6 +1325,12 @@ impl<'f> Meter<'f> {
             code: "limitValueBytes",
         })?;
         Ok(())
+    }
+
+    /// Counts `units` of comparing the values of a `use` with tables towards the scan watchdog, which
+    /// a `false` says they exceed: no limit counts the uses of a definition times its tables.
+    pub(super) fn compare(&mut self, units: usize) -> bool {
+        self.scans.charge(units as u64).is_ok()
     }
 
     /// Whether the scan watchdog or a per-file limit tripped: either leaves the instance pending.
@@ -1906,8 +1931,9 @@ impl Run<'_> {
 
     /// Notes the material of the part of record `r`: a record whose part already holds another
     /// material is `partMaterial` at its path, since one baked child inherits one material
-    /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11). Only a drawn solid's record is tested, a boolean's where it stands, whether or not its
-    /// result turns out empty (provisional, Annex C item 129).
+    /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11). Only a drawn solid's record
+    /// is tested (Annex C item 129, ruled 2026-12-22), a boolean's where it stands, whether or not its
+    /// result turns out empty (provisional, the same item).
     pub(super) fn part(&mut self, op: &Op, r: &Value) -> Result<(), Failure> {
         let (Some(Value::String(part)), Some(material)) =
             (r.get_member("part"), r.get_member("material"))
@@ -2037,14 +2063,12 @@ impl Run<'_> {
 }
 
 /// The material partition (`spec/hashes-records.md`, Material partition).
-/// Also gives the first child name two entries share, where the later replaces the earlier in
-/// the partition. Load rejects a `Clearance` entry beside envelopes (Annex C item 56), so an
-/// envelope's name is never shared.
+/// Load refuses entries that could give one child name twice (Annex C item 151) and a `Clearance`
+/// entry beside envelopes (item 56), so no two entries of the partition share a name.
 fn partition(
     representations: &BTreeMap<String, Vec<Value>>,
     envelopes: &BTreeMap<String, Value>,
-) -> (Value, Option<String>) {
-    let mut collision = None;
+) -> Value {
     let mut children = BTreeMap::new();
     for (key, list) in representations {
         // Each part's records and the first record's material, by part name.
@@ -2072,9 +2096,7 @@ fn partition(
                 (Some(part), true) => format!("{key}.{part}"),
                 _ => key.clone(),
             };
-            if children.contains_key(&name) {
-                collision.get_or_insert_with(|| name.clone());
-            }
+            debug_assert!(!children.contains_key(&name), "load refuses {name} twice");
             let mut child = BTreeMap::from([
                 ("representation".to_string(), Value::String(key.clone())),
                 ("records".to_string(), Value::Array(records)),
@@ -2100,7 +2122,7 @@ fn partition(
             ]),
         );
     }
-    (Value::Object(children), collision)
+    Value::Object(children)
 }
 
 #[cfg(test)]

@@ -300,8 +300,9 @@ fn a_canonical_document_has_no_spans() {
 fn an_unsupported_member_is_reported_apart() {
     let text = source(
         r#""representations": [{"identifier": "Body", "ops": [{"op": "extrude", "depth": "= 1 m",
-            "profile": {"op": "circle", "radius": "= 1 m", "emit": false}}]}]"#,
-    );
+            "profile": {"op": "circle", "radius": "= 1 m"}, "clips": "= true"}]}]"#,
+    )
+    .replace("ifcx-param/1.0", "ifcx-param/1.2");
     let report = report(&errors(&text));
     assert_eq!(get(&report, "diagnostics"), Some(&json_of("[]")));
     let Some(Value::Array(unsupported)) = get(&report, "unsupported") else {
@@ -310,7 +311,7 @@ fn an_unsupported_member_is_reported_apart() {
     assert_eq!(
         get(&unsupported[0], "diagnostic"),
         Some(&json_of(
-            r##"{"code": "unsupported", "path": "#/representations/0/ops/0/profile/emit"}"##
+            r##"{"code": "unsupported", "path": "#/representations/0/ops/0/clips"}"##
         ))
     );
 }

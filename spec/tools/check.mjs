@@ -251,6 +251,7 @@ const cases = [
   ['a cutOut envelope of a rectangle', basin, (d) => { d.interface.envelopes.hole = { ...cutOut(), profile: { op: 'rectangle', x: '= 1 m', y: '= 1 m' } }; }],
   ['a cutOut envelope with clips', basin, (d) => { d.interface.envelopes.hole = { ...cutOut(), clips: [] }; }],
   ['an extrude envelope of another kind', basin, (d) => { d.interface.envelopes.hole = { ...cutOut(), kind: 'installation' }; }],
+  ['a cutOut envelope whose profile has an emit', basin, (d) => { d.interface.envelopes.hole = cutOut(); d.interface.envelopes.hole.profile.emit = true; }],
   ['an envelope with emit', basin, (d) => { d.interface.envelopes.functional.emit = false; }],
   ['a table with both catalog and rows', basin, (d) => { d.tables.sizes.rows = {}; d.tables.sizes.columns = { w: { role: 'article' } }; }],
   ['a lookup column without type', basin, (d) => { d.tables.inline = { columns: { k: { role: 'lookup' } }, rows: {} }; }],

@@ -66,7 +66,7 @@ fn the_limit_counts_the_values_of_every_type() {
         r#""s": {{"type": {SLOT}, "optional": true}},
         "t": {{"type": "string", "scope": "instance", "default": ""}}, {inner}"#
     );
-    let set = r#""count": "= 3 * count", "depth": "= depth / 3",
+    let set = r#""count": "= 3 * count", "depth": "= depth / 3", "hand": "= hand",
         "slot": "= slot", "text": "= text""#;
     let filled = r#""long": "= long""#;
     let deeper = using("deep", "leaf", true, set);

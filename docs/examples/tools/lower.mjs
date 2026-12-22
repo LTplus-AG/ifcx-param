@@ -433,10 +433,12 @@ const PLANAR = rows('1.1', ['class', 'style']);
 // An Ops row: the op's release and its members: the common ones, those named (of the op's
 // release) and any others.
 const opRow = (release, names, extra = {}) => ({ release, members: { ...COMMON, ...rows(release, names), ...extra } });
+// A profile takes no `emit` (Annex C item 148).
+const profileRow = (names) => { const row = opRow('1.0', names); delete row.members.emit; return row; };
 const OPS = {
-  rectangle: opRow('1.0', ['x', 'y', 'origin']), rectangleHollow: opRow('1.0', ['x', 'y', 'wall', 'origin']),
-  circle: opRow('1.0', ['radius', 'origin']), circleHollow: opRow('1.0', ['radius', 'wall', 'origin']),
-  polygon: opRow('1.0', ['points']), block: opRow('1.0', ['x', 'y', 'z'], SOLID),
+  rectangle: profileRow(['x', 'y', 'origin']), rectangleHollow: profileRow(['x', 'y', 'wall', 'origin']),
+  circle: profileRow(['radius', 'origin']), circleHollow: profileRow(['radius', 'wall', 'origin']),
+  polygon: profileRow(['points']), block: opRow('1.0', ['x', 'y', 'z'], SOLID),
   extrude: opRow('1.0', ['profile', 'depth'], SOLID), revolve: opRow('1.0', ['profile', 'angle'], SOLID),
   difference: opRow('1.0', ['of'], SOLID), union: opRow('1.0', ['of'], SOLID),
   mesh: opRow('1.0', ['digest', 'material', 'part']),
@@ -464,7 +466,7 @@ const SINCE = {
   inputType: { ...rows('1.0', [...Object.keys(VALUE_TYPES), 'material', '{enum}', '{slot}']), ...rows('1.2', ['path', 'layerSet', 'profileSet']) },
   op: Object.fromEntries(Object.entries(OPS).map(([name, row]) => [name, row.release])),
   builtin: BUILTIN_SINCE,
-  form: { fieldPath: '1.1', sharedUseInRepeat: '1.1', elementInRepeat: '1.3' },
+  form: { frameExpression: '1.2', fieldPath: '1.1', sharedUseInRepeat: '1.1', elementInRepeat: '1.3' },
   frame: { ...rows('1.0', ['origin', 'axis', 'refDirection']), rotate: '1.3' },
   datum: { ...rows('1.1', ['plane', 'at', 'offset', 'by', 'midpoint', 'mirror', 'about']), ...rows('1.1', TEXT_MEMBERS), ...rows('1.3', ['frame', 'in']) },
   context: { ...rows('1.1', ['from', 'kind', 'class', 'required', 'provides']), ...rows('1.1', TEXT_MEMBERS), max: '1.2' },
@@ -490,7 +492,8 @@ function uses(d, see) {
     if (c.from !== undefined) use('contextFrom', c.from, `context.${n}`);
     if (c.kind !== undefined) use('contextKind', c.kind, `context.${n}`);
   }
-  const frame = (f, where) => { if (isMap(f)) for (const k of Object.keys(f)) use('frame', k, where); };
+  // No type of an earlier release than 1.2 is a frame, so one written as an expression is 1.2 (Annex C item 149).
+  const frame = (f, where) => { if (isMap(f)) for (const k of Object.keys(f)) use('frame', k, where); else if (f !== undefined) use('form', 'frameExpression', where); };
   for (const [n, x] of Object.entries(d.datums || {})) { for (const k of Object.keys(x)) use('datum', k, `datums.${n}`); frame(x.frame, `datums.${n}.frame`); }
   for (const [n, p] of Object.entries(d.interface?.ports || {})) frame(p.frame, `interface.ports.${n}.frame`);
   for (const [n, e] of Object.entries(d.interface?.envelopes || {})) frame(e.at, `interface.envelopes.${n}.at`);
@@ -518,6 +521,7 @@ function uses(d, see) {
     ops(r.ops || [], inRepeat, `${where}[${i}].ops`);
   });
   reps(d.representations || [], false, 'representations');
+  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) ops(e.profile, false, `interface.envelopes.${n}.profile`);
   for (const [n, v] of Object.entries(d.interface?.voids || {})) ops(v, false, `interface.voids.${n}`);
   const visit = (n, where) => {
     use('builtin', n.op, where);
@@ -552,7 +556,20 @@ export function releaseAllows(language, release) {
   return declared < 0 || releaseIndex(release) <= declared;
 }
 // Load rules on a lowered document that the lowering itself does not enforce.
+// The indices of the representation entries whose baked child name could not be stored or be taken twice
+// (hashes-records.md, Material partition; Annex C item 151): a view with a `/`, or one that is another
+// entry's view, a dot and an id, as the name of a part of that entry is.
+export function childNameErrors(d) {
+  const entries = Array.isArray(d.representations) ? d.representations : [];
+  const known = new Set(entries.map((r) => JSON.stringify([r?.identifier, r?.targetView])));
+  return entries.flatMap((r, i) => {
+    if (typeof r?.targetView !== 'string') return [];
+    const [, view, part] = /^(.*)\.([^.]*)$/su.exec(r.targetView) ?? [];
+    return r.targetView.includes('/') || (isId(part) && known.has(JSON.stringify([r.identifier, view]))) ? [i] : [];
+  });
+}
 function loadChecks(d, checkNames) {
+  for (const i of childNameErrors(d)) throw new Error(`the targetView ${JSON.stringify(d.representations[i].targetView)} gives a baked child name with a / or that of a part of another entry`);
   // A context declaration is an object with exactly one of `from` and `kind`, a string;
   // `handedness` is reserved. `flex` is a list.
   if (Object.hasOwn(d, 'context') && !isPlainObject(d.context)) throw new Error('context is a map of context name to a declaration');
@@ -734,6 +751,12 @@ function loadChecks(d, checkNames) {
         // Past the shared namespace, a name in scope is an enclosing repeat's index (Annex C item 46).
         if (scope.has(x.index)) throw new Error(`repeat index ${x.index} equals an enclosing repeat's`);
       }
+      // No builtin takes or gives a material, so one is a bare input name (Annex C item 147); a field
+      // of a layer set (v1.2) is typed by its own release.
+      if (Object.hasOwn(x, 'material') && !(x.material?.op === 'ref' && (x.material.args.length > 1 || own(d.inputs, x.material.args[0])?.type === 'material'))) {
+        throw new Error(`the material of ${x.op} ${x.id ?? ''} is not a bare reference to a material input`);
+      }
+      if (Object.hasOwn(x, 'part') && !Object.hasOwn(x, 'material')) throw new Error(`the ${x.op} ${x.id ?? ''} has a part and no material`);
       if (Object.hasOwn(x, 'id')) {
         if (!isId(x.id) || opIds.has(x.id)) throw new Error(`op id ${JSON.stringify(x.id)} is outside the id grammar or not unique`);
         opIds.add(x.id); if (Array.isArray(x.of)) opOf[x.id] = x.of;

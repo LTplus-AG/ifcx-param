@@ -15,7 +15,7 @@ operation in the order written, left to right. `sin` and `cos` are the functions
 
 ## Common members
 
-Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` or `union`
+Every op takes these, but a profile takes no `emit`. A solid is a `block`, `extrude`, `revolve`, `difference` or `union`
 (`sweep` and `sweepLayers` from 1.2).
 
 | Member | Value | Default | Rule |
@@ -23,10 +23,10 @@ Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` o
 | `op` | the op name, a row of [Ops](#ops) | required | another name is a load error |
 | `id` | an op id, `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). An error that reaches `when` stops evaluation, as for every geometry argument (Annex C item 53). |
-| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or `use` it hides everything the op expands, a generated child included, and an op in there that an `of` names still takes part (provisional, Annex C item 126). |
-| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a profile it places the outline and keeps the profile plane ([Profile frames](transforms-identity.md#profile-frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
+| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or `use` it hides everything the op expands, a generated child included, and an op in there that an `of` names still takes part (provisional, Annex C item 126). A [profile](#profiles) is never drawn on its own, so an `emit` on one is a load error, `true` or `false` (provisional, Annex C item 148). |
+| `at` | a frame, an object of `origin`, `axis` and `refDirection`; one written as a single expression is 1.2 and a load error before (provisional, Annex C item 149) | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a profile it places the outline and keeps the profile plane ([Profile frames](transforms-identity.md#profile-frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
 | `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
-| `material` | an expression of type `material` | none | solids and `mesh` only; a solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47). A node path or URI longer than [`limitString`](limits.md#the-table) is the evaluation error `limitString` at this member (provisional, Annex C item 145) |
+| `material` | a bare reference to a material input | none | solids and `mesh` only. No expression of v1.0 gives a material, so an `if` over two material inputs, or anything else that is no bare reference, is a load error, with a `part` or without (provisional, Annex C item 147). To choose a material by value, write two ops with opposite `when`, or let the catalogue row set the material input. A solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47). A node path or URI longer than [`limitString`](limits.md#the-table) is the evaluation error `limitString` at this member (provisional, Annex C item 145) |
 | `part` | a structural string | none | solids and `mesh` only; names the baked part ([Baked children](../docs/spec-sketch.md#ifcx-carrier)) |
 | `clips` | 1.2 | | solids only; its meaning is specified in the milestone that adds it (Annex C item 37) |
 
@@ -110,14 +110,25 @@ closes the solid. The profile's winding does not matter: every outline is taken 
 | `group` | `ops`, a list of ops | | its ops, in list order, placed in its frame |
 | `switch` | `on`, an expression of an enum type; `cases`, a map of member ids of that enum to one op or a list | | the ops of the case `on` selects; a member with no case gives an empty result. Only that case is evaluated; every case is checked at load. A case key that is not a member of the enum, or an `on` of another type, is a load error. |
 | `repeat` | `count` (an integer); `max`, a literal integer ≥ 0; `index`, a name bound to the integer 0 to `count` − 1 in `key` and `body` only ([lowering rule 5](grammar-and-lowering.md#lowering) gives its errors); `key` (a string); `keyKind`; `body`, one op or a list. A shared `use` in `body`, at any depth, is 1.1, and an `element` there 1.3. | `count` is outside `0..max`; two iterations give equal keys; a key is malformed ([Generated identity](transforms-identity.md#generated-identity)) | `body` once per index 0 to `count` − 1, in that order, with `index` bound |
-| `use` | `ref` or `slot`, exactly one; `values`, a map of nested input ids to expressions; `shared`, a boolean, default `false`; `context` (1.1) | a resolved nested value fails its range or step test, or a nested `error` check fails ([step 6](../docs/spec-sketch.md#steps)) | not shared: the nested definition's geometry merges into the parent's representations; shared: a generated child |
+| `use` | `ref` or `slot`, exactly one; `values`, a map of nested input ids to expressions, each of the type of the nested input or, for an enum input, of an enum of the parent as [below](#structure); `shared`, a boolean, default `false`; `context` (1.1) | a resolved nested value fails its range or step test, or a nested `error` check fails ([step 6](../docs/spec-sketch.md#steps)) | not shared: the nested definition's geometry merges into the parent's representations; shared: a generated child |
 
 `group`, `switch` and `repeat` emit no record of their own; the ops they expand emit theirs, placed
 through every enclosing frame. A `repeat` whose body contains a `use` or `element` and has no `key`
 is a load error. A `count`, `max` or `key` of another type is a load error, computed or not
 (Annex C item 58); `keyKind` takes the one value
 `ordinal` and any other is a load error (Annex C item 42). The other `repeat` rules are in the
-sketch's [`repeat`](../docs/spec-sketch.md#repeat) section. Slots, value precedence and mirroring are in [`use` and slots](../docs/spec-sketch.md#use-and-slots).
+sketch's [`repeat`](../docs/spec-sketch.md#repeat) section.
+
+A `values` member of an enum input binds an expression whose type is an enum of the parent, since a
+parent cannot name an enum of the nested definition. It passes the member's id, and every member id of
+the parent's enum MUST be a member id of the nested enum. The enums compare by ids alone, whatever their names,
+labels, codes and order. A binding of any other type, a string that spells a member included, or of an
+enum with a member that the nested one lacks is a load error at the binding, in any branch and whichever
+member it would give. Through a `slot`, only the type is checked at the binding; the candidate's enum is
+checked when the candidate is known
+([`slotRequires`](value-resolution.md#slots-and-nested-values); provisional, Annex C item 150).
+
+Slots, value precedence and mirroring are in [`use` and slots](../docs/spec-sketch.md#use-and-slots).
 
 ### Later releases
 

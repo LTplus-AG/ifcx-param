@@ -253,10 +253,10 @@ nodes are stored in SI, angles in radians. A *value key* is the attribute
 value sits under `ifcxparam::slot::<definitionKey>::<inputId>` ([key table](#ifcx-carrier)).
 The `definitionKey` is derived from the definition id: reversed DNS labels joined by `.`, then
 `::`, then the path segments joined by `.`; `example.org/sanitary/wall-basin` gives
-`org.example::sanitary.wall-basin`. A stored value is a number for a quantity; an integer, boolean
-or string as typed; an enum member's id; a point or vector as an Array of 3 Real; a frame as
-`{origin, axis, refDirection}`; a material as `{ref: "<material node path>"}`; and a slot value as
-`{definition: "<id>@<version>", digest, values?}`.
+`org.example::sanitary.wall-basin`. A stored value is a number for a quantity; an integer or
+boolean as typed; a string in [NFC](../spec/value-resolution.md#stored-values); an enum member's id;
+a point or vector as an Array of 3 Real; a frame as `{origin, axis, refDirection}`; a material as
+`{ref: "<material node path>"}`; and a slot value as `{definition: "<id>@<version>", digest, values?}`.
 
 ### Units
 
@@ -407,14 +407,19 @@ Who pins it depends on what reads it:
   package, so a definition has at most one catalog table; a second is a load error
   ([Annex C](#annex-c-open-items) item 137). Evaluation
   never reads a catalog package. With `mustMatchRow`, a type node whose input values differ from the
-  named row of the pinned package is a validation error. Occurrences are not compared, since they
-  may override instance-scoped inputs. Without `mustMatchRow` the type node's values stand.
+  named row of the pinned package is a validation error. Occurrences are not compared with that row,
+  since they may override instance-scoped inputs. Without `mustMatchRow` the type node's values need not
+  be those of the row it names. A type node that pins no package is a validation error under a
+  definition with a catalog table ([Annex C](#annex-c-open-items) item 154).
 
 A change to an `input` cell under `mustMatchRow` needs new type values, and so new hashes. A table
 with `input` columns enforces itself: a type node whose input values match no row of it is a
-validation error, whether or not the node names a row ([Annex C](#annex-c-open-items) item 83).
-Which rows that check reads for a catalog split across packages, and for a type node that pins no
-package, is open.
+validation error, whether or not the node names a row, and so is an occurrence whose own values make a
+combination no row has ([Annex C](#annex-c-open-items) items 83 and 153). When the type node gives no
+value for an instance-scoped input of the table, its occurrences are checked in its place (item 157).
+Of a catalog split across packages, the check reads the one the type node pins. An occurrence that matches another row than its
+type node names is valid, with a warning (item 155). The rules are in
+[Tables that check themselves](../spec/value-resolution.md#tables-that-check-themselves).
 
 **Accessories.** An optional accessory, such as a basin's waste set, carries its own article
 number and GTIN. A catalog package may declare `accessories`, a map from an accessory id to
@@ -571,13 +576,15 @@ computed value is checked for range, key format and duplicate keys ([Annex C](#a
 load error. `values` binds the
 nested inputs with expressions in the parent scope; the op's `at` places it. Through `slot` the
 candidate is known only at evaluation, so each `values` member names an input of the slot's
-`requires.inputs` and types as that input; any other id is a load error (ruled 2026-12-11). `shared: true` makes the result
+`requires.inputs` and types as that input; any other id is a load error (ruled 2026-12-11). A nested
+enum input takes an enum of the parent whose ids are all members of the nested enum
+([Structure](../spec/ops.md#structure)). `shared: true` makes the result
 a child element with its own class, pin, values and baked `Body`; otherwise its geometry merges into
 the parent's representations. A slot input's `type` is
 `{"slot": {"class": "<IFC class>", "requires": {"inputs"?: {<input id>: <value type>}, "ports"?: [<port id>, …]}}}`:
 the class and the inputs and ports a candidate must have. A slot value whose definition has another
-class, or lacks one of those inputs with that type or one of those ports, is a validation error of
-the node that holds it. Its
+class, or lacks one of those inputs with that type, one of those ports or an enum member that a `use`
+of the slot can pass, is a validation error of the node that holds it. Its
 value is `{definition, digest, values?}`. A slot input is type-scoped unless it says
 `"scope": "instance"`.
 
@@ -825,8 +832,9 @@ MUST NOT trust its inline generated schema.
 
 **Baked children.** Names are `<identifier>`, plus `@<targetView>` when the entry has one, plus
 `.<part>` when the representation is split. Solids split by part: an op whose `material` is a bare
-reference to a material input belongs to the part named after that input; any other `material`
-expression needs an explicit `part` on the op, and a missing one is a load error. A solid without
+reference to a material input belongs to the part named after that input. v1.0 has no other
+expression that gives a material, so any other `material` is a load error, with a `part` or without
+(provisional, [Annex C](#annex-c-open-items) item 147). A solid without
 `material` or `part` takes the object's material; one with a `part` and no `material` is a load error. A representation whose own solids mix split and unsplit is a
 load error; a mix that arises only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot, is the evaluation error `mixedPartition` at that occurrence ([Annex C](#annex-c-open-items) item 47). A representation whose solids resolve to one
 part is stored unsplit. Each part's node inherits its material node through an `inherits` edge named
@@ -834,7 +842,9 @@ part is stored unsplit. Each part's node inherits its material node through an `
 evaluation error `partMaterial` (Annex C item 47). Only drawn solids count for both rules, not an operand
 or a hidden solid (Annex C item 129). `Clearance` is reserved for envelopes: a `Clearance` representation entry in a
 definition with envelopes, or a part whose baked child name collides with an envelope's, is a load error
-([Annex C](#annex-c-open-items) item 56).
+([Annex C](#annex-c-open-items) item 56). So is a `targetView` that holds a `/`, or that is the `targetView` of
+another entry of the same identifier, a dot and an id, since a part of that entry could take the same name
+(provisional, [Annex C](#annex-c-open-items) item 151).
 
 **What is stored.** `Body` is stored when the definition's `Body` representation yields geometry. A
 definition whose output is only child elements stores no `Body`. A pinned node other than a type
@@ -1497,7 +1507,7 @@ Each item names the section it belongs to.
 80. **Decided 2026-12-07 (maintainer).** Only an `article` column reaches `ifcxparam::catalog` `articleNumber`; a computed article number is held in generated rows, not set by an expression ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
 81. **Decided 2026-12-07 (maintainer).** Each envelope kind takes the ISO 16757-2 clause 5.3 definition of the space type it maps to; the examples are fixed to match in M1b, among them the basin's `installation` envelope, which today holds the product's own extent, and its `functional` envelope, which holds the user's space in front and so is access space under those definitions ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
 82. **Decided 2026-12-07 (maintainer).** The ISO 16757-2 overall space is derived on export, and v1.0 adds no envelope kinds, so placement and transportation has none ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
-83. **Decided 2026-12-07 (maintainer).** A table with `input` columns enforces itself: input values that match no row are a validation error, without a check repeating the table (M1b). Open: whether this covers an occurrence's own instance-scoped overrides, which are not compared with a row today, and which rows the check reads for a split catalog or a type node that pins no package ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
+83. **Decided 2026-12-07 (maintainer).** A table with `input` columns enforces itself: input values that match no row are a validation error, without a check repeating the table (M1b). **Decided 2026-12-21 (maintainer).** It covers an occurrence's own instance-scoped overrides: an occurrence whose own values match no row is a validation error, and the object keeps its last valid geometry. The code is `rowNoMatch`; items 153 to 155 settle the rest provisionally ([Tables that check themselves](../spec/value-resolution.md#tables-that-check-themselves), [research note 10](research/10-iso-16757-comparison.md)).
 84. **Decided 2026-12-07 (maintainer).** `get` has no call form in expression text; `get(...)` is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G1).
 85. **Decided 2026-12-07 (maintainer).** A literal whose exact value rounds past the largest finite binary64 is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G2).
 86. **Decided 2026-12-07 (maintainer).** `null` in an expression position is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G3).
@@ -1561,3 +1571,14 @@ Each item names the section it belongs to.
 144. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `limitValueBytes`, 16,777,216 bytes per instance, bounds the RFC 8785 bytes of `sourceHash` `values` over the placements of shared uses, reused or not ([The table](../spec/limits.md#the-table), [ADR 0017](adr/0017-resource-limits.md)). Each placement writes and hashes them, so their length is work and storage. The bytes are charged before they are written, so an over-long value is noticed first. A type node meters none, since it expands no `use`. A per-file limit of 100 times as many, 1,677,721,600 bytes, bounds them over all instances and flex cases, as for cost and `lookup` units ([Watchdogs and per-file limits](../spec/limits.md#watchdogs-and-per-file-limits)). A charge that passes `limitValueBytes` charges the file one byte more than the instance had left, since a tool stops counting there.
 145. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `limitString`, 4,096 code points, also bounds the node path or URI of a material, wherever it comes from: a value of the instance, a cell, a slot value or a `default` ([The table](../spec/limits.md#the-table), [ADR 0017](adr/0017-resource-limits.md)). Each procedural record holds a copy of it. The error is `limitString` where the material is read, at the op's `material` or the `use`'s member of `values`, as `unsetInput` is. A material that nothing reads gives no error, as for any string.
 146. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The port digest of item 10 is `portsDigest` in the derived record, present exactly when `ports` is: the digest of `{"v": "ifcx-param-ports/1", "ports": ...}` over the ports as stored. It has a preimage of its own because no digest of the stamp covers the evaluated ports, so "matches its stamp" means that the record's `portsDigest` is the digest of its `ports`. A reader without an evaluator checks the shape of the ports and then the digest, and reports the first fault as `portShape` or `portDigest`. The directions of a stored frame pass the evaluator's own `frameAxis` test. It does not use ports that fail, still shows the object and reports the error. Neither code keeps an instance from being evaluated. A record that 0.4.0 wrote has ports and no `portsDigest`, so it fails until it is evaluated again. The digest finds accidental edits only: it proves neither who wrote the record nor that the ports are those of the definition ([Port digest](../spec/hashes-records.md#port-digest)).
+147. **Provisional, 2026-12-22 (the maintainer has yet to rule).** Item 47 allows a `material` that is no bare reference when the op has a `part`. v1.0 has no such expression: no builtin takes or gives a material, and a derived value cannot be of that type. So a `material` is always a bare reference to a material input, and any other one is a load error, with a `part` or without. A `part` beside a material is allowed and names nothing, since the input names the part. To choose a material by value, an author writes two ops with opposite `when`, or lets the catalogue row set the material input. An expression that gives a material can come in a later release, and `part` then names its part ([Common members](../spec/ops.md#common-members), [Procedural records](../spec/hashes-records.md#procedural-records)).
+148. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A profile op takes every common member but `emit`. `emit` says whether an op is drawn where it stands, and a profile never is: only the solid that holds it is. So an `emit` on a profile, `true` or `false`, is a load error, in a `cutOut` envelope too ([Common members](../spec/ops.md#common-members)).
+149. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A frame written as one expression, as an `at` or a port `frame`, belongs to 1.2. No type of 1.0 or 1.1 is a frame and no expression gives one, so in those releases it is a load error at that member, whatever the expression, a list of three lengths included. `frameAt` (1.2, item 37) is the first builtin that gives a frame ([Frames](../spec/transforms-identity.md#frames)).
+150. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The binding of a nested enum input has as its type an enum of the parent, every member id of which is a member id of the nested enum, and it passes the id of its member. Enum names are local to a document, so a parent has no way to write a member of the nested enum. The enums compare as a whole and not by the value passed, so a definition that loads cannot pass a member its nested definition does not know, and by ids alone, since labels and codes may change in a patch release. Anything else, a string that spells a member included, is `load` at the binding. The nested `default` is read only where nothing binds the input, and an enum input has no `allowed` list. Through a slot the candidate is known later: one whose enum lacks a member of an enum that a `use` of the slot binds is `slotRequires`, like one that lacks the input ([Structure](../spec/ops.md#structure), [Slots and nested values](../spec/value-resolution.md#slots-and-nested-values)).
+151. **Provisional, 2026-12-22 (the maintainer has yet to rule).** Item 56 settles only the child names of envelopes. A baked child name is `<identifier>`, `@<targetView>` and `.<part>`, and a part is a material input's id, which has no `/` and no dot. So only a `targetView` can bring a `/` into a name, and two names are equal only where the `targetView` of one entry is that of another with the same identifier, a dot and an id: `Body@plan` split by an input `oak` and an entry `Body@plan.oak`. Both are `load` at the `targetView`, read from the entries alone. The second rule also refuses a definition whose entries never do clash, because the clash can depend on a `when`, a nested definition or a slot value. An error that only some values raise would come late, and a rule can be loosened after v1.0 but not tightened ([Material partition](../spec/hashes-records.md#material-partition)).
+152. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A type node that pins a data package takes its row from that package only: the rows of inline tables and of other packages of the family are not searched, and `mustMatchRow` is read from the definition's catalog table. The package is resolved and loaded whether or not the node names a row. One that does not resolve or load leaves the occurrences not evaluable, and its load errors are reported alone. An `ifcxparam::catalog` with only one of `package` and `digest`, or with a value that is no pin or no document digest, is `valueType` ([Rows](../spec/value-resolution.md#rows), [Data packages](../spec/evaluation.md#data-packages)).
+153. **Provisional, 2026-12-22 (the maintainer has yet to rule).** How a table checks itself (item 83). The resolved values of all inputs with an `input` column count, defaults included, and any row may match. Materials and slots are not compared (provisional, for the maintainer to confirm: it narrows the ruling of 2026-12-21): an occurrence with a material of its own that no row has is valid and gets no warning. An occurrence is checked when it holds an own key of a compared input, when its type node leaves one open (item 157), or when it has no type node. Each inline table checks itself. A key with another error keeps its tables unchecked, and a row code all of them. An inline table of a nested definition is checked when step 6 expands the `use`, where a miss is an evaluation error; a nested catalog table is not checked, as a `use` pins no package. A flex case's own values are not checked. No limit counts the comparisons of nested tables yet: the reference crate counts the cells they read towards the units of its scan watchdog, which leaves the instance pending, until a placed `use` pays in Cost for the inline tables of its definition ([Tables that check themselves](../spec/value-resolution.md#tables-that-check-themselves)).
+154. **Provisional, 2026-12-22 (the maintainer has yet to rule).** Under a definition with a catalog table, a type node that pins no package is the validation error `catalogMissing`, else leaving out the pin would switch the check off without a trace. So is an occurrence without a type node. The check reads the pinned package only, so a result does not depend on which packages a reader has; a row only another package of the family holds needs a type node that pins it. The row a type node names is one of its package, so under such a definition it cannot name a row of an inline table ([Tables that check themselves](../spec/value-resolution.md#tables-that-check-themselves)).
+155. **Provisional, 2026-12-22 (the maintainer has yet to rule).** An occurrence whose resolved values match other rows than the one its type node names is valid, with a warning that names the first matching row and has no code, so a tool can offer to change the type. It is given whether or not the occurrence sets one of the values itself. The article number still comes from the type node ([Tables that check themselves](../spec/value-resolution.md#tables-that-check-themselves)).
+156. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A writer stores a string value, a key and a pin in NFC, and a reader compares and hashes what is stored. Only string values can go wrong, as ids and pins are ASCII. A file that breaks the rule gives `rowNoMatch`, `rowMismatch` or `lookupMiss` for text that looks right, or an `==` that is false without a diagnostic. Readers do not normalise in release 1.0: a reader that did would have to do so in every comparison and hash alike, or two readers would disagree on one file ([Stored values](../spec/value-resolution.md#stored-values)).
+157. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A type node that gives no value for an instance-scoped input a table compares is not checked by that table. Each of its occurrences is checked instead, with all the values it resolves to, and carries the error. Otherwise an object whose own value completes a row would be refused because the defaults are none. A value of the type node that no row has still never gets through on a placed object. The input may be optional, so a type node that leaves out an optional instance-scoped one is not checked either ([Tables that check themselves](../spec/value-resolution.md#tables-that-check-themselves)).

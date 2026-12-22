@@ -6,14 +6,20 @@
 //! candidate must have, a slot value naming its candidate, and the carrier checks of a slot
 //! value against the candidate it names (`spec/value-resolution.md`, Slots and nested values).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::nest::{Host, Pin};
+use super::row_index::{self, Key};
 use super::{Definition, Member};
 use crate::expr::{input_literal, ErrorCode, Inputs, Scope, Type, Val};
 use crate::jcs::{canonical_string, write_string, write_value, Length, Sink, Value};
 use crate::schema::pattern;
+
+/// The inputs that the `use` ops naming one slot input bind, in any branch. Each holds the names of the
+/// enums of the parent whose members its bindings pass, none for an input of another type.
+pub(super) type Bound = BTreeMap<String, BTreeSet<String>>;
 
 /// A slot input's type, `{"slot": {class, requires: {inputs?, ports?}}}`.
 #[derive(Debug, Clone)]
@@ -105,6 +111,8 @@ pub(super) struct Read {
     pub(super) materials: Vec<(String, Arc<Value>)>,
     /// The `sourceHash` form of each other value that is no slot value.
     pub(super) stored: BTreeMap<String, Value>,
+    /// Each of `stored` as the rows of a table compare it, when the candidate has an inline table.
+    pub(super) keys: Vec<(String, Key)>,
     /// Each input whose value test fails, with its code.
     pub(super) failed: Vec<(String, &'static str)>,
     /// A watchdog stopped the read, so members are missing and the instance is pending. Kept here,
@@ -142,10 +150,17 @@ impl SlotValue {
             }
             inputs.push((id.clone(), v));
         }
+        let keys = match candidate.rows.is_empty() {
+            true => Vec::new(),
+            false => (stored.iter())
+                .filter_map(|(id, v)| Some((id.clone(), row_index::key(Some(v))?)))
+                .collect(),
+        };
         Read {
             inputs: inputs.into_iter().collect(),
             materials,
             stored,
+            keys,
             failed,
             cut,
         }
@@ -448,18 +463,63 @@ pub(super) fn rank(code: &str) -> usize {
 /// `slotRequires`, in that order, with no pointer; then for each member of `values`, in input id
 /// order, at most one of `slotBound`, `undeclaredKey`, `valueType` and `enumMember`, in that
 /// order, with the pointer `/values/<input id>`. Each comes with its message. `bound` holds the
-/// inputs a `use` naming this slot binds.
+/// inputs a `use` naming this slot binds, and `lacks` what [`lacks_member`] says of the candidate.
 pub(super) fn check(
     spec: &SlotSpec,
     value: &SlotValue,
     candidate: &Facts,
-    bound: Option<&BTreeSet<String>>,
+    bound: Option<&Bound>,
+    lacks: Option<&str>,
 ) -> Vec<Finding> {
-    checked(spec, value, candidate, bound, &members(value, candidate))
+    let members = members(value, candidate);
+    checked(spec, value, candidate, bound, lacks, &members)
+}
+
+/// What [`lacks_member`] compared, so that each pair of enums is compared once for a candidate, however many
+/// inputs, uses and slots share it: by the number of the parent definition, its enum's name, the
+/// candidate and the name of the candidate's enum, the first member id that one lacks.
+pub(super) type Compared = BTreeMap<(usize, String, Pin, String), Option<String>>;
+
+/// Why `candidate`, which `pin` names, does not take every enum member that a `use` naming the slot can
+/// pass it, or None when it does: each id of an enum of the parent, `number` with its enums, that a
+/// binding has as its type is an id of the enum the slot requires of the input it binds
+/// (provisional, Annex C item 150).
+pub(super) fn lacks_member(
+    spec: &SlotSpec,
+    bound: Option<&Bound>,
+    (number, parent): (usize, &BTreeMap<String, BTreeSet<String>>),
+    (pin, candidate): (&Pin, &Facts),
+    compared: &mut Compared,
+) -> Option<String> {
+    let mut pairs = BTreeMap::new();
+    for (id, enums) in bound.into_iter().flatten() {
+        if let Some(Type::Enum(required)) = spec.inputs.get(id) {
+            for own in enums {
+                pairs.entry((own, required)).or_insert(id);
+            }
+        }
+    }
+    pairs.into_iter().find_map(|((own, required), id)| {
+        let pair = (number, own.clone(), pin.clone(), required.clone());
+        let lacks = compared.entry(pair).or_insert_with(|| {
+            // An enum here that failed to load has reported its error.
+            let ids = parent.get(own)?;
+            let first = match candidate.enums.get(required) {
+                Some(nested) => ids.difference(nested).next(),
+                None => ids.iter().next(),
+            };
+            first.cloned()
+        });
+        let member = lacks.as_ref()?;
+        Some(format!(
+            "a use of this slot binds {id:?} to {own}, every member of which must be a member of \
+             the candidate's enum {required}, which lacks {member:?}"
+        ))
+    })
 }
 
 /// What a carrier check finds: its code, its message and the pointer within the slot value.
-pub(super) type Finding = (&'static str, &'static str, Option<String>);
+pub(super) type Finding = (&'static str, Cow<'static, str>, Option<String>);
 
 /// The members of `value` that `candidate` does not take, whichever slot holds it.
 pub(super) fn members(value: &SlotValue, candidate: &Facts) -> BTreeMap<String, Code> {
@@ -479,31 +539,33 @@ pub(super) fn checked(
     spec: &SlotSpec,
     value: &SlotValue,
     candidate: &Facts,
-    bound: Option<&BTreeSet<String>>,
+    bound: Option<&Bound>,
+    lacks: Option<&str>,
     members: &BTreeMap<String, Code>,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
     if candidate.class.as_deref() != Some(&*spec.class) {
-        out.push(("slotClass", "the candidate's class is not the slot's", None));
+        let message = Cow::Borrowed("the candidate's class is not the slot's");
+        out.push(("slotClass", message, None));
     } else {
         let has_input = |(id, t): (&String, &Type)| {
             candidate.inputs.get(id).and_then(Option::as_ref) == Some(t)
         };
         if !spec.inputs.iter().all(has_input) || !spec.ports.is_subset(&candidate.ports) {
-            out.push((
-                "slotRequires",
-                "the candidate lacks an input or port the slot requires",
-                None,
-            ));
+            let message = Cow::Borrowed("the candidate lacks an input or port the slot requires");
+            out.push(("slotRequires", message, None));
+        } else if let Some(message) = lacks {
+            out.push(("slotRequires", Cow::Owned(message.to_string()), None));
         }
     }
     // In id order, and an input that a use binds reports that alone.
-    let bound = bound.into_iter().flatten();
+    let bound = bound.into_iter().flat_map(|bound| bound.keys());
     let bound = bound.filter(|id| value.values.contains_key(*id));
     let mut found: BTreeMap<&String, Code> = members.iter().map(|(id, code)| (id, *code)).collect();
     found.extend(bound.map(|id| (id, ("slotBound", "a use of this slot binds this input"))));
     out.extend(found.into_iter().map(|(id, (code, message))| {
-        (code, message, Some(format!("/values/{}", super::token(id))))
+        let pointer = format!("/values/{}", super::token(id));
+        (code, Cow::Borrowed(message), Some(pointer))
     }));
     out
 }
@@ -555,5 +617,50 @@ mod tests {
         assert_eq!(read("Hand", "back"), Err(ENUM_MEMBER));
         assert_eq!(read("Side", "back"), Err(VALUE_TYPE));
         assert_eq!(read("Side", "left"), Err(VALUE_TYPE));
+    }
+
+    /// Slots, inputs and uses that pass one enum to one enum of a candidate share one comparison,
+    /// and the answer names the input, both enums and the member (Annex C item 150).
+    #[test]
+    fn a_pair_of_enums_is_compared_once_for_a_candidate() {
+        let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<BTreeSet<_>>();
+        let spec = |input: &str| SlotSpec {
+            class: "IfcDoor".into(),
+            inputs: BTreeMap::from([(input.to_string(), Type::Enum("Side".into()))]),
+            ports: BTreeSet::new(),
+        };
+        let bound = |input: &str| Bound::from([(input.to_string(), ids(&["Way"]))]);
+        let parent = BTreeMap::from([("Way".to_string(), ids(&["left", "up"]))]);
+        let facts = Facts {
+            enums: BTreeMap::from([("Side".to_string(), ids(&["left", "right"]))]),
+            ..Facts::default()
+        };
+        let pin = |name: &str| (name.to_string(), String::new());
+        let mut compared = Compared::new();
+        for input in ["a", "b", "c"] {
+            let lacks = lacks_member(
+                &spec(input),
+                Some(&bound(input)),
+                (0, &parent),
+                (&pin("door"), &facts),
+                &mut compared,
+            );
+            let message = lacks.expect("up is lacking");
+            for part in [format!("{input:?}").as_str(), "Way", "Side", "\"up\""] {
+                assert!(message.contains(part), "{message}");
+            }
+        }
+        assert_eq!(compared.len(), 1);
+        // Another candidate, and another definition with an enum of the same name, are other pairs.
+        for (number, name) in [(0, "gate"), (1, "door")] {
+            let _ = lacks_member(
+                &spec("a"),
+                Some(&bound("a")),
+                (number, &parent),
+                (&pin(name), &facts),
+                &mut compared,
+            );
+        }
+        assert_eq!(compared.len(), 3);
     }
 }

@@ -3,14 +3,17 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Data packages (`spec/evaluation.md`, Data packages): what a pin resolves to, the watchdog, the
-//! index of a catalog's rows, lookup packages that many tables pin, and inline tables that mix
+//! index of a catalog's rows, how often a type node's package is read, lookup packages that many tables pin, and inline tables that mix
 //! column roles. `spec/vectors/load.json` and
 //! `limits.json` hold the load errors of a package.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::{Catalog, Definition, LoadError, LoadErrors, Package, Resolve};
+use ifcx_param::carrier::{Composition, Node, NodeFailure};
+use ifcx_param::definition::{
+    Catalog, Catalogs, Definition, Failure, LoadError, LoadErrors, Package, Resolve,
+};
 use ifcx_param::document::Document;
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::{canonical_string, parse, Value};
@@ -222,6 +225,105 @@ fn a_watchdog_leaves_a_catalog_pending() {
         // Once before the package, and at each of its four rows in both steps.
         assert_eq!(asks, 9);
     }
+}
+
+/// An occurrence `occ` of a type node that names the row `default` of the package it pins.
+fn placed(digest: &str) -> BTreeMap<String, Node> {
+    let zeros = "0".repeat(64);
+    let node = |attributes: &str, inherits: &[(&str, &str)]| Node {
+        attributes: values(attributes),
+        inherits: (inherits.iter())
+            .map(|(edge, to)| (edge.to_string(), to.to_string()))
+            .collect(),
+    };
+    let attributes = format!(
+        r#"{{"ifcxparam::ref": {{"definition": "example.org/shelf@1.0.0", "digest": "sha256-{zeros}"}},
+        "ifcxparam::catalog": {{"package": "example.org/shelves/a@1.0.0", "digest": "{digest}"}},
+        "ifcxparam::row": "default", "ifcxparam::value::org.example::shelf::mat": {{"ref": "oak"}}}}"#
+    );
+    BTreeMap::from([
+        ("type".to_string(), node(&attributes, &[])),
+        ("occ".to_string(), node("{}", &[("furnitureType", "type")])),
+    ])
+}
+
+/// The occurrences of a run share one reading of a package, whether it loads or not. A pending one
+/// is read again.
+#[test]
+fn a_run_reads_a_pinned_package_once() {
+    let shelf = shelf();
+    let text = package(COLUMNS, ROWS);
+    let asked = Cell::new(0);
+    let host = |_: &str, _: &str| {
+        asked.set(asked.get() + 1);
+        Some(text.clone())
+    };
+    let own = digest(text.as_bytes());
+    let nodes = placed(&own);
+    let occ = Composition::new(&nodes, "occ").expect("composes");
+    let catalogs = Catalogs::default();
+    let spent = Limited {
+        text: text.clone(),
+        left: Cell::new(0),
+        once: false,
+    };
+    let pending = shelf.evaluate_node_in(&occ, &[], &spent, &catalogs);
+    assert!(matches!(
+        pending,
+        Err(NodeFailure::Evaluation(Failure::Pending { .. }))
+    ));
+    for _ in 0..3 {
+        let evaluation = shelf.evaluate_node_in(&occ, &[], &host, &catalogs);
+        evaluation.expect("evaluates");
+    }
+    assert_eq!(asked.get(), 1);
+    let nodes = placed(&digest(b"other"));
+    let other = Composition::new(&nodes, "occ").expect("composes");
+    for _ in 0..3 {
+        match shelf.evaluate_node_in(&other, &[], &host, &catalogs) {
+            Err(NodeFailure::Catalog(e)) => {
+                assert_eq!(
+                    (e.node.as_str(), found(&e.errors)),
+                    ("type", vec!["pinMismatch ".to_string()])
+                );
+            }
+            result => panic!("{:?}", result.map(|_| ())),
+        }
+    }
+    assert_eq!(asked.get(), 2);
+    // Without a cache each call reads it.
+    for _ in 0..2 {
+        shelf
+            .evaluate_node_with(&occ, &[], &host)
+            .expect("evaluates");
+    }
+    assert_eq!(asked.get(), 4);
+}
+
+/// A value that is no row and that the type node inherits: the diagnostic is on the type node, and
+/// names the node that supplies the value.
+#[test]
+fn a_row_miss_names_the_node_that_supplies_the_value() {
+    let shelf = shelf();
+    let text = package(COLUMNS, ROWS);
+    let mut nodes = placed(&digest(text.as_bytes()));
+    let width = "ifcxparam::value::org.example::shelf::width";
+    let base = Node {
+        attributes: values(&format!(r#"{{"{width}": 0.7}}"#)),
+        inherits: BTreeMap::new(),
+    };
+    nodes.insert("base".into(), base);
+    let node = nodes.get_mut("type").expect("placed");
+    node.inherits.insert("base".into(), "base".into());
+    let occ = Composition::new(&nodes, "occ").expect("composes");
+    let host = |_: &str, _: &str| Some(text.clone());
+    let Err(NodeFailure::NotEvaluable(errors)) = shelf.evaluate_node_with(&occ, &[], &host) else {
+        panic!("not evaluable");
+    };
+    let expected = format!("rowNoMatch on type ifcxparam::ref, with {width} from base");
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].to_string(), expected);
+    assert_eq!(errors[0].path.as_deref(), Some("#/tables/products"));
 }
 
 /// `lookup` reads the `lookup` columns of an inline table that also holds rows a writer expands;

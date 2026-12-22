@@ -224,8 +224,9 @@ export const UNSEEDED = {
   'release 1.1 or later': ['contextField', 'contextUnbound', 'limitListLength'],
   'raised by a file, a node, a data package or a value given to an instance, not by a definition': [
     'limitFileBytes', 'limitEmbedded', 'limitMesh', 'limitStructure', 'inheritsConflict', 'nullValue', 'typeOverride', 'missingMaterial',
-    'catalogFamily', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'slotCycle', 'sharedOperand', 'meshDifference', 'slotClass', 'slotRequires', 'slotBound', 'childValue', 'portShape', 'portDigest', 'schemaDiffers',
+    'catalogFamily', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'catalogMissing', 'slotCycle', 'sharedOperand', 'meshDifference', 'slotClass', 'slotRequires', 'slotBound', 'childValue', 'portShape', 'portDigest', 'schemaDiffers',
   ],
+  'raised by a definition only through a `use` of another one that has a table with input columns': ['rowNoMatch'],
   'needs a kernel, which this evaluator does not hold': ['kernelBoolean'],
   'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitValueBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth'],
   'no failure of the document': ['unsupported', 'stale', 'checkFailed'],

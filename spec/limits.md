@@ -77,7 +77,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
 | List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
 | Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. A record a boolean holds counts too, each copy again, and so does the union a composed operand stands for ([Counting records](#counting-records)). |
-| Values of shared children | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | For each placement of a shared `use`: the RFC 8785 bytes of the `values` in the child's [`sourceHash`](hashes-records.md#sourcehash) preimage, defaults and nested slot values included. Charged after the bindings and value tests of the `use`, before the child is evaluated and before its values are written (provisional, Annex C item 144). |
+| Values of shared children | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | For each placement of a shared `use`: the RFC 8785 bytes of the `values` in the child's [`sourceHash`](hashes-records.md#sourcehash) preimage, defaults and nested slot values included. Charged after the bindings, value tests and table checks of the `use`, before the child is evaluated and before its values are written (provisional, Annex C item 144). |
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
 
 A table that breaks `limitTable` is split into several data packages
@@ -133,8 +133,8 @@ The per-file rows count as follows:
 
 * **Instances evaluated**: one for each top-level instance when its evaluation starts, even if it
   turns out not evaluable, and one for each generated child at each use site that evaluates it,
-  reused or not, after the bindings and value tests of its `use` and the charge of `limitValueBytes`, and
-  before its own evaluation. A
+  reused or not, after the bindings, value tests and table checks of its `use` and the charge of
+  `limitValueBytes`, and before its own evaluation. A
   shared `use` that `emit: false` hides evaluates its child and counts it, though it places none
   (provisional, Annex C item 126). A flex case counts none, nor do the
   children it generates.

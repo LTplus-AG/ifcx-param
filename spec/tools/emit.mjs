@@ -21,6 +21,9 @@ const pointer = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 // A frame's record form: origin always, [0, 0, 0] when absent (Annex C item 72); axis and
 // refDirection together or not at all; one alone is a load error.
 function frameRecord(at, ev) {
+  if (at.op !== undefined) throw new Error('the reference emitter reads no frame written as an expression');
+  const other = Object.keys(at).find((m) => !['origin', 'axis', 'refDirection'].includes(m));
+  if (other !== undefined) throw new Error(`the reference emitter does not implement a frame with ${other}`);
   const f = { origin: at.origin === undefined ? [0, 0, 0] : ev(at.origin) };
   if ((at.axis === undefined) !== (at.refDirection === undefined)) throw new Error('axis without refDirection');
   if (at.axis !== undefined) { f.axis = ev(at.axis); f.refDirection = ev(at.refDirection); }
@@ -55,7 +58,7 @@ function materialAndPart(op, values, doc) {
     if (values[id] == null && fallback === undefined) throw new Error(`material input ${id} has no value and no default uri`);
     out.material = values[id] ?? { uri: fallback };
     out.part = id; // a bare material input reference names the part; the op's `part` does not apply
-  } else if (op.part !== undefined) out.part = op.part;
+  } else if (op.part !== undefined) throw new Error('a part without a material is a load error');
   return out;
 }
 

@@ -296,7 +296,7 @@ Every record has these members:
 | `path` | the [field path](evaluation.md#field-paths) of the op that emitted it, its pointer naming the op: `#/representations/0/ops/1`, `#/interface/envelopes/functional`, `leaf:left#/representations/0/ops/2` |
 | `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]`, and an `at` gives both `axis` and `refDirection` or neither, one alone being a load error (Annex C item 72). An op or enclosing op without `at` adds no frame. |
 | `material` | on a solid or `mesh` op that has one: its value as stored, `{"ref": "<node path>"}`, or `{"uri": ...}` where V5 gives the default URI |
-| `part` | the part the [partition](#material-partition) assigns: the material input's id when `material` is a bare reference to one, else the op's `part`; absent on a solid with neither, which takes the object's material. A solid with a `part` and no `material`, and a `material` that is not a bare input reference on an op without `part` are load errors (Annex C item 47) |
+| `part` | the part the [partition](#material-partition) assigns: the id of the material input that `material` names, also when the op has a `part`; absent on a solid with neither, which takes the object's material. A solid with a `part` and no `material` is a load error (Annex C item 47), and so is a `material` that is not a bare reference to a material input (provisional, Annex C item 147) |
 
 And by kind:
 
@@ -369,7 +369,10 @@ from a solid with neither `material` nor `part`: a key whose records all lack `p
 `material` edge, so its baked node takes the object's material. A representation whose own
 solids mix split and unsplit is a load error; a mix that arises only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot, is the evaluation error `mixedPartition` at that occurrence (Annex C item 47). `Clearance` is reserved for
 envelopes: in a definition that declares envelopes, a representation entry with that identifier and
-a part whose baked child name collides with an envelope's are load errors (Annex C item 56). A part whose `material` is the default URI, which
+a part whose baked child name collides with an envelope's are load errors (Annex C item 56). A child name
+holds no `/` and names one child, so two entries are load errors at the `targetView`: one whose
+`targetView` holds a `/`, and one whose key is the key of another entry, a dot and an id, the form of a part's
+name, whether or not that entry has such a part (provisional, Annex C item 151). A part whose `material` is the default URI, which
 names no node, gets no `material` edge, and the writer reports it with a diagnostic
 ([H7](#decisions)). The records of one part name one material: a record whose part already
 holds another material, `{ref}` against `{uri}` or two different values, is the evaluation error

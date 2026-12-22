@@ -31,7 +31,7 @@ import * as trig from './trig.mjs';
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotValueErrors, jcs, sha } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -227,7 +227,8 @@ function evalAt(ctx, node, ptr) {
 const fail = (ctx, code, ptr) => { throw new Failure({ kind: 'evaluation', code, path: fp(ctx, ptr) }); };
 const loadError = (ctx, ptr) => { throw new Failure({ kind: 'load', code: 'load', path: fp(ctx, ptr) }); };
 function evalFrame(ctx, at, ptr) {
-  if (!isPlainObject(at) || at.op !== undefined) return evalAt(ctx, at, ptr);
+  // A frame written as one expression is a load error before 1.2 (Annex C item 149).
+  if (!isPlainObject(at) || at.op !== undefined) loadError(ctx, ptr);
   const f = {};
   for (const m of sorted(at)) {
     f[m] = evalAt(ctx, at[m], `${ptr}/${m}`);
@@ -247,13 +248,16 @@ function materialOf(ctx, node, ptr) {
 // A nested slot input's binding, a bare reference to a slot input of the parent, passes the slot
 // value in effect with its holder: the node and key, or `{at}` the `default` that holds it. An
 // unset one is `unsetInput` at `ptr` (value-resolution.md, Slots and nested values).
-function slotOf(ctx, node, ptr, inp) {
+function slotOf(ctx, node, ptr, nd, nestedId) {
   const id = node?.op === 'ref' && node.args.length === 1 && isSlot(own(ctx.doc.inputs, node.args[0]) ?? {}) ? node.args[0] : unsupported('a slot binding that is not a bare slot input reference');
   const v = ctx.values[id];
   if (v === null || v === undefined) fail(ctx, 'unsetInput', ptr);
-  // The carrier checks of a passed value against the nested slot input run in the Rust runner only.
-  if (defOf(v.definition).class !== inp.type.slot.class) unsupported('a passed slot value of another class');
-  return { value: v, holder: holderOf(ctx, id) };
+  // Of the carrier checks against the nested slot input, those of the candidate as a whole run here. The
+  // Rust runner has them all, for a `use` that step 6 does not expand and a `default` too.
+  const code = slotCandidateError(nd, nestedId, defOf(v.definition)); const holder = holderOf(ctx, id);
+  if (code && !holder.attribute) unsupported('a passed slot default that does not fit the nested slot');
+  if (code) throw new NotEvaluable({ kind: 'validation', code, ...holder });
+  return { value: v, holder };
 }
 // The node and key that hold a slot input's value, else `{at}` its `default`.
 const holderOf = (ctx, id) => ctx.holders[id] ?? { at: fp(ctx, `/inputs/${id}/default`) };
@@ -469,7 +473,7 @@ function expandUse(ctx, op, ptr) {
   // A material binding passes the form of the input it names, so a default URI stays `{uri}`.
   for (const k of sorted(op.values)) {
     const p = `${ptr}/values/${k}`; const inp = own(nd.inputs, k);
-    if (inp && isSlot(inp)) ({ value: bound[k], holder: holders[k] } = slotOf(ctx, op.values[k], p, inp));
+    if (inp && isSlot(inp)) ({ value: bound[k], holder: holders[k] } = slotOf(ctx, op.values[k], p, nd, k));
     else bound[k] = inp?.type === 'material' ? materialOf(ctx, op.values[k], p).material : evalAt(ctx, op.values[k], p);
   }
   const vals = {}; const tests = {};
@@ -484,6 +488,8 @@ function expandUse(ctx, op, ptr) {
     const code = testValue(nd.inputs[id], vals[id]);
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
+  // Each inline table of the nested definition; its catalog table has no package, since a `use` pins none.
+  for (const t of inlineTables(nd)) if (comparedInputs(nd, t).length && !matchingRows(nd, t, vals).length) throw new Failure({ kind: 'evaluation', code: 'rowNoMatch', path: `${site}#/tables/${t.name}` });
   ctx.uses[site] = hashValues(nd, vals);
   const recorded = ctx.recorded && (op.shared !== true || ctx.fate === 'drawn');
   const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, recorded, meshes: op.shared === true && recorded ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children } };
@@ -511,8 +517,21 @@ function evaluateRoot(doc, vals, holders, result) {
   result.meshes = [...ctx.meshes].sort();
 }
 
+// The inline tables that hold rows, by name.
+const inlineTables = (doc) => sorted(doc.tables).filter((name) => doc.tables[name].rows).map((name) => ({ name, ...doc.tables[name] }));
+
 // Value resolution of an occurrence (value-resolution.md), then evaluation.
 const refOk = (r) => pinned(r) && Object.keys(r).length === 2;
+// `ifcxparam::catalog` pins a package with both members, or with neither pins none.
+const catalogOk = (v) => isPlainObject(v) && (Object.hasOwn(v, 'package') || Object.hasOwn(v, 'digest') ? PIN.test(v.package) && DIGEST.test(v.digest) : true);
+// The load errors of the package a type node of `doc` pins (evaluation.md, Data packages).
+const catalogLoad = (doc, { package: pin, digest }) => {
+  const pkg = own(packages, pin);
+  if (!pkg) return [{ code: 'unresolved' }];
+  if (lib.digestOf(pkg) !== digest) return [{ code: 'pinMismatch' }];
+  const alone = lib.packageErrors(pkg);
+  return alone.length ? alone : lib.catalogErrors(pkg, doc);
+};
 function runNodes(c) {
   const occ = compose(c.nodes, c.instance);
   const typeEdges = Object.entries(c.nodes[c.instance].inherits || {}).filter(([e]) => e.endsWith('Type'));
@@ -539,9 +558,9 @@ function runNodes(c) {
   const resolvedKey = (k) => [REF, ROW, CAT].includes(k) || k.startsWith(PV) || k.startsWith(PS);
   const keyOf = (id) => (isSlot(doc.inputs[id]) ? PS : PV) + id;
   const diags = [];
-  const bad = new Set(); // JSON [node, attribute, pointer] of each diagnostic: at most one per key and pointer
+  const bad = new Set(); // JSON [node, attribute, pointer or path] of each diagnostic: at most one of each
   const diag = (node, attribute, code, extra = {}) => {
-    const at = JSON.stringify([node, attribute, extra.pointer ?? null]);
+    const at = JSON.stringify([node, attribute, extra.pointer ?? extra.path ?? null]);
     if (!bad.has(at)) { diags.push({ kind: 'validation', code, node, attribute, ...extra }); bad.add(at); }
   };
   const conflicts = occ.conflicts.filter(([, k]) => resolvedKey(k));
@@ -552,18 +571,13 @@ function runNodes(c) {
   // Keys a conflict removed from the type node's composed node: not compared, no missingMaterial.
   const tcRemoved = new Set(tc ? tc.conflicts.map(([, k]) => k) : []);
   // Slot candidates (value-resolution.md, Slots and nested values) of a stored slot value.
-  const slotUses = [];
-  const findUses = (x) => { if (Array.isArray(x)) x.forEach(findUses); else if (isPlainObject(x)) { if (x.op === 'use' && x.slot) slotUses.push(x); Object.values(x).forEach(findUses); } };
-  findUses(doc.representations);
-  const checkSlot = (node, attribute, inp, sv) => {
-    const slot = inp.type.slot; const cand = defOf(sv.definition);
-    if (cand.class !== slot.class) diag(node, attribute, 'slotClass');
-    const req = slot.requires || {};
-    if (Object.entries(req.inputs || {}).some(([r, t]) => !isDeepStrictEqual(own(cand.inputs, r)?.type, t))
-      || (req.ports || []).some((p) => !own(cand.interface?.ports, p))) diag(node, attribute, 'slotRequires');
+  const checkSlot = (node, attribute, sv) => {
+    const id = attribute.slice(PS.length); const cand = defOf(sv.definition);
+    const whole = slotCandidateError(doc, id, cand); const bound = new Set(slotBindings(doc, id).map(([k]) => k));
+    if (whole) diag(node, attribute, whole);
     for (const k of sorted(sv.values)) {
       const cinp = own(cand.inputs, k);
-      if (slotUses.some((u) => u.slot === attribute.slice(PS.length) && Object.hasOwn(u.values || {}, k))) diag(node, attribute, 'slotBound', { pointer: `/values/${k}` });
+      if (bound.has(k)) diag(node, attribute, 'slotBound', { pointer: `/values/${k}` });
       const code = !cinp ? 'undeclaredKey' : storedError(cand, cinp, sv.values[k]);
       if (code) diag(node, attribute, code, { pointer: `/values/${k}` });
     }
@@ -573,7 +587,7 @@ function runNodes(c) {
   const checkKeys = (keys, at, override) => {
     for (const [k, v] of Object.entries(keys)) {
       const holder = at(k);
-      if ((k === ROW && typeof v !== 'string') || (k === CAT && !isPlainObject(v)) || (k === REF && !refOk(v))) { diag(holder, k, 'valueType'); continue; }
+      if ((k === ROW && typeof v !== 'string') || (k === CAT && !catalogOk(v)) || (k === REF && !refOk(v))) { diag(holder, k, 'valueType'); continue; }
       const prefix = [PV, PS].find((x) => k.startsWith(x));
       if (!prefix) continue;
       const inp = own(doc.inputs, k.slice(prefix.length));
@@ -583,18 +597,46 @@ function runNodes(c) {
         const e = storedError(doc, inp, v);
         if (e) diag(holder, k, e);
         else if (override && scopeOf(inp) === 'type') diag(holder, k, 'typeOverride');
-        else if (prefix === PS) checkSlot(holder, k, inp, v);
+        else if (prefix === PS) checkSlot(holder, k, v);
       }
     }
   };
   const tHolder = (k) => tc.holder[k];
+  // The tables whose rows are known here, and the one that holds the type node's row.
+  let tables = inlineTables(doc); let named = null; const open = new Set();
+  const catalogTable = sorted(doc.tables).find((name) => doc.tables[name].catalog);
+  // Checks the values a node resolves to against each table, but for one that compares a key with
+  // another diagnostic, and none of them after a row code. An own value that fails its value test is for step 4.
+  // A table in `open` checks the occurrence in place of the type node.
+  const checkTables = (node, keys, vals) => {
+    if (diags.some((d) => ['rowUnknown', 'rowAmbiguous', 'rowMismatch'].includes(d.code))) return;
+    for (const t of tables) {
+      const by = comparedInputs(doc, t); const first = by.find((id) => Object.hasOwn(keys, PV + id));
+      const onType = node !== c.instance;
+      if (!by.length || (onType ? open.has(t.name) : tc && first === undefined && !open.has(t.name))) continue;
+      if (by.some((id) => testValue(doc.inputs[id], vals[id]) || diags.some((d) => d.attribute === PV + id && d.code !== 'rowNoMatch'))) continue;
+      if (!matchingRows(doc, t, vals).length) diag(node, first === undefined ? REF : PV + first, 'rowNoMatch', { path: `#/tables/${t.name}` });
+    }
+  };
+  if (!tc && catalogTable) diag(c.instance, CAT, 'catalogMissing');
   if (tc) {
     checkKeys(tc.attrs, tHolder, false);
-    // Rows: inline tables only. Row codes name the node that holds the key they report on.
+    // A pinned package that does not load is reported alone, as a slot's candidate is.
+    const catalog = catalogOk(tc.attrs[CAT]) && Object.hasOwn(tc.attrs[CAT], 'package') ? tc.attrs[CAT] : null;
+    const failing = catalog ? catalogLoad(doc, catalog) : [];
+    if (failing.length) return { status: 'notEvaluable', diagnostics: failing.map(({ code, path }) => ({ kind: 'load', code, node: tHolder(CAT), attribute: CAT, ...(path === undefined ? {} : { path }) })) };
+    // The tables a row is looked up in: the package the type node pins, or else the inline tables.
+    // Row codes name the node that holds the key they report on.
+    const products = catalog && { name: catalogTable, ...packages[catalog.package], mustMatchRow: doc.tables[catalogTable].mustMatchRow };
+    const rowTables = products ? [products] : tables;
+    if (products) tables = [...tables, products].sort((a, b) => (a.name < b.name ? -1 : 1));
+    // With a catalog table the row is one of the package, which a type node without a pin leaves open.
+    const unpinned = catalogTable && !products;
+    if (unpinned && !tcRemoved.has(CAT)) diag(tHolder(CAT) ?? typeName, CAT, 'catalogMissing');
     const row = tc.attrs[ROW];
-    if (typeof row === 'string') {
-      if (isPlainObject(tc.attrs[CAT]) && Object.hasOwn(tc.attrs[CAT], 'package')) unsupported('catalog package rows');
-      const holdersOfRow = Object.values(doc.tables || {}).filter((t) => t.rows && Object.hasOwn(t.rows, row));
+    if (typeof row === 'string' && !unpinned) {
+      const holdersOfRow = rowTables.filter((t) => Object.hasOwn(t.rows, row));
+      if (holdersOfRow.length === 1) named = { t: holdersOfRow[0], row };
       if (!holdersOfRow.length) diag(tHolder(ROW), ROW, 'rowUnknown');
       else if (holdersOfRow.length > 1) diag(tHolder(ROW), ROW, 'rowAmbiguous');
       else if (holdersOfRow[0].mustMatchRow === true) {
@@ -614,6 +656,9 @@ function runNodes(c) {
       const code = testValue(doc.inputs[id], tc.attrs[key]);
       if (code) diag(tHolder(key), key, code);
     }
+    const typeValues = Object.fromEntries(Object.keys(doc.inputs).map((id) => [id, own(tc.attrs, PV + id)]));
+    for (const t of tables) if (leavesOpen(doc, t, typeValues)) open.add(t.name);
+    checkTables(typeName, tc.own, Object.fromEntries(Object.entries(doc.inputs).map(([id, inp]) => [id, own(tc.attrs, keyOf(id)) ?? literal(inp, inp.default)])));
   }
   checkKeys(occ.own, () => c.instance, !!tc);
   // An own `ref` that differs from the type node's is an override (V4).
@@ -631,8 +676,15 @@ function runNodes(c) {
     else if (inp.type === 'material') diag(scopeOf(inp) === 'type' && typeName ? typeName : c.instance, key, 'missingMaterial');
     else vals[id] = literal(inp, inp.default);
   }
+  checkTables(c.instance, occ.own, vals);
   if (diags.length) return { status: 'notEvaluable', diagnostics: diags };
-  return evaluateInstance(doc, vals, ownTests, holders);
+  const result = evaluateInstance(doc, vals, ownTests, holders);
+  // The warning on an occurrence whose values make it another row than its type node's.
+  if (named && result.status === 'current') {
+    const rows = matchingRows(doc, named.t, vals);
+    if (!rows.includes(named.row)) result.otherRow = { path: `#/tables/${named.t.name}`, row: rows[0] };
+  }
+  return result;
 }
 // Step 4 value tests of `tested` in id order, then steps 5, 6 and the outputs: the case outcome.
 function evaluateInstance(doc, vals, tested, holders) {
@@ -652,14 +704,13 @@ function evaluateInstance(doc, vals, tested, holders) {
 }
 // Why a flex case's value is no typed literal of its input: a list of {code, pointer?}, the pointer
 // to a member of a slot value's `values`, each a literal of the candidate's input.
-function refusals(doc, inp, lit) {
+function refusals(doc, id, lit) {
+  const inp = doc.inputs[id];
   const code = literalError(doc, inp.type, lit);
   if (code) return [{ code }];
   if (!isSlot(inp)) return [];
   if (storedError(doc, inp, lit)) return [{ code: 'valueType' }];
-  const nd = defOf(lit.definition);
-  if (nd.class !== inp.type.slot.class) unsupported('a flex slot value of another class');
-  return slotValueErrors(nd, lit.values);
+  return slotDefaultErrors(doc, id, defOf(lit.definition), lit);
 }
 // A flex case: no carrier; values over defaults, each tested whatever its scope. No node holds a
 // value, so a diagnostic names its input id as `attribute` alone.
@@ -670,24 +721,25 @@ function runFlex(c) {
     const inp = own(doc.inputs, k);
     if (!inp) return [{ kind: 'validation', code: 'undeclaredKey', attribute: k }];
     if (isSlot(inp)) holders[k] = { attribute: k };
-    return refusals(doc, inp, lit).map((e) => ({ kind: 'validation', attribute: k, ...e }));
+    return refusals(doc, k, lit).map((e) => ({ kind: 'validation', attribute: k, ...e }));
   });
   if (diagnostics.length) return { status: 'notEvaluable', diagnostics };
   for (const [id, inp] of Object.entries(doc.inputs)) vals[id] = literal(inp, Object.hasOwn(c.flex.values, id) ? c.flex.values[id] : inp.default);
   return evaluateInstance(doc, vals, sorted(c.flex.values), holders);
 }
 
-// A slot `default`'s `values` are literals of the candidate's inputs, held to the units of those
-// inputs' own literals (types-numerics.md, Units of an input's literals).
+// A slot `default` passes the carrier checks, which are load checks of its definition: its candidate fits
+// the slot, and its `values` are literals of the candidate's inputs, held to the units of those inputs'
+// own literals (types-numerics.md, Units of an input's literals).
 for (const [pin, doc] of Object.entries(defs)) for (const [id, inp] of Object.entries(doc.inputs)) {
   const candidate = isSlot(inp) && inp.default && own(defs, inp.default.definition);
-  if (candidate && candidate.class === inp.type.slot.class) ok(!refusals(doc, inp, inp.default).length, `${pin} ${id}: the slot default's values are literals of the candidate's inputs`);
+  if (candidate) ok(!refusals(doc, id, inp.default).length, `${pin} ${id}: the slot default passes the carrier checks`);
 }
 
 const ids = new Set();
 // The members a case and its `expect` may have (evaluation.md, Vectors).
 const CASE = { nodes: ['id', 'section', 'note', 'nodes', 'instance', 'expect'], flex: ['id', 'section', 'note', 'definition', 'flex', 'expect'] };
-const EXPECT = { current: ['status', 'values', 'uses', 'checks'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'] };
+const EXPECT = { current: ['status', 'values', 'uses', 'checks', 'otherRow'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'] };
 const REQUIRED = { current: (e) => e.values !== undefined, failed: (e) => isPlainObject(e.diagnostic), notEvaluable: (e) => Array.isArray(e.diagnostics) };
 const DIAG = ['kind', 'code', 'path', 'at', 'check', 'node', 'attribute', 'pointer'];
 const only = (o, allowed) => isPlainObject(o) && Object.keys(o).every((k) => allowed.includes(k));
@@ -713,6 +765,7 @@ for (const c of bundle.cases) {
   if (want.status === 'failed') ok(isDeepStrictEqual(got.diagnostic, want.diagnostic), `${name}: diagnostic ${jcs(got.diagnostic)}`);
   if (want.status === 'current' || want.values !== undefined) ok(isDeepStrictEqual(got.values, want.values), `${name}: values ${jcs(got.values)}`);
   if (want.status === 'current') ok(isDeepStrictEqual(got.uses, want.uses ?? {}), `${name}: uses ${jcs(got.uses)}`);
+  if (want.status === 'current') ok(isDeepStrictEqual(got.otherRow, want.otherRow), `${name}: otherRow ${jcs(got.otherRow ?? null)}`);
   if (want.checks !== undefined) ok(isDeepStrictEqual(got.checks, want.checks), `${name}: checks ${jcs(got.checks)}`);
 }
 

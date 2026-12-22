@@ -133,8 +133,10 @@ stored body is shown with a diagnostic (Annex C item 52).
 | `rowUnknown` | `ifcxparam::row` names no row | [Rows](value-resolution.md#rows) |
 | `rowAmbiguous` | `ifcxparam::row` names a row in more than one table | same |
 | `rowMismatch` | under `mustMatchRow`, a value key that differs from the named row | same |
+| `rowNoMatch` | input values that match no row of a table with `input` columns; an evaluation error for a nested definition (Annex C item 83) | [Tables that check themselves](value-resolution.md#tables-that-check-themselves) |
+| `catalogMissing` | no package pinned under a definition with a catalog table (provisional, Annex C item 154) | same |
 | `slotClass` | a slot candidate of another class | [Slots and nested values](value-resolution.md#slots-and-nested-values) |
-| `slotRequires` | a slot candidate that lacks a required input or port | same |
+| `slotRequires` | a slot candidate that lacks a required input or port, or an enum member that a `use` of the slot can pass | same |
 | `slotBound` | a slot value that sets an input the `use` binds | same |
 | `childValue` | a generated child's stored value that differs from the value its use site resolves | [Generated children](value-resolution.md#generated-children) |
 

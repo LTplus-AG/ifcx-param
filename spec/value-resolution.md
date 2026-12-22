@@ -100,7 +100,8 @@ its members.
 Each value or slot key of the occurrence's own attributes and of the type node's composed node is
 checked against the input it names, in the pinned definition, and reported on the node that holds
 it as an own attribute. A key on a node gets at most one diagnostic in all of value resolution,
-apart from those on a slot value's `values` members ([Slots](#slots-and-nested-values)): the first
+apart from those on a slot value's `values` members ([Slots](#slots-and-nested-values)) and a
+`rowNoMatch` for each table ([Rows](#tables-that-check-themselves)): the first
 that applies of `inheritsConflict`, this table, [Rows](#rows) and the type node's
 [range test](#range-step-and-allowed). In this table the order is:
 
@@ -118,7 +119,8 @@ string; for a material, an object whose one member `ref` is a string; for a slot
 `definition`, a pin `<id>@<version>`, `digest`, a document digest, and optionally `values`, an
 object, and no other member. An `ifcxparam::ref` that is not `{definition, digest}` with a pin and a
 document digest, an `ifcxparam::row` that is not a string, and an `ifcxparam::catalog` that is not an
-object breaks the [core schema](wire-schemas.md#core-schema); value resolution reports it as
+object, or whose `package` and `digest` are neither both absent nor a pin and a document digest,
+breaks the [core schema](wire-schemas.md#core-schema); value resolution reports it as
 `valueType` on that key, on the occurrence's own keys as on the type node's, and with a malformed
 composed `ref` resolves nothing else ([Composition](#composition)). A key left by an input id that a
 later version removed is `undeclaredKey`; value resolution never migrates ([Migrations](#migrations)).
@@ -130,6 +132,15 @@ a load error (the step 2 outcomes and a slot candidate's load errors are load er
 The sketch says an invalid type node and a type-scoped override leave the instance
 [not evaluable](../docs/spec-sketch.md#instance-status); every other one does too, and a reader shows
 the stored body with a diagnostic (Annex C item 52). Value resolution reports all of them, and the instance is not evaluated.
+
+A writer MUST store a string value, a key and a pin in NFC. A reader compares and hashes the text as
+it is stored and never normalises it. A material's `ref` is a node path, so it is written as the file
+writes that path. Input, member and row ids, definition keys and pins are ASCII by their grammars, so
+the rule bears on string values, those in a slot value's `values` included. In a file that breaks it, a
+value looks the same as the one it should equal and is not: the user sees `rowNoMatch` or `rowMismatch`
+for a row that is in the table, `lookupMiss` for a key that is in it, or an `==` that is false with no
+diagnostic at all. Two files that look the same also differ in `inputsHash` and `sourceHash`
+(provisional, Annex C item 156).
 
 ## Range, step and allowed
 
@@ -178,27 +189,68 @@ where the sketch is silent:
 1. **Which table.** The row is found in the catalog package the type node pins in
    `ifcxparam::catalog` (`package`, `digest`) when it pins one, and otherwise in the definition's
    inline tables that have `rows`. A row id found in none of them is `rowUnknown`, one found in more
-than one table is `rowAmbiguous`, both on `ifcxparam::row`.
+than one table is `rowAmbiguous`, both on `ifcxparam::row`. With a pin no inline table is searched,
+   and the package stands for the definition's catalog table, whose `mustMatchRow` holds for it. The
+   package loads first, whether or not the type node names a row ([Data
+   packages](evaluation.md#data-packages); provisional, Annex C item 152).
 2. **`mustMatchRow`.** When the table that holds the row declares `"mustMatchRow": true`, each
    `input` column is compared with the type node's composed value key of the input the column
    names: a cell that is not `null` matches a key whose value equals the cell in SI (a quantity's
    double bit for bit, an enum member's id); a `null` cell matches only an absent key. Each input
    whose key does not match is `rowMismatch`, reported on that value key, or on the type node when
-   the key is absent. A key a conflict removed is not compared. Cells of material and slot inputs
-   give the type node its value and are not compared.
-3. **No row.** A type node without `ifcxparam::row` is compared with nothing, and its values
-   stand, also under `mustMatchRow`.
+   the key is absent. Strings are equal code point by code point, as for
+   [`==`](types-numerics.md#operators) and `lookup`: a cell is in NFC, since its document is, so a
+   stored string that is not equals no cell ([Stored values](#stored-values)). A key a conflict removed
+   is not compared. Cells of material and slot inputs give the type node its value and are not compared.
+3. **No row.** A type node without `ifcxparam::row` is compared with no named row, also under
+   `mustMatchRow`; its values must still be those of [some row](#tables-that-check-themselves).
 
-Occurrences are never compared with a row, since they may override instance-scoped inputs. A
+Occurrences are never compared with the named row, since they may override instance-scoped inputs. A
 `rowUnknown`, `rowAmbiguous` or `rowMismatch` makes the type node invalid, so its occurrences are
 not evaluable.
 
-A table with `input` columns also rejects a combination of input values that matches none of its
-rows: that is a validation error, whether or not the type node names a row (Annex C item 83).
-Rule 3 above concerns the comparison with one named row only; a type node without a row is still
-checked against the table's rows. Its
-code and vectors follow in M1b. Whether the check covers an occurrence's own instance-scoped
-overrides, which rows never see, is open.
+### Tables that check themselves
+
+A table with `input` columns rejects input values that match none of its rows, whether or not the
+type node names one and with or without `mustMatchRow` (Annex C item 83). The rules below are
+provisional but for the first sentence of rule 3, ruled 2026-12-21 (Annex C items 153 to 155 and 157).
+
+1. **What is compared.** The resolved value of each input that has an `input` column, its default
+   included; a material and a slot are not compared, and a table with no other `input` column has
+   nothing to check. A `null` cell stands for the input's default, or for unset when it has none.
+   Values compare as under `mustMatchRow`. Any row may match, not only the named one.
+2. **Which tables.** Each inline table of the definition, by itself, and the catalog table with the rows
+   of the package the type node pins. No other package of the family is read: a row that only another
+   one holds needs a type node that pins it. In a definition with a catalog table, a type node that pins
+   no package is `catalogMissing` on `ifcxparam::catalog`, and its row is not looked up. So is an
+   occurrence without a type node, since only a type node pins a package.
+3. **Which nodes.** An occurrence whose own values match no row is a validation error, and its last valid
+   geometry stays. The type node is checked with the values its composed node gives, those of
+   instance-scoped inputs included. When it leaves *open* an instance-scoped input the table compares,
+   giving no value for it, that table does not check the type node, since an occurrence may still complete a
+   row (item 157). An occurrence is checked, with all the values it resolves to, when it holds an own key of
+   an input the table compares, when its type node leaves one open, or when it has no type node. A type node
+   without an occurrence that leaves one open has no error.
+4. **The diagnostic** is `rowNoMatch`, one for each table and node, with the `path` `#/tables/<name>`.
+   Its `attribute` is the first value key, in input id order, that the node holds itself and the table
+   compares, else `ifcxparam::ref`. When the node inherits a compared value, the message SHOULD name the
+   node that holds it.
+5. **After the other checks.** A table does not check the type node when a key it compares has another
+   diagnostic on the type node, or `inheritsConflict` on the occurrence. It does not check the occurrence
+   when such a key has another diagnostic on either, or when an own value it compares fails its
+   [value test](#range-step-and-allowed), which step 4 reports. No table checks either after `rowUnknown`,
+   `rowAmbiguous` or `rowMismatch`. One mistake then gives one message, and one on the occurrence does not
+   hide one on the type node.
+6. **Another row.** The values an occurrence resolves to may match other rows than the one its type node
+   names, whether it sets one of them itself or takes all from the type node. It is valid, and a reader
+   SHOULD warn, naming the table and the first matching row in name order, since the article number still
+   comes from the type node. The warning has no code.
+7. **Nested definitions.** Each inline table of a definition is checked when step 6 expands a `use` of it,
+   after the value tests of the use and before anything else of the nested definition. The first that
+   matches no row, in name order, is the evaluation error `rowNoMatch` at `#/tables/<name>` under the use
+   site. A nested catalog table is not checked, because a `use` pins no package.
+
+A flex case has no node, so its own values are checked against no table; those of its uses are.
 
 ## Slots and nested values
 
@@ -215,7 +267,7 @@ or one an own key overrides:
 | Code | The slot value |
 |---|---|
 | `slotClass` | names a candidate whose `class` differs from the slot input's `class` |
-| `slotRequires` | names a candidate that lacks an input of `requires.inputs` with that exact type, or a port of `requires.ports` |
+| `slotRequires` | names a candidate that lacks an input of `requires.inputs` with that exact type or a port of `requires.ports`, or whose enum for such an input lacks a member of an enum that a `use` op naming this slot binds to it, any `use` in the definition, in any branch (provisional, Annex C item 150) |
 | `slotBound` | has a `values` member that sets an input which a `use` op naming this slot binds, any `use` in the definition, in any branch |
 | `undeclaredKey`, `valueType`, `enumMember` | has a `values` member that names no input of the candidate, or holds a value that is not that input's stored form |
 
@@ -227,6 +279,9 @@ not on a node; its checks are load checks of the definition that declares it, ou
 At each expanded `use`, the nested inputs resolve by the Use site row of the
 [resolution table](#resolution-table), bindings evaluated in the parent scope, and a nested
 definition's own uses resolve the same way at their use sites.
+
+A nested enum input takes the id of the member its binding gives, a member of an enum of the parent
+([Structure](ops.md#structure)).
 
 A `use` by `ref` may bind a nested slot input. The binding is a bare reference to a slot input
 of the parent, as `"= frame"`; any other binding of a slot input is a load error (`load`) at the

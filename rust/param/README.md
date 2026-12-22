@@ -44,7 +44,12 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   per-instance lookup budget. `Package::load` loads a data package by itself, `Package::check`
   checks it as a catalog package of a definition version, and `Definition::catalog` does both for
   the package a type node pins. The `Catalog` they give finds the rows that match a set of input
-  values without a scan: keep one for a run over a file. Only reads
+  values without a scan. The evaluation of an occurrence reads the package its type node pins for the
+  type node's row, and one that does not load is `NodeFailure::Catalog`. `Definition::evaluate_node_in`
+  takes a `Catalogs`, which keeps each package read for a definition version, as a `FileRun` does;
+  `Definition::evaluate_node_with` reads the package on each call. Input values that are no row of a
+  table with `input` columns are `rowNoMatch`, and `Evaluation::other_row` warns of an occurrence that is
+  another row than its type node names. Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
   placement frames and separate evaluation, including its outputs and nested children, and

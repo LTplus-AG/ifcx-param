@@ -520,8 +520,11 @@ fn op_members_outside_the_subset() {
         unsupported(&op(&rotate).replace("ifcx-param/1.0", "ifcx-param/1.3")),
         "/representations/0/ops/0/at/rotate"
     );
+    // A frame written as one expression is 1.2 (Annex C item 149).
+    let whole = op(&format!(r#""at": {}"#, r("w")));
+    assert_eq!(invalid_at(&whole), "/representations/0/ops/0/at");
     assert_eq!(
-        unsupported(&op(&format!(r#""at": {}"#, r("w")))),
+        unsupported(&whole.replace("ifcx-param/1.0", "ifcx-param/1.2")),
         "/representations/0/ops/0/at"
     );
 }
@@ -559,10 +562,13 @@ fn members_follow_the_schema() {
     };
     assert!(Definition::load(&extrude(&format!(", {label}"))).is_ok());
     assert!(Definition::load(&extrude(&format!(r#", "when": {}"#, lit("true")))).is_ok());
-    assert_eq!(
-        unsupported(&extrude(r#", "emit": true"#)),
-        "/representations/0/ops/0/profile/emit"
-    );
+    // A profile takes no `emit`, whatever its value (Annex C item 148).
+    for emit in ["true", "false"] {
+        assert_eq!(
+            load_errors(&extrude(&format!(r#", "emit": {emit}"#))),
+            ["invalid /representations/0/ops/0/profile/emit"]
+        );
+    }
     let at = |members: &str| extrude(&format!(r#", "at": {{{members}}}"#));
     let axis = |m: &str, z: f64| {
         let [zero, z] = [0.0, z].map(|v| lit(&format!("{v:?}")));
@@ -1368,6 +1374,37 @@ fn load_rulings() {
         ["invalid /representations/1/ops/0"]
     );
     assert!(Definition::load(&entries(r#", "targetView": "PLAN_VIEW""#)).is_ok());
+
+    // A child name holds no `/`, and no view names a part of another (Annex C item 151).
+    let views = |views: &[&str]| {
+        let entry = |v: &&str| {
+            let view = match *v {
+                "" => String::new(),
+                v => format!(r#""targetView": "{v}", "#),
+            };
+            format!(
+                r#"{{"identifier": "Body", {view}"ops": [{}]}}"#,
+                no_mat_op("")
+            )
+        };
+        let entries: Vec<String> = views.iter().map(entry).collect();
+        definition(&format!(r#""representations": [{}]"#, entries.join(", ")))
+    };
+    for loads in [
+        &["a", "a.b.c", "", "a.1", "a.b-c", "a.", "b.a"][..],
+        &["a.b", "a.c", "a.b"],
+    ] {
+        assert!(Definition::load(&views(loads)).is_ok(), "{loads:?}");
+    }
+    assert_eq!(
+        load_errors(&views(&["PLAN/VIEW", "a.b", "a", "a.b.c", "a.b"])),
+        [
+            "invalid /representations/0/targetView",
+            "invalid /representations/1/targetView",
+            "invalid /representations/3/targetView",
+            "invalid /representations/4/targetView"
+        ]
+    );
 
     // Half a frame is a load error at the missing member, on an op and on a port.
     let v = format!(

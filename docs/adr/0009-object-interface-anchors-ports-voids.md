@@ -64,7 +64,9 @@ in v1.0; from v1.1 a `cutOut` envelope becomes a void rather than standing besid
 same identifier and view merge. Identifiers follow IFC: `Body` and `Clearance` (v1.0),
 `FootPrint` and `Annotation` (v1.1), `Axis` (v1.2), as the sketch's
 [Representations](../spec-sketch.md#representations) table gives them. Child names are
-`<identifier>[@<targetView>][.<part>]`, for example `Body.frameMaterial`. The derived record
+`<identifier>[@<targetView>][.<part>]`, for example `Body.frameMaterial`. A
+`targetView` that puts a `/` into one, or that could give the name of another entry's part, is a load
+error (provisional, 2026-12-22, [Annex C](../spec-sketch.md#annex-c-open-items) item 151). The derived record
 and baked children sit on each occurrence, never on the type node; equal bakes share a node
 by content path ([0006](0006-always-baked-geometry.md)).
 

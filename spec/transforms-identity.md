@@ -15,6 +15,10 @@ and `axis` and `refDirection` are each a `list` of three dimensionless numbers (
 dimensionless quantities); any other dimension is a load error. The 2D `at` of a 2D op (1.1) is
 in the sketch's [View cut and authored 2D](../docs/spec-sketch.md#view-cut-and-authored-2d).
 
+A frame may be written as one expression from 1.2, the first release with a value that is a frame
+(`frameAt`). In an earlier document that is a load error at the `at` or `frame`, whatever the
+expression (provisional, Annex C item 149).
+
 **Defaults.** An op without `at` is placed in its parent frame. An `at` with only `origin` keeps the
 parent frame's axes. Every member of a frame is optional (Annex C item 72), but `axis` and `refDirection` come
 together: a frame (an `at`, a port `frame` or a datum `frame` (1.3)) that gives only one of them is a load error.

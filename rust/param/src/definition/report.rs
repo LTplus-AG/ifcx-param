@@ -62,6 +62,18 @@ impl<E> LoadErrors<E> {
     }
 }
 
+impl LoadErrors {
+    /// About how many bytes it takes.
+    pub(super) fn size(&self) -> usize {
+        let text = |e: &LoadError| match e {
+            LoadError::Invalid { path, message, .. } => path.len() + message.len(),
+            LoadError::Unsupported { path, what } => path.len() + what.len(),
+            LoadError::Pending { path } => path.len(),
+        };
+        self.entries.iter().map(|e| 160 + text(e)).sum()
+    }
+}
+
 impl<E> Deref for LoadErrors<E> {
     type Target = [E];
 

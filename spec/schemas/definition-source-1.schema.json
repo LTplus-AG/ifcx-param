@@ -426,7 +426,8 @@
     "opIds": { "type": "array", "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" } },
     "profileOp": {
       "$ref": "#/$defs/op",
-      "properties": { "op": { "enum": ["rectangle", "rectangleHollow", "circle", "circleHollow", "polygon"] } }
+      "description": "A profile op, which takes no emit.",
+      "properties": { "op": { "enum": ["rectangle", "rectangleHollow", "circle", "circleHollow", "polygon"] }, "emit": false }
     },
     "op": {
       "type": "object",
@@ -467,7 +468,7 @@
       ]
     },
     "opCommon": {
-      "description": "Members every op takes.",
+      "description": "Members every op takes, but emit on a profile.",
       "properties": {
         "id": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
         "op": true,
@@ -733,7 +734,7 @@
         "x": { "$ref": "#/$defs/expr" },
         "y": { "$ref": "#/$defs/expr" },
         "z": { "$ref": "#/$defs/expr" },
-        "profile": { "$ref": "#/$defs/op", "properties": { "op": { "const": "circle" } } },
+        "profile": { "$ref": "#/$defs/profileOp", "properties": { "op": { "const": "circle" } } },
         "depth": { "$ref": "#/$defs/expr" }
       },
       "if": { "properties": { "kind": { "const": "cutOut" } } },

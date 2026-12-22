@@ -36,6 +36,16 @@
 //    the `ref` that names it is expected.
 // 8. The errors docs/examples/tools/ports.mjs finds are expected, `portSize` nowhere else, and `load`
 //    at a stated port `domain`, `flow` or `system` or a `keyKind` nowhere else.
+// 9. `load` at a stated `material` is expected exactly where it is not a bare reference to a material
+//    input (Annex C item 147), and at the `emit` of every profile, which the schemas refuse too (item 148).
+//    `load` at the `at` of an op or the `frame` of a port is expected exactly where it is an expression
+//    before 1.2 (item 149).
+// 10. `load` at the binding of a nested enum input is expected exactly where the binding has no enum as
+//    its type or, through `ref`, one with a member that the nested enum lacks (item 150). `slotClass`
+//    and `slotRequires` are expected exactly at each slot `default` whose candidate in `bundle` does not
+//    fit the slot.
+// 11. `load` at a `targetView` is expected exactly where docs/examples/tools/lower.mjs finds a baked child
+//    name with a `/` or that another entry could give too (item 151).
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -48,6 +58,8 @@ import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
+import { childNameErrors } from '../../docs/examples/tools/lower.mjs';
+import { enumBindingError, slotCandidateError } from '../../docs/examples/tools/evaluate.mjs';
 
 const [VECTORS] = process.argv.slice(2);
 if (!VECTORS) { console.error('usage: node tools/check-load.mjs <vectors file>'); process.exit(2); }
@@ -105,6 +117,42 @@ const mistyped = (node, type, doc) => {
 const cableErrors = (doc) => Object.entries(doc?.interface?.ports ?? {}).flatMap(([id, p]) => Object.keys(CABLE)
   .filter((k) => Object.hasOwn(p, k) && (p.domain !== 'CABLE' || mistyped(p[k], CABLE[k], doc)))
   .map((k) => ({ code: 'load', path: `/interface/ports/${id.replace(/~/g, '~0').replace(/\//g, '~1')}/${k}` })));
+const token = (k) => k.replace(/~/g, '~0').replace(/\//g, '~1');
+// Every op at or under `v`, profiles too, as [op, pointer].
+const opsIn = (v, at) => {
+  if (Array.isArray(v)) return v.flatMap((o, i) => opsIn(o, `${at}/${i}`));
+  if (typeof v?.op !== 'string') return [];
+  const cases = v.op === 'switch' ? Object.entries(v.cases ?? {}) : [];
+  return [[v, at], ...['ops', 'body', 'profile'].flatMap((k) => opsIn(v[k], `${at}/${k}`)), ...cases.flatMap(([k, x]) => opsIn(x, `${at}/cases/${token(k)}`))];
+};
+// Those of a definition's representations and envelopes.
+const opsOf = (doc) => [...(doc?.representations ?? []).flatMap((r, i) => opsIn(r.ops, `/representations/${i}/ops`)),
+  ...Object.entries(doc?.interface?.envelopes ?? {}).flatMap(([id, e]) => opsIn(e, `/interface/envelopes/${token(id)}`))];
+// The members of ops that v1.0 has and refuses in this form, by the last token of their pointer.
+const isMaterial = (doc, { op, args }) => op === 'ref' && args.length === 1 && doc.inputs?.[args[0]]?.type === 'material';
+const early = (doc, frame) => frame?.op !== undefined && ['ifcx-param/1.0', 'ifcx-param/1.1'].includes(doc.language);
+const REFUSED = {
+  targetView: (doc) => childNameErrors(doc ?? {}).map((i) => `/representations/${i}/targetView`),
+  material: (doc) => opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)).map(([, at]) => `${at}/material`),
+  emit: (doc) => opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
+  at: (doc) => opsOf(doc).filter(([op]) => early(doc, op.at)).map(([, at]) => `${at}/at`),
+  frame: (doc) => Object.entries(doc?.interface?.ports ?? {}).filter(([, p]) => early(doc, p.frame)).map(([id]) => `/interface/ports/${token(id)}/frame`),
+};
+// The bindings of nested enum inputs, as [pointer, whether it is a load error]: with `ref` to a
+// definition of `documents` both rules hold, with `slot` the type alone, since the candidate is known later.
+const enumBindings = (doc, documents) => opsOf(doc).filter(([op]) => op.op === 'use').flatMap(([op, at]) => Object.entries(op.values ?? {}).flatMap(([id, node]) => {
+  const nested = op.ref ? documents?.[op.ref.definition] : undefined;
+  const type = op.ref ? nested?.inputs?.[id]?.type : doc.inputs?.[op.slot]?.type?.slot?.requires?.inputs?.[id];
+  if (type?.enum === undefined) return [];
+  const error = enumBindingError(doc, node, nested ?? {}, type.enum);
+  return [[`${at}/values/${token(id)}`, error === 'type' || (nested !== undefined && error === 'member')]];
+}));
+// The slot defaults of `doc` whose candidate in `documents` does not fit, as `code path`.
+const unfit = (doc, documents) => Object.entries(doc?.inputs ?? {}).flatMap(([id, { type, default: value }]) => {
+  const candidate = type?.slot && documents?.[value?.definition];
+  const code = candidate && slotCandidateError(doc, id, candidate);
+  return code ? [`${code} #/inputs/${token(id)}/default`] : [];
+});
 const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
 const unpinnedIn = (v, pins, at) => {
@@ -170,12 +218,12 @@ for (const c of bundle.cases) {
   // `at`, the value itself when it is outside its closed set.
   const failed = (e) => e.params.missingProperty ?? (e.instancePath.endsWith('/rows') ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
-  const at = (e) => (e.keyword === 'enum' && CLOSED.test(e.instancePath) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
+  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
   // The schemas refuse the cable fields of a port as a whole, here at the port.
   const cable = cableErrors(c.document).map(({ path }) => path);
   const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
   ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && loadAt(at(e)))),
-    `case ${id}: a document the schemas accept but for an expected missing member, row id, closed set, cable field or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
+    `case ${id}: a document the schemas accept but for an expected missing member, row id, closed set, cable field, profile emit or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
   const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();
@@ -226,6 +274,17 @@ for (const c of bundle.cases) {
   const ports = [...new Set([...portErrors(c.document), ...cableErrors(c.document)].map(({ code, path }) => `${code} #${path}`))].sort();
   const listed = c.expect.filter((d) => d.code === 'portSize' || (d.code === 'load' && (CLOSED.test(d.path.slice(1)) || CABLE_FIELD.test(d.path.slice(1))) && member(c.document, d.path.slice(1)) !== undefined)).map((d) => `${d.code} ${d.path}`).sort();
   ok(isDeepStrictEqual(listed, ports), `case ${id}: the errors of closed sets, cable fields and port sizes are ${JSON.stringify(ports)}`);
+  if (!isPackage(c.document)) {
+    for (const [at, wrong] of enumBindings(c.document, c.bundle)) ok(loadAt(at) === wrong, `case ${id}: load ${wrong ? '' : 'not '}expected at the enum binding ${at}`);
+    const slots = unfit(c.document, c.bundle).sort();
+    ok(isDeepStrictEqual(expected.filter((e) => SLOT_CODES.includes(e.split(' ')[0])), slots), `case ${id}: the slot defaults whose candidate does not fit are ${JSON.stringify(slots)}`);
+  }
+  for (const [name, find] of Object.entries(REFUSED)) {
+    const found = find(c.document).map((p) => `#${p}`).sort();
+    // An input can have such a name, as a map key.
+    const loads = c.expect.filter((d) => d.code === 'load' && d.path.endsWith(`/${name}`) && !/\/values\/[^/]*$|^#\/inputs\//.test(d.path) && member(c.document, d.path.slice(1)) !== undefined);
+    ok(isDeepStrictEqual(loads.map((d) => d.path), found), `case ${id}: load at a ${name} exactly at ${JSON.stringify(found)}`);
+  }
 }
 console.log(`${checks} checks, ${failures} failures, ${bundle.cases.length} cases`);
 process.exit(failures ? 1 : 0);

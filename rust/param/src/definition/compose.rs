@@ -8,14 +8,15 @@
 //! definition, loaded before the document.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::cost::{Bounds, Past};
 use super::nest::Nested;
 use super::{
     coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Fate, Input,
-    LoadError, Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT,
+    LoadError, Loader, Op, OpKind, Scoped, SourceSpan, Target, Work, MAX_REPEAT,
 };
-use crate::expr::{typecheck, Error, ErrorCode, Type};
+use crate::expr::{typecheck, Error, ErrorCode, Node, Type};
 use crate::jcs::Value;
 use crate::schema::listed;
 
@@ -200,6 +201,54 @@ impl Loader<'_> {
         })
     }
 
+    /// The binding `v`, at `at`, of input `id` of `target`, which is of the enum `takes` there. Its
+    /// type is an enum of this definition, and what it passes is a member's id, so every id of that
+    /// enum is one of `takes` (provisional, Annex C item 150). A nested definition is compared here,
+    /// a candidate by its carrier checks ([`super::slot::lacks_member`]).
+    fn enum_binding(
+        &mut self,
+        v: &Value,
+        at: &str,
+        target: &Target,
+        (id, takes): (&str, &str),
+    ) -> Option<Node> {
+        let node = self.typed(Some(v), at, None, true)?;
+        let typed = typecheck(&node, &self.env).ok().flatten();
+        let refused = match typed.map(|t| t.ty) {
+            Some(Type::Enum(own)) => match target {
+                Target::Slot(s) => {
+                    let bound = self.slot_bound.entry(s.clone()).or_default();
+                    bound.entry(id.to_string()).or_default().insert(own);
+                    None
+                }
+                Target::Ref(d) => {
+                    // An enum here that failed to load has reported its error.
+                    let (ids, nested) = (self.enums.get(&own), d.enums.get(takes));
+                    let pair = (own.clone(), Arc::as_ptr(d) as usize, takes.to_string());
+                    let lacks = self
+                        .enum_lacks
+                        .entry(pair)
+                        .or_insert_with(|| ids?.difference(nested?).next().cloned());
+                    lacks
+                        .as_ref()
+                        .map(|m| format!("every member of {own} must be a member of the nested enum {takes}, which lacks {m:?}"))
+                }
+            },
+            _ => Some("not of an enum type, as the nested input is".to_string()),
+        };
+        let Some(message) = refused else {
+            return Some(node);
+        };
+        self.report(LoadError::Invalid {
+            code: "load",
+            path: at.to_string(),
+            message,
+            // The whole text, when the binding is one string.
+            source: SourceSpan::of(at.to_string(), node.span),
+        });
+        None
+    }
+
     /// A `use`: exactly one of `ref` and `slot`, then `values`, each binding typed in this
     /// scope as the nested input it binds: an input of the definition `ref` pins, or one the
     /// slot input `slot` names requires, since its candidate is known only at evaluation.
@@ -263,7 +312,9 @@ impl Loader<'_> {
                     Target::Ref(_) => "the nested definition has",
                     Target::Slot(s) => {
                         let bound = self.slot_bound.entry(s.clone()).or_default();
-                        bound.extend(v.keys().cloned());
+                        for id in v.keys() {
+                            bound.entry(id.clone()).or_default();
+                        }
                         "the slot requires"
                     }
                 };
@@ -278,11 +329,11 @@ impl Loader<'_> {
                         self.report(invalid(&at, format!("{what} no input {id:?}")));
                         continue;
                     };
-                    if let Type::Enum(_) = ty {
-                        self.report(unsupported(&at, "a binding of a nested enum input"));
-                        continue;
-                    }
-                    let Some(node) = self.expr(Some(v), &at, ty) else {
+                    let node = match ty {
+                        Type::Enum(takes) => self.enum_binding(v, &at, target, (id, takes)),
+                        _ => self.expr(Some(v), &at, ty),
+                    };
+                    let Some(node) = node else {
                         continue;
                     };
                     // A nested slot input takes a parent slot input's value, passed whole: typing
