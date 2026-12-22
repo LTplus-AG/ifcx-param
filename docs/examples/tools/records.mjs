@@ -206,15 +206,17 @@ export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages 
   ...(base !== undefined && { base }),
 });
 // Effective bake profile: Body plus each listed identifier the definition declares, sorted.
-// Envelopes declare Clearance.
+// Envelopes declare Clearance. A definition may have no `representations`; a profile without a list of them asks for none.
 export function effectiveProfile(doc, profile) {
-  const declared = new Set(doc.representations.map((r) => r.identifier));
+  const declared = new Set((doc.representations ?? []).map((r) => r.identifier));
   if (Object.keys(doc.interface?.envelopes || {}).length) declared.add('Clearance');
-  const out = { representations: [...new Set(['Body', ...profile.representations.filter((r) => declared.has(r))])].sort() };
+  const out = { representations: [...new Set(['Body', ...(readable(profile) ? profile.representations : []).filter((r) => declared.has(r))])].sort() };
   const readsCut = Object.values(doc.context || {}).some((x) => x.kind === 'viewCut');
   if (readsCut && profile.cutHeight !== undefined) out.cutHeight = profile.cutHeight;
   return out;
 }
+/** Whether a project's bake profile has the list that it needs. */
+export const readable = (profile) => Array.isArray(profile?.representations);
 // bakeProfileDigest of the record of an instance of `doc` in a file whose project node has `profile`, or none
 // (hashes-records.md, Bake profile digest). It needs no evaluator.
 export const bakeProfilePreimage = (doc, profile = { representations: ['Body'] }) => ({ v: 'ifcx-param-profile/1', bakeProfile: effectiveProfile(doc, profile) });

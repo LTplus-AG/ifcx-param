@@ -144,6 +144,7 @@ export function exportFacts(file, schema, left = []) {
       if (!record) return 'it has no derived record';
       if (/^(stale|failed)$/.test(a[`${P}stale`]?.status ?? a[`${P}stale`])) return 'it is marked as stale';
       if (doc && knowsRelease(record.language) && record.inputsHash !== inputsHash(keysOf(o.node), doc)) return 'its values are not those of its derived record';
+      if (o.node.all[`${P}ref`] && knowsRelease(record.language) && record.bakeProfileDigest === undefined) return 'its derived record names no bake profile';
       if (doc && knowsRelease(record.language) && record.bakeProfileDigest !== bakeProfileDigest(doc, project.attributes[`${P}bakeProfile`])) return 'the bake profile is not that of its derived record';
       if (doc && o.type && Object.keys(a).some((key) => key.startsWith(P) && scopeOf(doc, key) === 'type')) return 'it has a value of its type';
       if (o.type && !equal([o.node.all[`${P}ref`], o.type.all[`${P}ref`]])) return 'it pins another definition than its type';

@@ -63,7 +63,7 @@
   profile, so that a reader finds an object baked under another without evaluating it;
   `hash::bake_profile_digest` and `hash::bake_profile_preimage` take the effective profile.
   `conformance` has the new list `bakeProfileDigest`. A file written with 0.5.0 or older holds no such member, so
-  every generated object in it is reported as `recordShape` until it is evaluated again. Evaluate all objects of the
+  every object with a derived record in it is reported as `recordShape` until it is evaluated again. Evaluate all objects of the
   file and write their records anew; inputs and definitions stay as they are.
 - **Breaking:** `emit: false` on a shared `use`, or on an op that holds one, is a load error at the `emit` in a document
   of release 1.0, and `unsupported` in a later one (`spec/ops.md`, A shared use is not hidden; Annex C items 126 and

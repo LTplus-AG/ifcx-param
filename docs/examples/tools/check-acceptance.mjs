@@ -30,7 +30,7 @@ if (option === '--write') writeFileSync(ids, text);
 check(`the IDS is not ${ids}`, readFileSync(ids, 'utf8') === text);
 
 // Exports without a fault. `STATES` are cases with an export error that the facts work out.
-const STATES = ['two edges that supply a pin', 'type with a pin from two base nodes', 'value of the type on an occurrence', 'occurrence with another pin than its type', 'occurrences that cannot be trusted', 'ports whose record has no digest', 'baked mesh with an index outside its points'];
+const STATES = ['profile changed after baking', 'records without the digest of a bake profile', 'bake profile without a list of representations', 'two edges that supply a pin', 'type with a pin from two base nodes', 'value of the type on an occurrence', 'occurrence with another pin than its type', 'occurrences that cannot be trusted', 'ports whose record has no digest', 'baked mesh with an index outside its points'];
 const NOTED = [...STATES, ...CASES.map((c) => c.name).filter((name) => /later release|slash/.test(name))];
 const files = [['catalog-products', original], ['casement-in-wall', read('casement-in-wall')], ...CASES.map((c) => [c.name, applyCase(original, c)])];
 for (const [name, file] of files) {

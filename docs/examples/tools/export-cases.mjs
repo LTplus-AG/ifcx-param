@@ -283,6 +283,22 @@ export const CASES = [
     project.attributes[`${PARAM}bakeProfile`].representations = ['Body', 'Clearance', 'FootPrint'];
     for (const n of file.data) if (n.attributes?.[`${PARAM}derived`]) keepStamp(n);
   } },
+  { name: 'records without the digest of a bake profile', errors: ['its derived record has no bakeProfileDigest (recordShape)'], losses: ['the material COPPER is not written'], has: ["'Basin_2'"], without: ["'Basin_1'", "'Elbow_1'"], edit({ occurrence, record, keepStamp }) {
+    for (const o of [occurrence('Basin_1'), occurrence('Elbow_1')]) { delete record(o).bakeProfileDigest; keepStamp(o); }
+  } },
+  // A plain host of 1.1 has no definition, so its record has no such digest.
+  { name: 'record of a plain host', has: ["'Wall_1'"], edit({ storey, add, place, keepStamp }) {
+    keepStamp(add(storey, 'Wall_1', '0f0f0f0f-0000-5000-8000-000000000009', { ...place('IfcWall'), [`${PARAM}derived`]: { cuts: [], baseKnown: true, evaluator: 'example 1', outputDigest: {} } }));
+  } },
+  // The digest is that of `Body` alone, which an instance of such a definition has under every profile.
+  { name: 'definition without representations', has: ["'Elbow_1'"], edit({ occurrence, define }) {
+    define(occurrence('Elbow_1'), (doc) => { delete doc.representations; });
+  } },
+  // Read as `Body` alone: the elbow has no other representation, and the basins were baked with `Clearance`.
+  { name: 'bake profile without a list of representations', losses: ['its bake profile has no list of representations', 'the material CERAMIC is not written'], errors: ['the instance was baked under another bake profile'], has: ["'Elbow_1'"], without: ["'Basin_1'", "'Basin_2'"], edit({ file, project, keepStamp }) {
+    project.attributes[`${PARAM}bakeProfile`] = { cutHeight: 1 };
+    for (const n of file.data) if (n.attributes?.[`${PARAM}derived`]) keepStamp(n);
+  } },
   { name: 'type that cannot be written', errors: ['an attribute string is over 255', 'its type is not written'], edit({ occurrence, typeOf }) {
     typeOf(occurrence('Basin_1')).attributes[`${PARAM}classification`][0].code = LONG;
   } },
