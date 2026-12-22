@@ -20,7 +20,8 @@ class of models ([04](research/04-catia-mcad-codecad.md)). IFC's `IfcPropertyDep
 `Expression` attribute, but its documentation says the IFC model cannot derive the dependent
 value from it ([IFC 4.3 documentation source](https://github.com/buildingSMART/IFC4.3.x-development/blob/master/docs/schemas/resource/IfcPropertyResource/Entities/IfcPropertyDependencyRelationship.md)).
 ifcx-param proposes a formula language that is not executable code, designed so that two tools
-evaluate it to the same numbers. No conforming evaluator exists yet to show this.
+evaluate it to the same numbers. So far one program does so, the [reference evaluator](../rust/param/README.md), so
+agreement between two is not shown yet.
 
 A manufacturer that supports several authoring tools also maintains each product once per tool.
 This work does not remove that native content (risk 4).
@@ -129,14 +130,14 @@ open; "specified" means normative text under `spec/`, provisional items in Annex
 |---|---|---|
 | Typed, unit-aware inputs | [Unit table](../spec/types-numerics.md#units) specified, decided (Annex C item 100) | Yes, dictionary properties with IFC units |
 | Catalog tables with article rows | Sketched, in the examples | Yes |
-| Evaluation without executable code | [Types, numerics](../spec/types-numerics.md) and [builtins](../spec/builtins.md) specified, provisional; no conforming evaluator | No: JavaScript functions (Part 5), script functions (VDI 3805) |
+| Evaluation without executable code | [Types, numerics](../spec/types-numerics.md) and [builtins](../spec/builtins.md) specified, provisional; one [reference evaluator](../rust/param/README.md) | No: JavaScript functions (Part 5), script functions (VDI 3805) |
 | Geometry operations | v1.0 ops sketched; record schema decided (Annex C item 106) | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
 | Stored mesh beside the parameters | In the examples | Not evidenced |
 | Typed ports | Sketched, in the examples | Yes: media, fastening, control |
 | Clearance envelopes | Sketched, in the examples | Yes, five space types |
 | Carrier | IFCX alpha, in the examples | IFC via the EN 17549-2 subset, not IFCX or JSON |
 | IFC4 types and property sets | Mapping proposed; one scripted export | Partly: proxy types in a project library |
-| Public conformance suite, open implementation | Planned; example scripts only | None found |
+| Public conformance suite, open implementation | [Suite](../npm/README.md#conformance-suite) and [reference evaluator](../rust/param/README.md), both open; no second implementation | None found |
 
 A proposed mapping of the envelope kinds onto three of the five ISO 16757-2 space types is in
 [Envelopes](spec-sketch.md#envelopes) ([public sample](https://cdn.standards.iteh.ai/samples/62080/b0a642c4da6d44a6b634ee6ccc422d4c/ISO-16757-2-2016.pdf)).
@@ -155,8 +156,8 @@ the part 1 revision. Whether to fold this work into an IFCX binding of ISO 16757
 
 ## Conformance
 
-The planned conformance suite would be data: definitions, inputs, expected records, outputs
-and errors, organised by release ([ADR 0013](adr/0013-conformance-and-second-implementation.md)).
+The [conformance suite](../npm/README.md#conformance-suite) is data: definitions, inputs, expected
+records, outputs and errors ([ADR 0013](adr/0013-conformance-and-second-implementation.md)).
 A pass would be reported per release and role, such as "ifcx-param 1.0 catalog evaluator". It is
 self-testing, not buildingSMART certification.
 
@@ -190,8 +191,8 @@ No client or external tool has committed to a pilot, and none has been asked.
 A manufacturer with ETIM MC data in a national feed could show catalog rows as IFCX objects in a
 browser viewer, from one hand-written definition per product family, and get IFC4 types once the
 planned export exists. ISO 16757 and VDI 3805 tooling already serve its building-services
-products. An open-source BIM authoring tool could keep parameters next to stored geometry, but no
-conforming evaluator exists and the planned Rust one may not suit its language.
+products. An open-source BIM authoring tool could keep parameters next to stored geometry, but the
+only evaluator is written in Rust and may not suit its language.
 
 ## Decided technical questions
 

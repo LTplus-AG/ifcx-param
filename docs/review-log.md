@@ -66,7 +66,8 @@ The code and outputs of these runs are not published, and none is an outside rev
 
 ## Not run
 
-- No conforming evaluator or conformance suite exists, so nothing has been checked against one.
+- No second evaluator has run the [conformance suite](../npm/README.md#conformance-suite). Only the
+  [reference evaluator](../rust/param/README.md) has.
 - wasm32: no geometry bake has run there. The reference math library has (the M0 experiment,
   [research note 09](research/09-maths-library-experiment.md), and its tests in CI), and ifc-lite's
   geometry calls ran on fixed cases in

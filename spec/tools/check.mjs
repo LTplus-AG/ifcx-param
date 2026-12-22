@@ -6,7 +6,7 @@
 // 1. The canonical definition schema is current with the source one.
 // 2. Every document in <examples dir>/*.json validates, and so does every one in the other dirs. Every importer
 //    profile in <dir>/profiles validates against the draft schema in its folder `schema`.
-//    No file read here holds a member name twice in one object.
+//    No file read from these directories holds a member name twice in one object.
 // 3. Every source definition there, lowered by the example tool, validates as canonical.
 // 4. The example tools' core schema and projection equal the newest published ones, every key and type,
 //    their unit table agrees with the schema's unit pattern and per-type unit lists, and their closed
