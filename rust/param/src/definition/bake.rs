@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Baking an evaluation through a [`Kernel`] and writing its derived record.
+//! Baking an evaluation by the mesh rules of `spec/ops.md` and writing its derived record.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -15,8 +15,7 @@ use crate::hash::{baked_node_path, output_digest_in_place};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::polygon::Cap;
 use crate::kernel::{
-    spec_mesh, spec_mesh_points, spec_revolve, spec_revolve_points, Kernel, KernelFailure, Mesh,
-    Outline,
+    spec_mesh, spec_mesh_points, spec_revolve, spec_revolve_points, Kernel, Mesh, Outline,
 };
 use crate::math;
 
@@ -40,20 +39,18 @@ pub enum BakeError {
     },
     /// `limitOutput`: the instance's meshes exceed 1,000,000 points or 64 MiB. A limit metered
     /// per instance carries no field path (`spec/evaluation.md`, Diagnostics). Each mesh is
-    /// counted before the next is made. A kernel's mesh that is not the rules' one gives this
-    /// instead of `Rejected` when its points, or a lower bound on its bytes, exceed what is left.
+    /// counted before the next is made.
     LimitOutput,
-    /// The kernel rejected a solid, or gave a mesh other than the one `spec/ops.md` (Solids)
-    /// fixes, points and triangles in their order: an evaluation error of the instance with no
-    /// registry code yet (provisional). Required rectangle and block caps are checked at evaluation.
+    /// The kernel rejected a boolean: `kernelBoolean`, an evaluation error of the instance. No
+    /// boolean is evaluated yet, so bake does not give it.
     Rejected {
-        /// The field path of the record.
+        /// The field path of the boolean's `of`.
         path: String,
-        /// The kernel's reason, or the rule the mesh breaks.
+        /// The kernel's reason.
         reason: String,
     },
-    /// The kernel stopped on a watchdog or work budget: the instance stays pending and nothing
-    /// is baked.
+    /// A per-file limit ([`FileLimits`](super::FileLimits)) or the kernel's work budget stopped
+    /// the bake: the instance stays pending and nothing is baked.
     Pending {
         /// The field path of the record.
         path: String,
@@ -77,7 +74,7 @@ impl fmt::Display for BakeError {
         match self {
             Self::Evaluation { code, path } => write!(f, "{code} at {path}"),
             Self::LimitOutput => f.write_str("limitOutput"),
-            Self::Rejected { path, reason } => write!(f, "{path} did not mesh: {reason}"),
+            Self::Rejected { path, reason } => write!(f, "kernelBoolean at {path}: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
             Self::ChildName { name, reason } => write!(f, "baked child name {name}: {reason}"),
             Self::Internal(what) => write!(f, "internal error: {what}"),
@@ -155,19 +152,22 @@ impl BakeError {
         match self {
             Self::Evaluation { code, .. } => Some(marker("failed", code)),
             Self::LimitOutput => Some(marker("failed", "limitOutput")),
+            Self::Rejected { .. } => Some(marker("failed", "kernelBoolean")),
             _ => None,
         }
     }
 }
 
 impl Evaluation {
-    /// Bakes the records through `kernel`: one child per entry of the material partition, its
-    /// solids concatenated in record order (`spec/ops.md`, Assembly), a supplied mesh placed
-    /// without a kernel call, each point placed through
-    /// the record's frames and rounded to 10^-6 (`spec/ops.md`, Numbers). The kernel is called
-    /// in the canonical order (`spec/evaluation.md`, step 7): the representation entries in the
-    /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
-    /// Shared children follow in use-site order, all under the same output limits.
+    /// Bakes the records: one child per entry of the material partition, its solids concatenated
+    /// in record order (`spec/ops.md`, Assembly). A `block`, `extrude` or `revolve` takes the mesh
+    /// `spec/ops.md` (Solids) fixes and a `mesh` op its supplied one; each point is placed through
+    /// the record's frames and rounded to 10^-6 (Numbers). The order is the canonical one
+    /// (`spec/evaluation.md`, step 7): the representation entries in the definition's order, each
+    /// record in op order, then the envelopes in id order (UTF-16). Shared children follow in
+    /// use-site order, all under the same output limits.
+    ///
+    /// `kernel` is for the boolean records alone. None is evaluated yet, so it is never called.
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
         self.bake_in(kernel, None)
     }
@@ -175,21 +175,17 @@ impl Evaluation {
     /// As [`Evaluation::bake`], each mesh also charged to `file`.
     pub(super) fn bake_in(
         &self,
-        kernel: &mut dyn Kernel,
+        _kernel: &mut dyn Kernel,
         file: Option<&FileMeter>,
     ) -> Result<Bake, BakeError> {
         let mut budget = Budget {
             file,
             ..Budget::default()
         };
-        self.bake_with(kernel, &mut budget)
+        self.bake_with(&mut budget)
     }
 
-    fn bake_with(
-        &self,
-        kernel: &mut dyn Kernel,
-        budget: &mut Budget<'_>,
-    ) -> Result<Bake, BakeError> {
+    fn bake_with(&self, budget: &mut Budget<'_>) -> Result<Bake, BakeError> {
         let records = self.records();
         let slash = members(Some(self.partition()))
             .map(|(name, _)| (name.clone(), "it holds '/'"))
@@ -226,8 +222,7 @@ impl Evaluation {
                 }
             }
         }
-        let mut add =
-            |record: &Value, mesh: &mut Mesh| solid(record, kernel, &self.meshes, mesh, budget);
+        let mut add = |record: &Value, mesh: &mut Mesh| solid(record, &self.meshes, mesh, budget);
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
         let representations = records.get_member("representations");
         for (key, range) in &self.entries {
@@ -264,7 +259,7 @@ impl Evaluation {
         let mut shared = BTreeMap::new();
         for site in &self.child_order {
             let child = &self.shared_children()[site].1;
-            let bake = child.bake_with(kernel, budget).map_err(|mut e| {
+            let bake = child.bake_with(budget).map_err(|mut e| {
                 match &mut e {
                     BakeError::Pending { path }
                     | BakeError::Rejected { path, .. }
@@ -279,7 +274,7 @@ impl Evaluation {
     }
 
     /// Whether [`Evaluation::bake`] would make more points than `limitOutput` allows, placed
-    /// supplied meshes and shared children included, counted from the records without a kernel
+    /// supplied meshes and shared children included, counted from the records without meshing them
     /// and only until the limit is passed. The byte half of the limit needs the meshes.
     pub fn exceeds_output_vertices(&self) -> bool {
         self.vertices(0).is_none()
@@ -375,7 +370,7 @@ impl Evaluation {
 }
 
 /// What one instance has baked so far, against `limitOutput`, and the file it belongs to.
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct Budget<'f> {
     file: Option<&'f FileMeter>,
     bytes: u64,
@@ -398,14 +393,6 @@ impl Budget<'_> {
         self.bytes = self.bytes.saturating_add(bytes);
         within(self.bytes <= LIMIT_BYTES)
     }
-
-    /// Whether a kernel's mesh would still fit: its points, and a lower bound on its bytes, 8
-    /// per point (`[0,0,0],`) and 2 per index (`0,`), since its points need not be finite.
-    fn fits(&self, mesh: &Mesh) -> Result<(), BakeError> {
-        let (points, triangles) = (mesh.points.len(), mesh.triangles.len());
-        let bytes = points as u64 * 8 + triangles as u64 * 6;
-        within(points <= LIMIT_VERTICES - self.vertices && bytes <= LIMIT_BYTES - self.bytes)
-    }
 }
 
 /// `limitOutput` unless `fits`.
@@ -413,75 +400,31 @@ fn within(fits: bool) -> Result<(), BakeError> {
     fits.then_some(()).ok_or(BakeError::LimitOutput)
 }
 
-/// Appends one record's solid to `mesh`: a supplied mesh from `supplied` by its digest, or its
-/// outline through the kernel; then each point placed and rounded, the indices offset by the
-/// points before them.
+/// Appends one record's solid to `mesh`: a supplied mesh from `supplied` by its digest, or the
+/// mesh `spec/ops.md` (Solids) fixes for its outline; then each point placed and rounded, the
+/// indices offset by the points before them.
 fn solid(
     record: &Value,
-    kernel: &mut dyn Kernel,
     supplied: &BTreeMap<String, Arc<Mesh>>,
     mesh: &mut Mesh,
     budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
-    let path = text(record.get_member("path")).to_string();
-    match text(record.get_member("record")) {
-        "mesh" => {
-            let digest = text(record.get_member("digest"));
-            let local = supplied
-                .get(digest)
-                .ok_or_else(|| BakeError::Internal(format!("{path}: a mesh not placed")))?;
-            place(local, record, &path, mesh, budget)
-        }
-        _ => kernel_solid(record, kernel, &path, mesh, budget),
+    let path = text(record.get_member("path"));
+    let bug = |what: &str| BakeError::Internal(format!("{path}: {what}"));
+    if text(record.get_member("record")) == "mesh" {
+        let local = supplied
+            .get(text(record.get_member("digest")))
+            .ok_or_else(|| bug("a mesh not placed"))?;
+        return place(local, record, path, mesh, budget);
     }
-}
-
-/// Appends a block, extrude or revolve record's solid to `mesh`: the rules' mesh, placed and
-/// counted, which the kernel's must equal. A rules' mesh over a limit or with a placed point that
-/// is not finite fails before the kernel runs, so neither that failure nor any count depends on
-/// the kernel.
-fn kernel_solid(
-    record: &Value,
-    kernel: &mut dyn Kernel,
-    path: &str,
-    mesh: &mut Mesh,
-    budget: &mut Budget<'_>,
-) -> Result<(), BakeError> {
-    let rejected = |reason: &str| BakeError::Rejected {
-        path: path.to_string(),
-        reason: reason.to_string(),
-    };
-    let (outline, sweep) = outline(record).ok_or_else(|| {
-        BakeError::Internal(format!("{path}: not a block, extrude or revolve record"))
-    })?;
-    let failed = |f| match f {
-        KernelFailure::Rejected(reason) => rejected(&reason),
-        KernelFailure::Pending => BakeError::Pending {
-            path: path.to_string(),
-        },
-    };
-    // A cap with no ear fails the record whatever the kernel would do.
-    let want = match sweep {
+    let (outline, sweep) =
+        outline(record).ok_or_else(|| bug("not a block, extrude or revolve record"))?;
+    let local = match sweep {
         Sweep::Levels(levels) => spec_mesh(&outline, levels),
         Sweep::Angle(angle) => spec_revolve(&outline, angle),
     }
-    .map_err(failed)?;
-    let before = *budget;
-    place(&want, record, path, mesh, budget)?;
-    let local = match sweep {
-        Sweep::Levels(levels) => kernel.extrude(&outline, levels),
-        Sweep::Angle(angle) => kernel.revolve(&outline, angle),
-    }
-    .map_err(failed)?;
-    // The outputDigest hashes the points and triangles in order, so a kernel that permutes
-    // either would bake another child (`spec/ops.md`, Solids).
-    if local != want {
-        before.fits(&local)?;
-        return Err(rejected(
-            "not the mesh of spec/ops.md, Solids, in its order",
-        ));
-    }
-    Ok(())
+    .ok_or_else(|| bug("an angle or a cap that evaluation rejects"))?;
+    place(&local, record, path, mesh, budget)
 }
 
 /// Appends `local`, a record's mesh in its local frame, to `mesh`: each point placed through the

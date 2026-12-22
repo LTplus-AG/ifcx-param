@@ -35,9 +35,9 @@ examples, Annex B observations about other implementations and Annex C the open 
 | canonical form | A document with expressions as AST nodes, serialised as RFC 8785 bytes. Published and pinned. |
 | lowering | The fixed translation from source form to canonical form ([Lowering](#lowering)). |
 | document digest | SHA-256 of a canonical document's bytes. A pin names a document by `id@version` plus this digest. |
-| procedural record | A geometry record an op emits, which a kernel meshes. |
+| procedural record | A geometry record an op emits, which the bake meshes: by the [mesh rules](../spec/ops.md#meshes), or through a kernel for a boolean. |
 | canonical record | A procedural or derived record serialised as RFC 8785 bytes under the [record schema](../spec/hashes-records.md#procedural-records). |
-| segment-count rule | The rule that fixes how many segments a kernel uses for each curved op ([Tessellation](#tessellation)). |
+| segment-count rule | The rule that fixes how many segments each curved op's mesh has ([Tessellation](#tessellation)). |
 | evaluation digest | SHA-256 of a definition without the metadata listed under [Hashes](../spec/hashes-records.md). |
 | type node | The IFCX node for one product type: class, pin, values, catalog fields. |
 | occurrence | A placed instance that inherits a type node and carries the baked geometry. |
@@ -69,7 +69,7 @@ examples, Annex B observations about other implementations and Annex C the open 
 | loader | The part of a reader or writer that resolves, checks and loads documents ([steps](#steps) 1 to 3). |
 | validator | A tool that checks a file against this sketch's rules and reports what breaks them. |
 | exporter, viewer | A tool that writes IFC from a file ([export mapping](export-ifc4.md)); a reader that displays a file. |
-| kernel | The geometry library that meshes procedural records. |
+| kernel | The geometry library that computes the mesh of a `difference` or `union`. |
 | party, layer | A party is a person or organisation that writes files; a layer is one IFCX file in a composed stack. A party's own layers are those it writes; the writer of an instance's layer is the party whose layer holds its derived record or, when no layer holds one, the party that writes the topmost layer with an opinion on the instance's node. |
 
 # Part 1. ifcx-param v1.0

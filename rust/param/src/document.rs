@@ -140,7 +140,7 @@ impl Document {
         &self.canonical
     }
 
-    /// The loaded definition, for evaluating and baking through a kernel.
+    /// The loaded definition, for evaluating and baking.
     pub fn definition(&self) -> &Definition {
         &self.definition
     }

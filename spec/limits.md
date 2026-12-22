@@ -178,8 +178,8 @@ The bytes counted for a node therefore sum to the bytes of its stored mesh value
 node's other attributes do not count. The first test that fails decides. A mesh that exceeds both
 the per-file vertices and `limitOutput`, in vertices or in bytes, stops the evaluation of the file
 and leaves its instance pending. One that exceeds `limitOutput` alone fails its instance, whose later
-meshes are not counted. A mesh whose points [Solids](ops.md#solids-1) fixes is counted before the
-kernel is called for it, so a kernel failure there changes no count. The mesh of a boolean is counted
+meshes are not counted. A mesh whose points [Solids](ops.md#solids-1) fixes needs no kernel, so no
+kernel failure changes its count. The mesh of a boolean is counted
 when the kernel returns it, and an empty one counts nothing.
 
 ## The static recurrence
