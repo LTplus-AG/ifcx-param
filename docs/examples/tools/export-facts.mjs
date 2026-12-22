@@ -76,7 +76,7 @@ export function exportFacts(file, schema, left = []) {
   };
   const properties = (guid, name, list) => (Object.keys(list).length ? [put(guid, { entity: 'IFCPROPERTYSET', Name: name, properties: list })] : []);
 
-  // The tree: spatial places and occurrences in file order.
+  // The tree: spatial places and occurrences in the order of the tree.
   const project = [...nodes.values()].find((n) => code(n) === 'IfcProject');
   const root = { cls: 'IfcProject', anchor: project.path, guid: id(project.path), node: project, places: [], elements: [] };
   const occurrences = [];

@@ -121,6 +121,20 @@ export const CASES = [
     const building = add(site, 'Building_1', '0f0f0f0f-0000-5000-8000-000000000002', place('IfcBuilding'));
     move('Basin_2', project); move('Basin_3', site); move('Elbow_1', building);
   } },
+  // Level_0 and Building_2 are named first and stand last in `data`.
+  { name: 'first storey by the order of the children', has: [/#(\d+)=IFCBUILDINGSTOREY\('[^']*',\$,'Level_0',[^]*=IFCRELCONTAINEDINSPATIALSTRUCTURE\([^;]*,\(#\d+\),#\1\);/], edit({ project, move, add, place }) {
+    add(project, 'Level_0', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcBuildingStorey'));
+    const { Level_1, Level_0, ...rest } = project.children; project.children = { Level_0, Level_1, ...rest }; move('Basin_2', project);
+  } },
+  // `10` before `11`, and both before `-1`, whose name is not digits only.
+  { name: 'first building by the order of the children', has: [/#(\d+)=IFCBUILDINGSTOREY\('[^']*',\$,'10',[^]*=IFCRELCONTAINEDINSPATIALSTRUCTURE\([^;]*,\(#\d+\),#\1\);/], edit({ project, move, add, place }) {
+    const site = add(project, 'Site_1', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcSite'));
+    add(site, 'Building_1', '0f0f0f0f-0000-5000-8000-000000000002', place('IfcBuilding'));
+    const second = add(site, 'Building_2', '0f0f0f0f-0000-5000-8000-000000000003', place('IfcBuilding'));
+    const { Building_1, Building_2 } = site.children; site.children = { Building_2, Building_1 };
+    for (const [i, name] of ['-1', '11', '10'].entries()) add(second, name, `0f0f0f0f-0000-5000-8000-00000000000${i + 4}`, place('IfcBuildingStorey'));
+    move('Basin_2', project);
+  } },
   { name: 'every level with a placement', edit({ project, storey, add, place, at }) {
     delete project.children.Level_1; storey.attributes['usd::xformop'] = at(0, 0, 3.2);
     const site = add(project, 'Site_1', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcSite'));
