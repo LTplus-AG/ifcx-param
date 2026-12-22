@@ -230,7 +230,7 @@ fn a_derived_lookup_charges_the_file_on_first_read() {
 }
 
 /// An instance that fails keeps its charges, and one that is not evaluable counts as evaluated
-/// and charges no cost (both provisional, `spec/limits.md`).
+/// and charges no cost (both in `spec/limits.md`).
 #[test]
 fn a_failed_instance_keeps_its_charges() {
     let (good, bad) = (one(""), one(&check(&format!("{LOOKUP} == 2"))));

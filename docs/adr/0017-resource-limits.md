@@ -8,8 +8,8 @@ decision-makers: Louis Trümpler
 
 **Release:** v1.0. Expression and structure limits are written in
 [spec/limits.md](../../spec/limits.md) (M0 deliverable 12), with the measured
-[op weights](../../spec/limits.md#op-weights) and provisional
-[watchdog values](../../spec/limits.md#watchdogs-and-per-file-limits).
+[op weights](../../spec/limits.md#op-weights) and the [watchdog
+values](../../spec/limits.md#watchdogs-and-per-file-limits).
 
 ## Context and Problem Statement
 
@@ -32,7 +32,7 @@ input.
 
 Chosen option: "normative profile", in two kinds. The table, with each limit's counting rule, is
 in [Expression and structure limits](../../spec/limits.md#the-table). Each deterministic limit has an
-error code in the [registry](../../spec/error-codes.md#resource-limits). The numbers are provisional
+error code in the [registry](../../spec/error-codes.md#resource-limits). v1.0 is released with these numbers,
 and boundary vectors cover the limits whose cases fit in a vector file
 ([Vectors](../../spec/limits.md#vectors)).
 
@@ -58,7 +58,7 @@ and boundary vectors cover the limits whose cases fit in a vector file
   limit interrupts gives no result (item 64).
   Amended 2026-12-18 (maintainer): a reused placement also charges the per-instance limits
   (`limitLookup`, `limitRecords`, `limitOutput`) at every use site, so reuse is never visible in a
-  result (item 64). Provisional, 2026-12-22: so do `limitFrames`, `limitRecordText` and
+  result (item 64). Decided 2026-12-22 (maintainer): so do `limitFrames`, `limitRecordText` and
   `limitValueBytes`, added since (items 144 and 158 to 160).
 * Clarified 2026-12-11 (maintainer). Per-instance limits sum over the top-level instance
   and all expanded uses, including shared children. File-wide accounting belongs to whole-file
@@ -67,18 +67,17 @@ and boundary vectors cover the limits whose cases fit in a vector file
   limits and are not conformance-tested: a per-instance watchdog that fires leaves the instance
   **pending**, never failed. The per-file wall time stops evaluation like a per-file limit.
 
-All numbers are provisional. Expression and structure limits have counting rules and provisional
-numbers from M0 and are calibrated on real content before they freeze. The op weights are measured.
-`difference` and `union` weigh 1, for the evaluator's own part; no weight counts the kernel's work,
-which the kernel-steps watchdog and `limitOutput` bound. The
+Amended 2026-12-22 (maintainer): v1.0 is released with the numbers as they are. A later release can raise a
+limit or lower an op weight, and never does the reverse. The numbers are chosen and not calibrated on real
+content; the op weights are measured. `difference` and `union` weigh 1, for the evaluator's own part; no weight
+counts the kernel's work, which the kernel-steps watchdog and `limitOutput` bound. The
 [watchdog values](../../spec/limits.md#watchdogs-and-per-file-limits) are placeholders.
 M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
 names in one unit string, the magnitude of a dimension exponent, and a `repeat`'s `max`
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114). Amended 2026-12-07
 (maintainer): those four limits and the M0 table rows are decided as
 [Limits](../../spec/limits.md#decisions) states (`limitDigits` stays 400; items 111 to 115);
-per-op cost weights are calibrated from the kernel bench in M1a and stay provisional until v1.0
-(item 22). Provisional, 2026-12-22, for the maintainer to rule: the
+per-op cost weights are calibrated in M1a (item 22). Decided 2026-12-22 (maintainer): the
 [op weights](../../spec/limits.md#op-weights) are counted in wasm instructions, which a second run
 repeats exactly, and not timed, so a shared machine can measure them
 ([research note 13](../research/13-op-cost-weights.md)).
@@ -91,7 +90,7 @@ the total, each path at most 4,096 characters
 that copies a name was tried and dropped: every new copy needed its own charge. The memory
 [watchdog](../../spec/limits.md#watchdogs-and-per-file-limits) covers what the limits leave open.
 
-Provisional, 2026-12-22, for the maintainer to rule: booleans nest at most 256 deep
+Decided 2026-12-22 (maintainer): booleans nest at most 256 deep
 (`limitBooleanDepth`, item 127), `limitRecords` counts every record a boolean holds, each copy
 before it is made (item 125), and `limitOutput` counts the operands' meshes and every result the
 kernel returns (item 133). The reference evaluator can hold about three times what `limitOutput` counts
@@ -99,7 +98,7 @@ at once: a result, the baked mesh it is copied to and the old buffer while that 
 about 400 MB of triangles and 72 MB of points, without the kernel's own memory, which the memory
 watchdog has to cover.
 
-Provisional, 2026-12-22, for the maintainer to rule (item 141): the work an instance causes is bounded
+Decided 2026-12-22 (maintainer, item 141): the work an instance causes is bounded
 before it is done. Three bounds do that.
 
 * `limitSlotBytes` bounds the slots by path in the body keys of an instance. It counts bytes and not
@@ -122,19 +121,19 @@ packages of its definition, and the members of its slot value. `limitCost` count
 placement and for any other (item 142). It does not count how long they are: `limitValueBytes` does, where
 a shared placement writes them.
 
-Provisional, 2026-12-22, for the maintainer to rule (item 144): `limitValueBytes` bounds the values of
+Decided 2026-12-22 (maintainer, item 144): `limitValueBytes` bounds the values of
 shared children. Each placement writes and hashes them, so their length is work and storage.
 `limitCost` cannot charge for it, since it is counted before a string has a length. So the bytes are
 added up while the instance evaluates, each placement before its values are written. 1,000 placements
 with 1 KB of values each take 1 MB. A file may count 100 times the instance limit over all its instances
 and flex cases, 1,677,721,600 bytes, as it may 100 times `limitCost` and `limitLookup`.
 
-Provisional, 2026-12-22, for the maintainer to rule (item 145): `limitString` bounds the node path or URI
+Decided 2026-12-22 (maintainer, item 145): `limitString` bounds the node path or URI
 of a material as it bounds any string an expression reads, since each procedural record holds a copy.
 A record's other strings are bounded already: `part` and the names in `path` by `limitName`, a mesh
 `digest` by its form. How deep a `path` goes, and the copies together, are what `limitRecordText` bounds.
 
-Provisional, 2026-12-22, for the maintainer to rule (item 158): `limitFrames` bounds the frames that place
+Decided 2026-12-22 (maintainer, item 158): `limitFrames` bounds the frames that place
 records and shared children, so that the work an instance causes is bounded before it is done.
 
 * 64 frames on one record or placed shared child bound what step 7 does for each vertex. The definitions in
@@ -146,7 +145,7 @@ A file needs no number of its own, as it does for the values of shared children.
 `at` evaluates, and Cost counts the op and its expressions. A vertex passes at most 64 frames, and the
 vertices baked are bounded. A run over a file need not write the record form.
 
-Provisional, 2026-12-22, for the maintainer to rule (item 159): `limitRecordText` bounds the text on the
+Decided 2026-12-22 (maintainer, item 159): `limitRecordText` bounds the text on the
 records of an instance, the values of `path`, `material` and `part`, to 32 MiB, so that the work an instance
 causes is bounded before it is done. `limitRecords` counts records, not how long their strings are. The
 records in the vectors of `records.json` have about 50 bytes of it each. At 100,000 records the
@@ -157,7 +156,7 @@ A file needs no number of its own. Cost bounds the ops that make records, per in
 copying the text of an instance at the limit is work of the order that the Cost of such an instance stands
 for. Records can be dropped after each instance, and a run over a file need not write the record form.
 
-Provisional, 2026-12-22, for the maintainer to rule (item 160): `limitValueBytes` also counts the keys of
+Decided 2026-12-22 (maintainer, item 160): `limitValueBytes` also counts the keys of
 `uses` and `packages`. The preimage holds each as text, and a key is as long as the use sites and repeat keys
 above it. The values of shared children are charged for the same reason and at the same point, so the
 keys draw on the same number, per instance and per file. A real use site has some tens of bytes, so the 4,096
@@ -182,8 +181,7 @@ mesh validity is not a limit and is stated under [Hashes](../../spec/hashes-reco
 
 A catalog larger than the table limits is split into several data
 packages for the same definition, each under the limits. The splitting rule is in the
-[spec sketch](../spec-sketch.md#tables-and-data-packages); its thresholds are provisional
-like the rest of the profile.
+[spec sketch](../spec-sketch.md#tables-and-data-packages); its thresholds are those of the table.
 
 ### Consequences
 

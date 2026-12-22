@@ -17,7 +17,7 @@ in the sketch's [View cut and authored 2D](../docs/spec-sketch.md#view-cut-and-a
 
 A frame may be written as one expression from 1.2, the first release with a value that is a frame
 (`frameAt`). In an earlier document that is a load error at the `at` or `frame`, whatever the
-expression (provisional, Annex C item 149).
+expression (Annex C item 149).
 
 **Defaults.** An op without `at` is placed in its parent frame. An `at` with only `origin` keeps the
 parent frame's axes. Every member of a frame is optional (Annex C item 72), but `axis` and `refDirection` come
@@ -47,8 +47,8 @@ The bound is there because `sin` and `cos` round. It accepts:
 Two angles that are each computed, such as `3 * (3 * 638.2 deg)` and `5 * (9 * 129.64 deg)`, can round
 further apart than the bound allows, though they are 90 deg apart on paper. The
 [research note](../docs/research/12-frame-axis-bound.md) derives these figures and measures them.
-A frame's own axes are tested, never a composed frame's. The bound is provisional: the
-maintainer has yet to rule (Annex C item 35).
+A frame's own axes are tested, never a composed frame's. The maintainer decided the bound on 2026-12-22 (Annex C
+item 35).
 
 **Axes.** With |v| as above, v̂ is (v0 / |v|, v1 / |v|, v2 / |v|).
 Local z is ẑ = â, local x is x̂ = r̂, and local y is

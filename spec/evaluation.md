@@ -26,7 +26,7 @@ and in `use` bindings within a document, and a cycle between definitions through
 errors; a cycle that closes through a slot value is `slotCycle` in step 4. A cycle of op references
 is one error, at the `of` that closes it: the walk takes an entry's ops in document order and goes
 from each op to those it holds, then to those its `of` names, and the error is at the last `of` on
-the way when it returns to an op of the way (provisional, Annex C item 130). In v1.0 no cycle can
+the way when it returns to an op of the way (Annex C item 130). In v1.0 no cycle can
 close through `values`: a binding is an expression in the parent scope, a name there resolves to a
 parent input, derived value, table, `handedness` or `repeat` index ([rule 5](grammar-and-lowering.md#lowering)),
 and no expression in a parent reads a value of a nested definition. So every binding edge runs from
@@ -69,13 +69,12 @@ in parallel. Three rules fix what it observes:
    charges in this order: `limitUseDepth`, `limitUseCount`, `limitSlotBytes`, `limitCost`,
    `limitBooleanDepth` ([registry](error-codes.md#resource-limits)). An instance whose slot values give
    more [nodes](limits.md#nodes-in-step-4) than `limitUseCount`, or nodes that hold more than
-   `limitNodeOps`, fails with that code before all of these (provisional, Annex C item 141).
+   `limitNodeOps`, fails with that code before all of these (Annex C item 141).
 2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
    fails when its expression is false or raises an error; an error gives it severity `error`. The
    first check in id order that fails with severity `error` is the failure; a `limitLookup`,
    `limitListBytes` or `limitValueBytes` that reaches it is the failure in its place
-   ([Diagnostics](#diagnostics); `limitValueBytes` provisional, Annex C item 160).
-   A failed `warning` check is a lint warning.
+   ([Diagnostics](#diagnostics); `limitValueBytes`: Annex C item 160). A failed `warning` check is a lint warning.
 3. **Step 6, geometry.** The representation entries whose identifier the effective profile lists,
    in the order of `representations`; an entry's `when` first, then its ops in list order. Entries
    with one identifier and view share a record-set key ([Record set](hashes-records.md#procedural-records)), and
@@ -84,13 +83,13 @@ in parallel. Three rules fix what it observes:
    members have evaluated, so an error in any of them comes first
    ([Material partition](hashes-records.md#material-partition)). An op that an `of` names is evaluated
    where it stands in the list, whatever becomes of its boolean, and a boolean's `partMaterial` is
-   tested where the boolean stands (provisional, Annex C item 129). Within an op, `when` first;
+   tested where the boolean stands (Annex C item 129). Within an op, `when` first;
    then
    * `repeat`: `at`, then `count`; then for each index from 0, its `key`, then its `body`. The
      `at` is evaluated even when `count` is 0 ([E4](#decisions));
    * `switch`: `at`, then `on`, then the case it selects. The `at` is evaluated even when no case
      is selected ([E4](#decisions));
-   * `use`: `at`, then for a shared `use` in an operand `sharedOperand` (provisional, Annex C
+   * `use`: `at`, then for a shared `use` in an operand `sharedOperand` (Annex C
      item 128), then for a slot `use` its slot, read at the `slot` member (an unset slot is
      `unsetInput`), then each binding of `values` in input id order, then the value tests of the
      nested inputs in input id order, then the [tables](value-resolution.md#tables-that-check-themselves)
@@ -132,7 +131,7 @@ in parallel. Three rules fix what it observes:
    that holds it, before any kernel work of the instance. Then, per representation in the same
    order, each boolean the kernel performs and each mesh coordinate that is not finite, in op order.
    A boolean meshes all its operands in `of` order, an inner boolean with its kernel call included,
-   and then makes its own call (provisional, Annex C item 132). Mesh the parent first, then its
+   and then makes its own call (Annex C item 132). Mesh the parent first, then its
    shared children in the order their use sites were evaluated. Apply this order recursively to each
    child (Annex C item 53). Each mesh is counted against `limitOutput` before the next is made
    ([Counting a mesh](limits.md#counting-a-mesh)).
@@ -200,22 +199,22 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a check that is false | a [registry](error-codes.md) code |
-| `path` | an evaluation error, one that reached the failed check included (provisional, Annex C item 185), other than a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`), except that `kernelBoolean` on the `union` that an op named by an `of` stands for ([Procedural records](hashes-records.md#procedural-records), Annex C item 124) is at that op itself, which has no `of` (provisional, Annex C item 132); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
+| `path` | an evaluation error, one that reached the failed check included (Annex C item 185), other than a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`), except that `kernelBoolean` on the `union` that an op named by an `of` stands for ([Procedural records](hashes-records.md#procedural-records), Annex C item 124) is at that op itself, which has no `of` (Annex C item 132); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
-| `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; provisional, Annex C item 135) | the node's path and the key |
-| `pointer` | a diagnostic on a member of a slot value's `values`; `catalogField` on `ifcxparam::catalog`, whose member may be missing (provisional, Annex C item 175); `portShape` and `portDigest` (provisional, Annex C item 146) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
+| `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; Annex C item 135) | the node's path and the key |
+| `pointer` | a diagnostic on a member of a slot value's `values`; `catalogField` on `ifcxparam::catalog`, whose member may be missing (Annex C item 175); `portShape` and `portDigest` (Annex C item 146) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitFrames`, `limitRecordText`, `limitValueBytes`, `limitOutput`)
 carries `kind` and `code`. On a type node only `limitLookup` and `limitListBytes` meter, over the
 whole expansion, and the limit is a validation error that also carries `node`. A `limitLookup`,
 `limitListBytes` or `limitValueBytes` that reaches the failing check is reported in its place ([Canonical
-order](#canonical-order) items 2 and 3) ([E1](#decisions); `limitValueBytes` provisional, Annex C item 160).
-A [file vector](limits.md#file-vectors) holds `limitValueBytes` in a check of a nested definition; no vector
-holds another yet. A failed check that no such limit replaces carries `kind` `evaluation` and `check`. A check that is
-false carries nothing else. One that an evaluation error reached, such as `divisionByZero`, also carries the `code`, `path`
-and `at` that error has by the rows above, so `code` beside `check` tells a check that cannot be
-computed from one that is false (provisional, Annex C item 185). A validation error of the file, such as an intake limit,
+order](#canonical-order) items 2 and 3) ([E1](#decisions); `limitValueBytes`: Annex C item 160). A [file
+vector](limits.md#file-vectors) holds `limitValueBytes` in a check of a nested definition; no vector holds
+another yet. A failed check that no such limit replaces carries `kind` `evaluation` and `check`. A check that is
+false carries nothing else. One that an evaluation error reached, such as `divisionByZero`, also carries the
+`code`, `path` and `at` that error has by the rows above, so `code` beside `check` tells a check that cannot be
+computed from one that is false (Annex C item 185). A validation error of the file, such as an intake limit,
 carries `kind` and `code` alone, except that `schemaDiffers` also carries `attribute`, the key whose
 descriptor differs; no node holds it. A validation error found by evaluating a type node, other than a
 limit metered per instance, also carries `node` and `attribute`, the attribute being the value key,
@@ -232,7 +231,7 @@ A charge names no key when the slot values the instance gives, times the ops tha
 are more than 1,000,000, which bounds the work of finding the key. Each slot value
 of a slot key counts, and each slot value nested in the `values` of one, at any depth; a `default` does
 not. The diagnostic then carries `kind` and `code`
-alone, as where no key or several qualify (provisional, Annex C item 141). `slotCycle` keeps its key,
+alone, as where no key or several qualify (Annex C item 141). `slotCycle` keeps its key,
 which the cycle itself gives.
 
 ### Load report
@@ -279,16 +278,16 @@ whose bytes are not its canonical form is reported alone too, at `#`, and so is 
 ### Data packages
 
 A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in two steps, since its
-`for` names a definition id without a version (provisional, Annex C item 136):
+`for` names a definition id without a version (Annex C item 136):
 
 1. **By itself.** Its bytes are canonical, every string and member name is in NFC, and it passes the
    wire schema and the
    [limits](limits.md#the-table) `limitJsonDepth`, `limitName` and `limitTable`. `keys` names
    `lookup` columns, and no two rows have one key tuple. No single-valued role has two columns, those of
    the product and of each accessory counted apart, and no two `property` columns name one property, and
-   none a key that the [wire schema](wire-schemas.md) keeps for the writer (provisional, Annex C item 170).
+   none a key that the [wire schema](wire-schemas.md) keeps for the writer (Annex C item 170).
    A column's `accessory` names one of `accessories`, and each of
-   those has an `article` column (provisional, Annex C item 172). Each row id follows the
+   those has an `article` column (Annex C item 172). Each row id follows the
    [id grammar](wire-schemas.md#unknown-members).
    Each cell names a column and fits its role: a `lookup` or `property` cell is a literal of the
    column's type, and the metadata cells follow the
@@ -299,7 +298,7 @@ A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in t
    package family of the definition's catalog table, else the code is `catalogFamily`. Its `language`
    is no later than the definition's. Each `input` column names an input, and each accessory's
    `input` a boolean, type-scoped one. A row whose cell sets that input to `true` gives the accessory an article
-   number: `null` is `load` at the article cell (provisional, Annex C item 173). No `property` column names a property of the definition's `properties`. An `{"enum"}` column type names an enum of the definition, and
+   number: `null` is `load` at the article cell (Annex C item 173). No `property` column names a property of the definition's `properties`. An `{"enum"}` column type names an enum of the definition, and
    its cells members of it. Each cell of an `input` column is `null`
    or left out, for an input without a default only, or a literal of its input's
    type, in a unit the type [lists](types-numerics.md#units-of-an-inputs-literals), and passes the
@@ -315,7 +314,7 @@ is `#` and a pointer into the package, such as `#/rows/B600/width`; the
 carries that `node` and the `attribute` `ifcxparam::catalog`. A package that does not resolve
 (`unresolved`), or is not the one the pin and digest name (`pinMismatch`), has no `path`. The
 occurrences of that type node are not evaluable, and these errors alone are reported, as for a slot's
-candidate (provisional, Annex C item 152). A pinned
+candidate (Annex C item 152). A pinned
 lookup package is part of the load of the definition that pins it, whose table is the path of a
 package that does not resolve or parse, breaks its schema, holds a string or member name not in NFC,
 is no lookup package for that definition or has a later `language` than it; a cell keeps its place below the table, as

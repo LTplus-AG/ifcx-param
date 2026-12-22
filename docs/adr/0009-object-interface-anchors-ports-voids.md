@@ -52,7 +52,7 @@ baked-only instance against its definition is an M1b specification item.
 Amended 2026-12-07 (maintainer), all specified in M1b unless noted
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 10, 42, 44, 68, 70, 78, 81, 82):
 a baked-only reader checks port shapes and that the derived record's
-[`portsDigest`](../../spec/hashes-records.md#port-digest) is the digest of its ports (provisional, item 146); port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take [closed value sets](../spec-sketch.md#closed-sets-of-a-port), another value being
+[`portsDigest`](../../spec/hashes-records.md#port-digest) is the digest of its ports (item 146); port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take [closed value sets](../spec-sketch.md#closed-sets-of-a-port), another value being
 a load error; `etim-mc` is the only `frameConvention` in v1.0, another value a load error; cable
 fields align with ETIM, `voltage` is nominal with an AC or DC field, `voltageType`, and `phases` is 1 to 3; a
 port gains an optional `height`, `size` being the width when it is set, and a `height` without a
@@ -60,10 +60,10 @@ port gains an optional `height`, `size` being the width when it is set, and a `h
 ISO 16757-2 clause 5.3 definitions, the overall space is derived on export and no kind is added
 in v1.0; from v1.1 a `cutOut` envelope becomes a void rather than standing beside one (M2).
 An optional member of a port, and a property, may be `{expr, when}`, so a definition can leave it out for the
-products that do not state it (provisional, item 165).
+products that do not state it (item 165).
 The nominal `voltage` is stated by the maker and never the middle of a range. A port direction that the source
 does not give is the choice of the definition's author, and under `etim-mc` the origin is the one that the drawing of
-the class labels (provisional, item 181).
+the class labels (item 181).
 
 `representations` is a list of `{identifier, targetView?, when?, ops}`; entries with the
 same identifier and view merge. Identifiers follow IFC: `Body` and `Clearance` (v1.0),
@@ -71,7 +71,7 @@ same identifier and view merge. Identifiers follow IFC: `Body` and `Clearance` (
 [Representations](../spec-sketch.md#representations) table gives them. Child names are
 `<identifier>[@<targetView>][.<part>]`, for example `Body.frameMaterial`. A
 `targetView` that puts a `/` into one, or that could give the name of another entry's part, is a load
-error (provisional, 2026-12-22, [Annex C](../spec-sketch.md#annex-c-open-items) item 151). The derived record
+error ([Annex C](../spec-sketch.md#annex-c-open-items) item 151). The derived record
 and baked children sit on each occurrence, never on the type node; equal bakes share a node
 by content path ([0006](0006-always-baked-geometry.md)).
 

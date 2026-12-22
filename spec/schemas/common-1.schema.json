@@ -231,7 +231,7 @@
       }
     },
     "column": {
-      "description": "A table or package column. Its shape is provisional (Annex C item 43).",
+      "description": "A table or package column. Its shape is decided (Annex C item 43).",
       "type": "object",
       "required": ["role"],
       "additionalProperties": false,
@@ -336,7 +336,7 @@
       ]
     },
     "sourceExpr": {
-      "description": "A source-form expression position: expression text (a string starting with =), a typed literal, a list of either, or an AST node (provisional, Annex C item 73).",
+      "description": "A source-form expression position: expression text (a string starting with =), a typed literal, a list of either, or an AST node (Annex C item 73).",
       "anyOf": [
         { "type": "string" },
         { "type": "number" },

@@ -964,7 +964,7 @@ impl<'d> Run<'d> {
 
     /// `sharedOperand`: a shared `use` that a slot value brings into an operand, at the `of` that
     /// names `named`, the first in document order. When `named` is none, a definition further up
-    /// holds the boolean, and its run places the failure (provisional, Annex C item 128).
+    /// holds the boolean, and its run places the failure (Annex C item 128).
     fn shared_operand(&mut self, named: Option<usize>) -> Failure {
         let naming = named.and_then(|named| {
             let naming = self.def.graph.iter().filter(|op| match &op.kind {

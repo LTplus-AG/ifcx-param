@@ -733,7 +733,7 @@ const OPS: &[(&str, &str)] = &[
     ("polyline3", "1.2"),
 ];
 
-/// `limitAstNodes`, provisional in `spec/limits.md`: the expression nodes of one definition
+/// `limitAstNodes` in `spec/limits.md`: the expression nodes of one definition
 /// document, summed.
 const MAX_AST_NODES: usize = 100_000;
 
@@ -2397,10 +2397,10 @@ impl Loader<'_> {
         self.expr(v, path, &Type::List(vec![want; n].into()))
     }
 
-    /// Refuses the entries whose baked child name could not be stored or be taken twice (provisional,
-    /// Annex C item 151). A name is `<identifier>[@<view>][.<part>]` and a part is an input id, here or
-    /// in a nested definition. So only a view can bring in a `/`, and two names are equal only where
-    /// one entry's view is another's, a dot and an id.
+    /// Refuses the entries whose baked child name could not be stored or be taken twice (Annex C item 151).
+    /// A name is `<identifier>[@<view>][.<part>]` and a part is an input id, here or in a nested definition. So
+    /// only a view can bring in a `/`, and two names are equal only where one entry's view is another's, a dot
+    /// and an id.
     fn child_names(&mut self, entries: &[Value]) {
         let view = |entry: &Value| match (
             entry.get_member("identifier"),
@@ -2869,7 +2869,7 @@ impl Loader<'_> {
             ));
             return None;
         };
-        // No `emit`: a profile is never drawn on its own (provisional, Annex C item 148).
+        // No `emit`: a profile is never drawn on its own (Annex C item 148).
         // A polygon has no `origin`: its points place it.
         let origin: &[&str] = if op == "polygon" { &[] } else { &["origin"] };
         self.only(
@@ -2918,7 +2918,7 @@ impl Loader<'_> {
     /// A frame (an op's `at`, a port's `frame`): `origin`, `axis` and `refDirection`, each
     /// optional, `axis` and `refDirection` both or neither (Annex C item 72): one alone is a load
     /// error at the missing one. A frame written as one expression is 1.2, since no earlier type is
-    /// a frame (provisional, Annex C item 149). `rotate` is 1.3: a load error in an earlier document. From 1.3
+    /// a frame (Annex C item 149). `rotate` is 1.3: a load error in an earlier document. From 1.3
     /// the frame's own members are typed (the schema's member set), `rotate`'s get name and
     /// release checks only, then the frame is unsupported.
     fn frame(&mut self, v: &Value, path: &str) -> Option<Frame> {

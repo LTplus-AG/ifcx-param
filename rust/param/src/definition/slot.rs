@@ -483,7 +483,7 @@ pub(super) type Compared = BTreeMap<(usize, String, Pin, String), Option<String>
 /// Why `candidate`, which `pin` names, does not take every enum member that a `use` naming the slot can
 /// pass it, or None when it does: each id of an enum of the parent, `number` with its enums, that a
 /// binding has as its type is an id of the enum the slot requires of the input it binds
-/// (provisional, Annex C item 150).
+/// (Annex C item 150).
 pub(super) fn lacks_member(
     spec: &SlotSpec,
     bound: Option<&Bound>,

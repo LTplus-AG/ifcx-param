@@ -105,9 +105,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   slot value brings into a `difference` is `meshDifference`. An operand that is a
   `group`, `switch`, `repeat` or non-shared `use` enters as the `union` of its records, or as the
   one record it has. Booleans nest at most 256 deep (`limitBooleanDepth`). A shared `use` in an
-  operand is a load error, and `sharedOperand` in evaluation when only a slot value brings it. These rules
-  are provisional (Annex C items 124 to 134). `Evaluation::derived` writes the derived record, with
-  the evaluated ports.
+  operand is a load error, and `sharedOperand` in evaluation when only a slot value brings it. These rules are
+  Annex C items 124 to 134. `Evaluation::derived` writes the derived record, with the evaluated ports.
 - `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
   bindings and `@ifc-lite/wasm` both expose. `Document::load` takes a definition document as JSON
   text in source form (`=` expression text, lowered by position) or canonical form, and fails

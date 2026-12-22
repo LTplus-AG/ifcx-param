@@ -253,7 +253,7 @@ pub fn inputs_hash(
 
 /// The portsDigest of a derived record: the digest of `{"v": "ifcx-param-ports/1", "ports": ports}`,
 /// `ports` being the record's ports as stored, `{}` when every port is absent. No other digest covers
-/// it (provisional, Annex C item 146).
+/// it (Annex C item 146).
 pub fn ports_digest(ports: &Value) -> Result<String, JcsError> {
     value_digest(&ports_preimage(ports))
 }

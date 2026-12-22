@@ -36,7 +36,7 @@ per row, is in [export-ifc4.md](../export-ifc4.md). In summary:
 |---|---|---|
 | Type | Specific `*Type`, one per IFCX type node, attributes only from `ifcxparam::ifc` ([types](../export-ifc4.md#types-and-occurrences)) | `IfcWindowStyle`, `IfcDoorStyle`, other `*Type` |
 | Geometry | Type `RepresentationMaps` only when all occurrences share one body, used through `IfcMappedItem`; otherwise per occurrence. An evaluating exporter may write `IfcExtrudedAreaSolid` where a baked-only one writes `IfcTriangulatedFaceSet` ([geometry](../export-ifc4.md#placement-and-geometry)) | meshes as `IfcFacetedBrep` |
-| Values and catalog fields | a value with an `ifcProperty` in its standard property set where that fits ([standard properties](../export-ifc4.md#standard-properties), provisional, Annex C item 178), every other in `IfcxParam_Values` (provisional name), IFC measure types, SI units; catalog fields except the package pin in `IfcxParam_Catalog` (provisional name) ([values](../export-ifc4.md#values-and-properties), [catalog](../export-ifc4.md#catalog-fields)) | same, but a bounded standard property never fits: IFC2x3 has no `SetPointValue` and asks for a bound; `DefinitionDigest` in `IfcxParam_Values` |
+| Values and catalog fields | a value with an `ifcProperty` in its standard property set where that fits ([standard properties](../export-ifc4.md#standard-properties), Annex C item 178), every other in `IfcxParam_Values`, IFC measure types, SI units; catalog fields except the package pin in `IfcxParam_Catalog` ([values](../export-ifc4.md#values-and-properties), [catalog](../export-ifc4.md#catalog-fields)) | same, but a bounded standard property never fits: IFC2x3 has no `SetPointValue` and asks for a bound; `DefinitionDigest` in `IfcxParam_Values` |
 | Classification, materials, library reference | `IfcRelAssociatesClassification`, `IfcRelAssociatesMaterial`, `IfcRelAssociatesLibrary` on the type ([rules](../export-ifc4.md#materials-classification-library-reference)); layer and profile sets in [0015](0015-materials-and-layer-sets.md) | `IfcMaterialList`; profile sets lost; `ItemReference` for `Identification` |
 | Openings (v1.1) | Host from its uncut `BodyBase`; `IfcOpeningElement`, `IfcRelVoidsElement`, `IfcRelFillsElement` ([hosted openings](../export-ifc4.md#hosted-openings-v11-direction)) | same |
 | Ports | `IfcDistributionPort` via `IfcRelNests` ([ports](../export-ifc4.md#ports)) | occurrence ports only |
@@ -102,7 +102,7 @@ The IDS, one specification set each for `IFC4` and `IFC4X3_ADD2`, checks per sui
 and `PredefinedType` of every type and occurrence; the type of each occurrence, through a value of the type;
 containment through `IfcRelContainedInSpatialStructure`; each `IfcxParam_Values` and `IfcxParam_Catalog` property by
 name, data type and exact value, required or prohibited per type node; each single or enumerated value
-that an `ifcProperty` sends to a standard set, in the same way (provisional, Annex C item 178); patterns for `GTIN` and `GLN`
+that an `ifcProperty` sends to a standard set, in the same way (Annex C item 178); patterns for `GTIN` and `GLN`
 and an enumeration for `Status`; classification system, code and URI; material; ports nested through
 `IfcRelNests` with their `PredefinedType` and `FlowDirection`.
 

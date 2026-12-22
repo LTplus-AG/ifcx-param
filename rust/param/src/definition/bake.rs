@@ -173,7 +173,7 @@ impl Evaluation {
     /// `kernel` is called once for each boolean record, an inner boolean before the one that holds
     /// it, with the operands that are not empty as [`Kernel`] describes them. It is not called for a
     /// `difference` whose first operand is empty, nor for another boolean with at most one operand
-    /// left: that operand is the result, as if drawn in the boolean's place (provisional, Annex C item 132). A supplied
+    /// left: that operand is the result, as if drawn in the boolean's place (Annex C item 132). A supplied
     /// mesh in a `union`, at any depth, is not passed to it: its triangles follow the result. What it
     /// returns is checked, counted against the output limits and, once, rounded. Each record is meshed
     /// once and its mesh passed to at most one call, so the operands of all the calls hold no more

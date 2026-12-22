@@ -23,10 +23,10 @@ Every op takes these, but a profile takes no `emit`. A solid is a `block`, `extr
 | `op` | the op name, a row of [Ops](#ops) | required | another name is a load error |
 | `id` | an op id, `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). An error that reaches `when` stops evaluation, as for every geometry argument (Annex C item 53). |
-| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or `use` it hides everything the op expands, a generated child included, and an op in there that an `of` names still takes part (provisional, Annex C item 126). A [profile](#profiles) is never drawn on its own, so an `emit` on one is a load error, `true` or `false` (provisional, Annex C item 148). |
-| `at` | a frame, an object of `origin`, `axis` and `refDirection`; one written as a single expression is 1.2 and a load error before (provisional, Annex C item 149) | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a profile it places the outline and keeps the profile plane ([Profile frames](transforms-identity.md#profile-frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
+| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or `use` it hides everything the op expands, a generated child included, and an op in there that an `of` names still takes part (provisional, Annex C item 126). A [profile](#profiles) is never drawn on its own, so an `emit` on one is a load error, `true` or `false` (Annex C item 148). |
+| `at` | a frame, an object of `origin`, `axis` and `refDirection`; one written as a single expression is 1.2 and a load error before (Annex C item 149) | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a profile it places the outline and keeps the profile plane ([Profile frames](transforms-identity.md#profile-frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
 | `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
-| `material` | a bare reference to a material input | none | solids and `mesh` only. No expression of v1.0 gives a material, so an `if` over two material inputs, or anything else that is no bare reference, is a load error, with a `part` or without (provisional, Annex C item 147). To choose a material by value, write two ops with opposite `when`, or let the catalogue row set the material input. A solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47). A node path or URI longer than [`limitString`](limits.md#the-table) is the evaluation error `limitString` at this member (provisional, Annex C item 145) |
+| `material` | a bare reference to a material input | none | solids and `mesh` only. No expression of v1.0 gives a material, so an `if` over two material inputs, or anything else that is no bare reference, is a load error, with a `part` or without (Annex C item 147). To choose a material by value, write two ops with opposite `when`, or let the catalogue row set the material input. A solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47). A node path or URI longer than [`limitString`](limits.md#the-table) is the evaluation error `limitString` at this member (Annex C item 145) |
 | `part` | a structural string | none | solids and `mesh` only; names the baked part ([Baked children](../docs/spec-sketch.md#ifcx-carrier)) |
 | `clips` | 1.2 | | solids only; its meaning is specified in the milestone that adds it (Annex C item 37) |
 
@@ -67,7 +67,7 @@ self-intersecting polygon is an evaluation error ([O3](#decisions)).
 |---|---|---|---|
 | `block` | `x`, `y`, `z`, length intervals in the op's frame | a first bound is not below its second | an `extrude` record in block form: the rectangle and the depth given by the bounds x0, x1, y0, y1, z0 and z1 themselves |
 | `extrude` | `profile` (one profile op), `depth` a length | `depth` is not positive; the profile fails | an `extrude` record: the profile at local z = 0, swept along local +z by `depth` |
-| `revolve` | `profile`, `angle` an angle | `angle` is outside (0, 360 deg], compared in binary64 with the lowered `360 deg` (2π); a point of the [placed outline](#placed-outlines) has local x < 0, or no point of the outer one has x > 0 (provisional, Annex C item 179); the profile fails | a `revolve` record ([orientation](#revolve-orientation)) |
+| `revolve` | `profile`, `angle` an angle | `angle` is outside (0, 360 deg], compared in binary64 with the lowered `360 deg` (2π); a point of the [placed outline](#placed-outlines) has local x < 0, or no point of the outer one has x > 0 (Annex C item 179); the profile fails | a `revolve` record ([orientation](#revolve-orientation)) |
 | `difference` | `of`, a list of op ids | the kernel rejects the boolean ([step 7](../docs/spec-sketch.md#steps)). A supplied mesh in an operand is a load error at step 3, or an evaluation error at step 7 when a `use` brings it ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)). | a boolean record: the first operand minus the others, in `of` order |
 | `union` | `of`, a list of op ids | the kernel rejects the boolean | a boolean record: the union of the operands |
 | `mesh` | `digest`, a string expression | the value is not `sha256-` and 64 lowercase hex digits | a placement of the supplied mesh ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)); the op takes `material` and `part` but no other solid member |
@@ -82,7 +82,7 @@ representation entry in the same scope as the boolean: an op inside a `repeat` b
 case is named only from within that body or case, and a profile is never named. Any other operand,
 and an empty `of`, is a load error ([O2](#decisions)).
 
-Provisional, until the maintainer rules on them:
+Decided 2026-12-22 (maintainer):
 
 * An operand that is a `group`, `switch`, `repeat` or non-shared `use` stands for the solids it
   draws: for their `union`, in their order, when they are two or more, for the solid itself when
@@ -133,7 +133,7 @@ labels, codes and order. A binding of any other type, a string that spells a mem
 enum with a member that the nested one lacks is a load error at the binding, in any branch and whichever
 member it would give. Through a `slot`, only the type is checked at the binding; the candidate's enum is
 checked when the candidate is known
-([`slotRequires`](value-resolution.md#slots-and-nested-values); provisional, Annex C item 150).
+([`slotRequires`](value-resolution.md#slots-and-nested-values); Annex C item 150).
 
 Slots, value precedence and mirroring are in [`use` and slots](../docs/spec-sketch.md#use-and-slots).
 
@@ -177,8 +177,7 @@ record (provisional, Annex C item 126).
 
 The kernel is called once for each boolean of the record set, an inner one before the boolean that
 holds it, with its operands in `of` order: placed, not rounded ([Numbers](#numbers)), without the empty
-ones and without the supplied meshes. No call is made where these rules give the result (provisional,
-Annex C item 132): for a `difference` whose first operand is empty, which stays empty, and for any
+ones and without the supplied meshes. No call is made where these rules give the result (Annex C item 132): for a `difference` whose first operand is empty, which stays empty, and for any
 other boolean with at most one operand left. The one left is the result. It is what that operand gives
 when it is drawn in the boolean's place, with the boolean's material: the same points, rounded once
 and counted once. So the kernel gets at least two operands, and a `difference` whose only cutter is
@@ -246,7 +245,7 @@ error `nonFinite` of the [registry](error-codes.md#expressions),
 and so is an outline point that is not finite. Record values, ports included, are not rounded: the
 basin's waste port sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`.
 
-Provisional, until the maintainer rules (Annex C item 132): the points of a boolean's operand are
+Decided 2026-12-22 (maintainer, Annex C item 132): the points of a boolean's operand are
 placed and not rounded, the kernel's result of an inner boolean goes to the outer one as it is, and
 the result of the outermost one is rounded once, when it joins the baked mesh. A point of an operand
 that is not finite is `nonFinite` at the operand's op. One of the result that is not finite after
@@ -343,7 +342,7 @@ point indices, initially 0 to n − 1:
 2. Repeat while R holds three or more indices. Every orient is computed in binary64, as written.
    A pass that finds no ear is an evaluation error, for a `polygon` only after a second search: start
    over once from step 1 with all n points in R and exact orients, those of the binary64 coordinates
-   without rounding (provisional, Annex C item 180).
+   without rounding (Annex C item 180).
    For a rectangle in an `extrude` or a partial `revolve`, report `capTriangulation` at
    `profile` in step 6 after the other O7 tests. For a `block`, check the cap after all
    three interval checks and report the same code at the op. Before these ears, a `rectangle`'s or
@@ -426,7 +425,7 @@ where ring m is ring 0 and every index j below is taken mod r.
 
 A point of a placed outline is on the axis when its u is 0 in binary64, −0 included. No tolerance
 applies, as for every other test of a placed outline. The turn does not move such a point, so it is
-one point of the mesh, a pole, and not one in every ring (provisional, Annex C item 179).
+one point of the mesh, a pole, and not one in every ring (Annex C item 179).
 
 * Points: the outer surface, then the inner one (hollow only), then, for a `circle` that does not
   make a full turn, the centre turned to t0 (cs) and to tm (ce). A surface has ring 0 with all n
@@ -476,9 +475,9 @@ kernel makes are kernel-specific, and they decide no conformance pass (Annex C i
 a supplied mesh operand skips the boolean: its triangles follow the result of the other operands, in
 `of` order. That holds at any depth
 of nested unions, the `union` an operand stands for included: every supplied mesh below a `union`
-skips the kernel, and their triangles follow in the order of the records (provisional, Annex C
+skips the kernel, and their triangles follow in the order of the records (Annex C
 item 124). They follow the result of the outermost boolean, not that of the inner one that names
-them, each mesh placed and rounded once (provisional, Annex C item 134).
+them, each mesh placed and rounded once (Annex C item 134).
 
 Solids of one representation may overlap, as a pipe that ends inside a vessel does. Each keeps its own
 closed mesh and nothing is cut. The volume or area a tool computes from such a mesh counts the overlap
@@ -504,7 +503,7 @@ or `cos` take the pinned functions ([top of this file](#op-catalogue)). The mesh
 boolean are conformance values, as records are ([O4](#decisions)); this amends
 [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md), which says mesh comparison
 decides no pass. So are those of a representation whose booleans need no kernel call
-([Geometry calls](#geometry-calls); provisional, Annex C item 132). A mesh with
+([Geometry calls](#geometry-calls); Annex C item 132). A mesh with
 the result of a kernel call in it stays kernel-specific.
 
 The examples: every mesh in [catalog-products.ifcx](../docs/examples/catalog-products.ifcx), of the
@@ -559,7 +558,7 @@ item 99).
 * **O4.** Meshes made under these rules, for representations without a boolean, are conformance
   values, as the record vectors are. This amends
   [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md). A boolean that needs no
-  kernel call does not change that (provisional, Annex C item 132).
+  kernel call does not change that (Annex C item 132).
 * **O5.** A profile op outside a `profile` member (in a representation entry's `ops`, a `group`, a
   `switch` case or a `repeat` body) is a load error.
 * **O6.** The rules M0 added are confirmed as written: the polygon errors (fewer than 3 points, two

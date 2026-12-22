@@ -65,7 +65,7 @@ pub enum Failure {
     },
     /// The first failing check, as [`Failure::Check`] and [`Failure::NestedCheck`], when it is not
     /// false but an evaluation error reached it, such as `divisionByZero`. The check has failed
-    /// just the same (provisional, Annex C item 185).
+    /// just the same (Annex C item 185).
     CheckError {
         /// The use site, empty for a check of the root definition.
         site: String,
@@ -2124,7 +2124,7 @@ impl Run<'_> {
     /// material is `partMaterial` at its path, since one baked child inherits one material
     /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11). Only a drawn solid's record
     /// is tested (Annex C item 129, ruled 2026-12-22), a boolean's where it stands, whether or not its
-    /// result turns out empty (provisional, the same item).
+    /// result turns out empty (the same item).
     pub(super) fn part(&mut self, op: &Op, r: &Record) -> Result<(), Failure> {
         let (Some(Value::String(part)), Some(material)) =
             (r.get_member("part"), r.get_member("material"))

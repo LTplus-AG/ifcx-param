@@ -283,9 +283,9 @@ three first choices builds with v1.0 operators and length, angle, integer, boole
 | Voltage (V) | EC002883, EC000125 | Value type `voltage` for inputs and columns; a port's `voltage` can read such an input (item 65) | None needed |
 | Pascal, volume flow, dimensionless | EC011281 EF022436 Overpressure (Pa); fans (m³/h) | Value types `pressure`, `volumetricFlow` and `dimensionless` (item 65) | None needed |
 | Percentage (%) | EC010958 EF015709 | Value type `dimensionless`; `%` is not a unit, 35 % is written 0.35 | None needed; the importer divides by 100 |
-| Current (A) | EC000125 EF000001 | Value type `current` (item 167, provisional) | None needed |
+| Current (A) | EC000125 EF000001 | Value type `current` (item 167) | None needed |
 | Frequency, °C, dB | EC010958 EF023182 (°C) | Not in item 65; `K` is a difference only | Leave out of the reference definitions, or add as text properties; ask before adding types |
-| AC, DC **or both** | EC002883 EF002991 has AC, DC and AC/DC | A `CABLE` port's `voltageType` is `AC`, `DC` or `ACDC` (item 70, provisional) | Map AC/DC to `ACDC` |
+| AC, DC **or both** | EC002883 EF002991 has AC, DC and AC/DC | A `CABLE` port's `voltageType` is `AC`, `DC` or `ACDC` (item 70) | Map AC/DC to `ACDC` |
 | Voltage and cross-section as ranges | EC002883 EF003840, EF008200 | Port fields hold one value; no range input | Two inputs per range with `part` (item 166); the nominal voltage is stated, not computed (item 181) |
 | Phases | EC002883 has no phase count, only EF025053 | `phases` is an integer 1 to 3 (item 70) | Map the enum in the definition; leave `phases` out for "Other" with `{expr, when}` (item 165) |
 | Coordinate feature | MC000481 EF010979 | No `point` input (item 37) | Three length inputs with the same `uri` and the `part` `x`, `y` or `z` (item 166) |
@@ -295,7 +295,7 @@ three first choices builds with v1.0 operators and length, angle, integer, boole
 | Optional inputs | Flange features, unused for threads | `optional` and `isSet`; a `null` input cell is unset, and a load error where the input has a default (item 168) | No spec change. Declare them without a default, and test them with `isSet`, not through `lookup` (item 60) |
 | Same feature on two ports | MC000092 EF020311 | `portCode` on the input | None needed |
 | Domes | MC000037 | `revolve` of a polygon, no arcs | Accept facets |
-| Closed sets for `domain`, `flow`, `system` | all | Listed 2026-12-22, provisional (item 42) | None: the three classes fit `PIPE` with `HEATING`, `DUCT` with `VENTILATION`, `CABLE` with `ELECTRICAL` |
+| Closed sets for `domain`, `flow`, `system` | all | Listed 2026-12-22 (item 42) | None: the three classes fit `PIPE` with `HEATING`, `DUCT` with `VENTILATION`, `CABLE` with `ELECTRICAL` |
 
 **The axes.** Guidelines 5.4.2 says Y's "positive direction points away from the viewer", which with
 X right and Z up is right-handed and is what `etim-mc` takes. Guidelines 6.4.1, on coordinates,
@@ -329,7 +329,9 @@ along -Y, so its axes are not the drawing's.
 ## Readings we work with
 
 ETIM's public material leaves some points open. The reference definitions and the importer take the
-readings below. All are **unconfirmed**: a public ETIM source or a real file may show otherwise.
+readings below. The maintainer decided on 2026-12-22 to work with them (Annex C items 194 to 197 name those a
+user meets). ETIM has confirmed none: all stay **unconfirmed**, and a public ETIM source or a real file may show
+otherwise.
 
 | Point | Our reading | Why | If it is wrong |
 |---|---|---|---|

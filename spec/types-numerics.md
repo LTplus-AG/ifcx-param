@@ -138,7 +138,7 @@ table's `input` column that names it, its value in a flex case's `values`, and i
 the units the input's type lists. Any other unit is a load error, with the code `valueType` in the
 `values` of a slot `default`, and the validation error `valueType` in a flex case and in the `values` of a slot
 value in a cell, where the expansion of the row finds it and no load does, since the candidate may not be there
-([T1 and T5](#decisions); for a cell provisional, [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 169):
+([T1 and T5](#decisions); for a cell [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 169):
 
 | Type | Units |
 |---|---|
@@ -154,8 +154,7 @@ What a flex case expects of a derived value or property, in `expect.derived` and
 `expect.properties`, is a literal of that value's type and takes every unit of the dimension too.
 
 A bare JSON number is an integer, never a quantity, in an input's own literals, in a table cell and
-in `expect.derived` and `expect.properties` (provisional,
-[Annex C](../docs/spec-sketch.md#annex-c-open-items) item 55). `expect.ports` holds stored values, a
+in `expect.derived` and `expect.properties` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 55). `expect.ports` holds stored values, a
 quantity as its SI number.
 So for a `dimensionless` input's `default`:
 
@@ -381,7 +380,7 @@ The maintainer decided T1 to T4 on 2026-12-07. They are in
 * **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Decided: it reads as `+0`.
 * **T4.** A derived value whose expression type unifies to a type other than its declared type,
   as a dimensionless expression for a derived `integer` does. Decided: a load error.
-* **T5.** Provisional, written 2026-12-21 for the maintainer to confirm: units for the types of
+* **T5.** Decided 2026-12-22 (maintainer): units for the types of
   Annex C item 65, and which literals are held to an input's units. T1 leaves two of them without a
   unit an input's literal can take: no named unit has the dimension of `dimensionless` or
   `volumetricFlow`. A dimensionless literal has the unit [`1`](#the-unit-1), so every quantity

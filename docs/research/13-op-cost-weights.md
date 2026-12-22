@@ -193,9 +193,11 @@ The last two are estimates from what the smallest case took in all. The work gro
 times the ops. So a charge names a key only where the slot values given times the ops are at most
 1,000,000, which takes at most 8 × 10^9 instructions, about 2 seconds. An instance with 100 slot values and 10,000 ops still gets its key.
 
-## Questions for the maintainer
+## Questions to the maintainer
 
-1. **The least an iteration counts**: at least 1 in all, as now (provisional, Annex C item 114), or 1 beside its key
+Decided 2026-12-22: both as recommended.
+
+1. **The least an iteration counts**: at least 1 in all, as now (Annex C item 114), or 1 beside its key
    and body, so `max` × (1 + N(`key`) + Cost(`body`))? Recommended: as now. The other changes the Cost of every `repeat`.
 2. **Points in the weights**: charge a `polygon` by its points and a `revolve` by its profile?
    Recommended: no, as long as `limitOutput` bounds them.

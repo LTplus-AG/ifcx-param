@@ -37,10 +37,10 @@ are in [Hashes and records](../../spec/hashes-records.md#procedural-records). Am
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 106 and 107). Ruled 2026-12-18 (maintainer): a
 profile op's own `at` is the member `frame` of its profile record (item 54). The profile member names are
 not yet compared with PR #93, and a later alignment bumps the versioned record schema
-(`record-1`). A "yes" from the IFCX group on procedural geometry reopens it. Provisional, 2026-12-22,
-for the maintainer to rule: the records of operands that expand other ops, of ops several booleans name
-and of empty booleans, what `emit: false` hides (items 124 to 126, 128, 129 and 131), that a profile
-takes no `emit` (item 148) and that a frame written as one expression is 1.2 (item 149).
+(`record-1`). A "yes" from the IFCX group on procedural geometry reopens it. Decided 2026-12-22 (maintainer):
+the records of operands that expand other ops, of ops several booleans name and of empty booleans, what
+`emit: false` hides (items 124 to 126, 128, 129 and 131), that a profile takes no `emit` (item 148) and that a frame
+written as one expression is 1.2 (item 149).
 
 The ops (profiles, solids and structure), their common members and the members of each op
 are in the [Op catalogue](../../spec/ops.md). Later groups: `place`, `mirror`, `element`
@@ -74,8 +74,8 @@ boolean's. Ruled 2026-12-21 (maintainer): the evaluator makes those meshes itsel
 0.5.0 a kernel also returned the meshes of these three ops, and bake rejected any that differed from
 the rules. Bake passes the operands
 placed and unrounded and rounds the result once, and a boolean with one operand left is that operand,
-without a kernel call (both provisional, [Annex C](../spec-sketch.md#annex-c-open-items) item 132). A boolean the kernel rejects is an evaluation
-error; a boolean cancelled by a work budget leaves the instance pending
+without a kernel call ([Annex C](../spec-sketch.md#annex-c-open-items) item 132). A boolean the kernel rejects
+is an evaluation error; a boolean cancelled by a work budget leaves the instance pending
 ([0017](0017-resource-limits.md)). Which boolean outcomes count as rejection is in
 [0004](0004-numeric-determinism.md#decision-outcome). For ifc-lite, the per-op mapping onto the
 existing public geometry API is in the

@@ -55,8 +55,7 @@ every key uses the neutral prefix `ifcxparam::`; LTplus-AG controls that namespa
 submission to buildingSMART in M6 ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 
 Nothing else is asked yet. Open, with no one asked: which buildingSMART group, if any, would
-host this work, and who would pick the first product classes (ETIM International or another
-third party).
+host this work.
 
 ## How to comment
 

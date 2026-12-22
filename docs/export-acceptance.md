@@ -144,7 +144,8 @@ and rests on public sources alone: its
 [contents list](https://www.din.de/de/mitwirken/normenausschuesse/nabau/veroeffentlichungen/wdc-beuth:din21:367082966/toc-3431891/download)
 and a [conference paper](https://itc.scix.net/pdfs/w78-2024-paper_42.pdf) on ISO 16757-5
 ([research 08](research/08-iso-16757-vdi-3805.md)). The paper cites the 2021 draft of EN 17549-2, not the edition of
-2023 that the contents list describes, so what rests on it alone can have changed. Provisional ([Annex C](spec-sketch.md#annex-c-open-items) item 183).
+2023 that the contents list describes, so what rests on it alone can have changed. Decided 2026-12-22
+(maintainer, [Annex C](spec-sketch.md#annex-c-open-items) item 183).
 
 **Our export is not an EN 17549-2 file, and we do not claim that it is.** The standard defines a model view
 of its own, for data sheets and templates. The export is a Reference View file of placed products.

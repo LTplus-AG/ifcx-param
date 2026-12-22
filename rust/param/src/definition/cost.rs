@@ -5,7 +5,7 @@
 //! The static recurrence of `spec/limits.md` that bounds a definition's expansion before anything
 //! is evaluated: Uses(d) against `limitUseCount` and Cost(d) against `limitCost`. Depth(d) is
 //! read off the pins ([`super::nest`]). The op weights come from the instruction counts of
-//! `rust/op-bench` and are provisional until v1.0 (Annex C item 22).
+//! `rust/op-bench` (Annex C item 22).
 
 use std::collections::BTreeMap;
 
