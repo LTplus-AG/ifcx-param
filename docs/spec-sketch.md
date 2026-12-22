@@ -435,6 +435,22 @@ connectors at the intersection of their centrelines. Evaluated defaults that do 
 lint warning. `etim-mc` is the only value in v1.0; any other value is a load error
 ([Annex C](#annex-c-open-items) item 44).
 
+The lint evaluates the definition at its defaults and gives at most one warning; it gives none when
+the defaults do not evaluate (provisional, [Annex C](#annex-c-open-items) item 140):
+
+* L1: when the centrelines of all ports, two or more, meet in one point, the origin should be that
+  point. A centreline is the line through the origin of a port's `frame` along its `axis`.
+* When all of them are one line, as in a straight coupling, the origin may be anywhere on it.
+* L2: otherwise the origin should lie on a boundary plane of the bounds of the `Body`, shared
+  children included. Where a `difference` leaves only bounds that may be larger than the solid, the
+  origin should not be outside them.
+
+Lengths compare within 0.5 mm: catalogues round them to whole millimetres, so a smaller offset is
+rounding in the data. Directions within 0.1 deg are parallel, since where such lines cross says
+nothing. The lint cannot see which side is the front, so a definition with its front at the back
+passes, nor the directions of the axes, whether the plane it finds is the mounting surface, or any
+size but the default one.
+
 ## Geometry
 
 ### Representations
@@ -1318,7 +1334,7 @@ Each item names the section it belongs to.
 
 1. Status: the M0 deliverables not yet under [spec/](../spec/README.md) are open and not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
 2. Settled by [Hashes and records](../spec/hashes-records.md) and [record-1.schema.json](../spec/schemas/record-1.schema.json): the procedural record schema, the derived record by role and the hash preimages; the choices that were open are items 106 to 110, 116 and 117, all decided ([Glossary](#glossary), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
-3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
+3. The npm tool `param_check` has the frame convention lint, as warnings only ([Frame convention](#frame-convention)). Which ports it reads and its tolerances are item 140.
 4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). **Decided 2026-12-07 (maintainer).** An op named in a `difference`, `union`, `place` or `mirror` `of` is consumed: it is not drawn on its own; `emit: false` hides only ops that no `of` names, and an `emit: false` operand still takes part (M1a). What `place`, `mirror` and `element` produce is specified in M2 from [Transforms and generated identity](../spec/transforms-identity.md), reusing its reflection and winding rules, with the generated-identity path rule for an `element` child ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; item 100 records the decision.
 6. **Decided 2026-12-07 (maintainer).** The signatures of `switch`, `len`, `at`, `sum` and `flatten` are specified in M2; the branches of `switch` unify as those of `if` do. An empty list takes its element type from its declaration (an input, derived value or property); `sum` of an empty list with no declared element type is a type error, a load error. No input, derived value or property can declare a list type before the release that adds declared `list` types (item 37), so until then `sum` of an empty list is always that type error, checked once M2 specifies the signatures. T2 (item 101) now carries this rule: a list literal alone has no element type, and the declaration supplies one ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#decisions) T2).
@@ -1451,3 +1467,4 @@ Each item names the section it belongs to.
 133. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The points of every operand and of every result the kernel returns count against the vertices of `limitOutput` and of the file, beside those that are baked, and the triangles of every such result at 6 bytes each against the bytes of `limitOutput`, so both bound the work and the memory of the booleans ([Counting a mesh](../spec/limits.md#counting-a-mesh), [ADR 0017](adr/0017-resource-limits.md)).
 134. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The triangles of the supplied meshes in nested unions follow the kernel's result of the outermost boolean, in the order of the records, each mesh placed and rounded once. The other reading appends them to the result of the inner `union` that names them, which gives them to the outer call and so to the kernel, against item 124 ([Assembly](../spec/ops.md#assembly)).
 139. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A `cutOut` envelope bakes as the `extrude` of a `circle` it is, 34 points and 64 triangles, closed, with the circle's 16-point ring that every other circle has. The polygon lies inside the circle, so the drawn opening is up to 2% of the radius smaller than the declared one. It counts against the limits as any other mesh ([Envelopes](#envelopes), [Counting a mesh](../spec/limits.md#counting-a-mesh)).
+140. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The frame convention lint reads L1 only when the centrelines of all ports meet in one point, not when some of them do, since two lines of a larger object can cross by chance. Ports that share one centreline have no such point, and an origin on that line passes. Lengths compare within 0.5 mm and directions within 0.1 deg. A vessel whose ports all meet inside it and whose origin is on the floor gets a warning, which its author may ignore ([Frame convention](#frame-convention)).

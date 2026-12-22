@@ -70,7 +70,7 @@ sketch](../spec-sketch.md#tables-and-data-packages).
 * **Classification.** `classification: [{system, code, version?, uri?}]` on a definition is
   copied to each of its type nodes; a type node carries it exactly when the definition does.
   It is exported with `IfcRelAssociatesClassification`. A definition may declare
-  `frameConvention: "etim-mc"`; a lint then checks origin and axes against that convention.
+  `frameConvention: "etim-mc"`; a lint then checks the origin against that convention.
 * **Tables** have typed columns with a role, rows keyed by row id, and, for lookups, an
   ordered `keys` list ([Tables and data packages](../spec-sketch.md#tables-and-data-packages)).
   `lookup` reads only columns with role `lookup`. `input` columns reach evaluation
