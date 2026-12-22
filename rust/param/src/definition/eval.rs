@@ -1761,15 +1761,15 @@ impl Run<'_> {
                 self.material(op, material, &mut r)?;
                 let capped = !matches!(a, Val::Number(x) if x == std::f64::consts::TAU);
                 let prof = self.profile(profile, capped, &op.path)?;
-                // O7: the profile, then the angle, then x < 0; the angle even when the
-                // profile's `when` is false (O1).
+                // O7: the profile, then the angle, then the profile against the axis; the angle
+                // even when the profile's `when` is false (O1).
                 if !matches!(a, Val::Number(a) if segments(a).is_some()) {
                     return Err(Self::fail(p("angle"), "revolveAngle"));
                 }
                 let Some((prof, outline)) = prof else {
                     return Ok(None);
                 };
-                if outline.points().any(|&[u, _]| u < 0.0) {
+                if !outline.revolves() {
                     return Err(Self::fail(p("profile"), "revolveProfile"));
                 }
                 if capped {

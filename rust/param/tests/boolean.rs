@@ -1054,7 +1054,7 @@ fn an_operand_point_past_the_range() {
     assert!(at_z(0.0, &[]).bake(&mut kernel).is_ok());
 }
 
-/// `n` revolves of 1,024 points each, as one operand: a `circleHollow` in full turns.
+/// `n` revolves of 2,048 points each, as one operand: a `circleHollow` in full turns.
 fn revolves(n: usize) -> String {
     let turn = std::f64::consts::TAU;
     let profile = format!(
@@ -1082,12 +1082,12 @@ fn operands_and_results_count() {
         ])
     };
     // The first is stopped before the kernel is called.
-    let over = union(977);
+    let over = union(489);
     assert!(over.exceeds_output_vertices());
     assert_eq!(over.bake(&mut NoKernel), Err(BakeError::LimitOutput));
-    // 976 and the block leave 568 points for the union the `repeat` stands for and the one that
+    // 488 and the block leave 568 points for the union the `repeat` stands for and the one that
     // names it.
-    let eval = union(976);
+    let eval = union(488);
     assert!(!eval.exceeds_output_vertices());
     let results = |inner, outer| Scripted::new([Ok(tetrahedron(inner)), Ok(tetrahedron(outer))]);
     let bake = eval.bake(&mut results(500, 68)).expect("bakes");
@@ -1315,9 +1315,9 @@ fn a_parent_over_the_limit_comes_before_its_child() {
         .extend(pins.map(|(name, doc)| (format!("example.org/test/{name}@1.0.0"), doc)));
     let values = r#""values": {"s": {"op": "ref", "args": ["s"]}}"#;
     let shared = use_op("c", "cut", &cut, &[r#""shared": true"#, values]);
-    // One revolve has 1,024 points. 958 are the most whose bytes fit too, which a bake counts and the
+    // One revolve has 2,048 points. 472 are the most whose bytes fit too, which a bake counts and the
     // document API does not.
-    for (n, first) in [(958, "meshDifference"), (977, "limitOutput")] {
+    for (n, first) in [(472, "meshDifference"), (489, "limitOutput")] {
         let root = with_inputs("root", &inputs, &[revolves(n), shared.clone()]);
         let document = Document::load_with(&root, &b).expect("loads");
         let given = |mat: &str| {

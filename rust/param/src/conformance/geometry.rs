@@ -205,7 +205,7 @@ fn segment_error(case: &Value) -> Result<(), String> {
 fn mesh(case: &Value) -> Result<(), String> {
     let (op, frames) = (solid(member(case, "op")?)?, frames(case)?);
     let child = match get(case, "envelope") {
-        None => bake(op, &frames).map_err(|e| e.to_string())?,
+        None => counted(op, &frames)?,
         Some(kind) => envelope(kind, op, &frames)?,
     };
     same(
@@ -277,7 +277,7 @@ fn expected(op: &Value, reason: &str) -> Result<Raised, String> {
         }
         "depth not positive" => ("nonPositiveSize", "/depth".into()),
         BAD_ANGLE => ("revolveAngle", "/angle".into()),
-        "profile reaches x < 0" => ("revolveProfile", "/profile".into()),
+        "profile reaches x < 0" | "profile on the axis" => ("revolveProfile", "/profile".into()),
         "wall not positive" | "wall not below half the smaller side" | "wall not below radius" => {
             // One code and path for the three, so the case's own wall tells them apart.
             let said = match number(member(op, "profile")?, "wall")? > 0.0 {
@@ -488,6 +488,17 @@ impl fmt::Display for Raised {
 /// The baked `Body` mesh of `op` in `frames`.
 fn bake(op: Value, frames: &[Value]) -> Result<Value, Raised> {
     child(&evaluate(op, frames)?, "Body")
+}
+
+/// [`bake`], whose mesh has the points that the count without meshes gives (`limitOutput`).
+fn counted(op: Value, frames: &[Value]) -> Result<Value, String> {
+    let eval = evaluate(op, frames).map_err(|e| e.to_string())?;
+    let mesh = child(&eval, "Body").map_err(|e| e.to_string())?;
+    let (count, points) = (eval.vertices(0), items(get(&mesh, "points")).len());
+    if count != Some(points) {
+        return Err(format!("{count:?} points counted, {points} baked"));
+    }
+    Ok(mesh)
 }
 
 /// The baked mesh of the child `name`.

@@ -697,7 +697,7 @@ fn flex_in_binds_handedness() {
     assert_eq!(side(Handedness::Mirrored), Value::String("mirrored".into()));
 }
 
-/// A source document that turns a circle fully around an axis `count` times: 512 points a step.
+/// A source document that turns a circle fully around an axis `count` times: 1,024 points a step.
 fn rings(count: usize) -> Document {
     let ring = r#"{"op": "revolve", "angle": "= 360 deg",
         "profile": {"op": "circle", "radius": "= 1 mm", "origin": "= [2 mm, 0 mm]"}}"#;
@@ -709,10 +709,10 @@ fn rings(count: usize) -> Document {
 
 #[test]
 fn the_vertices_of_limit_output_are_counted_without_a_kernel() {
-    // 1,953 steps make 999,936 points and one more 1,000,448.
-    let under = rings(1_953).flex(&BTreeMap::new(), &[]);
+    // 976 steps make 999,424 points and one more 1,000,448.
+    let under = rings(976).flex(&BTreeMap::new(), &[]);
     assert!(get(&under.geometry_json(usize::MAX), "records").is_some());
-    let over = rings(1_954).flex(&BTreeMap::new(), &[]);
+    let over = rings(977).flex(&BTreeMap::new(), &[]);
     let json = over.geometry_json(usize::MAX);
     assert_eq!(get(&json, "records"), None);
     let Some(Value::Array(d)) = get(&json, "diagnostics") else {

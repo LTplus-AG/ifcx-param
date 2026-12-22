@@ -15,7 +15,7 @@ use ifcx_param::jcs::{parse, Value};
 use op_bench_guest as guest;
 use wasmtime::{Config, Engine, Instance, Module, Store, TypedFunc};
 
-/// The sizes of a family, each twice the last. A `revolve` bakes up to 1,024 points, so it gets
+/// The sizes of a family, each twice the last. A `revolve` bakes up to 2,048 points, so it gets
 /// fewer.
 const OPS: [u32; 4] = [20, 40, 80, 160];
 const REVOLVES: [u32; 4] = [5, 10, 20, 40];

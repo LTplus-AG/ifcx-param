@@ -138,7 +138,7 @@ define('lists-twice', twice('half-lists', narrow), { inputs: counters('n', 'm'),
 define('blocks-twice', twice('half-blocks', more), { inputs: counters('n', 'm') });
 // 6,250 × n hollow extrudes of 16 vertices and m more, at most 62,500 in all, whose static cost is
 // just within limitCost; then, with `odd`, a triangle's extrude of 6
-// vertices and its revolve of 9 rings of 3. The coordinates are short, so the bytes stay within
+// vertices and its revolve of 11: 2 poles and 9 rings of the third point. The coordinates are short, so the bytes stay within
 // their limit.
 const triangle = (id) => ({ op: 'polygon', id, points: '= [[0 m, 0 m], [1 m, 0 m], [0 m, 1 m]]' });
 const hollow = (id) => ({ op: 'extrude', id, depth: '= 1 m', profile: { op: 'rectangleHollow', id: `${id}p`, x: '= 4 m', y: '= 4 m', wall: '= 1 m' } });
@@ -394,7 +394,7 @@ metered('listBytes', 8, 'shared-list-bytes', 'lists-twice', { n: 64 }, { n: 64, 
 metered('records', 1, 'records', 'blocks', { n: 10_000 }, { n: 10_000, m: 1 }, 800_000);
 metered('records', 1, 'shared-records', 'blocks-twice', { n: 5000 }, { n: 5000, m: 1 }, 800_000);
 metered('bytes', 1, 'bytes', 'brim', { width: 10, depth: 10 }, { width: 1, depth: 100 }, 640_846);
-metered('vertices', 1, 'vertices', 'hollows', { n: 9, m: 6250 }, { n: 9, m: 6248, odd: true }, 1_000_000);
+metered('vertices', 1, 'vertices', 'hollows', { n: 9, m: 6250 }, { n: 9, m: 6249, odd: true }, 1_000_000);
 // The charges of step 4, which count the candidate in the slot. Each candidate loads on its own: its
 // use makes the difference.
 const [DEPTH, USES, COST] = ['depth', 'uses', 'cost'].map((k) => PER_INSTANCE[k][1]);

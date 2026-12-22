@@ -16,7 +16,9 @@ kernel: no case holds a `difference` or `union`.
 
 A row is the slope between two sizes of one document: 80 and 160 iterations of a `repeat` over the
 op, or 20 and 40 of a `revolve`. It leaves out what the document costs once, and the smaller sizes show whether the cost grows
-faster than the count. The examples run whole.
+faster than the count. The examples run whole, and so do two
+outlines that spend most of the kernel steps in the second search of
+[ear clipping](../../spec/ops.md#cap-triangulation).
 
 Two more tables cover what the weights leave out. One has what each placement of a definition reads
 again, such as an input, over 100 placements. The other has the walks of load and step 4, among them an

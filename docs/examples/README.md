@@ -84,7 +84,7 @@ inline and the files carry no imports.
    type IfcSanitaryTerminalType B600 -> DefinesByType ["IfcSanitaryTerminal 039e09fd-5c07-5fb4-887b-a3f57836d52d","IfcSanitaryTerminal 74f8b4d8-c6df-507c-9b9f-9762d242e4b4"]
    type IfcSanitaryTerminalType B500 -> DefinesByType ["IfcSanitaryTerminal 2a59e2e1-d450-51d9-900d-6e0577513701"]
    type IfcPipeFittingType DN25-90 -> DefinesByType ["IfcPipeFitting 49944fa3-d8dd-5288-9999-470987ca4985"]
-   meshes 4   (3 basins: 42 vertices, 76 triangles each; elbow: 288 vertices, 576 triangles)
+   meshes 4   (3 basins: 74 vertices, 140 triangles each; elbow: 576 vertices, 1152 triangles)
 
    casement-in-wall.ifcx
    entities 10 {"IfcWindowType":1,"IfcDiscreteAccessory":2,"IfcWindow":1,"IfcWall":1,"IfcProject":1,"IfcMaterial":4}
@@ -110,8 +110,8 @@ inline and the files carry no imports.
 5. `python3 -m json.tool` on all 14 files: all parse.
 
 Mesh checks against the hand numbers, from the `mesh … volume` lines that step 1 writes to
-`$EXT/build.log` (signed volume of the baked triangles): basin `B600` 0.043435 m³
-(analytic 0.043441, the tail is a 16-gon); elbow 6.453e-6 m³ (Pappus 6.666e-6, 8 × 16 segments);
+`$EXT/build.log` (signed volume of the baked triangles): basin `B600` 0.043440 m³
+(analytic 0.043441, the tail is a 32-gon); elbow 6.580e-6 m³ (Pappus 6.666e-6, 8 × 32 segments);
 window frame 0.04402 m³ and glass 0.025872 m³, both exact; wall 4.5 m³ uncut, 3.96 m³ cut.
 
 ## Open points
@@ -130,7 +130,7 @@ has a date.
    `Math.tan`, not the reference math library ([ADR 0004](../adr/0004-numeric-determinism.md)), and with a lowering
    that M0 will fix.
    Digests, the elbow's 45° setback and the meshes will change. Meshes are rounded to 1 µm
-   with the [segment-count rule](../../spec/ops.md#tessellation)'s 16 and 8 × 16 counts; the
+   with the [segment-count rule](../../spec/ops.md#tessellation)'s 32 and 8 × 32 counts; the
    [mesh rules](../../spec/ops.md#status-of-the-meshes) say which example meshes follow them.
 4. **2D bake carrier.** Curves of several styles go into one child per style (Annex C item 28);
    the carrier is written in M2, so the v1.1 preview bakes `Body` only; `FootPrint@PLAN_VIEW` is not in the file.

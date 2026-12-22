@@ -18,9 +18,10 @@ pub(crate) mod polygon;
 pub(crate) const STEPS: u64 = 10_000_000;
 
 /// The steps left on the kernel-steps watchdog of one instance. What a step is, is the
-/// implementation's: a polygonal outline charges one per corner or point an ear test reads and
-/// one per pair of edges its self-intersection test compares, that of its placed outline too. Once
-/// a charge is refused the watchdog stays spent.
+/// implementation's: a polygonal outline charges one per corner or point an ear test reads, four
+/// in the exact search that follows one without an ear, and one per pair of edges its
+/// self-intersection test compares, that of its placed outline too. Once a charge is refused the
+/// watchdog stays spent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Steps {
     left: u64,
@@ -83,9 +84,9 @@ pub(crate) enum Outline {
         /// caps.
         cap: Vec<[u32; 3]>,
     },
-    /// A `circle`: its ring of 16 points and its centre.
+    /// A `circle`: its ring of 32 points and its centre.
     Circle {
-        /// The ring, point k at angle (2π × k) / 16 before the profile's own frame places it.
+        /// The ring, point k at angle (2π × k) / 32 before the profile's own frame places it.
         ring: Vec<[f64; 2]>,
         /// The centre, the profile's `origin`, placed as the ring is.
         centre: [f64; 2],
@@ -109,6 +110,16 @@ impl Outline {
             Self::Hollow { outer, inner } => (outer, inner),
         };
         outer.iter().chain(inner)
+    }
+
+    /// Whether a `revolve` has a solid for the outline (`spec/ops.md`, Ops): no point is at x < 0,
+    /// and not every point of the outer outline is on the axis.
+    pub(crate) fn revolves(&self) -> bool {
+        let outer = match self {
+            Self::Polygon(o) | Self::PlacedPolygon { points: o, .. } => o,
+            Self::Circle { ring: o, .. } | Self::Hollow { outer: o, .. } => o,
+        };
+        self.points().all(|&[u, _]| u >= 0.0) && outer.iter().any(|&[u, _]| u > 0.0)
     }
 
     /// The triangle list T of a polygonal cap (`spec/ops.md`, Cap triangulation), or None when
@@ -176,11 +187,13 @@ pub enum KernelFailure {
 /// `mesh` op, whose triangles need not enclose anything.
 ///
 /// An operand from a `block`, `extrude` or `revolve` is a closed mesh by the rules of `spec/ops.md`
-/// (Solids), its triangles counter-clockwise seen from outside. Its points are not merged: several can
-/// be at one place, so the mesh is closed by position and not always by index. A `revolve` whose
-/// outline touches the axis repeats the axis point in every ring, and the triangles there have no
-/// area. Placing can make other triangles lose their area or turn over, where the coordinates cannot
-/// hold it. A kernel must take such operands. One from an inner boolean is as the kernel made it.
+/// (Solids), its triangles counter-clockwise seen from outside, each edge shared by two of them through
+/// the same two points. A `revolve` whose outline touches the axis has one point there, which can join
+/// parts of the mesh that share nothing else, and a profile's own frame can round points so that an edge
+/// on the axis belongs to four triangles. Its triangles have three corners at three places, but
+/// placing can bring points together, and triangles then lose their area or turn over, where the
+/// coordinates cannot hold it. A kernel must take such operands. One from an inner boolean is as the
+/// kernel made it.
 ///
 /// A result may be empty, which is a success. Its triangles index its points and are
 /// counter-clockwise seen from outside. It should be closed. Its points and triangles, and their
@@ -281,16 +294,24 @@ pub(crate) fn spec_mesh_points(outline: &Outline) -> usize {
     }
 }
 
+/// Whether an outline point lies on the axis of a `revolve`: exactly, a `-0` included. No test of a
+/// placed outline has a tolerance.
+fn on_axis([u, _]: &[f64; 2]) -> bool {
+    *u == 0.0
+}
+
 /// The points [`spec_revolve`] gives `outline` at `angle`, which is in (0, 2π]: a full turn
-/// shares ring 0 as its last ring and has no caps.
+/// shares ring 0 as its last ring and has no caps, and a point on the axis is in ring 0 only.
 pub(crate) fn spec_revolve_points(outline: &Outline, angle: f64) -> usize {
     let full = angle == std::f64::consts::TAU;
     let rings = segments(angle).map_or(0, |m| m as usize) + usize::from(!full);
-    match outline {
-        Outline::Polygon(o) | Outline::PlacedPolygon { points: o, .. } => rings * o.len(),
-        Outline::Circle { ring, .. } => rings * ring.len() + if full { 0 } else { 2 },
-        Outline::Hollow { outer, inner } => rings * (outer.len() + inner.len()),
-    }
+    let poles = outline.points().filter(|p| on_axis(p)).count();
+    let swept = outline.points().count() - poles;
+    let centres = match outline {
+        Outline::Circle { .. } if !full => 2,
+        _ => 0,
+    };
+    rings * swept + poles + centres
 }
 
 /// The sweep segments of a `revolve` of `angle` (`spec/ops.md`, Tessellation):
@@ -304,7 +325,9 @@ pub(crate) fn segments(angle: f64) -> Option<u32> {
 /// The mesh `spec/ops.md` (Solids) gives for `revolve`, in the profile's local frame: the outline
 /// point (u, v) at sweep angle t lies at (u cos t, v, −u sin t). None for an `angle` outside
 /// (0, 2π] and, in a partial turn, as for [`spec_mesh`]; evaluation reports both before bake. A full
-/// turn builds no caps, so none is clipped or read (ruled 2026-12-11).
+/// turn builds no caps, so none is clipped or read (ruled 2026-12-11). A point on the axis is one
+/// point of the mesh. A side triangle that would have it twice is left out, and so is a cap triangle
+/// with all three corners there, in both caps (Annex C item 179).
 pub(crate) fn spec_revolve(outline: &Outline, angle: f64) -> Option<Mesh> {
     let m = segments(angle)?;
     let (outer, inner) = match outline {
@@ -328,60 +351,96 @@ pub(crate) fn spec_revolve(outline: &Outline, angle: f64) -> Option<Mesh> {
         [u * c, v, -(u * s)]
     };
     let n = outer.len() as u32;
-    let o = |j: u32, k: u32| (j % rings) * n + k % n;
-    let i = |j: u32, k: u32| rings * n + (j % rings) * n + k % n;
-    let surfaces = if inner.is_some() { 2 } else { 1 };
+    let sides = 2 * (m + 2) * n * if inner.is_some() { 2 } else { 1 };
     let mut mesh = Mesh {
-        points: Vec::with_capacity((surfaces * rings * n + 2) as usize),
-        triangles: Vec::with_capacity((2 * surfaces * (m + 2) * n) as usize),
+        points: Vec::with_capacity(spec_revolve_points(outline, angle)),
+        triangles: Vec::with_capacity(sides as usize),
     };
-    for surface in std::iter::once(outer).chain(inner) {
-        for j in 0..rings {
-            mesh.points.extend(surface.iter().map(|&p| turn(p, j)));
+    // Every ring of a surface, a point on the axis in ring 0 only; the surface's index of it.
+    let mut sweep = |surface: &[[f64; 2]]| {
+        let first = mesh.points.len() as u32;
+        mesh.points.extend(surface.iter().map(|&p| turn(p, 0)));
+        // Each point's place among those a later ring holds, None on the axis.
+        let mut swept = 0;
+        let places: Vec<Option<u32>> = surface
+            .iter()
+            .map(|p| {
+                (!on_axis(p)).then(|| {
+                    swept += 1;
+                    swept - 1
+                })
+            })
+            .collect();
+        for j in 1..rings {
+            let ring = surface.iter().filter(|p| !on_axis(p));
+            mesh.points.extend(ring.map(|&p| turn(p, j)));
         }
-    }
+        move |j: u32, k: u32| match (j % rings, places[(k % n) as usize]) {
+            (0, _) | (_, None) => first + k % n,
+            (j, Some(place)) => first + n + (j - 1) * swept + place,
+        }
+    };
+    let o = sweep(outer);
+    let i = inner.map(|surface| sweep(surface));
+    // Two corners of a side triangle are one point only where that point is on the axis.
+    let mut side = |[a, b, c]: [u32; 3]| {
+        if a != b && b != c && a != c {
+            mesh.triangles.push([a, b, c]);
+        }
+    };
     for j in 0..m {
         for k in 0..n {
-            mesh.triangles.extend([
-                [o(j, k), o(j + 1, k), o(j + 1, k + 1)],
-                [o(j, k), o(j + 1, k + 1), o(j, k + 1)],
-            ]);
-            if inner.is_some() {
-                mesh.triangles.extend([
-                    [i(j, k), i(j + 1, k + 1), i(j + 1, k)],
-                    [i(j, k), i(j, k + 1), i(j + 1, k + 1)],
-                ]);
+            side([o(j, k), o(j + 1, k), o(j + 1, k + 1)]);
+            side([o(j, k), o(j + 1, k + 1), o(j, k + 1)]);
+            if let Some(i) = &i {
+                side([i(j, k), i(j + 1, k + 1), i(j + 1, k)]);
+                side([i(j, k), i(j, k + 1), i(j + 1, k + 1)]);
             }
         }
     }
     if full {
         return Some(mesh);
     }
+    // A circle's centre, turned to both ends of the sweep.
+    let centres = mesh.points.len() as u32;
+    if let Outline::Circle { centre, .. } = outline {
+        mesh.points.extend([turn(*centre, 0), turn(*centre, m)]);
+    }
+    // A cap triangle with these three outline points as corners, unless all are on the axis.
+    let mut cap = |corners: [&[f64; 2]; 3], t: [u32; 3]| {
+        if !corners.into_iter().all(on_axis) {
+            mesh.triangles.push(t);
+        }
+    };
     match outline {
-        Outline::Hollow { .. } => {
+        Outline::Hollow { outer, inner } => {
+            let i = i?;
             for k in 0..n {
-                mesh.triangles.extend([
-                    [o(0, k), o(0, k + 1), i(0, k + 1)],
-                    [o(0, k), i(0, k + 1), i(0, k)],
-                    [o(m, k), i(m, k + 1), o(m, k + 1)],
-                    [o(m, k), i(m, k), i(m, k + 1)],
-                ]);
+                let ends = |surface: &'_ [[f64; 2]]| [k, (k + 1) % n].map(|k| surface[k as usize]);
+                let ([p, p1], [q, q1]) = (ends(outer), ends(inner));
+                cap([&p, &p1, &q1], [o(0, k), o(0, k + 1), i(0, k + 1)]);
+                cap([&p, &q1, &q], [o(0, k), i(0, k + 1), i(0, k)]);
+                cap([&p, &q1, &p1], [o(m, k), i(m, k + 1), o(m, k + 1)]);
+                cap([&p, &q, &q1], [o(m, k), i(m, k), i(m, k + 1)]);
             }
         }
-        Outline::Circle { centre, .. } => {
-            let (cs, ce) = (rings * n, rings * n + 1);
-            mesh.points.extend([turn(*centre, 0), turn(*centre, m)]);
+        Outline::Circle { ring, centre } => {
             for k in 0..n {
-                mesh.triangles
-                    .extend([[cs, o(0, k), o(0, k + 1)], [ce, o(m, k + 1), o(m, k)]]);
+                let (p, p1) = (&ring[k as usize], &ring[((k + 1) % n) as usize]);
+                cap([centre, p, p1], [centres, o(0, k), o(0, k + 1)]);
+                cap([centre, p1, p], [centres + 1, o(m, k + 1), o(m, k)]);
             }
         }
-        Outline::Polygon(_) | Outline::PlacedPolygon { .. } => {
+        Outline::Polygon(points) | Outline::PlacedPolygon { points, .. } => {
             let caps = outline.cap()?;
-            mesh.triangles
-                .extend(caps.iter().map(|t| t.map(|a| o(0, a))));
-            mesh.triangles
-                .extend(caps.iter().map(|&[a, b, c]| [o(m, a), o(m, c), o(m, b)]));
+            let corners = |t: &[u32; 3]| t.map(|k| &points[k as usize]);
+            for t in caps.iter() {
+                cap(corners(t), t.map(|a| o(0, a)));
+            }
+            for t in caps.iter() {
+                let [a, b, c] = *t;
+                cap(corners(t), [o(m, a), o(m, c), o(m, b)]);
+            }
         }
     }
     Some(mesh)
@@ -424,6 +483,49 @@ mod tests {
         }
     }
 
+    /// A cap triangle with its three corners on the axis has no area and is left out of both caps.
+    #[test]
+    fn no_cap_triangle_lies_on_the_axis() {
+        let points = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.5]];
+        let placed = |cap| Outline::PlacedPolygon {
+            points: points.clone(),
+            cap,
+        };
+        let outline = placed(vec![[0, 1, 2], [0, 2, 3], [0, 3, 4]]);
+        let mesh = spec_revolve(&outline, 1.0).unwrap();
+        // 8 segments: one side triangle at each of two edges, two at the third; two in each cap.
+        assert_eq!(mesh.triangles.len(), 8 * 4 + 2 * 2);
+        let poles = |t: &[u32; 3]| t.iter().all(|k| [0, 3, 4].contains(k));
+        assert!(!mesh.triangles.iter().any(poles));
+    }
+
+    /// A point on the axis, `-0` too, is one point of the mesh. An edge there gives no side
+    /// triangle, an edge that ends there one for each segment, and one near the axis its two.
+    #[test]
+    fn a_point_on_the_axis_is_one_point() {
+        use std::f64::consts::{FRAC_PI_2, TAU};
+        let square = |u: f64| Outline::Polygon(vec![[u, 0.0], [1.0, 0.0], [1.0, 1.0], [u, 1.0]]);
+        let cone = |u: f64| Outline::Polygon(vec![[u, 0.0], [1.0, -1.0], [1.0, 1.0]]);
+        for (outline, angle, points, triangles) in [
+            (square(0.0), TAU, 66, 128),
+            (square(-0.0), TAU, 66, 128),
+            (square(0.0), FRAC_PI_2, 20, 36),
+            (square(1e-300), TAU, 128, 256),
+            (cone(0.0), TAU, 65, 128),
+            (cone(1e-300), TAU, 96, 192),
+        ] {
+            let mesh = spec_revolve(&outline, angle).unwrap();
+            assert_eq!(spec_revolve_points(&outline, angle), points, "{outline:?}");
+            assert_eq!(
+                (mesh.points.len(), mesh.triangles.len()),
+                (points, triangles),
+                "{outline:?}"
+            );
+            let last = mesh.triangles.iter().flatten().max();
+            assert_eq!(last, Some(&(points as u32 - 1)), "{outline:?}");
+        }
+    }
+
     /// A 90 deg turn has 8 segments, so 9 rings of 4 points, 2 triangles per segment and edge and
     /// 2 per cap; a full turn has 32 rings and no caps.
     #[test]
@@ -463,19 +565,22 @@ mod tests {
         assert!(spec_revolve(&placed(&[]), std::f64::consts::TAU).is_some());
     }
 
-    /// Points rounded off a slanted line: turned over and clipped again, the outline would have no
-    /// ear, so a frame that turns it over must keep the cap found before
-    /// (`every_turn_of_a_section_meshes` in `tests/polygon.rs`).
+    /// Points rounded off a slanted line: turned over, the outline has no ear by binary64 orients,
+    /// and the search with exact ones finds the same triangles. A frame that turns it over keeps
+    /// the cap found before (`every_turn_of_a_section_meshes` in `tests/polygon.rs`).
     #[test]
-    fn a_wedge_has_ears_only_as_given() {
+    fn a_wedge_turned_over_needs_exact_orients() {
+        let ears = |o: &[[f64; 2]]| Outline::Polygon(o.to_vec()).ears();
         for wedge in [
             [[0.0, 0.0], [0.5, 0.3], [1.0, 0.6], [1.5, 0.9], [-0.4, 0.0]],
             [[0.0, 0.0], [0.5, 0.6], [1.0, 1.2], [1.5, 1.8], [-0.3, 0.0]],
         ] {
-            let mut reversed = wedge.map(|[u, v]| [u, -v]);
-            reversed[1..].reverse();
-            let cap = |o: [[f64; 2]; 5]| Outline::Polygon(o.to_vec()).cap().is_some();
-            assert!(cap(wedge) && !cap(reversed), "{wedge:?}");
+            let mut turned = wedge.map(|[u, v]| [u, -v]);
+            turned[1..].reverse();
+            assert_eq!(ears(&wedge), [[1, 2, 3], [0, 1, 3], [0, 3, 4]]);
+            // A rectangle's cap has the first search alone.
+            assert!(polygon::rectangle_cap(&turned, &mut Steps::unmetered()).is_err());
+            assert_eq!(ears(&turned), [[0, 1, 2], [2, 3, 4], [0, 2, 4]]);
         }
     }
 }

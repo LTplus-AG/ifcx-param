@@ -19,12 +19,12 @@ const LITERAL = 'A default, range, step or allowed value is a typed literal such
 const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
 const EXPECTED = 'An expected value is a typed literal such as {"q": "0.76", "u": "m"} (or 3, true, "text", {"enum": "E", "member": "m"}): a quantity as the decimal of the evaluated double in SI, a dimensionless one with the unit 1, {"q": "0.35", "u": "1"}. A bare number is an integer.';
 const ACCESSORY = 'An accessory is {"input", "label"} under its id in `accessories`. Its article number, GTIN and text are columns of the package, with a cell for each row: "lampNo": {"role": "article", "accessory": "lamp"}. Each accessory has one `article` column, and may have one `gtin` and one `text` column.';
+const IFC_PROPERTY = 'An ifcProperty is {"set", "name"}, the standard IFC property this value is, such as {"set": "Pset_ElectricalDeviceCommon", "name": "RatedCurrent"}. The set begins with Pset_, and no two inputs or properties name the same set and name.';
 const PIN = 'Compute the digest with param_pin and put the pinned document in the bundle.';
 
 /** The hint for the code `load` at a location pattern, `*` standing for one token and a last
  * `**` for any rest. The first that matches applies, if its test, where it has one, holds for the
  * last token: two rows with one key tuple are an error at a row too, whose id is a good one. */
-const IFC_PROPERTY = 'An ifcProperty is {"set", "name"}, the standard IFC property this value is, such as {"set": "Pset_ElectricalDeviceCommon", "name": "RatedCurrent"}. The set begins with Pset_, and no two inputs or properties name the same set and name.';
 const LOAD_AT = [
   ['/inputs/*/default', `${LITERAL} It must pass the input's own range, step or allowed list.`],
   ['/inputs/*/range/**', `${LITERAL} A range is two of them, the lower first.`],
@@ -142,7 +142,7 @@ const HINTS = {
     extrude({ ...square, at: { axis: [0, 1, 0], refDirection: [1, 0, 0] } }), extrude({ ...square, at: { axis: [0, 0, -1], refDirection: [1, 0, 0] } })],
   revolveAngle: ['Give an angle above 0 deg and at most 360 deg.',
     op([{ op: 'revolve', profile: square, angle: '= 400 deg' }]), op([{ op: 'revolve', profile: square, angle: '= 360 deg' }])],
-  revolveProfile: ['Move the profile to x >= 0, for example with its origin: the axis is local y through the origin.',
+  revolveProfile: ['Move the profile to x >= 0, with part of it at x > 0, for example with its origin: the axis is local y through the origin.',
     op([{ op: 'revolve', profile: { op: 'circle', radius: '= 10 mm' }, angle: '= 90 deg' }]),
     op([{ op: 'revolve', profile: { op: 'circle', radius: '= 10 mm', origin: ['= 40 mm', '= 0 mm'] }, angle: '= 90 deg' }])],
   capTriangulation: ['Make the rectangle, block or section larger than binary64 rounding at its coordinates, or move it nearer the origin, its profile\'s own at included. If a placed polygon still fails, move points that nearly touch another edge further from it.'],

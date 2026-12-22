@@ -68,6 +68,8 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   Amended 2026-12-07 (maintainer): the stored `tolerance` is dropped from v1.0 (Annex C item 20),
   and meshes the rules fix, for representations without a boolean, are conformance values
   (item 96, [0013](0013-conformance-and-second-implementation.md)); boolean meshes are not.
+  Amended 2026-12-22 (provisional, the maintainer has yet to rule): a circle has 32 points and no
+  longer 16 (Annex C item 14, [below](#sides-of-a-circle)).
 * **Three claims, kept apart** ([hashes](../../spec/hashes-records.md)): byte consistency
   (digests match payloads), input match (stamps match current inputs) and local output
   comparison (this reader re-evaluated and matched within its own tolerance). The third is
@@ -108,6 +110,33 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 
   Both `subtract_operand` and `union_mesh` also record an informational open-topology `KernelError`
   on results they keep.
+
+### Sides of a circle
+
+Amended 2026-12-22 (provisional, the maintainer has yet to rule; Annex C item 14). A circle had 16 points
+and a full `revolve` 32 segments. A revolved tube around an extruded pipe of the same radius then shows
+gaps of up to 0.02 r, and two reference definitions were written without seeing it. The counts are now
+equal. The choice was between 32 for the circle and 16 for the `revolve`:
+
+| | Before | Circle 32 (chosen) | `revolve` 16 |
+|---|---|---|---|
+| Middle of a side inside the true circle, circle | 1.9 % of r | 0.5 % | 1.9 % |
+| The same, full `revolve` | 0.5 % | 0.5 % | 1.9 % |
+| At a diameter of 219, 750 and 1250 mm, circle | 2.1, 7.2, 12 mm | 0.5, 1.8, 3.0 mm | 2.1, 7.2, 12 mm |
+| Points and triangles of an extruded circle | 34, 64 | 66, 128 | 34, 64 |
+| Those of an elbow of 90 deg | 288, 576 | 576, 1152 | 160, 320 |
+
+* Two parts of one radius have to fit, whichever ops draw them. With equal counts their corners are
+  the same numbers around the same axis, from the same direction and with the same radius in binary64, since
+  both rules take the sine and cosine of the same numbers. From another direction, or with a radius that
+  another sum gives, they differ by a rounding, which the baked mesh almost always rounds away.
+* The mesh lies inside the true circle, so a clash check misses a contact within that distance and a bore is
+  drawn too small by it. The chosen counts cut it to a quarter for pipes and bores.
+* The cost is about twice the points for a round `extrude`. An instance holds 15,151 extruded circles
+  within `limitOutput`, before 29,411. A boolean with round operands gets twice their triangles; what
+  that costs a kernel has not been measured.
+* A count that depends on the size would save points on small parts, and two parts of nearly one radius
+  could then differ in their sides. The rule keeps to the op and its angle.
 
 ### Consequences
 

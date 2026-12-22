@@ -31,6 +31,31 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `Evaluation::records()` returns an owned `Value`, and `Evaluation::shared_children()` holds `Frames`
   where it held a `Vec<Value>`. Bind the records once and borrow from them. Read frames with `len()` and
   `iter()`.
+- A `revolve` whose outline touches its axis bakes another mesh. A file that 0.4.0 wrote stays valid, since
+  its `outputDigest` is that of the mesh it holds, and its `sourceHash` still matches. Its mesh shows the
+  same surface, with the axis point in every ring and triangles without area there. Evaluating the object
+  again gives fewer points and triangles and another `outputDigest`. Bake again where digests are compared.
+- A `circle`, a `circleHollow` and a `cutOut` bake with 32 points a ring in place of 16. A file that 0.4.0
+  wrote stays valid as it is, and evaluating it again gives another mesh and `outputDigest`, as above. So
+  does a boolean with a round operand. An instance holds 15,151 extruded circles within `limitOutput`, where
+  0.4.0 took 29,411. A definition past `limitCost` does not load, and that limit counts the `max` of a `repeat`
+  and not the iterations used, so give a `repeat` over round solids no higher `max` than it needs.
+
+- **Breaking:** `definition`: every ring of a `circle` and a `circleHollow` has 32 points and no longer 16, as
+  many as a full `revolve` has segments, so that round parts of one radius fit (Annex C item 14, amended,
+  provisional). The mesh and `outputDigest` of each solid and `cutOut` with such a profile change. So does
+  the result of a boolean with a round operand. Records and `sourceHash` do not.
+- **Breaking:** `definition`: a point on the axis of a `revolve`, u = 0 exactly, is one point of the baked
+  mesh and no longer one in every ring, and no side triangle has it twice (Annex C item 179, provisional).
+  A cap triangle with all three corners on the axis is left out too.
+  The mesh, its `outputDigest` and the vertices `limitOutput` counts change for such a `revolve`, a dome, a
+  cone or a solid cylinder among them. Every other mesh, all records and every `sourceHash` are the same.
+  An operand of a boolean that comes from a `revolve` follows, so a kernel gets a mesh closed by its indices.
+- **Breaking:** `definition`: a `revolve` whose outline lies on its axis as a whole, which only a profile's
+  own frame can bring about, is the evaluation error `revolveProfile`. It baked triangles without area.
+- `definition`: a valid `polygon` no longer fails with `polygon` because a point lies within rounding of
+  the line that closes an ear. The ear search then runs again with exact signs (Annex C item 180,
+  provisional). A polygon that baked before keeps its triangles.
 
 - **Breaking:** `document`, `schema`: a flex case's `expect.derived` and `expect.properties` take a
   quantity as `{q, u}` only (Annex C item 55). Refused from now on:
@@ -183,7 +208,7 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, `limitRecordText`, `limitValueBytes`, both numbers of `limitFrames` and of
   `limitOutput`, `limitUseDepth`, `limitUseCount`, `limitNodeOps`, `limitSlotBytes` and
   `limitCost` in step 4, and `limitString` on a string read from an input, a slot value or a `lookup` and on a material. A `Limits` case may have a `part`.
-- `definition`: `limitCost` counts each op with a measured weight, from 1 for a `group` to 645 for
+- `definition`: `limitCost` counts each op with a measured weight, from 1 for a `group` to 1290 for
   a `circleHollow` profile (`spec/limits.md`, Op weights; provisional, Annex C item 22). Every op
   weighed 1, so a definition with nested repeats of high `max` that loaded may now fail to load.
 - `definition`: in `limitCost` every placed `use`, shared or not, also pays for the inputs

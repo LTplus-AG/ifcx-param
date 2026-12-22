@@ -280,7 +280,8 @@ representation entries in order and the records of each in op order, then the en
 then the shared children, each in the same way
 ([Canonical order](evaluation.md#canonical-order) item 5). For each mesh, in this order:
 
-1. its points, against the per-file vertices and then against the vertices of `limitOutput`;
+1. its points, those the rules of [Solids](ops.md#solids-1) list, so a point on the axis of a `revolve` once,
+   against the per-file vertices and then against the vertices of `limitOutput`;
 2. its points are placed and rounded, and one that is not finite is `nonFinite`;
 3. its bytes, against the bytes of `limitOutput`: what the mesh adds to the RFC 8785 form of the
    `usd::usdgeom::mesh` value of the baked node it belongs to,
@@ -294,8 +295,8 @@ node's other attributes do not count. The first test that fails decides. A mesh 
 the per-file vertices and `limitOutput`, in vertices or in bytes, stops the evaluation of the file
 and leaves its instance pending. One that exceeds `limitOutput` alone fails its instance, whose later
 meshes are not counted. A mesh whose points [Solids](ops.md#solids-1) fixes needs no kernel, so no
-kernel failure changes its count. An envelope counts as the solid its op is: a `cutOut` adds the 34
-points and 64 triangles of an `extrude` of a `circle`, a `block` its 8 points and 12 triangles, to
+kernel failure changes its count. An envelope counts as the solid its op is: a `cutOut` adds the 66
+points and 128 triangles of an `extrude` of a `circle`, a `block` its 8 points and 12 triangles, to
 the same totals as the `Body`, and each is one record for `limitRecords`. Under a profile without
 `Clearance` it is neither evaluated nor counted, while Cost, below, always counts its op. The mesh of a boolean is counted when the kernel returns it, and an
 empty one counts nothing.
@@ -418,7 +419,9 @@ carries the work of its outline and of the extruded mesh, so `extrude` weighs 1 
 90 deg adds. The numbers come from [the op bench](../rust/op-bench/README.md)
 ([research note 13](../docs/research/13-op-cost-weights.md)) and are provisional until v1.0
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). The weights of `difference` and
-`union` are placeholders until a kernel can be measured.
+`union` are placeholders until a kernel can be measured. Those of `circle` and `circleHollow` were measured
+at 16 points a ring, as 334 and 645, and doubled with the points (Annex C item 14). They stay so until the
+bench has run again.
 
 The weights leave out what grows with the points of one mesh: a wider turn, more points of a `polygon`, a
 larger supplied mesh. `limitOutput` bounds that work.
@@ -437,8 +440,8 @@ larger supplied mesh. `limitOutput` bounds that work.
 | `union` | 1 |
 | `rectangle` | 68 |
 | `rectangleHollow` | 141 |
-| `circle` | 334 |
-| `circleHollow` | 645 |
+| `circle` | 668 |
+| `circleHollow` | 1290 |
 | `polygon` | 55 |
 
 What a placement reads again, E(d) and M(o), counts:

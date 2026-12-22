@@ -53,8 +53,8 @@ fn profile_weight(op: &str) -> u64 {
     match op {
         "rectangle" => 68,
         "rectangleHollow" => 141,
-        "circle" => 334,
-        "circleHollow" => 645,
+        "circle" => 668,
+        "circleHollow" => 1290,
         "polygon" => 55,
         _ => unreachable!("PROFILES has no other op"),
     }

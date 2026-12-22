@@ -63,7 +63,7 @@ export const xformop = (C) => [[...C.x, 0], [...C.y, 0], [...C.z, 0], [...C.o, 1
 
 // ---- Segment-count rule (ops.md, Tessellation) ----
 
-export const RING = 16;
+export const RING = 32;
 const TWO_PI = 2 * Math.PI;
 export function sweepSegments(a) {
   if (!(a > 0 && a <= TWO_PI)) fail('revolve angle outside (0, 360 deg]');
@@ -76,6 +76,20 @@ export function sweepSegments(a) {
 const finite = (v, what = 'point') => (Number.isFinite(v) ? v : fail(`${what} not finite`));
 
 const orient = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+// The points of L as integers on one scale, every difference and product of which is exact.
+const bits = new DataView(new ArrayBuffer(8));
+export function integers(L) {
+  // A finite binary64 number as [m, e], its value m × 2^e.
+  const parts = (x) => {
+    bits.setFloat64(0, x);
+    const w = bits.getBigUint64(0); const e = Number((w >> 52n) & 2047n); const f = w & ((1n << 52n) - 1n);
+    const m = e ? f | (1n << 52n) : f;
+    return [w >> 63n ? -m : m, Math.max(e, 1) - 1075];
+  };
+  const P = L.map((p) => p.map(parts)); const low = Math.min(...P.flat().map(([, e]) => e));
+  return P.map((p) => p.map(([m, e]) => m << BigInt(e - low)));
+}
 
 export function signedArea2(L) {
   let s = 0;
@@ -105,8 +119,9 @@ export function selfIntersects(L) {
   return false;
 }
 
-// Ear clipping: triangles as index triples into L, which is counter-clockwise.
-export function earClip(L, none = 'no ear') {
+// Ear clipping: triangles as index triples into L, which is counter-clockwise, or undefined when a
+// pass finds no ear. L holds binary64 numbers, or integers whose orients are exact.
+export function clipEars(L) {
   const rem = L.map((_, i) => i); const tris = [];
   while (rem.length >= 3) {
     const n = rem.length; let found = false;
@@ -118,10 +133,13 @@ export function earClip(L, none = 'no ear') {
       if (blocked) continue;
       tris.push([a, b, c]); rem.splice(s % n, 1); found = true;
     }
-    if (!found) fail(none);
+    if (!found) return undefined;
   }
   return tris;
 }
+export const earClip = (L, none = 'no ear') => clipEars(L) ?? fail(none);
+// A polygon's ears: by orients in binary64 or, when a pass finds none, from the start by exact ones.
+const polygonEars = (L) => clipEars(L) ?? earClip(integers(L));
 
 // The cap of the rectangle L, corners in order: a `rectangle` profile's or a `block`'s. Its width
 // and height are finite, or an orient would be inf × 0 (O7, ruled 2026-12-11). With both finite
@@ -243,7 +261,7 @@ function outlines(p, trig) {
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
       if (selfIntersects(L)) fail('outline intersects itself'); // after the area, before ear clipping (O7)
-      return { ...solid(L), cap: earClip(L) };
+      return { ...solid(L), cap: polygonEars(L) };
     }
     default: return fail(`not a profile: ${p.op}`);
   }
@@ -295,43 +313,61 @@ export function envelope(kind, op, trig) {
   return kind === 'cutOut' ? extrude(op, trig) : block(op);
 }
 
-// Whether an outline point of the loops lies at local x < 0 (ops.md, Solids, revolve).
-export const reachesNegativeX = (lp) => [lp.outer, lp.inner ?? []].some((L) => L.some(([u]) => u < 0));
+// Why a `revolve` has no solid for the loops (ops.md, Ops): a point lies at local x < 0, or none of
+// the outer loop's at x > 0, so that all of it lies on the axis. Undefined for a sound profile.
+export function revolveFault(lp) {
+  if ([lp.outer, lp.inner ?? []].some((L) => L.some(([u]) => u < 0))) return 'profile reaches x < 0';
+  return lp.outer.some(([u]) => u > 0) ? undefined : 'profile on the axis';
+}
 
-// A full turn has no caps, so a rectangle's cap is clipped only for a partial one.
+// A full turn has no caps, so a rectangle's cap is clipped only for a partial one. A point on the
+// axis is one point of the mesh, in ring 0. A side triangle with that point twice is left out, and a cap
+// triangle with all three corners on the axis.
 export function revolve(r, trig) {
   const lp = profileOutlines(r.profile, trig);
   const m = sweepSegments(r.angle);
-  if (reachesNegativeX(lp)) fail('profile reaches x < 0');
+  const fault = revolveFault(lp);
+  if (fault) fail(fault);
   const full = r.angle === TWO_PI;
   const rings = full ? m : m + 1;
   const n = lp.outer.length; const P = []; const F = [];
   // cos and sin of tj = (a × j) / m, j = 0 to m; the point (u, v) turned to tj.
   const cs = Array.from({ length: m + 1 }, (_, j) => { const t = (r.angle * j) / m; return [trig.cos(t), trig.sin(t)]; });
   const turn = ([u, v], j) => { const [c, s] = cs[j]; return P.push([u * c, v, -(u * s)]) - 1; };
-  for (const L of [lp.outer, lp.inner ?? []]) for (let j = 0; j < rings; j++) for (const p of L) turn(p, j);
-  const J = (j) => j % rings;
-  const O = (j, k) => J(j) * n + (k % n); const I = (j, k) => rings * n + J(j) * n + (k % n);
+  // The index of point k of a loop in ring j; one on the axis has that of ring 0 in every ring.
+  const sweep = (L) => {
+    const at = Array.from({ length: rings }, () => []);
+    at.forEach((ring, j) => L.forEach((p, k) => { ring[k] = j > 0 && p[0] === 0 ? at[0][k] : turn(p, j); }));
+    return (j, k) => at[j % rings][k % n];
+  };
+  const O = sweep(lp.outer); const I = lp.inner && sweep(lp.inner);
+  const side = (a, b, c) => { if (a !== b && b !== c && a !== c) F.push(a, b, c); };
   for (let j = 0; j < m; j++) for (let k = 0; k < n; k++) {
-    F.push(O(j, k), O(j + 1, k), O(j + 1, k + 1), O(j, k), O(j + 1, k + 1), O(j, k + 1));
-    if (lp.inner) F.push(I(j, k), I(j + 1, k + 1), I(j + 1, k), I(j, k), I(j, k + 1), I(j + 1, k + 1));
+    side(O(j, k), O(j + 1, k), O(j + 1, k + 1)); side(O(j, k), O(j + 1, k + 1), O(j, k + 1));
+    if (I) { side(I(j, k), I(j + 1, k + 1), I(j + 1, k)); side(I(j, k), I(j, k + 1), I(j + 1, k + 1)); }
   }
   if (full) return { points: P, faces: F };
+  // The cap triangle of these three outline points, unless all are on the axis.
+  const cap = (corners, ...t) => { if (corners.some(([u]) => u !== 0)) F.push(...t); };
   if (lp.inner) {
-    for (let k = 0; k < n; k++) F.push(
-      O(0, k), O(0, k + 1), I(0, k + 1), O(0, k), I(0, k + 1), I(0, k),
-      O(m, k), I(m, k + 1), O(m, k + 1), O(m, k), I(m, k), I(m, k + 1));
+    for (let k = 0; k < n; k++) {
+      const [p, p1, q, q1] = [lp.outer[k], lp.outer[(k + 1) % n], lp.inner[k], lp.inner[(k + 1) % n]];
+      cap([p, p1, q1], O(0, k), O(0, k + 1), I(0, k + 1)); cap([p, q1, q], O(0, k), I(0, k + 1), I(0, k));
+      cap([p, q1, p1], O(m, k), I(m, k + 1), O(m, k + 1)); cap([p, q, q1], O(m, k), I(m, k), I(m, k + 1));
+    }
   } else if (lp.centre) {
     const c0 = turn(lp.centre, 0); const cm = turn(lp.centre, m);
-    for (let k = 0; k < n; k++) F.push(c0, O(0, k), O(0, k + 1), cm, O(m, k + 1), O(m, k));
+    for (let k = 0; k < n; k++) {
+      const ends = [lp.centre, lp.outer[k], lp.outer[(k + 1) % n]];
+      cap(ends, c0, O(0, k), O(0, k + 1)); cap(ends, cm, O(m, k + 1), O(m, k));
+    }
   } else {
-    const T = capOf(lp);
-    for (const [a, b, c] of T) F.push(O(0, a), O(0, b), O(0, c));
-    for (const [a, b, c] of T) F.push(O(m, a), O(m, c), O(m, b));
+    const T = capOf(lp); const corners = (t) => t.map((k) => lp.outer[k]);
+    for (const [a, b, c] of T) cap(corners([a, b, c]), O(0, a), O(0, b), O(0, c));
+    for (const [a, b, c] of T) cap(corners([a, b, c]), O(m, a), O(m, c), O(m, b));
   }
   return { points: P, faces: F };
 }
-
 
 // Points to object coordinates through the frames (innermost first), then rounded.
 export const bake = (mesh, frames) => ({
