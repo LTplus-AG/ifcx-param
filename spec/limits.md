@@ -5,10 +5,11 @@ Normative for v1.0 in the sense the [spec sketch](../docs/spec-sketch.md) gives 
 holds the resource profile of [ADR 0017](../docs/adr/0017-resource-limits.md): the counting rule of
 every limit, the static recurrence that bounds a definition's work, and boundary vectors generated
 from the table. v1.0 is released with the numbers as they stand here (decided 2026-12-22, Annex C item 16). They
-are chosen and not calibrated on real content. A later release can raise a limit or lower an op weight, and
-never does the reverse, so a file within the limits stays within them. The [op weights](#op-weights) are
-measured. They leave out the kernel's work, which the kernel-steps watchdog and `limitOutput` bound. The
-[watchdog values](#watchdogs-and-per-file-limits) are placeholders. Points decided after the first draft are
+are chosen and not calibrated on real content. A later release can raise a limit, a per-file one included, or
+lower a price in [Cost](#the-static-recurrence), and never does the reverse, so a file within the limits stays
+within them. This does not hold for the three [watchdogs](#watchdogs-and-per-file-limits): their values are
+placeholders and can change at any time. The [op weights](#op-weights) are measured. They leave out the
+kernel's work, which the kernel-steps watchdog and `limitOutput` bound. Points decided after the first draft are
 listed under [Decisions](#decisions); this file and its vectors follow each.
 
 ## Contents
@@ -121,8 +122,8 @@ nested ones), and literals and URIs, which are no names, can be copied as often.
 the live data a call adds, at most 384 MiB, so a call gives one answer whatever ran before it. What
 the caller holds open counts only once all live data passes 3 GiB of the 4 GiB a wasm module can
 address, which a call that starts at 2.6 GiB can reach. A watchdog is an implementation limit and is not
-conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values below are placeholders. A
-`polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
+conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values below are placeholders, which
+the numbers per file are not. A `polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
 self-intersection test of an outline its profile's own `at` has placed ([Cap triangulation](ops.md#cap-triangulation)), run in step 6
 and are charged to the kernel-steps watchdog, since `limitPoints` bounds their count but not their
 work, which grows faster than the points (ruled 2026-12-11). A polygon near `limitPoints` can
@@ -182,8 +183,8 @@ An instance's failure ends its charges. What a tool evaluates past it, such as t
 failed one, charges the file nothing, so it cannot make the instance pending
 ([Canonical order](evaluation.md#canonical-order)).
 
-The maintainer decided four points on 2026-12-22
-([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64):
+Four more points ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). The maintainer decided the
+first on 2026-12-22, and the other three are provisional:
 
 * an instance that fails or is not evaluable keeps what it charged, the charge that exceeded its
   instance limit included;
@@ -193,7 +194,7 @@ The maintainer decided four points on 2026-12-22
 * step 7 counts `limitOutput` and the per-file vertices mesh by mesh, as
   [Counting a mesh](#counting-a-mesh) says.
 
-| Kind | Limit | Placeholder | On exceed |
+| Kind | Limit | Number | On exceed |
 |---|---|---|---|
 | Watchdog | Peak memory of the geometry job, cancellable | 1 GiB | the instance is pending |
 | Watchdog | Kernel steps, cancellable | 10,000,000 steps per instance | the instance is pending |

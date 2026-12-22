@@ -68,10 +68,11 @@ and boundary vectors cover the limits whose cases fit in a vector file
   **pending**, never failed. The per-file wall time stops evaluation like a per-file limit.
 
 Amended 2026-12-22 (maintainer): v1.0 is released with the numbers as they are. A later release can raise a
-limit or lower an op weight, and never does the reverse. The numbers are chosen and not calibrated on real
-content; the op weights are measured. `difference` and `union` weigh 1, for the evaluator's own part; no weight
-counts the kernel's work, which the kernel-steps watchdog and `limitOutput` bound. The
-[watchdog values](../../spec/limits.md#watchdogs-and-per-file-limits) are placeholders.
+limit, a per-file one included, or lower a price in Cost, and never does the reverse. The numbers are chosen
+and not calibrated on real content; the op weights are measured. `difference` and `union` weigh 1, for the
+evaluator's own part; no weight counts the kernel's work, which the kernel-steps watchdog and `limitOutput`
+bound. The values of the three [watchdogs](../../spec/limits.md#watchdogs-and-per-file-limits) are placeholders
+and can change at any time.
 M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
 names in one unit string, the magnitude of a dimension exponent, and a `repeat`'s `max`
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114). Amended 2026-12-07

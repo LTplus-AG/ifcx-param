@@ -214,7 +214,7 @@ not evaluable.
 
 A table with `input` columns rejects input values that match none of its rows, whether or not the
 type node names one and with or without `mustMatchRow` (Annex C item 83). The rules below are Annex C items 153
-to 155 and 157.
+to 155 (155 still provisional) and 157.
 
 1. **What is compared.** The resolved value of each input that has an `input` column, its default
    included; a material and a slot are not compared, and a table with no other `input` column has

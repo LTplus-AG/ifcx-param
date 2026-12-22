@@ -92,8 +92,9 @@ Decided 2026-12-22 (maintainer):
 * A shared `use` in an operand, at any depth of the ops the operand holds or names, is a load error.
   One that only a slot value brings there is the evaluation error `sharedOperand`, at the `of` that
   names the innermost operand around it, the first in document order when several do. It is raised
-  in step 6 where the shared `use` stands, after its `at`, whatever becomes of the boolean. One that
-  is hidden there or whose `when` is false is no error (Annex C item 128).
+  in step 6 where the shared `use` stands, after its `at`, whatever becomes of the boolean. One
+  whose `when` is false is no error (Annex C item 128), nor is one that is hidden there (provisional,
+  item 126).
 
 #### Revolve orientation
 

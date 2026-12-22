@@ -18,7 +18,8 @@ service's schema, header and rule checks, run locally ([what was run](review-log
 Status: *settled*: another document in this folder states the rule. *Confirmed*: a rule of this page,
 checked as above. *Decided*: IFC leaves the point open, or its documents disagree, and this page chooses
 (maintainer, 2026-12-22); the choice can change without a change to an IFCX file ([Annex
-C](spec-sketch.md#annex-c-open-items) item 182). *Draft*: not checked; only the rows of [Hosted
+C](spec-sketch.md#annex-c-open-items) item 182). *Provisional*: chosen in the same way, and the maintainer has
+yet to rule. *Draft*: not checked; only the rows of [Hosted
 openings](#hosted-openings-v11-direction), which are confirmed in M2. "Type node", "occurrence" and "instance"
 are as in the [glossary](spec-sketch.md#glossary). An *export error* belongs to this mapping only and is not one
 of the sketch's [error kinds](spec-sketch.md#error-kinds): the exporter writes nothing for the entity or
