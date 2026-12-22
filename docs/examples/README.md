@@ -16,6 +16,7 @@ as `-0.45999999999999996`, the double that `-(0.16 + 0.3)` gives.
 | [lever-handle.json](lever-handle.json) | v1.0 | canonical | Nested hardware. Pinned by the window and the door. |
 | [splitter-silencer.json](splitter-silencer.json) | v1.0 | source | Synthetic rectangular splitter silencer with the structure of a VDI 3805 Part 14 product, for the [ISO 16757 comparison](../research/10-iso-16757-comparison.md); all names and values are invented. Shows a size list as checks, `repeat` of splitters, rectangular duct ports, computed article number and weight. Size lists are checks until the tools load `steps` and `allowed`; a port's `size` and `height` carry its width and height (spec Annex C item 78). Not baked into an IFCX file. |
 | [catalog-products.ifcx](catalog-products.ifcx) | v1.0 | | Three basins (two rows, one shared baked `Body`) and one elbow, with type nodes, classification, catalog fields, ports, `Clearance` envelopes, embedded definitions and both packages. No imports. |
+| [expected/](expected) | v1.0 | | The IFC4 and IFC4X3_ADD2 files that the [reference exporter](tools/export-ifc.mjs) writes from `catalog-products.ifcx`, and the [IDS](../export-acceptance.md#the-ids-and-the-script) for them. |
 | [casement-window.json](casement-window.json) | v1.1 preview | source | Hosted window: datums, slot, keyed handles, `Void`, plan symbols. |
 | [casement-in-wall.ifcx](casement-in-wall.ifcx) | v1.1 preview | | Window in a plain wall: `BodyBase`, cut `Body`, `Void`, generated handles, embedded window and handle definitions. No imports. |
 | [interior-door.json](interior-door.json) | v1.1 preview | source | Hosted door with handing, swing, two shared handles and a catalog package. |
@@ -108,7 +109,11 @@ inline and the files carry no imports.
    checks nothing about parametric meaning. The two files carry identical descriptors for the 15 schema keys they share. With the
    inline `ifcxparam::derived` or `usd::usdgeom::mesh` schema removed, each file's check
    exits 1.
-5. `python3 -m json.tool` on all 18 files: all parse.
+5. `python3 -m json.tool` on all 19 files: all parse.
+6. **IFC export**, on 2026-12-22. `node tools/check-export.mjs .` writes the catalog file and 60 edits of it in both
+   schemas and compares the first two with [expected/](expected): `395 checks, 0 failures`. The checks of the
+   buildingSMART validation service on these files are in the [review log](../review-log.md).
+   `node tools/check-acceptance.mjs .` checks them against the IFCX file, and that it finds faults: `3912 checks, 0 failures`.
 
 Mesh checks against the hand numbers, from the `mesh … volume` lines that step 1 writes to
 `$EXT/build.log` (signed volume of the baked triangles): basin `B600` 0.043440 m³

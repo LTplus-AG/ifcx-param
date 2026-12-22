@@ -6,7 +6,7 @@ the example evaluator (a small scalar one using JavaScript's `Math`, whose trigo
 pinned; the pinned one is `spec/tools/trig.mjs`), and an illustrative mesh bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, like the repository's code.
 
 They live under `docs/` so the examples folder can be copied and run on its own. CI runs
-`verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs`, `check-numerics.mjs` and `check-settable.mjs`,
+`verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs`, `check-numerics.mjs`, `check-settable.mjs` and `check-export.mjs`,
 and `check-reference.mjs`, `check-lowering.mjs` and `check-settable.mjs` on [reference/](../../../reference/README.md)
 (`.github/workflows/ci.yml`, `Docs and examples` job).
 
@@ -33,6 +33,18 @@ and `check-reference.mjs`, `check-lowering.mjs` and `check-settable.mjs` on [ref
 | `selftest.mjs` | Mutation cases on both IFCX files and direct lowering, example evaluator and verifier cases, each named in the file; each must be caught or correctly ignored. Exits 1 on any disagreement. |
 | `check-settable.mjs` | Checks every IFC attribute the examples set (`ifc.type`, `ifc.occurrence`, `element` op `ifc`, `ifcxparam::ifc`) against the [settable-attribute allowlist](../../../spec/settable-attributes.md), with the value kind of each literal. Exits 1 on any failure. |
 | `check-reference.mjs` | Checks the [reference definitions](../../../reference/README.md): flex cases, each package by itself and against its definition, GTINs and article numbers, every row evaluated, the extent of its solids against a table in the script, and the draft importer profile against the inputs. Exits 1 on any failure. |
+| `export-ifc.mjs` | The reference exporter: one IFCX file to IFC4 or IFC4X3_ADD2, from its baked data alone, by the [export mapping](../../export-ifc4.md). It evaluates nothing and writes no openings. Prints whatever is in the file and not in the export; exits 1 on an export error. |
+| `step.mjs` | The ISO 10303-21 writer it uses: strings, reals, instances. |
+| `standard-sets.json`, `standard-sets.py` | The standard property sets that the definitions of this repository name, for both schemas, and the script that builds the file from the tables of [ifc-gherkin-rules](https://github.com/buildingSMART/ifc-gherkin-rules), whose [MIT licence](standard-sets.LICENSE.txt) covers them. Two IFC4 properties of `Pset_ElectricalDeviceCommon` have no type there, so no value fits them. |
+| `export-cases.mjs` | Edits of the catalog example for what it does not have itself, such as a mirrored occurrence, accessories or a cable port, with the errors and losses an export must report and some text it must or must not hold. |
+| `check-export.mjs` | Checks the exporter: the [expected files](../expected) byte for byte, that a second export is the same, that a time stamp changes the header only, and each of those cases. Exits 1 on any failure. |
+| `read-step.mjs` | Reads an ISO 10303-21 file into its header and instances. |
+| `export-facts.mjs` | What the export of an IFCX file must hold, by GlobalId: a second reading of the export mapping, apart from the exporter's. |
+| `check-ifc.mjs` | Checks an exported IFC file, of this exporter or another, against the IFCX file it comes from ([the script](../../export-acceptance.md#the-ids-and-the-script)). Exits 1 on any problem. |
+| `make-ids.mjs` | Writes the IDS of an IFCX file for its exports in both schemas, and prints each occurrence whose type the IDS cannot require. |
+| `check-ids.py` | Checks IFC files against an IDS with ifctester at a pinned version. Python, not in CI. |
+| `broken-exports.mjs` | Faults to put into an export, which the script and the IDS must find. |
+| `check-acceptance.mjs` | Checks these checks: no problem in the export of the examples and of every case, each fault found, every change of one parameter of the [expected files](../expected) found, and the expected IDS byte for byte. Exits 1 on any failure. |
 | `deprecated.json` | The classes, values and attributes that each schema deprecates and what an export does with each, the lists of [Deprecated constructs](../../export-ifc4.md#deprecated-constructs). |
 | `validate-ifc.py` | Runs buildingSMART's checks on IFC files at the [pinned versions](../../export-acceptance.md#validation-pin): schema and EXPRESS rules, header policy, every rule of `ifc-gherkin-rules`, and no value in an attribute that `deprecated.json` lists. Exits 1 on an error, on a rule that did not run to its end and on an unlisted warning. Python, not in CI. |
 | `check-bsi.mts` | Reference validator, single-file load with schema validation on (`LoadIfcxFile(file, true, true)`), nothing fetched. Exits 1 on any validator error. |
@@ -60,6 +72,10 @@ shasum -a 256 "$EXT"/schemas/*.ifcx
 # Generation: rewrites the canonical documents, the patched pins and both IFCX files in place.
 # The stock schemas are copied inline; the files carry no imports.
 node tools/build.mjs . "$EXT/schemas" "$EXT/build.log"
+
+# IFC export: any IFCX file; --time-stamp sets the one of the header. The second line rewrites expected/.
+node tools/export-ifc.mjs catalog-products.ifcx IFC4 "$EXT/catalog-products.ifc" --time-stamp 2026-12-04T00:00:00Z
+node tools/check-export.mjs . --write
 
 # Offline recomputation and mutation tests.
 node tools/verify.mjs catalog-products.ifcx

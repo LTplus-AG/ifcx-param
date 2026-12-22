@@ -63,6 +63,66 @@ unzip -q "$EXT/ifcopenshell.zip" -d "$EXT/venv/lib/python3.12/site-packages"
 The script refuses other versions than the pinned ones, and a checkout with local changes or another commit of its submodule. CI does not run it, since it needs the network. It is
 not the validation service itself: a file is only known to pass there once it has been uploaded.
 
+## The IDS and the script
+
+The checks above say that a file is valid IFC. Whether it is the right export of its IFCX file is checked by two
+more, both from the one list of expected facts that [export-facts.mjs](examples/tools/export-facts.mjs) reads from
+the IFCX file by the [export mapping](export-ifc4.md). It is a second reading of the mapping, by the author of the
+reference exporter. The two share the tables, and the code for identities, digests, units, the type of an expression and
+the check of stored ports. A mistake in what they share is in both.
+
+**The IDS.** [make-ids.mjs](examples/tools/make-ids.mjs) writes an IDS 1.0 file for an IFCX file, with one set of
+specifications for each of the two IFC versions. The one of the catalog example is
+[catalog-products.ids](examples/expected/catalog-products.ids). It holds what
+[ADR 0012](adr/0012-ifc4-export.md#export-acceptance) lists. Any IDS checker can run it. Points to know:
+
+- A specification finds its entity by GlobalId, so a missing entity or one of another class fails it.
+- A list or a table has one requirement for each value, since a checker is content when one member is the value. So a value
+  too many is not found.
+- The `uri` of a classification facet is not compared by a checker. The location of a classification reference has
+  a specification of its own. When references with one code have several locations, each may have any of them.
+- That an occurrence is of its type is required through a value that no other type of the file has, or else through all
+  values of the type. When another type has all of them as well, the IDS cannot state the relation:
+  [make-ids.mjs](examples/tools/make-ids.mjs) then prints the occurrence, its type and the others. The script finds it.
+- IDS 1.0 has no way to state in which object a port is nested, only in which class. Nor does this file ask for a shape,
+  a placement, the unit of a value, a bounded value or a relationship's GlobalId. The script does.
+
+**The script.** [check-ifc.mjs](examples/tools/check-ifc.mjs) reads an exported file and compares every rooted entity with
+the facts: identity, class, attributes, placement, shapes with their points and triangles, properties, ports and
+relationships. It also checks the header, the contexts, that nothing in the file is unused, and
+requirements E1 to E8 below:
+
+```sh
+node docs/examples/tools/check-ifc.mjs <file.ifcx> <IFC4|IFC4X3_ADD2> <file.ifc> [--any-geometry]
+```
+
+With `--any-geometry` the items and the type of a representation can be others, for an
+[evaluating exporter](export-ifc4.md#evaluating-exporters). Everything else is compared as without it.
+A placement may differ by 1e-9; every other number is compared exactly.
+
+An IFCX file can hold what must not be exported as it is stored: an occurrence that is stale, that has no derived
+record or whose values do not fit it, one with a value of its type, with a key from two edges or with a placement that
+is not rigid, a mesh or ports that fail their digest, and the shape and ports of a record of a later release. The script names these in a note, and it is a problem when the IFC file has them. It does not work out any
+other [export error](export-ifc4.md), such as a class that the schema lacks: it then says that the entity is missing.
+A value of an attribute that no row of the mapping names is a note as well.
+
+What the script does not find: a material, a classification or a reference that is written twice where the mapping
+shares one.
+
+**That they find faults** is itself checked. [broken-exports.mjs](examples/tools/broken-exports.mjs) lists faults to put into
+an export: the script must find each of them, and the IDS those it can state. For both expected files the script must
+also notice a change of any single parameter of any instance, with a note where no row names the attribute. CI runs the script and these checks with
+[check-acceptance.mjs](examples/tools/check-acceptance.mjs), and that the IDS is the one the tool writes. The IDS itself is run with
+[check-ids.py](examples/tools/check-ids.py), outside the repository and not in CI:
+
+```sh
+python3 -m venv "$EXT/ids"
+"$EXT/ids/bin/pip" install ifctester==0.9.0 ifcopenshell==0.9.0.post1
+node docs/examples/tools/check-acceptance.mjs docs/examples --for-ids "$EXT/files"
+"$EXT/ids/bin/python" docs/examples/tools/check-ids.py --broken "$EXT"/files/broken/rules.ids "$EXT"/files/broken/*.ifc
+for d in "$EXT"/files/good/*/; do "$EXT/ids/bin/python" docs/examples/tools/check-ids.py "$d/rules.ids" "$d"/*.ifc; done
+```
+
 ## The EN 17549-2 subset
 
 EN 17549-2:2023 describes how to exchange configurable construction objects in IFC, and ISO 16757-5 builds

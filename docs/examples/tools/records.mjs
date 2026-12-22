@@ -5,7 +5,10 @@
 // Evaluation projections, digests, hash preimages, the baked node and the ifcx-param key table.
 import { digestOf, uuidv5, ID_NS, own, definitionKey } from './canon.mjs';
 import { si, VALUE_TYPES } from './units.mjs';
-import { propExpr, isPlainObject } from './lower.mjs';
+import { LANGUAGES, propExpr, isPlainObject } from './lower.mjs';
+
+/** Whether an export knows the release that a record or a document declares; without one there is nothing to know. */
+export const knowsRelease = (language) => language === undefined || LANGUAGES.includes(language);
 
 // The ifcx-param key table: the core keys, the value, slot and bind prefixes (each followed by
 // <definition key>::<id>), and the members of ifcxparam::catalog.

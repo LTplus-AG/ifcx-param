@@ -1,0 +1,870 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ids xmlns="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <info><title>IFC exports of example-catalog-products</title><description>Written by make-ids.mjs of the ifcx param examples. Each specification names the IFC version it is for; a checker skips the others.</description></info>
+  <specifications>
+    <specification name="IFC4: site , 1RluO5E4DJxQatxLDNw$TX" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSITE</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>1RluO5E4DJxQatxLDNw$TX</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <partOf relation="IFCRELAGGREGATES"><entity><name><simpleValue>IFCPROJECT</simpleValue></name></entity></partOf>
+      </requirements>
+    </specification>
+    <specification name="IFC4: building , 1A52aDLknQVuMwUDUkS_8O" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>1A52aDLknQVuMwUDUkS_8O</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <partOf relation="IFCRELAGGREGATES"><entity><name><simpleValue>IFCSITE</simpleValue></name></entity></partOf>
+      </requirements>
+    </specification>
+    <specification name="IFC4: buildingstorey Level_1, 1CyjpPuvnIjfsCSmJxWw_G" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>1CyjpPuvnIjfsCSmJxWw_G</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <partOf relation="IFCRELAGGREGATES"><entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Level_1</simpleValue></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="IFC4: type B600, 3mfPejTzvKrO55xZLwho7O" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3mfPejTzvKrO55xZLwho7O</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <classification uri="https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000287"><value><simpleValue>MC000287</simpleValue></value><system><simpleValue>ETIM MC</simpleValue></system></classification>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>B600</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Tag</simpleValue></name><value><simpleValue>WB-600-450</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Sanitary Ltd</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-600-450</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>GlobalTradeItemNumber</simpleValue></baseName><value><simpleValue>9520000006006</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ModelLabel</simpleValue></baseName><value><simpleValue>B600</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>bowlHeight</simpleValue></baseName><value><simpleValue>0.16</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Depth</simpleValue></baseName><value><simpleValue>0.45</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>material</simpleValue></baseName><value><simpleValue>CERAMIC</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>tailLength</simpleValue></baseName><value><simpleValue>0.3</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>tapHoleOffset</simpleValue></baseName><value><simpleValue>0.09</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>wasteDiameter</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Width</simpleValue></baseName><value><simpleValue>0.6</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Description</simpleValue></baseName><value><simpleValue>Wall-hung basin, 600 x 450 mm</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Sanitary Ltd</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>DefinitionURI</simpleValue></baseName><value><simpleValue>https://example.org/ifcx-param/sanitary/wall-basin/1.0.0.json</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-600-450</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName><value><simpleValue>9520000006006</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName><value><simpleValue>9520000000011</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName><value><simpleValue>active</simpleValue></value></property>
+        <property dataType="IFCDATE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidFrom</simpleValue></baseName><value><simpleValue>2024-01-01</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>de</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>Wandwaschtisch 600</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>en</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>Wall basin 600</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>de</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>Planungsgeometrie. Vor der Bestellung das Produktdatenblatt prüfen.</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>en</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>Planning geometry. Check the product data sheet before ordering.</simpleValue></value></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Successor</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidTo</simpleValue></baseName></property>
+        <material><value><simpleValue>CERAMIC</simpleValue></value></material>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port supply, 3GUDl2NKLVU8A7FTeFyecy" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3GUDl2NKLVU8A7FTeFyecy</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port waste, 2fD0oX4ebHiR6Lk$4e2UVj" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>2fD0oX4ebHiR6Lk$4e2UVj</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: type B500, 33NYa2lkLSsuQTibLjDfdm" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>33NYa2lkLSsuQTibLjDfdm</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <classification uri="https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000287"><value><simpleValue>MC000287</simpleValue></value><system><simpleValue>ETIM MC</simpleValue></system></classification>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>B500</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Tag</simpleValue></name><value><simpleValue>WB-500-400</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Sanitary Ltd</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-500-400</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>GlobalTradeItemNumber</simpleValue></baseName><value><simpleValue>9520000005009</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ModelLabel</simpleValue></baseName><value><simpleValue>B500</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Sanitary Ltd</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>DefinitionURI</simpleValue></baseName><value><simpleValue>https://example.org/ifcx-param/sanitary/wall-basin/1.0.0.json</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-500-400</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName><value><simpleValue>9520000005009</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName><value><simpleValue>9520000000011</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName><value><simpleValue>discontinued</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Successor</simpleValue></baseName><value><simpleValue>B600</simpleValue></value></property>
+        <property dataType="IFCDATE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidFrom</simpleValue></baseName><value><simpleValue>2024-01-01</simpleValue></value></property>
+        <property dataType="IFCDATE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidTo</simpleValue></baseName><value><simpleValue>2026-06-30</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>de</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>Wandwaschtisch 500</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>en</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>Wall basin 500</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>de</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>Planungsgeometrie. Vor der Bestellung das Produktdatenblatt prüfen.</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>en</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>Planning geometry. Check the product data sheet before ordering.</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>bowlHeight</simpleValue></baseName><value><simpleValue>0.16</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Depth</simpleValue></baseName><value><simpleValue>0.4</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>material</simpleValue></baseName><value><simpleValue>CERAMIC</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>tailLength</simpleValue></baseName><value><simpleValue>0.3</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>wasteDiameter</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Width</simpleValue></baseName><value><simpleValue>0.5</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Description</simpleValue></baseName><value><simpleValue>Wall-hung basin, 500 x 400 mm, no tap hole</simpleValue></value></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>tapHoleOffset</simpleValue></baseName></property>
+        <material><value><simpleValue>CERAMIC</simpleValue></value></material>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port supply, 0RwiTylOjRnOqGdUO$j5rU" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>0RwiTylOjRnOqGdUO$j5rU</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port waste, 2HvRa3HIHJXemHhCAHj0vV" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>2HvRa3HIHJXemHhCAHj0vV</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: type DN25-90, 148dHETdbH3ftW5IPAY7d0" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCPIPEFITTINGTYPE</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>148dHETdbH3ftW5IPAY7d0</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCPIPEFITTINGTYPE</simpleValue></name><predefinedType><simpleValue>BEND</simpleValue></predefinedType></entity>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>DN25-90</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Pipe Systems Ltd</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>DefinitionURI</simpleValue></baseName><value><simpleValue>https://example.org/ifcx-param/pipe/copper-elbow/1.0.0.json</simpleValue></value></property>
+        <property dataType="IFCPLANEANGLEMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>angle</simpleValue></baseName><value><simpleValue>1.5707963267948966</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>dn</simpleValue></baseName><value><simpleValue>dn25</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>material</simpleValue></baseName><value><simpleValue>COPPER</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>NominalDiameter</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Pipe Systems Ltd</simpleValue></value></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Successor</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidFrom</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidTo</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName></property>
+        <material><value><simpleValue>COPPER</simpleValue></value></material>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port p1, 05YHVFbT9Nfun0C$RGaGIH" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>05YHVFbT9Nfun0C$RGaGIH</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCPIPEFITTINGTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCEANDSINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>p1</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>ConnectionTypes</simpleValue></baseName><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>28 mm</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port p2, 09JmZRvL9Tzff6w4NkYQ7a" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>09JmZRvL9Tzff6w4NkYQ7a</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCPIPEFITTINGTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCEANDSINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>p2</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>2</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>ConnectionTypes</simpleValue></baseName><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>28 mm</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: occurrence Basin_1, 03dWdzN0TVj8Xxe$LuDjKj" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>03dWdzN0TVj8Xxe$LuDjKj</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE"><entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Basin_1</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-600-450</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port supply, 2thszjY71KKPSLPHD4CuHO" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>2thszjY71KKPSLPHD4CuHO</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port waste, 3ltINe13PQwg0CDLKqi2f8" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3ltINe13PQwg0CDLKqi2f8</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: occurrence Basin_2, 1q_BJOnjzGV9kVbsBIGkIq" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>1q_BJOnjzGV9kVbsBIGkIq</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE"><entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Basin_2</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-600-450</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port supply, 13tYVWtfvUWxkt_dafaIHh" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>13tYVWtfvUWxkt_dafaIHh</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port waste, 28BtVC5XDMSQjjXtGIXgdq" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>28BtVC5XDMSQjjXtGIXgdq</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: occurrence Basin_3, 0gMUBXr51HsP0DRWLtKJS1" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>0gMUBXr51HsP0DRWLtKJS1</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE"><entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Basin_3</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-500-400</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port supply, 2ooAxInIzNyuS05T68CZDw" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>2ooAxInIzNyuS05T68CZDw</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port waste, 3BWtO0uw5UUxjMBveP2WPp" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3BWtO0uw5UUxjMBveP2WPp</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: occurrence Elbow_1, 19b4_ZsDrIY9cPHmc7oac5" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCPIPEFITTING</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>19b4_ZsDrIY9cPHmc7oac5</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCPIPEFITTING</simpleValue></name><predefinedType><simpleValue>BEND</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE"><entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Elbow_1</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Pipe Systems Ltd</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port p1, 0t65c3FiDSLucEmePJVmDL" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>0t65c3FiDSLucEmePJVmDL</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCPIPEFITTING</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCEANDSINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>p1</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>ConnectionTypes</simpleValue></baseName><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>28 mm</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: port p2, 3WQHiMsQfQbwCvMnK61sm3" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3WQHiMsQfQbwCvMnK61sm3</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCPIPEFITTING</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCEANDSINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>p2</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>2</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>ConnectionTypes</simpleValue></baseName><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>28 mm</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: classification MC000287" ifcVersion="IFC4">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCCLASSIFICATIONREFERENCE</simpleValue></name></entity>
+        <attribute><name><simpleValue>Identification</simpleValue></name><value><simpleValue>MC000287</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <attribute><name><simpleValue>Location</simpleValue></name><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000287</simpleValue></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="IFC4: format of GTIN" ifcVersion="IFC4">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><xs:restriction base="xs:string"><xs:enumeration value="IFCSANITARYTERMINALTYPE"/><xs:enumeration value="IFCPIPEFITTINGTYPE"/></xs:restriction></name></entity>
+        <property><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName></property>
+      </applicability>
+      <requirements>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:pattern value="[0-9]{8}|[0-9]{12,14}"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: format of GLN" ifcVersion="IFC4">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><xs:restriction base="xs:string"><xs:enumeration value="IFCSANITARYTERMINALTYPE"/><xs:enumeration value="IFCPIPEFITTINGTYPE"/></xs:restriction></name></entity>
+        <property><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName></property>
+      </applicability>
+      <requirements>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:pattern value="[0-9]{13}"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4: format of Status" ifcVersion="IFC4">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><xs:restriction base="xs:string"><xs:enumeration value="IFCSANITARYTERMINALTYPE"/><xs:enumeration value="IFCPIPEFITTINGTYPE"/></xs:restriction></name></entity>
+        <property><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName></property>
+      </applicability>
+      <requirements>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:enumeration value="active"/><xs:enumeration value="discontinued"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: site , 1RluO5E4DJxQatxLDNw$TX" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSITE</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>1RluO5E4DJxQatxLDNw$TX</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <partOf relation="IFCRELAGGREGATES"><entity><name><simpleValue>IFCPROJECT</simpleValue></name></entity></partOf>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: building , 1A52aDLknQVuMwUDUkS_8O" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>1A52aDLknQVuMwUDUkS_8O</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <partOf relation="IFCRELAGGREGATES"><entity><name><simpleValue>IFCSITE</simpleValue></name></entity></partOf>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: buildingstorey Level_1, 1CyjpPuvnIjfsCSmJxWw_G" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>1CyjpPuvnIjfsCSmJxWw_G</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <partOf relation="IFCRELAGGREGATES"><entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Level_1</simpleValue></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: type B600, 3mfPejTzvKrO55xZLwho7O" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3mfPejTzvKrO55xZLwho7O</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <classification uri="https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000287"><value><simpleValue>MC000287</simpleValue></value><system><simpleValue>ETIM MC</simpleValue></system></classification>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>B600</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Tag</simpleValue></name><value><simpleValue>WB-600-450</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Sanitary Ltd</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-600-450</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>GlobalTradeItemNumber</simpleValue></baseName><value><simpleValue>9520000006006</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ModelLabel</simpleValue></baseName><value><simpleValue>B600</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>bowlHeight</simpleValue></baseName><value><simpleValue>0.16</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Depth</simpleValue></baseName><value><simpleValue>0.45</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>material</simpleValue></baseName><value><simpleValue>CERAMIC</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>tailLength</simpleValue></baseName><value><simpleValue>0.3</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>tapHoleOffset</simpleValue></baseName><value><simpleValue>0.09</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>wasteDiameter</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Width</simpleValue></baseName><value><simpleValue>0.6</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Description</simpleValue></baseName><value><simpleValue>Wall-hung basin, 600 x 450 mm</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Sanitary Ltd</simpleValue></value></property>
+        <property dataType="IFCURIREFERENCE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>DefinitionURI</simpleValue></baseName><value><simpleValue>https://example.org/ifcx-param/sanitary/wall-basin/1.0.0.json</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-600-450</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName><value><simpleValue>9520000006006</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName><value><simpleValue>9520000000011</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName><value><simpleValue>active</simpleValue></value></property>
+        <property dataType="IFCDATE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidFrom</simpleValue></baseName><value><simpleValue>2024-01-01</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>de</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>Wandwaschtisch 600</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>en</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>Wall basin 600</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>de</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>Planungsgeometrie. Vor der Bestellung das Produktdatenblatt prüfen.</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>en</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>Planning geometry. Check the product data sheet before ordering.</simpleValue></value></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Successor</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidTo</simpleValue></baseName></property>
+        <material><value><simpleValue>CERAMIC</simpleValue></value></material>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port supply, 3GUDl2NKLVU8A7FTeFyecy" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3GUDl2NKLVU8A7FTeFyecy</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port waste, 2fD0oX4ebHiR6Lk$4e2UVj" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>2fD0oX4ebHiR6Lk$4e2UVj</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: type B500, 33NYa2lkLSsuQTibLjDfdm" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>33NYa2lkLSsuQTibLjDfdm</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <classification uri="https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000287"><value><simpleValue>MC000287</simpleValue></value><system><simpleValue>ETIM MC</simpleValue></system></classification>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>B500</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Tag</simpleValue></name><value><simpleValue>WB-500-400</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Sanitary Ltd</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-500-400</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>GlobalTradeItemNumber</simpleValue></baseName><value><simpleValue>9520000005009</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ModelLabel</simpleValue></baseName><value><simpleValue>B500</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Sanitary Ltd</simpleValue></value></property>
+        <property dataType="IFCURIREFERENCE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>DefinitionURI</simpleValue></baseName><value><simpleValue>https://example.org/ifcx-param/sanitary/wall-basin/1.0.0.json</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-500-400</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName><value><simpleValue>9520000005009</simpleValue></value></property>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName><value><simpleValue>9520000000011</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName><value><simpleValue>discontinued</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Successor</simpleValue></baseName><value><simpleValue>B600</simpleValue></value></property>
+        <property dataType="IFCDATE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidFrom</simpleValue></baseName><value><simpleValue>2024-01-01</simpleValue></value></property>
+        <property dataType="IFCDATE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidTo</simpleValue></baseName><value><simpleValue>2026-06-30</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>de</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>Wandwaschtisch 500</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>en</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName><value><simpleValue>Wall basin 500</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>de</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>Planungsgeometrie. Vor der Bestellung das Produktdatenblatt prüfen.</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>en</simpleValue></value></property>
+        <property dataType="IFCTEXT"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName><value><simpleValue>Planning geometry. Check the product data sheet before ordering.</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>bowlHeight</simpleValue></baseName><value><simpleValue>0.16</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Depth</simpleValue></baseName><value><simpleValue>0.4</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>material</simpleValue></baseName><value><simpleValue>CERAMIC</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>tailLength</simpleValue></baseName><value><simpleValue>0.3</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>wasteDiameter</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Width</simpleValue></baseName><value><simpleValue>0.5</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>Description</simpleValue></baseName><value><simpleValue>Wall-hung basin, 500 x 400 mm, no tap hole</simpleValue></value></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>tapHoleOffset</simpleValue></baseName></property>
+        <material><value><simpleValue>CERAMIC</simpleValue></value></material>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port supply, 0RwiTylOjRnOqGdUO$j5rU" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>0RwiTylOjRnOqGdUO$j5rU</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port waste, 2HvRa3HIHJXemHhCAHj0vV" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>2HvRa3HIHJXemHhCAHj0vV</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINALTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: type DN25-90, 148dHETdbH3ftW5IPAY7d0" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCPIPEFITTINGTYPE</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>148dHETdbH3ftW5IPAY7d0</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCPIPEFITTINGTYPE</simpleValue></name><predefinedType><simpleValue>BEND</simpleValue></predefinedType></entity>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>DN25-90</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Pipe Systems Ltd</simpleValue></value></property>
+        <property dataType="IFCURIREFERENCE"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>DefinitionURI</simpleValue></baseName><value><simpleValue>https://example.org/ifcx-param/pipe/copper-elbow/1.0.0.json</simpleValue></value></property>
+        <property dataType="IFCPLANEANGLEMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>angle</simpleValue></baseName><value><simpleValue>1.5707963267948966</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>dn</simpleValue></baseName><value><simpleValue>dn25</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>material</simpleValue></baseName><value><simpleValue>COPPER</simpleValue></value></property>
+        <property dataType="IFCLENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Values</simpleValue></propertySet><baseName><simpleValue>NominalDiameter</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Pipe Systems Ltd</simpleValue></value></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Successor</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidFrom</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>ValidTo</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>CatalogText</simpleValue></baseName></property>
+        <property cardinality="prohibited"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Disclaimer</simpleValue></baseName></property>
+        <material><value><simpleValue>COPPER</simpleValue></value></material>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port p1, 05YHVFbT9Nfun0C$RGaGIH" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>05YHVFbT9Nfun0C$RGaGIH</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCPIPEFITTINGTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCEANDSINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>p1</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCURIREFERENCE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>ConnectionTypes</simpleValue></baseName><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>28 mm</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port p2, 09JmZRvL9Tzff6w4NkYQ7a" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>09JmZRvL9Tzff6w4NkYQ7a</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCPIPEFITTINGTYPE</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCEANDSINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>p2</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>2</simpleValue></value></property>
+        <property dataType="IFCURIREFERENCE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>ConnectionTypes</simpleValue></baseName><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>28 mm</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: occurrence Basin_1, 03dWdzN0TVj8Xxe$LuDjKj" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>03dWdzN0TVj8Xxe$LuDjKj</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE"><entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Basin_1</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-600-450</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port supply, 2thszjY71KKPSLPHD4CuHO" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>2thszjY71KKPSLPHD4CuHO</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port waste, 3ltINe13PQwg0CDLKqi2f8" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3ltINe13PQwg0CDLKqi2f8</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: occurrence Basin_2, 1q_BJOnjzGV9kVbsBIGkIq" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>1q_BJOnjzGV9kVbsBIGkIq</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE"><entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Basin_2</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-600-450</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port supply, 13tYVWtfvUWxkt_dafaIHh" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>13tYVWtfvUWxkt_dafaIHh</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port waste, 28BtVC5XDMSQjjXtGIXgdq" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>28BtVC5XDMSQjjXtGIXgdq</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: occurrence Basin_3, 0gMUBXr51HsP0DRWLtKJS1" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>0gMUBXr51HsP0DRWLtKJS1</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name><predefinedType><simpleValue>WASHHANDBASIN</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE"><entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Basin_3</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ManufacturerTypeInformation</simpleValue></propertySet><baseName><simpleValue>ArticleNumber</simpleValue></baseName><value><simpleValue>WB-500-400</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port supply, 2ooAxInIzNyuS05T68CZDw" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>2ooAxInIzNyuS05T68CZDw</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>supply</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1/2 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.015</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port waste, 3BWtO0uw5UUxjMBveP2WPp" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3BWtO0uw5UUxjMBveP2WPp</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCSANITARYTERMINAL</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCE</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>waste</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>1 1/4 inch</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.032</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: occurrence Elbow_1, 19b4_ZsDrIY9cPHmc7oac5" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCPIPEFITTING</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>19b4_ZsDrIY9cPHmc7oac5</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCPIPEFITTING</simpleValue></name><predefinedType><simpleValue>BEND</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE"><entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>Elbow_1</simpleValue></value></attribute>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Manufacturer</simpleValue></baseName><value><simpleValue>Example Pipe Systems Ltd</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port p1, 0t65c3FiDSLucEmePJVmDL" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>0t65c3FiDSLucEmePJVmDL</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCPIPEFITTING</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCEANDSINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>p1</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>1</simpleValue></value></property>
+        <property dataType="IFCURIREFERENCE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>ConnectionTypes</simpleValue></baseName><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>28 mm</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: port p2, 3WQHiMsQfQbwCvMnK61sm3" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name></entity>
+        <attribute><name><simpleValue>GlobalId</simpleValue></name><value><simpleValue>3WQHiMsQfQbwCvMnK61sm3</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <entity><name><simpleValue>IFCDISTRIBUTIONPORT</simpleValue></name><predefinedType><simpleValue>PIPE</simpleValue></predefinedType></entity>
+        <partOf relation="IFCRELNESTS"><entity><name><simpleValue>IFCPIPEFITTING</simpleValue></name></entity></partOf>
+        <attribute><name><simpleValue>FlowDirection</simpleValue></name><value><simpleValue>SOURCEANDSINK</simpleValue></value></attribute>
+        <attribute><name><simpleValue>Name</simpleValue></name><value><simpleValue>p2</simpleValue></value></attribute>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Code</simpleValue></baseName><value><simpleValue>2</simpleValue></value></property>
+        <property dataType="IFCURIREFERENCE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>ConnectionTypes</simpleValue></baseName><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017</simpleValue></value></property>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>NominalSize</simpleValue></baseName><value><simpleValue>28 mm</simpleValue></value></property>
+        <property dataType="IFCPOSITIVELENGTHMEASURE"><propertySet><simpleValue>IfcxParam_Port</simpleValue></propertySet><baseName><simpleValue>Size</simpleValue></baseName><value><simpleValue>0.025</simpleValue></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: classification MC000287" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCCLASSIFICATIONREFERENCE</simpleValue></name></entity>
+        <attribute><name><simpleValue>Identification</simpleValue></name><value><simpleValue>MC000287</simpleValue></value></attribute>
+      </applicability>
+      <requirements>
+        <attribute><name><simpleValue>Location</simpleValue></name><value><simpleValue>https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000287</simpleValue></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: format of GTIN" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><xs:restriction base="xs:string"><xs:enumeration value="IFCSANITARYTERMINALTYPE"/><xs:enumeration value="IFCPIPEFITTINGTYPE"/></xs:restriction></name></entity>
+        <property><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName></property>
+      </applicability>
+      <requirements>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GTIN</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:pattern value="[0-9]{8}|[0-9]{12,14}"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: format of GLN" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><xs:restriction base="xs:string"><xs:enumeration value="IFCSANITARYTERMINALTYPE"/><xs:enumeration value="IFCPIPEFITTINGTYPE"/></xs:restriction></name></entity>
+        <property><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName></property>
+      </applicability>
+      <requirements>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>GLN</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:pattern value="[0-9]{13}"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+    <specification name="IFC4X3_ADD2: format of Status" ifcVersion="IFC4X3_ADD2">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><xs:restriction base="xs:string"><xs:enumeration value="IFCSANITARYTERMINALTYPE"/><xs:enumeration value="IFCPIPEFITTINGTYPE"/></xs:restriction></name></entity>
+        <property><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName></property>
+      </applicability>
+      <requirements>
+        <property dataType="IFCLABEL"><propertySet><simpleValue>IfcxParam_Catalog</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:enumeration value="active"/><xs:enumeration value="discontinued"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+  </specifications>
+</ids>
