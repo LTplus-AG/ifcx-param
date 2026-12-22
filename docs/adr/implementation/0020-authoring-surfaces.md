@@ -1,6 +1,6 @@
 ---
-status: draft
-date: 2026-12-07
+status: accepted
+date: 2026-12-23
 decision-makers: Louis Trümpler
 ---
 

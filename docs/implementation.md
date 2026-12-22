@@ -65,9 +65,9 @@ What callers learn:
 - The IFCX adapter is the only place that knows IFCX keys. Unsettled IFCX alpha details
   (`null` versus `DELETE`, the post-alpha component form) stay there.
 - param-runtime is the only place that knows evaluation order, caching and the worker.
-- Proposed, under review: `ifcx-param` is the only place that turns records into meshes and `Kernel` calls,
+- `ifcx-param` is the only place that turns records into meshes and `Kernel` calls,
   and the ifc-lite adapter is the only place that calls `rust/geometry` ([Kernel
-  seam](#kernel-seam-proposed)).
+  seam](#kernel-seam)).
 
 `ifcx-param` is first published to crates.io as 0.1.0 after m0e, an intermediate M0 release with
 the load side of the expression language ([publishing](#publishing-the-crate)). From this
@@ -94,9 +94,9 @@ above.
 
 ## Seams and code paths
 
-### Kernel seam (proposed)
+### Kernel seam
 
-Proposed. Conformance is decided on canonical records
+Conformance is decided on canonical records
 ([ADR 0013](adr/0013-conformance-and-second-implementation.md#decision-outcome)): an evaluator
 passes on bit-identical records, and mesh comparison decides no pass. So the `ifcx-param` core
 does not depend on ifc-lite. Amended 2026-12-07 (maintainer): meshes of representations without a
@@ -150,7 +150,7 @@ dependency:
 
 | Op | Call | Where | Failure |
 |---|---|---|---|
-| `block`, `extrude`, `revolve` | none; `ifcx-param` makes their meshes ([Kernel seam](#kernel-seam-proposed)) | `rust/param/src/kernel.rs` | |
+| `block`, `extrude`, `revolve` | none; `ifcx-param` makes their meshes ([Kernel seam](#kernel-seam)) | `rust/param/src/kernel.rs` | |
 | `difference` | `ClippingProcessor::subtract_operand` (plain weld, boolean-operand path) | `csg/mod.rs` | some `GroupCut::Rejected` variants (`GroupReject` in `csg/group_cut.rs`), see below |
 | clip planes | `ClippingProcessor::clip_mesh(&Mesh, &Plane) -> Result<Mesh>`; keeps front triangles and splits straddlers, does not cap the cut | `csg/mod.rs` | `Err` |
 | `union` | `kernel::mesh_bridge::union` | `kernel/mesh_bridge.rs` | an unexpected empty mesh; a budget trip is pending, see below |
@@ -519,7 +519,7 @@ release: `ifc-lite-wasm` is published, and a published crate's dependencies must
 crates.io (the `ifc-lite-landxml` comment in `CRATES`, ifc-lite
 [`scripts/lib/crates-io.mjs`](https://github.com/LTplus-AG/ifc-lite/blob/main/scripts/lib/crates-io.mjs)).
 `ifcx-param` is a registry dependency there, not a workspace member, so it is not in `CRATES`. The
-adapter crate `ifc-lite-ifcx-kernel` (M0.5 b0-i, [Kernel seam](#kernel-seam-proposed)) is a
+adapter crate `ifc-lite-ifcx-kernel` (M0.5 b0-i, [Kernel seam](#kernel-seam)) is a
 `publish = false` workspace member until the PR that first publishes it, as `rust/param` was in
 ifc-lite #12756: an unpublished `CRATES` entry makes `check:rust-semver` report `NO_BASELINE`. That
 PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` constants, because
@@ -532,7 +532,7 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 | 0.2.1 | `kernel::spec_mesh`, the `block` and `extrude` mesh bake checks, made stable for the adapter | ifc-lite PRs b0-i and b |
 | 0.3.0 | M1a: the wasm document API module (D16) with JavaScript bindings, the loader and `flex` (D1), compound units in expression text and the `unsupported` registry code (D15), and expression-text offsets through type checking and evaluation (D5) ([ADR 0020](adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17)) | An M1a ifc-lite integration PR |
 | 0.4.0 | M1a: the rest of its evaluator (`use`, slots, `group`, `switch`, `repeat`, `polygon`, `revolve`, `mesh`, lookup tables, shared children, value resolution, per-file limits), and the first release of the npm package, with the authoring tools, the MCP server and the agent skill | The M1a ifc-lite integration PRs |
-| 0.5.0 | Breaking: the crate bakes `block`, `extrude` and `revolve` itself, and `Kernel` has `difference` and `union` only ([Kernel seam](#kernel-seam-proposed)). Also `difference` and `union`, op weights and new limits, and of M1b: data packages, tables that check themselves, type nodes written from rows and checked against them, accessories, `cutOut` envelopes, the port digest, six more value types. npm: `typeNode`, `checkPackage`, the check of data packages, the `frameConvention` lint and a time limit for each call of the MCP server ([changelog](../rust/param/CHANGELOG.md)) | The integration PR that moves the adapter to the new trait |
+| 0.5.0 | Breaking: the crate bakes `block`, `extrude` and `revolve` itself, and `Kernel` has `difference` and `union` only ([Kernel seam](#kernel-seam)). Also `difference` and `union`, op weights and new limits, and of M1b: data packages, tables that check themselves, type nodes written from rows and checked against them, accessories, `cutOut` envelopes, the port digest, six more value types. npm: `typeNode`, `checkPackage`, the check of data packages, the `frameConvention` lint and a time limit for each call of the MCP server ([changelog](../rust/param/CHANGELOG.md)) | The integration PR that moves the adapter to the new trait |
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 
 The npm package (0.x from M1a) and the Python wheel (M1d) are built from this repository and carry

@@ -53,7 +53,7 @@ Both are from the CI job "Docs and examples" of the run with the
 
 | Item | Status | Evidence |
 |---|---|---|
-| Export mapping confirmed | Met for v1.0 | [Export mapping](../export-ifc4.md), read against both schemas and the rules of the service. The maintainer decided Annex C items 178, 182 and 184 on 2026-12-22; item 186 is open. The rows for hosted openings stay draft until v1.1. |
+| Export mapping confirmed | Met for v1.0 | [Export mapping](../export-ifc4.md), read against both schemas and the rules of the service. The maintainer decided Annex C items 178, 182, 184 and 186 on 2026-12-22. The rows for hosted openings stay draft until v1.1. |
 | Expected export of the catalog example, published with its IDS | Met | [expected/](../examples/expected), both schemas and the IDS |
 | Version of the validation rules pinned | Met | [Validation pin](../export-acceptance.md#validation-pin). Decided 2026-12-22 (Annex C item 183). |
 | Export in ifc-lite, IFC4 and IFC4.3, beside `IfcCreator`, with the settable attributes and the encoding of ISO 10303-21 | **Pending** | Missing: the export modules and the `convert` command of ifc-lite's CLI. Written, not merged, with a test for each and a check of the exports with IfcOpenShell. |
@@ -87,7 +87,6 @@ Both are from the CI job "Docs and examples" of the run with the
 | Placement tools | ifc-lite |
 | First release of the wheel on PyPI, with 0.6.0 | the maintainer |
 | A kernel for the booleans in the wheel, after its first release | this repository and ifc-lite |
-| Annex C item 186, the first storey and building of a file | the maintainer |
 | Announcement of v1.0, after M1a and M1b | the maintainer |
 
 ## M1d pull requests

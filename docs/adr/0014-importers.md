@@ -1,6 +1,6 @@
 ---
-status: draft
-date: 2026-12-04
+status: accepted
+date: 2026-12-23
 decision-makers: Louis Trümpler
 ---
 
@@ -57,7 +57,7 @@ Chosen option: "open host exchange contract".
     expression. These are requirements; no loader or adapter implements them yet.
 * **ETIM MC reference definitions** for MC classes in the bSDD dictionary
   `https://identifier.buildingsmart.org/uri/etim/etim-mc/2025` (status Preview), three in M1b. For a
-  class with a reference definition that passes its flex cases, a proposed importer would map
+  class with a reference definition that passes its flex cases, an importer maps
   manufacturer values into that template. Access to a real feed and the mapping of its port codes,
   units and connection types remain open.
 * **ISO 16757** catalogue data is a candidate source; no mapping is scheduled.

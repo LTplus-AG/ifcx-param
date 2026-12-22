@@ -1,6 +1,6 @@
 ---
-status: draft
-date: 2026-12-04
+status: accepted
+date: 2026-12-23
 decision-makers: Louis Trümpler
 ---
 
@@ -40,8 +40,8 @@ Chosen option: "IFCX-native".
 * Geometry goes through the decoder-free API `rust/geometry` already exports
   (`extrude_profile`, `ClippingProcessor::subtract_operand` for `difference`, `clip_mesh`,
   `kernel::mesh_bridge::union`, and `ClippingProcessor::subtract_mesh` for M2 openings
-  only). Proposed: an ifc-lite adapter behind the `ifcx-param` `Kernel` trait makes these
-  calls ([implementation plan](../../implementation.md#kernel-seam-proposed)). The
+  only). An ifc-lite adapter behind the `ifcx-param` `Kernel` trait makes these
+  calls ([implementation plan](../../implementation.md#kernel-seam)). The
   crate-private program constructors stay closed. What the existing public API can support on
   wasm32 and native, budget-failure reporting included, is in that plan's
   [per-op mapping](../../implementation.md#geometry-through-the-public-api); `subtract_mesh` has no
@@ -84,8 +84,8 @@ Chosen option: "IFCX-native".
 * If M0 shows the existing API is not enough, `rust/geometry` needs new public surface,
   with its own review.
 * Hashing lives in two languages, so the shared canonicaliser vectors gate both.
-* The ifc-lite code that runs `ifcx-param` (the `Kernel` adapter, proposed in the
-  [implementation plan](../../implementation.md#kernel-seam-proposed)) joins ifc-lite's
+* The ifc-lite code that runs `ifcx-param` (the `Kernel` adapter of the
+  [implementation plan](../../implementation.md#kernel-seam)) joins ifc-lite's
   perf-sensitive paths, and its PRs need a perf verdict and the determinism pins the
   [contributing guide](https://github.com/LTplus-AG/ifc-lite/blob/main/CONTRIBUTING.md) requires.
   `ifcx-param` compares its pins in its own CI on all three targets

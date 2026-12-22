@@ -1,6 +1,6 @@
 ---
-status: draft
-date: 2026-12-04
+status: accepted
+date: 2026-12-23
 decision-makers: Louis Trümpler
 ---
 
@@ -58,8 +58,8 @@ implementer can run it without ifc-lite's build.
 * **Mesh comparison is separate.** Boolean meshes are kernel-specific; the others follow the
   [mesh rules](../../spec/ops.md#meshes). Comparing volume, area,
   bounding box and Hausdorff distance within a tolerance is a local diagnostic; it decides
-  no pass. From v1.1, voids are proposed to overshoot the host
-  ([0004](0004-numeric-determinism.md)); the rule is not yet in the sketch.
+  no pass. From v1.1, voids overshoot the host
+  ([0004](0004-numeric-determinism.md), Annex C item 62).
 * **Amended 2026-12-07 (maintainer).** The previous point no longer holds for every mesh.
   Meshes made under the [mesh rules](../../spec/ops.md#meshes) for a representation without a
   boolean are conformance values, compared bit for bit like records (Annex C item 96). Boolean
@@ -83,7 +83,8 @@ implementer can run it without ifc-lite's build.
   implementation watchdog (peak memory, kernel work, wall time) leaves
   the instance pending, or stops the evaluator when it is the per-file wall time, and is not
   conformance-tested.
-* The proposed runner would test each table row, range boundary and published flex case.
+* The runner in the npm package and the Python wheel runs the vector files of the spec. It does not run each table row,
+  range boundary and published flex case of a definition.
 
 By v1.0, the reference evaluator runs the catalog suite. No second mesh implementation is
 required for v1.0.
