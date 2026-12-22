@@ -127,6 +127,7 @@ impl Definition {
                     attribute: own[path].clone(),
                     pointer: None,
                     inherited: None,
+                    row: None,
                 }))
             }
             Failure::SlotMember {
@@ -144,6 +145,7 @@ impl Definition {
                     attribute,
                     pointer: Some(pointer),
                     inherited: None,
+                    row: None,
                 }))
             }
             Failure::Validation(errors) => NodeFailure::NotEvaluable(
@@ -159,6 +161,7 @@ impl Definition {
                             attribute,
                             pointer: e.pointer,
                             inherited: None,
+                            row: None,
                         }
                     })
                     .collect(),

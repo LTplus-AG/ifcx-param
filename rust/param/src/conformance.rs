@@ -1925,7 +1925,7 @@ mod hashes {
             return Ok(Outcome::NotYet(NotYet::Definition));
         };
         let definition = crate::definition::Definition::load_with(doc, ctx.docs);
-        let definition = definition.map_err(|e| e.to_string())?;
+        let definition = definition.map_err(|e| format!("{e:?}"))?;
         let requested = representations(Some(member(case, "bakeProfile")?));
         let got = definition.bake_profile_digest(&requested);
         same("bakeProfileDigest", &got, text(case, "digest")?)?;

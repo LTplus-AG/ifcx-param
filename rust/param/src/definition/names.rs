@@ -10,7 +10,7 @@ use std::iter::Enumerate;
 use std::slice;
 
 use super::report::{declaration, Found, LoadErrors};
-use super::{coded, invalid, token, Member as _, OPS};
+use super::{coded, token, Member as _, OPS};
 use crate::expr::{chars_past, is_nfc, nfc, NOT_NFC};
 use crate::jcs::Value;
 
