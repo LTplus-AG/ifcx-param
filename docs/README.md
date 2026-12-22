@@ -75,7 +75,8 @@ research on [Revit](research/01-revit-families.md), [GDL](research/02-gdl-python
 [content ecosystems](research/07-ecosystem-runtime.md), [ISO 16757](research/08-iso-16757-vdi-3805.md),
 the [maths library experiment](research/09-maths-library-experiment.md), the
 [ISO 16757 comparison](research/10-iso-16757-comparison.md) (partial),
-[ETIM MC classes and xChange](research/11-etim-mc-classes-and-xchange.md) and the
+[ETIM MC classes and xChange](research/11-etim-mc-classes-and-xchange.md), the
+[bound on a frame's axes](research/12-frame-axis-bound.md) and the
 [op cost weights](research/13-op-cost-weights.md).
 
 ## Releases

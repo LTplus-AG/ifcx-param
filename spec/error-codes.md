@@ -65,7 +65,7 @@ expression.
 | `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
 | `hollowWall` | evaluation | 6 | a hollow profile's `wall` of zero or below, or not below its `radius` or half its smaller side | same |
-| `frameAxis` | evaluation | 6 | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal | [Frames](transforms-identity.md#frames) |
+| `frameAxis` | evaluation | 6 | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal within 2^-44 | [Frames](transforms-identity.md#frames) |
 | `profileFrame` | evaluation | 6 | a profile op's own `at` that leaves the profile plane: an `origin` with a z, an `axis` with an x or y, or a `refDirection` with a z, at that member | [Profile frames](transforms-identity.md#profile-frames) |
 | `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
 | `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0, as its own `at` places it | same |

@@ -158,7 +158,7 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   into a `difference` is `meshDifference`, which `Document::flex` and `Document::run_case` report too.
 - `definition`: a `cutOut` envelope loads and bakes as `Clearance.<id>`, an `extrude` of a `circle`
   meshed without a kernel. It was `LoadError::Unsupported`.
-- `conformance`: a mesh case may have an `envelope`. `meshes.json` is at 113 and `records.json` at 20.
+- `conformance`: a mesh case may have an `envelope`. `meshes.json` is at 114 and `records.json` at 20.
 - `definition`: the operands of booleans and all the kernel returns count against `limitOutput`, and
   `Evaluation::exceeds_output_vertices` counts the operands.
 - `expr`, `definition`: five more value types for inputs, derived values and table columns:
@@ -177,6 +177,12 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   call gets a new thread. Its flex cases stop after two thirds of the limit instead of 120 s.
 - npm: `createTools` takes `casesMs`, the wall time the flex cases of one call have. The default is
   120 s as before.
+- `definition`: a frame's `axis` and `refDirection` may be 2^-44 rad (3.3 × 10^-12 deg) from a right
+  angle, where `frameAxis` asked for a · r = 0 exactly, so the axes of up to three turns multiplied
+  out with `sin` and `cos` evaluate at any angle (`spec/transforms-identity.md`, Validity; provisional,
+  Annex C item 35). No frame that evaluated before fails. A profile's own `at` within the
+  bound whose `refDirection` leaves the profile plane, such as `axis` [0, 0, 1] with `refDirection`
+  [1, 0, 1e-17], now gives `profileFrame` instead of `frameAxis`, at the same path.
 
 ## 0.4.0 (2026-12-18)
 

@@ -96,6 +96,9 @@ length. `derived` expressions form a DAG; cycles are a load error.
   (local z) and `refDirection` (local x), each three dimensionless numbers, or (v1.3, the stair
   draft's pitch frame) `origin` plus `rotate`. A zero-length `axis` or `refDirection`, or the two
   not orthogonal, is an evaluation error ([frames](../../spec/transforms-identity.md#frames)).
+  Amended 2026-12-07 (maintainer): orthogonal within a fixed bound in ulps, not exactly.
+  Provisional, 2026-12-22: the bound is 2^-44 of the product of their lengths (Annex C item 35,
+  [note 12](../research/12-frame-axis-bound.md)).
   `mirror` is an op; its output keeps outward normals and placements keep determinant +1. Mirroring
   a `use` passes the reserved context `handedness: mirrored`.
 * **Cost.** The static cost bound and runtime counters are in

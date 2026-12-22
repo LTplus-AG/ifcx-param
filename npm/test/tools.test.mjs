@@ -745,6 +745,15 @@ test('a call gives one answer whatever ran before it and whatever is held open',
   for (const { document } of held) document.free();
 });
 
+test('a document that was pending has its whole memory again at the next call', () => {
+  const { document } = evaluator.load(wall(1));
+  const flex = (rows) => Boolean(document.flex({ rows }, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending);
+  assert.deepEqual([flex(10), flex(1)], [true, false]);
+  assert.equal(flex(10), true);
+  assert.equal(JSON.parse(document.source()).id, 'example.org/test/box');
+  document.free();
+});
+
 test('what a cut leaves out hides no small value, and the bound holds', () => {
   const huge = { type: 'string', expr: `= "${'x'.repeat(1_200_000)}"` };
   const seven = { type: 'integer', expr: '= 7' };

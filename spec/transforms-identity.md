@@ -21,14 +21,32 @@ together: a frame (an `at`, a port `frame` or a datum `frame` (1.3)) that gives 
 
 **Validity.** With a the evaluated `axis` and r the evaluated `refDirection`, each of these is an
 evaluation error of the instance: a sum of squares (v0 × v0 + v1 × v1) + v2 × v2, for v = a or
-v = r, that is not a normal finite binary64 (zero, subnormal or infinite); and a · r, computed on the
-evaluated vectors, before normalisation, as (a0 × r0 + a1 × r1) + a2 × r2, outside a fixed bound in
-ulps, so that frames built with `sin` and `cos` pass (Annex C item 35). The bound, and what its ulps
-are counted against, are open and are set in M1a with vectors. Until then the vectors hold the
-exact test, a · r ≠ 0, which is exact for integer axes whose products and partial sums stay within
-±2^53.
+v = r, that is not a normal finite binary64 (zero, subnormal or infinite); and axes that are not
+orthogonal within the bound, which are those that fail
 
-**Axes.** |v| = sqrt((v0 × v0 + v1 × v1) + v2 × v2), and v̂ is (v0 / |v|, v1 / |v|, v2 / |v|).
+|a · r| ≤ 2^-44 × (|a| × |r|),
+
+with a · r = (a0 × r0 + a1 × r1) + a2 × r2 and each length |v| = sqrt((v0 × v0 + v1 × v1) + v2 × v2),
+all computed on the evaluated vectors, before normalisation. The bound is 256 ulps of 1 (2^-52),
+counted against the product of the two lengths, so it is an angle: the axes may be 2^-44 rad, about
+3.3 × 10^-12 deg, from a right angle, whatever their lengths. |a| × |r| neither overflows nor
+underflows, as both sums of squares are normal. Where it is below 2^-978 the bound is subnormal and is
+itself rounded, by at most 1 part in 512.
+
+The bound is there because `sin` and `cos` round. It accepts:
+
+* the axes of up to three turns multiplied out, and those of up to ten such frames composed;
+* one axis at an angle t and the other at `t + 90 deg`, or each at its own `deg` literal, 90 deg
+  apart, within 20 turns either way;
+* unit axes written to 14 decimals or more.
+
+Two angles that are each computed, such as `3 * (3 * 638.2 deg)` and `5 * (9 * 129.64 deg)`, can round
+further apart than the bound allows, though they are 90 deg apart on paper. The
+[research note](../docs/research/12-frame-axis-bound.md) derives these figures and measures them.
+A frame's own axes are tested, never a composed frame's. The bound is provisional: the
+maintainer has yet to rule (Annex C item 35).
+
+**Axes.** With |v| as above, v̂ is (v0 / |v|, v1 / |v|, v2 / |v|).
 Local z is ẑ = â, local x is x̂ = r̂, and local y is
 
 ŷ = ẑ × x̂ = (ẑ1 × x̂2 − ẑ2 × x̂1, ẑ2 × x̂0 − ẑ0 × x̂2, ẑ0 × x̂1 − ẑ1 × x̂0).
@@ -86,7 +104,7 @@ so it must keep that plane: the z of `origin`, the x and y of `axis` and the z o
 are each exactly 0, either zero. The test runs on the evaluated members, after the frame's own
 validity tests; failing it is the evaluation error `profileFrame` at the first of `axis`, `origin`
 and `refDirection` that fails. The `refDirection` is tested although a · r = 0 nearly implies it: a
-product can underflow to 0, and the bound of Annex C item 35 will accept a small z.
+product can underflow to 0, and the bound accepts a small z, such as 1e-17.
 
 The test is exact, so write a flip with an exact −1, as `axis` [0, 0, −1]. A half turn computed from
 an angle, `axis` [0, sin t, cos t] with t = 180 deg, is `profileFrame`: sin t is not 0 in binary64.
@@ -175,7 +193,10 @@ and baked nodes are in the sketch's [IFCX carrier](../docs/spec-sketch.md#ifcx-c
 
 [vectors/transforms.json](vectors/transforms.json) holds frames with the axes and transformed
 points they give, frames composed innermost first, stored placements (a signed zero written as
-`0` among them), and invalid frames.
+`0` among them), and invalid frames. The orthogonality bound has cases on both sides: the bound and
+the double after it, in both signs; long and short axes; the worst frames of the search in
+`spec/tools/frame-axes.mjs`; and frames that a fused multiply-add, or another order of the sum, would
+judge the other way.
 [vectors/identity.json](vectors/identity.json) holds the namespace, use sites, child names, path
 preimages, paths and GlobalIds, malformed keys, and GlobalIds of edge paths. Numbers whose binary64
 value matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and

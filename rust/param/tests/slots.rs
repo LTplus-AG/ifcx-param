@@ -456,6 +456,32 @@ fn a_default_checked_only_at_evaluation_fails_as_a_load_check() {
     );
 }
 
+/// An enum literal of a slot `default` is checked against the members its candidate declares, also
+/// beside a member id outside the grammar. That id is a load error of the candidate, not of the
+/// definition with the default, so it is found when the candidate loads.
+#[test]
+fn a_member_id_outside_the_grammar_fails_the_candidate_and_not_the_default() {
+    let door = candidate("door", "IfcDoor").replace(
+        r#"["left", "right"]"#,
+        r#"["left", "right", "to the right"]"#,
+    );
+    assert_eq!(errors(&door, &[]), ["load #/enums/Side"]);
+    let bundle = [("door", door)];
+    let with = |member: &str| {
+        let values = format!(r#"{{"side": {{"enum": "Side", "member": "{member}"}}}}"#);
+        holder("root", DOOR, &slot_value("door", &values), "[]")
+    };
+    let at = Some("/inputs/s/default");
+    assert_eq!(
+        evaluate(&with("right"), &bundle, "{}").err(),
+        Some(slot_failure("load", "s", None, at))
+    );
+    assert_eq!(
+        errors(&with("up"), &bundle),
+        ["enumMember #/inputs/s/default/values/side"]
+    );
+}
+
 /// A frame candidate of class `IfcDoor` with a slot `bracket` of its own, and a bracket of
 /// `version`.
 fn frame_and_bracket(version: &str) -> [(String, String); 2] {

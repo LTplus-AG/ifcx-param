@@ -1149,9 +1149,18 @@ pub(crate) fn normal_length(v: &[f64]) -> bool {
     ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).is_normal()
 }
 
-/// Whether a · r is 0 in binary64, the exact test until Annex C item 35 sets a bound.
+/// How far from orthogonal a frame's `axis` and `refDirection` may be: 2^-44, 256 ulps of 1
+/// (Annex C item 35). A power of two, so scaling by it rounds only below the normal range.
+const AXIS_BOUND: f64 = 256.0 * f64::EPSILON;
+
+/// Whether |a · r| ≤ 2^-44 × (|a| × |r|), each operation in that order
+/// (`spec/transforms-identity.md`, Validity). Both sums of squares are normal, so |a| × |r| lies
+/// between 2^-1022 and the largest number and neither overflows nor underflows. The bound may be
+/// subnormal, which a target must not flush to 0.
 pub(crate) fn orthogonal(a: &[f64], r: &[f64]) -> bool {
-    (a[0] * r[0] + a[1] * r[1]) + a[2] * r[2] == 0.0
+    let length = |v: &[f64]| ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).sqrt();
+    let dot = (a[0] * r[0] + a[1] * r[1]) + a[2] * r[2];
+    dot.abs() <= AXIS_BOUND * (length(a) * length(r))
 }
 
 /// The member of a profile op's own frame that leaves the profile plane, the first in name
