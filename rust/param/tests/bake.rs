@@ -131,7 +131,7 @@ fn the_lever_handle_bakes_as_the_example() {
     let body = &bake.children()["Body"];
     let stored = attributes("3f91d6d4-a366-5d11-819e-3cc3293fee87");
     assert_eq!(
-        canon(&Value::Object(body.attributes.clone())),
+        canon(&Value::Object(body.to_attributes())),
         canon(&Value::Object(stored))
     );
     assert_eq!(
@@ -207,9 +207,8 @@ fn the_basin_bakes_as_the_example() {
     }
     assert_eq!(canon(&ours), canon(&stored), "the envelopes");
     let Some(Value::Object(clearance)) = bake.children()["Clearance.functional"]
-        .attributes
-        .get("usd::usdgeom::visibility")
-        .cloned()
+        .to_attributes()
+        .remove("usd::usdgeom::visibility")
     else {
         panic!("an envelope is invisible")
     };
@@ -340,7 +339,7 @@ fn frame_axes_are_normalised() {
     }"#;
     let eval = rose_at(Some(AT), [0.0, 1.0], [0.0, 2.0], [0.0, 3.0]).expect("evaluates");
     let bake = eval.bake(&mut NoKernel).expect("bakes");
-    let mesh = &bake.children()["Body"].attributes["usd::usdgeom::mesh"];
+    let mesh = &bake.children()["Body"].to_attributes()["usd::usdgeom::mesh"];
     let points = get(mesh, "points").map(canon).expect("points");
     // The rose's corners (0,0), (1,0), (1,2), (0,2) at z = 0, then at z = 3.
     assert!(
@@ -361,8 +360,8 @@ fn points_round_once_halves_up() {
         [-0.0000004, 1.23456749],
     );
     let bake = eval.bake(&mut NoKernel).expect("bakes");
-    let points = bake.children()["Body"].attributes["usd::usdgeom::mesh"].clone();
-    let points = get(&points, "points").map(canon).expect("points");
+    let mesh = &bake.children()["Body"].to_attributes()["usd::usdgeom::mesh"];
+    let points = get(mesh, "points").map(canon).expect("points");
     assert!(
         points.starts_with(
             "[[0.000001,-0.000001,0],[0.000002,-0.000001,0],[0.000002,0,0],[0.000001,0,0],\
@@ -701,8 +700,7 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
 
 /// `limitOutput` on bytes is per instance: 13,500 `circleHollow` extrudes, 9,900 in
 /// `Body.accent` and 3,600 in `Body.material`. Neither part's mesh is over 64 MiB, their sum is,
-/// and it is found before either part's mesh tree is built, so a memory-capped wasm instance
-/// returns the error instead of trapping. Their 864,000 points are within the point bound.
+/// and it is found before either part is hashed. Their 864,000 points are within the point bound.
 #[test]
 fn the_byte_limit_sums_the_parts() {
     let (mut doc, given, profile) = accented_handle();

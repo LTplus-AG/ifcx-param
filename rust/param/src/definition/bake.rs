@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::eval::Evaluation;
 use super::file::{self, FileLimit, FileMeter};
 use super::{utf16_order, Member};
-use crate::hash::{baked_node_path, output_digest_in_place};
+use crate::hash::{baked_node_path, output_digest_of};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::polygon::Cap;
 use crate::kernel::{
@@ -84,13 +84,16 @@ impl fmt::Display for BakeError {
 
 impl std::error::Error for BakeError {}
 
-/// One baked child of an occurrence (spec sketch, Baked children).
+/// One baked child of an occurrence (spec sketch, Baked children). It keeps the mesh packed and no
+/// JSON of it: [`BakedChild::to_attributes`] builds the attributes, and
+/// [`BakedChild::write_attributes`] writes them without building them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct BakedChild {
-    /// Its own attributes: `usd::usdgeom::mesh`, `usd::usdgeom::visibility` on an envelope,
-    /// and the `ifcxparam::baked` marker.
-    pub attributes: BTreeMap<String, Value>,
+    /// Its mesh as it is stored, each point placed and rounded.
+    pub mesh: Mesh,
+    /// Whether it is an envelope, which is stored invisible.
+    pub envelope: bool,
     /// Its `inherits`: `material` to the material node, empty for an envelope.
     pub inherits: BTreeMap<String, String>,
     /// Its outputDigest.
@@ -241,8 +244,8 @@ impl Evaluation {
             let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
             add(record, meshes.entry(name).or_default())?;
         }
-        // Every mesh is counted by now, so a definition over `limitOutput` stops before it
-        // allocates a mesh tree.
+        // Every mesh is counted by now, so a definition over `limitOutput` stops before it hashes
+        // one.
         let mut children = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
             let Some(mesh) = meshes.remove(name.as_str()) else {
@@ -467,31 +470,99 @@ fn place(
     Ok(())
 }
 
-/// The baked child of a finished mesh: its attributes, digest and path.
+/// The baked child of a finished mesh: its digest and path.
 fn baked(
     mesh: Mesh,
     envelope: bool,
     inherits: BTreeMap<String, String>,
     name: &str,
 ) -> Result<BakedChild, BakeError> {
-    let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry(&mesh))]);
-    // The tree holds it now; hashing needs the memory.
-    drop(mesh);
-    if envelope {
-        let invisible =
-            BTreeMap::from([("visibility".to_string(), Value::String("invisible".into()))]);
-        attributes.insert("usd::usdgeom::visibility".into(), Value::Object(invisible));
-    }
-    let digest = output_digest_in_place(&mut attributes, &inherits)
-        .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
-    let marker = BTreeMap::from([("outputDigest".to_string(), Value::String(digest.clone()))]);
-    attributes.insert("ifcxparam::baked".into(), Value::Object(marker));
+    let digest = output_digest_of(|out| write_own(out, None, &mesh, envelope), &inherits)
+        .map_err(|_| BakeError::Internal(format!("{name}: a point that is not finite")))?;
     Ok(BakedChild {
-        attributes,
+        mesh,
+        envelope,
         inherits,
         path: baked_node_path(&digest),
         output_digest: digest,
     })
+}
+
+impl BakedChild {
+    /// Its own attributes as JSON values: `usd::usdgeom::mesh`, `usd::usdgeom::visibility` on an
+    /// envelope, and the `ifcxparam::baked` marker. The values take several times the memory of
+    /// [`BakedChild::mesh`], hundreds of MiB for a mesh near `limitOutput`. Where memory is capped,
+    /// read `mesh` or call [`BakedChild::write_attributes`].
+    pub fn to_attributes(&self) -> BTreeMap<String, Value> {
+        let object = |k: &str, v: &str| {
+            Value::Object(BTreeMap::from([(k.to_string(), Value::String(v.into()))]))
+        };
+        let marker = object("outputDigest", &self.output_digest);
+        let mut attributes = BTreeMap::from([
+            ("ifcxparam::baked".to_string(), marker),
+            ("usd::usdgeom::mesh".into(), geometry(&self.mesh)),
+        ]);
+        if self.envelope {
+            let invisible = object("visibility", "invisible");
+            attributes.insert("usd::usdgeom::visibility".into(), invisible);
+        }
+        attributes
+    }
+
+    /// Writes [`BakedChild::to_attributes`] to `out` as RFC 8785 text, straight from the packed
+    /// mesh, in pieces no longer than a digest. Stops at the first error `out` gives. A caller that
+    /// put a point that is not finite in `mesh` gets an error too, since JSON has no such number.
+    pub fn write_attributes(&self, out: &mut impl fmt::Write) -> fmt::Result {
+        write_own(out, Some(&self.output_digest), &self.mesh, self.envelope)
+    }
+}
+
+/// The RFC 8785 text of a baked child's own attributes, with the `ifcxparam::baked` marker of
+/// `digest` when given. The members are in RFC 8785 order.
+fn write_own(
+    out: &mut (impl fmt::Write + ?Sized),
+    digest: Option<&str>,
+    mesh: &Mesh,
+    envelope: bool,
+) -> fmt::Result {
+    out.write_char('{')?;
+    if let Some(digest) = digest {
+        out.write_str(r#""ifcxparam::baked":{"outputDigest":""#)?;
+        out.write_str(digest)?;
+        out.write_str(r#""},"#)?;
+    }
+    out.write_str(r#""usd::usdgeom::mesh":"#)?;
+    write_geometry(out, mesh)?;
+    if envelope {
+        out.write_str(r#","usd::usdgeom::visibility":{"visibility":"invisible"}"#)?;
+    }
+    out.write_char('}')
+}
+
+/// The RFC 8785 text of [`geometry`].
+fn write_geometry(out: &mut (impl fmt::Write + ?Sized), mesh: &Mesh) -> fmt::Result {
+    out.write_str(r#"{"faceVertexIndices":["#)?;
+    for (k, i) in mesh.triangles.iter().flatten().enumerate() {
+        if k > 0 {
+            out.write_char(',')?;
+        }
+        write!(out, "{i}")?;
+    }
+    out.write_str(r#"],"points":["#)?;
+    let mut number = String::new();
+    for (k, p) in mesh.points.iter().enumerate() {
+        out.write_str(if k > 0 { ",[" } else { "[" })?;
+        for (axis, &v) in p.iter().enumerate() {
+            if axis > 0 {
+                out.write_char(',')?;
+            }
+            number.clear();
+            write_number(&mut number, v).map_err(|_| fmt::Error)?;
+            out.write_str(&number)?;
+        }
+        out.write_char(']')?;
+    }
+    out.write_str("]}")
 }
 
 /// A mesh as `usd::usdgeom::mesh` stores it.
@@ -906,6 +977,61 @@ mod tests {
             let want = canonical_string(&geometry(&mesh)).expect("canonical");
             assert_eq!(sum, want.len() as u64);
         }
+    }
+
+    fn child(points: Vec<[f64; 3]>, envelope: bool) -> Result<BakedChild, BakeError> {
+        let mesh = Mesh {
+            points,
+            triangles: vec![[0, 1, 4_294_967_295], [2, 1, 0]],
+        };
+        let inherits = BTreeMap::from([("material".to_string(), "m \"1\"\u{e9}".to_string())]);
+        baked(mesh, envelope, inherits, "Body")
+    }
+
+    /// The text written and hashed from the packed mesh is that of its JSON values.
+    #[test]
+    fn a_packed_child_writes_and_hashes_as_its_values() {
+        let points = vec![[0.0, -0.0, -0.000001], [1e21, 123456.5, 1e-7], [0.1; 3]];
+        for (points, envelope) in [(points.clone(), false), (points, true), (vec![], false)] {
+            let child = child(points, envelope).expect("finite");
+            let values = child.to_attributes();
+            assert_eq!(values.contains_key("usd::usdgeom::visibility"), envelope);
+            let mut text = String::new();
+            child.write_attributes(&mut text).expect("a string");
+            assert_eq!(Ok(text), canonical_string(&Value::Object(values.clone())));
+            let digest = crate::hash::output_digest(&values, &child.inherits);
+            assert_eq!(Ok(child.output_digest), digest);
+        }
+        let infinite = child(vec![[f64::INFINITY, 0.0, 0.0]], false);
+        assert!(matches!(infinite, Err(BakeError::Internal(_))));
+    }
+
+    /// The writer's own error comes back and ends the writing.
+    #[test]
+    fn a_failed_write_stops() {
+        struct Full(usize);
+        impl fmt::Write for Full {
+            fn write_str(&mut self, s: &str) -> fmt::Result {
+                assert!(self.0 > 0, "written to after it failed");
+                self.0 = self.0.saturating_sub(s.len());
+                if self.0 > 0 {
+                    Ok(())
+                } else {
+                    Err(fmt::Error)
+                }
+            }
+        }
+        let child = child(vec![[0.5; 3]; 9], true).expect("finite");
+        let mut text = String::new();
+        child.write_attributes(&mut text).expect("a string");
+        for room in 1..=text.len() {
+            assert_eq!(
+                child.write_attributes(&mut Full(room)),
+                Err(fmt::Error),
+                "{room}"
+            );
+        }
+        assert_eq!(child.write_attributes(&mut Full(text.len() + 1)), Ok(()));
     }
 
     /// A flip or quarter turn about the origin rounds nothing, so every outline that is valid as

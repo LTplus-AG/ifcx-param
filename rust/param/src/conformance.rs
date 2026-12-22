@@ -2600,10 +2600,7 @@ mod file_limits {
 
     /// The points of an instance's meshes, those of its generated children included.
     fn vertices(bake: &Bake) -> usize {
-        let own = bake.children().values().map(|c| {
-            let mesh = c.attributes.get("usd::usdgeom::mesh");
-            items(mesh.and_then(|m| get(m, "points"))).len()
-        });
+        let own = bake.children().values().map(|c| c.mesh.points.len());
         own.sum::<usize>() + bake.shared_children().values().map(vertices).sum::<usize>()
     }
 }
