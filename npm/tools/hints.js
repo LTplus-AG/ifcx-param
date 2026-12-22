@@ -14,7 +14,6 @@ const PROPERTY = 'A property has a key of your own domain, such as org.example::
 /** Whether `token` is a key that no property has (`propertyTarget` of the common schema). */
 const isReserved = (token) => /^(?:=|(?:ifcxparam|usd)::|bsi::(?!ifc::prop::[\s\S])|bsi::ifc::prop::TypeName$)/.test(token);
 const isNoId = (token) => !/^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$/.test(token);
-const NFC = 'Text that looks right may not be in NFC: a string stored in a file or in a slot value is compared as it is, so store it in NFC.';
 const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text. A dimensionless one has the unit 1: {"q": "0.35", "u": "1"}.';
 const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
 const EXPECTED = 'An expected value is a typed literal such as {"q": "0.76", "u": "m"} (or 3, true, "text", {"enum": "E", "member": "m"}): a quantity as the decimal of the evaluated double in SI, a dimensionless one with the unit 1, {"q": "0.35", "u": "1"}. A bare number is an integer.';
@@ -111,7 +110,7 @@ const HINTS = {
     { inputs: { offset: { type: 'length', optional: true } }, ...property('= if(isSet(offset), offset, 0 mm)') }],
   unsetCell: ['Fill the empty cell the lookup read, or look up another row or column.',
     table(sizes(null), '= lookup(sizes, [15], "od", "exact")'), table(sizes(V('18')), '= lookup(sizes, [15], "od", "exact")')],
-  lookupMiss: ['Add the row the key asks for, look up a key the table has, or use the mode "nearest" or "range" if the product allows it. ' + NFC,
+  lookupMiss: ['Add the row the key asks for, look up a key the table has, or use the mode "nearest" or "range" if the product allows it.',
     table(sizes(V('18')), '= lookup(sizes, [20], "od", "exact")'), table(sizes(V('18')), '= lookup(sizes, [15], "od", "exact")')],
   contextField: ['Read only fields the bound context provides (release 1.1).'],
   contextUnbound: ['Guard the read of an optional context with isBound (release 1.1).'],
@@ -150,6 +149,7 @@ const HINTS = {
     extrude({ op: 'polygon', points: points([[0, 0], [10, 10], [10, 0], [0, 10]]) }), extrude({ op: 'polygon', points: points([[0, 0], [10, 0], [10, 10], [0, 10]]) })],
   mixedPartition: ['Give every solid of the representation a material or part, those of the used definition included, or none of them.'],
   partMaterial: ['Give solids of different materials different part names, or bind the used definition\'s material to the parent\'s.'],
+  notNfc: ['Write the text in Unicode NFC, in JavaScript text.normalize("NFC"): one letter with its accent, not a letter and a combining accent. A string of a slot value, a canonical document and a data package are read as they are, and a member name is in every document.'],
   sharedHidden: ['Choose a slot value whose definition holds no shared use, or switch the op off with when in place of emit.'],
   sharedOperand: ['Choose a slot value whose definition holds no shared use, or take the slot\'s use out of the boolean\'s of.'],
   slotCycle: ['Choose a slot value whose definition does not lead back to this one.'],
@@ -205,7 +205,7 @@ const HINTS = {
   rowUnknown: ['Name a row id the definition\'s table or catalog package holds.'],
   rowAmbiguous: ['Give rows of different tables different ids.'],
   rowMismatch: ['Leave out the values the row sets, or give the same ones: the table says mustMatchRow, or the values are those of another row, whose order number is another one. For the other size, name its row on the type node.'],
-  rowNoMatch: ['Give a combination of input values that one row of the table holds, defaults included. A row that only another catalog package holds needs a type node that pins that package. ' + NFC],
+  rowNoMatch: ['Give a combination of input values that one row of the table holds, defaults included. A row that only another catalog package holds needs a type node that pins that package.'],
   catalogField: ['Give the definition a `manufacturer` and a `uri`: every type node copies both into ifcxparam::catalog. On a stored type node, write the member that `pointer` names as its row gives it, and leave it out where the row gives none. Without a pointer, the key itself differs: `TypeName` is the row id, and the property of a column is its cell.'],
   accessoryNotOffered: ['The row has no article number for an accessory that this input selects. Set the input to false, choose a row that offers the accessory, or give the row an article number in a new version of the package.'],
   catalogMissing: ['Pin the package the row comes from on the type node: `package` and `digest` in ifcxparam::catalog. An occurrence without a type node cannot pin one.'],

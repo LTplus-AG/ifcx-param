@@ -358,6 +358,16 @@ pub(crate) fn excerpt(s: &str) -> String {
     }
 }
 
+/// What is wrong with a text of the code `notNfc`.
+pub(crate) const NOT_NFC: &str =
+    "the text is not in Unicode NFC, so it does not equal the text it looks like";
+
+/// Whether `s` is in NFC, as every string of a canonical document and every stored string value
+/// has to be (Annex C item 156).
+pub(crate) fn is_nfc(s: &str) -> bool {
+    s.is_ascii() || nfc(s) == s
+}
+
 /// A string in NFC; most strings already are, and those are copied without normalising.
 pub(crate) fn nfc(s: &str) -> String {
     match is_nfc_quick(s.chars()) {

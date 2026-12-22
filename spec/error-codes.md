@@ -246,6 +246,7 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | Code | Kind | Condition |
 |---|---|---|
 | `load` | load | any load error no other row names ([E2](evaluation.md#decisions)) |
+| `notNfc` | load in a document; validation of a stored value | text that is not in Unicode NFC: a string of a canonical document or a data package, a member name of any document, at the first in each member of the document ([The graph](evaluation.md#the-graph)); a stored string value, or one in a slot value's `values` ([Stored values](value-resolution.md#stored-values)) (Annex C item 156) |
 | `catalogFamily` | load | a data package checked against a definition version whose catalog table names another package family, or that has no catalog table: the package id, without its version, is in the family when it is the family's id or starts with that and a `/` (Annex C item 136; [Data packages](evaluation.md#data-packages)) |
 
 ### Marker reasons

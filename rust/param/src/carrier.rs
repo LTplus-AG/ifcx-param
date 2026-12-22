@@ -118,6 +118,9 @@ impl std::fmt::Display for NodeError {
         if let Some(row) = &self.row {
             write!(f, ": the values are those of row {row}")?;
         }
+        if self.code == "notNfc" {
+            write!(f, ": {}", crate::expr::NOT_NFC)?;
+        }
         match &self.inherited {
             Some((node, key)) => write!(f, ", with {key} from {node}"),
             None => Ok(()),

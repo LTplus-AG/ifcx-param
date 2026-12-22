@@ -128,6 +128,7 @@ that applies of `inheritsConflict`, this table, [Rows](#rows) and the type node'
 | `nullValue` | holds `null`; a writer MUST NOT write `null` into a typed attribute |
 | `valueType` | holds a value of another JSON type than its input's stored form (below) |
 | `enumMember` | holds a string that is not a member id of the input's enum |
+| `notNfc` | holds, for a string input, a string that is not in Unicode NFC |
 | `typeOverride` | is an own key of an occurrence that has a type node, and names a type-scoped input, or is `ifcxparam::row` or `ifcxparam::catalog`, equal to the type node's or not, or is a `bsi::ifc::prop::TypeName` that differs from the type node's (Annex C item 176) |
 
 Stored forms ([Stored values](../docs/spec-sketch.md#stored-values)): a JSON number for a quantity;
@@ -151,13 +152,12 @@ The sketch says an invalid type node and a type-scoped override leave the instan
 the stored body with a diagnostic (Annex C item 52). Value resolution reports all of them, and the instance is not evaluated.
 
 A writer MUST store a string value, a key and a pin in NFC. A reader compares and hashes the text as
-it is stored and never normalises it. A material's `ref` is a node path, so it is written as the file
-writes that path. Input, member and row ids, definition keys and pins are ASCII by their grammars, so
-the rule bears on string values, those in a slot value's `values` included. In a file that breaks it, a
-value looks the same as the one it should equal and is not: the user sees `rowNoMatch` or `rowMismatch`
-for a row that is in the table, `lookupMiss` for a key that is in it, or an `==` that is false with no
-diagnostic at all. Two files that look the same also differ in `inputsHash` and `sourceHash`
-(provisional, Annex C item 156).
+it is stored and never normalises it, and a stored string value that is not in NFC, one in a slot value's
+`values` included, is the error `notNfc`: it looks the same as a text that it does not equal. Input,
+member and row ids, definition keys and pins are ASCII by their grammars, so the rule bears on string
+values. A material's `ref` is a node path, so it is written as the file writes that path. An embedded document is
+[canonical](evaluation.md#the-graph), so text in it that is not in NFC is the load error `notNfc`
+(Annex C item 156).
 
 ## Range, step and allowed
 
@@ -216,8 +216,8 @@ than one table is `rowAmbiguous`, both on `ifcxparam::row`. With a pin no inline
    double bit for bit, an enum member's id); a `null` cell matches only an absent key. Each input
    whose key does not match is `rowMismatch`, reported on that value key, or on the type node when
    the key is absent. Strings are equal code point by code point, as for
-   [`==`](types-numerics.md#operators) and `lookup`: a cell is in NFC, since its document is, so a
-   stored string that is not equals no cell ([Stored values](#stored-values)). A key a conflict removed
+   [`==`](types-numerics.md#operators) and `lookup`. A cell is in NFC, since its document is, and a stored string that is not is an error of its
+   own ([Stored values](#stored-values)). A key a conflict removed
    is not compared. Cells of material and slot inputs give the type node its value and are not compared.
 3. **No row.** A type node without `ifcxparam::row` is compared with no named row, also under
    `mustMatchRow`; its values must still be those of [some row](#tables-that-check-themselves).
@@ -335,7 +335,7 @@ or one an own key overrides:
 | `slotClass` | names a candidate whose `class` differs from the slot input's `class` |
 | `slotRequires` | names a candidate that lacks an input of `requires.inputs` with that exact type or a port of `requires.ports`, or whose enum for such an input lacks a member of an enum that a `use` op naming this slot binds to it, any `use` in the definition, in any branch (Annex C item 150) |
 | `slotBound` | has a `values` member that sets an input which a `use` op naming this slot binds, any `use` in the definition, in any branch |
-| `undeclaredKey`, `valueType`, `enumMember` | has a `values` member that names no input of the candidate, or holds a value that is not that input's stored form |
+| `undeclaredKey`, `valueType`, `enumMember`, `notNfc` | has a `values` member that names no input of the candidate, or holds a value that is not that input's stored form |
 
 The diagnostic names the slot key, and for a `values` member the JSON Pointer
 `/values/<input id>` within it. The key gets at most one of `slotClass` and `slotRequires`, in

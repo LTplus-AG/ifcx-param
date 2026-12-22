@@ -197,7 +197,7 @@ export function inlineTableErrors(doc) {
 // The member of the document `path` is in, or the member or item of one.
 const declarationOf = (path) => path.split('/', 3).join('/');
 // The first string or member name not in NFC of each member of the document, and of each member or item of one, by that.
-function nfcErrors(doc) {
+export function nfcErrors(doc) {
   const found = new Map();
   const wrong = (s) => typeof s === 'string' && s !== s.normalize('NFC');
   const walk = (value, steps) => {
@@ -206,7 +206,7 @@ function nfcErrors(doc) {
       const at = [...steps, k]; const v = value[k];
       if (wrong(k) || wrong(v)) {
         const path = pointer(...at); const declaration = declarationOf(path);
-        if (!found.has(declaration)) found.set(declaration, { code: 'load', path, what: 'a string or member name not in NFC' });
+        if (!found.has(declaration)) found.set(declaration, { code: 'notNfc', path, what: 'a string or member name not in NFC' });
       }
       if (v !== null && typeof v === 'object') walk(v, at);
     }

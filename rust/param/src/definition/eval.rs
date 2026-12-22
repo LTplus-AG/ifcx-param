@@ -23,7 +23,7 @@ use super::{
 };
 use crate::document::Flex;
 use crate::expr::{
-    evaluate_tracking, input_literal, lower, past_string_cap, typecheck, Charge, EvalError,
+    evaluate_tracking, input_literal, is_nfc, lower, past_string_cap, typecheck, Charge, EvalError,
     EvalErrorCode, LookupMeter, Node, NodeKind, Scope, Type, Val, Values,
 };
 use crate::hash::value_digest;
@@ -36,7 +36,7 @@ use crate::schema::pattern;
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationError {
-    /// The registry code (`undeclaredKey`, `nullValue`, `valueType`, `enumMember`,
+    /// The registry code (`undeclaredKey`, `nullValue`, `valueType`, `enumMember`, `notNfc`,
     /// `missingMaterial`).
     pub code: &'static str,
     /// The input id or the undeclared key the value names.
@@ -1246,6 +1246,7 @@ impl Definition {
     pub(super) fn stored_value(&self, input: &Input, v: &Value) -> Result<Val, &'static str> {
         match (v, &input.ty) {
             (Value::Null, _) => Err("nullValue"),
+            (Value::String(s), Type::String) if !is_nfc(s) => Err("notNfc"),
             (Value::Object(m), Type::Material) => match m.get("ref") {
                 Some(Value::String(r)) if m.len() == 1 => Ok(Val::String(r.clone())),
                 _ => Err("valueType"),

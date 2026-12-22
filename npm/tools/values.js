@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // What the tools say of the values given to inputs, in flex cases and to an evaluation.
-import { child, hinted, isObject, own, token, tokens } from './document.js';
+import { child, hinted, own, token, tokens } from './document.js';
 
 /** The unit a bare number of each quantity type is read in, and the other one often meant. A
  * dimensionless input is not here: a bare number is its right form. */
@@ -37,17 +37,6 @@ export function bareNumbers(doc, values) {
     const meant = other ? `, or ${literal(other)} if ${other} was meant` : '';
     return [{ path: `/values/${token(id)}`, message: `a bare number for type ${type} is read in ${si}: this is ${v} ${si}. Write the unit: ${literal(si)}${meant}` }];
   });
-}
-
-/** A warning for each string in the slot values of `values` that is not in NFC. The evaluator puts
- * the other strings in NFC, but compares these as they are stored (spec/value-resolution.md, Stored
- * values), so one may miss a row or a key that looks the same. */
-export function notNfc(values) {
-  const stored = (v, at) => {
-    if (typeof v !== 'string') return Object.entries(own(v, 'values') ?? {}).flatMap(([id, held]) => stored(held, `${at}/values/${token(id)}`));
-    return v === v.normalize('NFC') ? [] : [{ path: at, message: 'the text is not in NFC, so it equals no text of a definition or a table, even one that looks the same. Store it in NFC' }];
-  };
-  return Object.entries(values).flatMap(([id, v]) => (isObject(v) ? stored(v, `/values/${token(id)}`) : []));
 }
 
 /** A warning for each value of the failed flex case `result` that is expected as a bare number and

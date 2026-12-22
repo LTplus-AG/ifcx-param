@@ -52,7 +52,7 @@
 - `conformance`: a part of an intake case may be bytes, `{"hex"}`, and a case may expect `fileEncoding`, for a file
   that is not UTF-8 or starts with a byte order mark (`spec/limits.md`, Counting at intake; provisional, Annex C
   item 164). The crate reads text, so the check is the host's. `hashes.json` is at 248, `intake.json` at 128,
-  `load.json` at 130, `limits.json` at 125 and `resolution.json` at 494.
+  `load.json` at 131, `limits.json` at 125 and `resolution.json` at 496.
 - **Breaking:** an object whose values are those of another row than the one its type node names is `rowMismatch`, and
   so is such a type node, with or without `mustMatchRow` (Annex C item 155). `Evaluation::other_row` was the warning
   for it, and is left for an object that differs only by inputs its type node leaves open. The new `NodeError::row` is
@@ -67,6 +67,10 @@
   of release 1.0, and `unsupported` in a later one (`spec/ops.md`, A shared use is not hidden; Annex C items 126 and
   131). One that only a slot value brings there is the new evaluation error `sharedHidden`. Switch the `use` off with
   `when`. So `dependencies` in the records of a file name everything its evaluation read.
+- **Breaking:** text that is not in Unicode NFC has the code `notNfc` (`spec/value-resolution.md`, Stored values; Annex C
+  item 156). A stored string value, or one in a slot value's `values`, is that validation error, where it gave
+  `rowNoMatch`, `lookupMiss` or nothing; a string or member name of a canonical document or a data package is that
+  load error, where it gave `load`. Write text in NFC, and evaluate the objects of a corrected file again.
 
 ## 0.5.0 (2026-12-22)
 

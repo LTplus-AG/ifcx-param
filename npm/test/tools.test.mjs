@@ -620,7 +620,7 @@ test('a row may pin the candidate of a slot', () => {
   }
 });
 
-test('a string of a slot value that is not in NFC gives a warning, and misses the row it looks like', () => {
+test('a string of a slot value that is not in NFC is an error that says so', () => {
   const rows = { A: { label: 'caf\u00e9', size: mm(100) } };
   const child = evaluator.load({
     ...source({
@@ -639,11 +639,13 @@ test('a string of a slot value that is not in NFC gives a warning, and misses th
   });
   const tools = toolsOver([text]);
   const run = (label, name = 'a') => tools.param_preview({ doc, values: { s: { ...ref, values: { label } }, name } });
-  // The evaluator puts a literal of the definition's own input in NFC, so that one needs no warning.
+  // The evaluator puts a literal of the definition's own input in NFC, so that one is no error.
   assert.equal(ok(run('caf\u00e9', 'e\u0301')).warnings, undefined);
   const r = run('cafe\u0301');
-  assert.deepEqual([r.ok, codes(r), r.warnings.map((w) => w.path)], [false, ['lookupMiss'], ['/values/s/values/label']]);
-  assert.match(r.diagnostics[0].hint, /NFC/);
+  const [{ diagnostic, message, hint }] = r.diagnostics;
+  assert.deepEqual([r.ok, codes(r), diagnostic.pointer], [false, ['notNfc'], '/values/label']);
+  assert.match(message, /not in Unicode NFC/);
+  assert.match(hint, /normalize/);
 });
 
 test('param_cases runs every case of the examples in scope', () => {

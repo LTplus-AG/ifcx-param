@@ -58,7 +58,7 @@ import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { booleanDepth, hiddenSharedUses, ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
-import { catalogErrors, inlineTableErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
+import { catalogErrors, inlineTableErrors, nfcErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
 import { ifcPropertyErrors } from '../../docs/examples/tools/ifc-property.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
@@ -80,11 +80,11 @@ const anchors = (file) => {
   try { text = readFileSync(resolve(SPEC, file), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return new Set(text.split('\n').filter((l) => /^#+ /.test(l)).map((l) => slug(l.replace(/^#+ /, ''))));
 };
-// Registry codes of kind load: a row `| `code` | load | ...` or `| load for a literal; ...`, and every row under Resolution but
+// Registry codes of kind load: a row `| `code` | load | ...` `| load for a literal; ...` or `| load in a document; ...`, and every row under Resolution but
 // `meshUnresolved`, which step 6 finds and no loader raises.
 const REGISTRY = readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8');
 const RESOLUTION = REGISTRY.split(/^### Resolution$/m)[1]?.split(/^#/m)[0] ?? '';
-const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load(?: for a literal;[^|]*)? \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]).filter((c) => c !== 'meshUnresolved'));
+const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load(?: (?:for a literal|in a document);[^|]*)? \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]).filter((c) => c !== 'meshUnresolved'));
 // Of the limits of the static recurrence, which a loader reports at `#` (limits.md, Rules), the one
 // counted again below. A case that expects another fails until this tool counts that one too.
 const WHOLE = 'limitBooleanDepth';
@@ -200,7 +200,7 @@ const pinError = (doc, { package: pin, digest }, documents) => {
   if (!isPackage(pkg)) return 'unresolved';
   if (digestOf(pkg) !== digest) return 'pinMismatch';
   const lookup = Object.values(pkg.columns).map((c) => c.role);
-  return pkg.for === doc.id && release(pkg) <= release(doc) && pkg.keys && !pkg.accessories && lookup.includes('lookup') && !lookup.includes('input') && !packageErrors(pkg).length ? null : 'load';
+  return pkg.for === doc.id && release(pkg) <= release(doc) && pkg.keys && !pkg.accessories && lookup.includes('lookup') && !lookup.includes('input') && !packageErrors(pkg).length ? null : nfcErrors(pkg).size ? 'notNfc' : 'load';
 };
 // The errors of a case's document that the rules of tables and data packages give, as `code path`.
 const tableErrors = ({ document: doc, definition, bundle: documents }) => {
@@ -303,6 +303,8 @@ for (const c of bundle.cases) {
   const standard = ifcPropertyErrors(c.document).map(({ path }) => `#${path}`).sort();
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && IFC_PROPERTY.test(d.path.slice(1))).map((d) => d.path), standard), `case ${id}: load at an ifcProperty exactly at ${JSON.stringify(standard)}`);
   if (!isPackage(c.document)) {
+    const texts = [...nfcErrors(c.document).values()].map(({ path }) => path).sort();
+    ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notNfc' && !d.path.startsWith('#/tables/')).map((d) => d.path), texts.filter((p) => !p.startsWith('#/tables/'))), `case ${id}: notNfc exactly at ${JSON.stringify(texts)}`);
     for (const [at, wrong] of enumBindings(c.document, c.bundle)) ok(loadAt(at) === wrong, `case ${id}: load ${wrong ? '' : 'not '}expected at the enum binding ${at}`);
     const slots = unfit(c.document, c.bundle).sort();
     ok(isDeepStrictEqual(expected.filter((e) => SLOT_CODES.includes(e.split(' ')[0])), slots), `case ${id}: the slot defaults whose candidate does not fit are ${JSON.stringify(slots)}`);

@@ -13,7 +13,7 @@ import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObje
 import { fragmentsFor, hintFor } from './hints.js';
 import { frameWarnings, nameWarnings } from './lint.js';
 import { MAX_OPS, patch } from './patch.js';
-import { bareExpected, bareNumbers, notNfc, rejectedValues } from './values.js';
+import { bareExpected, bareNumbers, rejectedValues } from './values.js';
 
 export { MAX_BUNDLE, MAX_DOCUMENT, MAX_RESULT } from './document.js';
 
@@ -195,7 +195,7 @@ function evaluate(env, { doc, values = {}, context = {}, row }, part, representa
   if (parsed.failure) return parsed.failure;
   const given = parse(env.evaluator, values);
   if (given.failure) return given.failure;
-  const warnings = [...bareNumbers(parsed.json, given.json), ...notNfc(given.json)];
+  const warnings = bareNumbers(parsed.json, given.json);
   const warned = (result) => (warnings.length ? { ...result, warnings } : result);
   const place = row === undefined ? {} : holder(env.bundle, parsed.json, row);
   return warned(withParsed(env, parsed, (loaded) => {

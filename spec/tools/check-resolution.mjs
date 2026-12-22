@@ -153,7 +153,7 @@ function storedError(doc, inp, v) {
   if (typeof t === 'string' && own(VALUE_TYPES, t)?.dim) return vt(typeof v === 'number');
   if (t === 'integer') return vt(Number.isSafeInteger(v));
   if (t === 'boolean') return vt(typeof v === 'boolean');
-  if (t === 'string') return vt(typeof v === 'string');
+  if (t === 'string') return typeof v !== 'string' ? 'valueType' : v === v.normalize('NFC') ? null : 'notNfc';
   if (t === 'material') return vt(isPlainObject(v) && isDeepStrictEqual(Object.keys(v), ['ref']) && typeof v.ref === 'string');
   if (isPlainObject(t) && t.enum !== undefined) {
     if (typeof v !== 'string') return 'valueType';

@@ -524,7 +524,10 @@ impl Diagnostic {
                     ..Self::new(
                         Some("validation"),
                         Some(e.code),
-                        format!("{} on {}", e.code, e.input),
+                        match e.code {
+                            "notNfc" => format!("notNfc on {}: {}", e.input, crate::expr::NOT_NFC),
+                            code => format!("{code} on {}", e.input),
+                        },
                     )
                 })
                 .collect(),
