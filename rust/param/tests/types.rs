@@ -335,7 +335,27 @@ fn declared_types_and_fit() {
     assert!(Type::Material.fits(&Type::Material));
     assert!(Type::Slot.fits(&Type::Slot));
     assert!(!Type::Material.fits(&Type::Slot));
-    for t in ["path", "layerSet", "profileSet", "point", "list", "Length"] {
+    for (name, dim) in [
+        ("dimensionless", "{}"),
+        ("pressure", r#"{"kg":1,"m":-1,"s":-2}"#),
+        ("time", r#"{"s":1}"#),
+        ("volumetricFlow", r#"{"m":3,"s":-1}"#),
+        ("voltage", r#"{"A":-1,"kg":1,"m":2,"s":-3}"#),
+    ] {
+        let ty = Type::declared(&Value::String(name.into())).unwrap();
+        assert_eq!(canon(&ty.to_json()), dim, "{name}");
+    }
+    for t in [
+        "path",
+        "layerSet",
+        "profileSet",
+        "point",
+        "list",
+        "Length",
+        "ratio",
+        "flow",
+        "duration",
+    ] {
         assert_eq!(Type::declared(&Value::String(t.into())), None, "{t}");
     }
 }
@@ -386,6 +406,69 @@ fn input_literals_take_named_units_of_their_type() {
             .ends_with(": a slot input has no literal form"),
         "{err}"
     );
+}
+
+#[test]
+fn input_literals_of_the_types_of_item_65() {
+    let (scope, _) = env();
+    let lit = |json: &str, ty: &str| {
+        let ty = Type::declared(&Value::String(ty.into())).unwrap();
+        input_literal(&parse(json).unwrap(), &ty, &scope)
+    };
+    let si = |q: &str, u: &str, ty: &str| {
+        let json = format!(r#"{{"q": "{q}", "u": "{u}"}}"#);
+        match lit(&json, ty) {
+            Ok(Lit::Quantity { value, .. }) => Ok(value),
+            Ok(other) => panic!("{other:?}"),
+            Err(e) => Err(e.code),
+        }
+    };
+    for (q, u, ty, want) in [
+        ("0.35", "1", "dimensionless", 0.35),
+        ("2.5", "bar", "pressure", 250_000.0),
+        ("250", "mbar", "pressure", 25_000.0),
+        ("5", "kPa", "pressure", 5000.0),
+        ("5", "Pa", "pressure", 5.0),
+        ("1.5", "min", "time", 90.0),
+        ("1", "h", "time", 3600.0),
+        ("0.1", "s", "time", 0.1),
+        ("36", "m3/h", "volumetricFlow", 0.01),
+        ("2.1", "l/s", "volumetricFlow", 0.0021),
+        ("1", "m3/s", "volumetricFlow", 1.0),
+        ("230", "V", "voltage", 230.0),
+    ] {
+        assert_eq!(si(q, u, ty), Ok(want), "{q} {u}");
+    }
+    // A named unit of another dimension is a type error, a string that is no unit of an input's
+    // literal an invalid value.
+    for (u, ty, code) in [
+        ("m", "dimensionless", ErrorCode::Type),
+        ("rad", "dimensionless", ErrorCode::Type),
+        ("%", "dimensionless", ErrorCode::InvalidValue),
+        ("m/m", "dimensionless", ErrorCode::InvalidValue),
+        ("1", "length", ErrorCode::InvalidValue),
+        ("kN", "pressure", ErrorCode::Type),
+        ("N/mm2", "pressure", ErrorCode::InvalidValue),
+        ("Hz", "time", ErrorCode::Type),
+        ("m3", "volumetricFlow", ErrorCode::Type),
+        ("l/min", "volumetricFlow", ErrorCode::InvalidValue),
+        ("W", "voltage", ErrorCode::Type),
+        ("W/A", "voltage", ErrorCode::InvalidValue),
+    ] {
+        assert_eq!(si("1", u, ty), Err(code), "{u} for {ty}");
+    }
+    // Past the largest double in pascals, though not in bar.
+    let over = format!("2{}", "0".repeat(303));
+    assert!(si(&over, "bar", "pressure").is_err());
+    // A bare number is an integer or no literal, and an integer input takes no `1` unit.
+    for json in ["1", "0", "0.35"] {
+        for ty in ["dimensionless", "pressure", "volumetricFlow"] {
+            assert!(lit(json, ty).is_err(), "{json} for {ty}");
+        }
+    }
+    assert!(lit(r#"{"q": "1", "u": "1"}"#, "integer").is_err());
+    let hint = lit("0.35", "dimensionless").unwrap_err().to_string();
+    assert!(hint.contains(r#"{"q": "0.35", "u": "1"}"#), "{hint}");
 }
 
 // The error model.

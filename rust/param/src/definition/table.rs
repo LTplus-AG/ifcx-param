@@ -328,7 +328,7 @@ pub(super) fn lookup_table(
 }
 
 /// A table cell of its column's type: as [`input_literal`], but a quantity cell may take a
-/// compound unit, since only an input's literals are held to named units (open item T1).
+/// compound unit, since only an input's literals are held to the units their type lists (T1).
 pub(crate) fn cell_literal(
     cell: &Value,
     ty: &Type,

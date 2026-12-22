@@ -91,7 +91,8 @@ context declaration that is not an object with exactly one of `from` and `kind`,
 context named `handedness`, an unknown input type, a derived value, interface output, or `lookup` or `property` column whose
 `type` is not a value type, a `step` of zero or below, a `default`, `range` bound or `step` that is
 not a literal of the input's type, a `range` that is not two bounds or whose first bound is greater
-than its second, a `default` outside its range or off its step, a `range` or `step` on an input
+than its second, a cell of an `input` column that is not a literal of its input's type and
+[units](../../../spec/types-numerics.md#units-of-an-inputs-literals), a `default` outside its range or off its step, a `range` or `step` on an input
 that is neither a quantity nor an integer, an angle whose `range` and `step` mix `deg` with another
 unit, a schedulable input without `uri`, an enum member id outside the id grammar, a port without
 `size` outside `CABLE` or with a `height`, an envelope other than a `block`, a field read from a datum, a table, an
@@ -140,7 +141,7 @@ port fields; lowering rejects each of them. Lowering checks the shape of a packa
 and no tool writes them into `ifcxparam::catalog`.
 
 Lowering does not check: whether an accessory's `input` names a boolean, type-scoped input of the
-package's `for` definition (`verify.mjs` checks it per package and definition pair a type node
+package's `for` definition (`verify.mjs` checks it, and the package's `input` cells, per package and definition pair a type node
 pins); a missing `form`, `kind`, `id` or `version`, since the self-test lowers document
 fragments; a package without `columns` or `rows`; the shape of a non-null `default` of a
 material, slot or later-release input; the member list and `role` of a table or package column, or that

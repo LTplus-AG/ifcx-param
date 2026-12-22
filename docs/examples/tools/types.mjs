@@ -134,8 +134,8 @@ function check(n, doc) {
 // A copy of spec/settable-attributes.json, so a copy of the examples folder runs on its own;
 // check-settable.mjs checks that the two are equal.
 const { classes, enumerations } = JSON.parse(readFileSync(new URL('settable-attributes.json', import.meta.url), 'utf8'));
-// The bound an IFC type puts on a value (decision 3).
-const BOUNDS = { IfcPositiveLengthMeasure: (v) => v > 0 };
+// The bound an IFC type puts on a value (decisions 3 and 4).
+const BOUNDS = { IfcPositiveLengthMeasure: (v) => v > 0, IfcNormalisedRatioMeasure: (v) => v >= 0 && v <= 1 };
 const row = (cls, node, name) => own(own(own(classes, cls), node), name);
 // The evaluation error of `ifc.<node>.<name>` on class `cls` at the SI value `v`: `ifcEnumeration`
 // for a string that is no member of its enumeration in a schema covering the class (decision 7),

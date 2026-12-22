@@ -814,6 +814,15 @@ const direct = [
   ['a step of zero or below is a load error', () =>
     [{ q: '0', u: 'mm' }, { q: '-10', u: 'mm' }, 0].every((step) => throws(() => lowered({ inputs: { w: { type: 'length', default: len('1'), step } } })))
     && lowered({ inputs: { w: { type: 'length', default: len('1'), step: { q: '10', u: 'mm' } } } }).inputs.w.step.q === '10'],
+  ['a cell of an input column takes the units of its input\'s own literals; a lookup cell takes every unit', () => {
+    const inputs = { p: { type: 'pressure', default: { q: '1', u: 'bar' } }, f: { type: 'volumetricFlow', default: { q: '1', u: 'l/s' } },
+      r: { type: 'dimensionless', default: { q: '0.35', u: '1' } }, w: { type: 'length', default: len('1') } };
+    const doc = (id, cell) => ({ inputs, tables: { t: { columns: { [id]: { role: 'input' } }, rows: { a: { [id]: cell } } } } });
+    const cellOf = (q, u) => ({ q, u });
+    const good = [['p', cellOf('250', 'mbar')], ['f', cellOf('36', 'm3/h')], ['r', cellOf('1', '1')], ['w', cellOf('600', 'mm')], ['f', null]];
+    const bad = [['p', cellOf('1200', 'N/mm2')], ['f', cellOf('600', 'l/min')], ['r', cellOf('1', 'm/m')], ['r', 1], ['w', cellOf('600', 'mm.m/m')], ['w', cellOf('1', 'kg')]];
+    const lookup = { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'volumetricFlow' } }, rows: { a: { k: cellOf('600', 'l/min') } } } } };
+    return good.every(([id, c]) => lowered(doc(id, c))) && bad.every(([id, c]) => rejects(doc(id, c), /rows\.a\.\w is not a literal/)) && !!lowered({ inputs: {}, ...lookup }); }],
   ['a derived value read inside a repeat does not see the repeat index', () => {
     const e = evaluator(lowered({ derived: { d: { type: 'length', expr: '= i * 1 m' } } }), {});
     return throws(() => e.evWith({ i: 2 }, ref('d'))) && throws(() => e.ev(ref('d'))); }],

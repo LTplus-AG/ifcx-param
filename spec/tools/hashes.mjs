@@ -293,6 +293,21 @@ const booleanComposed = lower({
   ] }],
 }).doc;
 
+// One input of each value type of Annex C item 65: literals as written in the definition's digest,
+// SI numbers in `inputsHash` and `sourceHash`.
+const valueTypes = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/value-types', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: {
+    ratio: { type: 'dimensionless', default: { q: '0.35', u: '1' }, displayUnit: '1' },
+    drop: { type: 'pressure', default: { q: '0.25', u: 'bar' }, displayUnit: 'kPa' },
+    delay: { type: 'time', default: { q: '1.5', u: 'min' } },
+    flow: { type: 'volumetricFlow', default: { q: '1.1', u: 'm3/h' }, range: [{ q: '0', u: 'l/s' }, { q: '1', u: 'm3/s' }] },
+    supply: { type: 'voltage', default: { q: '230', u: 'V' } },
+  },
+  derived: { half: { type: 'dimensionless', expr: '= ratio / 2' }, heat: { type: 'power', expr: '= flow * drop' } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: unit, y: unit, z: unit }] }],
+}).doc;
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -328,6 +343,7 @@ const evaluation = [
   evalCase('every metadata location', projection),
   evalCase('handle pair, 1.0.0 at both sites', pairSame),
   evalCase('handle pair, 1.0.0 and 1.0.1 at two sites', pairRepin),
+  evalCase('an input of each value type of Annex C item 65', valueTypes),
 ];
 
 const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });
@@ -365,6 +381,9 @@ const projRef = (d) => ({ 'ifcxparam::ref': ref(d) });
 const typeNode = (d) => ({ ...projRef(d), [`ifcxparam::value::${pk}::width`]: 0.6 });
 const occOwn = { 'bsi::ifc::class': { code: 'IfcBuildingElementProxy', uri: 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcBuildingElementProxy' }, [`ifcxparam::value::${pk}::mountHeight`]: 0.85 };
 const projection101 = clone(projection); Object.assign(projection101, { version: '2.1.1', label: { en: 'Renamed' } });
+// 25 kPa, 90 s, 1.1 m3/h, 400 V and a ratio of 1, in SI.
+const GIVEN_65 = { drop: 25000, delay: 90, flow: si({ q: '1.1', u: 'm3/h' }), supply: 400, ratio: 1 };
+const VALUES_65 = Object.fromEntries(Object.entries(GIVEN_65).map(([id, v]) => [`ifcxparam::value::${definitionKey(valueTypes.id)}::${id}`, v]));
 const inputs = [
   inputsCase('basin B600 occurrence (catalog-products.ifcx)', basin, attrs(catalog, P.b600), attrs(catalog, P.basin1)),
   inputsCase('basin B500 occurrence (catalog-products.ifcx)', basin, attrs(catalog, P.b500), attrs(catalog, P.basin3)),
@@ -374,6 +393,7 @@ const inputs = [
   inputsCase('an instance value left at its default has no key', projection, typeNode(projection), { 'bsi::ifc::class': occOwn['bsi::ifc::class'] }),
   inputsCase('the same instance value inherited from the type node', projection, { ...typeNode(projection), [`ifcxparam::value::${pk}::mountHeight`]: 0.85 }, { 'bsi::ifc::class': occOwn['bsi::ifc::class'] }),
   inputsCase('the type node repinned to a metadata-only release', projection101, typeNode(projection101), occOwn),
+  inputsCase('stored values of the types of Annex C item 65', valueTypes, { ...projRef(valueTypes), ...VALUES_65 }, { 'bsi::ifc::class': occOwn['bsi::ifc::class'] }),
 ];
 
 // sourceHash: the preimage from the canonical definition and the values after defaults.
@@ -456,6 +476,8 @@ const source = [
   sourceCase('holder, a braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true)),
   sourceCase('holder, a nested bracket 1.0.0 slot value with no values', holder,
     { ...holderOpts(bracket), values: { frame: { ...ref(frame), values: { bracket: ref(bracket) } } } }),
+  sourceCase('defaults of the types of Annex C item 65', valueTypes, { values: {}, profile }),
+  sourceCase('stored values of the types of Annex C item 65', valueTypes, { values: GIVEN_65, profile }),
   sourceCase('two supplied meshes, one placed twice', meshPlacer, { values: {}, profile: { representations: ['Body'] } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
     { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),

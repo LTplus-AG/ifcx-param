@@ -33,7 +33,7 @@ const SEMVER: &str = "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)
 
 const PIN: &str = "^[a-z0-9-]+(?:\\.[a-z0-9-]+)*(?:/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$";
 
-const UNIT: &str = "^(?:deg|(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*(?:/(?:(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)|\\((?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*\\)))?)$";
+const UNIT: &str = "^(?:1|deg|(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*(?:/(?:(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)|\\((?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*\\)))?)$";
 
 /// The unit atoms of the `unit` pattern.
 const ATOMS: &[&str] = &[
@@ -113,9 +113,9 @@ fn product(s: &str) -> bool {
     s.split('.').all(|a| ATOMS.contains(&a))
 }
 
-/// `deg`, or a product of atoms over an optional atom or parenthesised product.
+/// `1`, `deg`, or a product of atoms over an optional atom or parenthesised product.
 fn unit(s: &str) -> bool {
-    if s == "deg" {
+    if s == "1" || s == "deg" {
         return true;
     }
     let (top, bottom) = match s.split_once('/') {
@@ -323,9 +323,10 @@ mod tests {
     fn units() {
         check(
             UNIT,
-            &["deg", "m", "kN.m", "m/s", "W/(m2.K)", "kg/m3", "m.m.m"],
+            &["1", "deg", "m", "kN.m", "m/s", "W/(m2.K)", "kg/m3", "m.m.m"],
             &[
-                "", "deg/s", "furlong", "m/", "m/(s", "m//s", "m/(s)/s", "(m)", "m/s.K", "m.",
+                "", "deg/s", "1/h", "m/1", "1.m", "1.0", "%", "furlong", "m/", "m/(s", "m//s",
+                "m/(s)/s", "(m)", "m/s.K", "m.",
             ],
         );
     }
