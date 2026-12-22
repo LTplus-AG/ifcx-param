@@ -290,6 +290,13 @@ export function extrude(e, trig) {
   return prism(profileLoops(e.profile, trig), 0, e.depth);
 }
 
+// An envelope (docs/spec-sketch.md, Envelopes): a cutOut is one extrude of a circle, any other kind
+// one block. Both follow the rules of the ops of that name.
+export function envelope(kind, op, trig) {
+  if (kind === 'cutOut' ? op.op !== 'extrude' || op.profile.op !== 'circle' : op.op !== 'block') fail(`a ${kind} envelope of another op`);
+  return kind === 'cutOut' ? extrude(op, trig) : block(op);
+}
+
 // Whether an outline point of the loops lies at local x < 0 (ops.md, Solids, revolve).
 export const reachesNegativeX = (lp) => [lp.outer, lp.inner ?? []].some((L) => L.some(([u]) => u < 0));
 

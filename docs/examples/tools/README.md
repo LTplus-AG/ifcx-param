@@ -95,7 +95,8 @@ than its second, a cell of an `input` column that is not a literal of its input'
 [units](../../../spec/types-numerics.md#units-of-an-inputs-literals), a `default` outside its range or off its step, a `range` or `step` on an input
 that is neither a quantity nor an integer, an angle whose `range` and `step` mix `deg` with another
 unit, a schedulable input without `uri`, an enum member id outside the id grammar, a port without
-`size` outside `CABLE` or with a `height`, an envelope other than a `block`, a field read from a datum, a table, an
+`size` outside `CABLE` or with a `height`, an envelope other than a `block` or, for a `cutOut`, an
+`extrude` of a `circle`, a field read from a datum, a table, an
 enum, a derived value, `handedness`, a `repeat` index in its repeat's `key` and `body`, or an input
 of any type but `layerSet` and `profileSet` (pending; a lambda variable is pending and shadows these
 names), a `lookup` on a catalog or undeclared table, a `pow` exponent above 16, a
@@ -136,8 +137,9 @@ returns beside the document. A document with no `language` gets no release check
 keeps the releases of derived record members in its own short table, `RECORD_SINCE`, and applies
 the same comparison.
 
-The tools do not implement the `mesh` op, `cutOut` envelopes, `allowed` and `steps` or the cable
-port fields; lowering rejects each of them. Lowering checks the shape of a package's `accessories`,
+The tools do not implement the `mesh` op, `allowed` and `steps` or the cable port fields; lowering
+rejects each of them. It takes a `cutOut` envelope, which `build.mjs` and `verify.mjs` do not bake:
+they fail on a definition that has one. Lowering checks the shape of a package's `accessories`,
 and no tool writes them into `ifcxparam::catalog`.
 
 Lowering does not check: whether an accessory's `input` names a boolean, type-scoped input of the

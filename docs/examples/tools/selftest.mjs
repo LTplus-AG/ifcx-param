@@ -655,9 +655,15 @@ const direct = [
     return at('nearest', 2.5) === 20 && at('nearest', 2.6) === 30 && at('range', 2.9) === 20 && at('range', 3) === 30 && throws(() => at('range', 0.5))
       && throws(() => at('exact', 2.5)) && throws(() => lowered({ tables: { t: { catalog: 'example.org/x' } }, derived: { x: { type: 'length', expr: '= lookup(t, [1], "v", "exact")' } } }))
       && throws(() => lowered({ derived: { x: { type: 'length', expr: '= lookup(u, [1], "v", "exact")' } } })); }],
-  ['load errors: an extrude envelope, an unknown input type or member, a field of an input, a schedulable input without uri, an enum id "11", pow beyond 16', () => [
+  ['a cutOut envelope is an extrude of a circle, lowered like any op', () => {
+    const { e } = lowered({ interface: { envelopes: { e: { kind: 'cutOut', op: 'extrude', profile: { op: 'circle', radius: '= 1 m' }, depth: '= 1 m' } } } }).interface.envelopes;
+    return isLit(e.depth, true) && isLit(e.profile.radius, true); }],
+  ['load errors: an extrude envelope of another kind and a cutOut of another op, profile or member, an unknown input type or member, a field of an input, a schedulable input without uri, an enum id "11", pow beyond 16', () => [
     { interface: { envelopes: { e: { kind: 'installation', op: 'extrude', profile: { op: 'circle', radius: '= 1 m' }, depth: '= 1 m' } } } },
     { interface: { envelopes: { e: { kind: 'clearance', op: 'block', x: '= [0 m, 1 m]' } } } },
+    { interface: { envelopes: { e: { kind: 'cutOut', op: 'block', x: '= [0 m, 1 m]' } } } },
+    { interface: { envelopes: { e: { kind: 'cutOut', op: 'extrude', profile: { op: 'rectangle', x: '= 1 m', y: '= 1 m' }, depth: '= 1 m' } } } },
+    { interface: { envelopes: { e: { kind: 'cutOut', op: 'extrude', profile: { op: 'circle', radius: '= 1 m' }, depth: '= 1 m', emit: false } } } },
     { inputs: {}, enums: { T: ['11'] } }, { inputs: {}, derived: { x: { type: 'integer', expr: '= pow(2, 17)' } } },
   ].every((d) => throws(() => lower(d))) && [
     [{ inputs: { w: { type: 'colour', optional: true } } }, /unknown input type/],

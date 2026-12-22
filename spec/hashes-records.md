@@ -347,7 +347,7 @@ stands, also when it turns out empty (provisional, Annex C item 129).
 
 ## Worked examples
 
-`vectors/records.json` holds the record set and partition of fifteen evaluations: the basin rows
+`vectors/records.json` holds the record set and partition of sixteen evaluations: the basin rows
 `B600` and `B500` and the elbow DN 25 at 90 deg, as the type nodes of
 [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) give their values; the basin `B600`
 under the project profile `["Body"]`; the elbow DN 15 at 45 deg; a bracket whose solid has neither
@@ -357,6 +357,8 @@ Seven more hold booleans: nested ones under frames, with a hidden operand and a 
 earlier `of`; one whose operands `when` leaves out; one in a `repeat` body and in each case of a
 `switch`; and three of one definition whose operands are a `group`, a `switch` and a `repeat`, the
 `switch` and a block named twice: two or more records each, one each, and an empty first operand.
+The last has two `cutOut` envelopes, one in no frame and one turned by its `at`, beside a `block`
+envelope: each `cutOut` is an `extrude` record of a `circle`, without `material` or `part`.
 `documents` holds the definitions no example carrier embeds.
 
 **Basin `B600`**, profile `["Body", "Clearance"]`. `Body` holds two records, both with part

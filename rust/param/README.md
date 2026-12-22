@@ -39,7 +39,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance
   entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among them, each profile with a
   frame of its own in its plane if it has an `at`, composed through `group`, `switch` and
-  `repeat`, `difference` and `union` of these solids, block envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
+  `repeat`, `difference` and `union` of these solids, envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
   packages. Inline and pinned lookup tables share a per-instance lookup budget. Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's

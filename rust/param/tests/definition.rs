@@ -833,6 +833,29 @@ fn load_rules() {
             "invalid /interface/envelopes/e/profile"
         ]
     );
+    // A cutOut is an extrude of a circle, and no other kind is an extrude.
+    let bore = |kind: &str, profile: &str, extra: &str| {
+        with(&format!(
+            r#""interface": {{"envelopes": {{"e": {{"kind": "{kind}", "op": "extrude", "depth": {}, "profile": {profile}{extra}}}}}}}"#,
+            m(0.1)
+        ))
+    };
+    let circle = format!(r#"{{"op": "circle", "radius": {}}}"#, m(0.034));
+    let square = format!(r#"{{"op": "rectangle", "x": {0}, "y": {0}}}"#, m(1.0));
+    assert!(Definition::load(&bore("cutOut", &circle, "")).is_ok());
+    for (text, path) in [
+        (bore("cutOut", &square, ""), "profile/op"),
+        (bore("functional", &circle, ""), "op"),
+        (bore("cutOut", &circle, r#", "clips": []"#), "clips"),
+        (bore("cutOut", &circle, r#", "part": "p""#), "part"),
+        (bore("cutOut", &circle, r#", "emit": false"#), "emit"),
+    ] {
+        let (errors, path) = (
+            load_errors(&text),
+            format!("invalid /interface/envelopes/e/{path}"),
+        );
+        assert!(errors.contains(&path), "{path}: {errors:?}");
+    }
     let handed = with(&format!(
         r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"ElementType": {}}}}}"#,
         r("handedness")

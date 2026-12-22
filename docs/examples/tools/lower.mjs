@@ -404,7 +404,12 @@ const INPUT_MEMBERS = [...INPUT_STRUCTURAL, ...INPUT_LITERAL, 'ui'];
 // A port's members that are expressions, written to the evaluated port record when declared.
 export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'height', 'voltage', 'phases', 'crossSection'];
 const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', ...PORT_VALUES, 'when', ...TEXT_MEMBERS];
-const ENVELOPE_KINDS = ['installation', 'operation', 'maintenance', 'functional'];
+// The envelope kinds, each with the op it takes and that op's own members.
+const BLOCK_ENVELOPE = { op: 'block', members: ['x', 'y', 'z'] };
+const ENVELOPE_KINDS = {
+  installation: BLOCK_ENVELOPE, operation: BLOCK_ENVELOPE, maintenance: BLOCK_ENVELOPE, functional: BLOCK_ENVELOPE,
+  cutOut: { op: 'extrude', members: ['profile', 'depth'] },
+};
 // An `ifc` attribute is settable on the class and its value fits (types.mjs, `ifcError`).
 function checkIfc(map, node, doc, cls, where) {
   for (const [k, v] of ifcAttributes(map)) {
@@ -673,9 +678,11 @@ function loadChecks(d, checkNames) {
     if (p.connectionTypes?.op === 'list') p.connectionTypes.args.forEach((a, i) => { if (isLitOf(a, (v) => typeof v === 'string')) https(a.args[0], `interface.ports.${id}.connectionTypes[${i}]`); });
   }
   for (const [id, e] of Object.entries(d.interface?.envelopes || {})) {
-    if (e.op !== 'block') throw new Error(`interface.envelopes.${id}: an envelope is a block op`);
-    closed(e, ['kind', 'op', 'id', 'x', 'y', 'z', 'when', 'at', ...TEXT_MEMBERS], `interface.envelopes.${id}`);
-    if (!ENVELOPE_KINDS.includes(e.kind)) throw new Error(`interface.envelopes.${id}: unknown kind ${e.kind}`);
+    const kind = own(ENVELOPE_KINDS, e.kind);
+    if (!kind) throw new Error(`interface.envelopes.${id}: unknown kind ${e.kind}`);
+    if (e.op !== kind.op) throw new Error(`interface.envelopes.${id}: a ${e.kind} envelope is one ${kind.op} op`);
+    closed(e, ['kind', 'op', 'id', ...kind.members, 'when', 'at', ...TEXT_MEMBERS], `interface.envelopes.${id}`);
+    if (e.kind === 'cutOut' && e.profile?.op !== 'circle') throw new Error(`interface.envelopes.${id}: a cutOut is an extrude of a circle`);
   }
   for (const [i, c] of (d.flex || []).entries()) {
     if (!isPlainObject(c) || !isPlainObject(c.values) || !isPlainObject(c.expect) || (Object.hasOwn(c, 'context') && !isPlainObject(c.context))) {

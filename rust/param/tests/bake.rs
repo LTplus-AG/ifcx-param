@@ -581,6 +581,49 @@ fn envelopes_run_in_utf16_id_order() {
     assert_eq!(not_finite(&eval), "#/representations/0/ops/0");
 }
 
+/// A `cutOut` bakes as an extrude of a circle does, a closed mesh along its op's local z and
+/// invisible, without a kernel call. Nothing is cut: the `Body` is the one baked without it.
+#[test]
+fn cut_out_envelopes_bake_beside_the_body() {
+    let records = parse(include_str!("../../../spec/vectors/records.json")).expect("parses");
+    let Some(Value::Array(documents)) = get(&records, "documents") else {
+        panic!("documents")
+    };
+    let downlight = documents
+        .iter()
+        .find(|d| text(get(d, "name")) == "downlight")
+        .expect("the downlight");
+    let def = Definition::load(text(get(downlight, "text"))).expect("loads");
+    let bake = |profile: &[String]| {
+        let eval = def.evaluate(&BTreeMap::new(), profile).expect("evaluates");
+        eval.bake(&mut NoKernel).expect("bakes")
+    };
+    let (with, without) = (bake(&["Clearance".into()]), bake(&[]));
+    let names: Vec<&String> = with.children().keys().collect();
+    assert_eq!(
+        names,
+        [
+            "Body",
+            "Clearance.ceiling",
+            "Clearance.wall",
+            "Clearance.works"
+        ]
+    );
+    assert_eq!(without.children().len(), 1);
+    assert_eq!(with.children()["Body"], without.children()["Body"]);
+    // Upright along z, and turned to run along y from 1.2 m up.
+    for (name, axis) in [("ceiling", 2), ("wall", 1)] {
+        let child = &with.children()[&format!("Clearance.{name}")];
+        assert!(child.envelope && child.inherits.is_empty(), "{name}");
+        let mesh = &child.mesh;
+        assert_eq!((mesh.points.len(), mesh.triangles.len()), (34, 64));
+        assert!(common::closed(mesh) && common::volume(mesh) > 0.0, "{name}");
+        let levels: Vec<f64> = mesh.points.iter().map(|p| p[axis]).collect();
+        assert!(levels[..16].iter().all(|v| *v == 0.0), "{name}");
+        assert!(levels[16..32].iter().all(|v| *v == 0.1), "{name}");
+    }
+}
+
 /// A child name with `/`, which an outputDigest key cannot hold, does not bake (provisional).
 #[test]
 fn unusable_child_names_do_not_bake() {
