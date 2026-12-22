@@ -146,6 +146,24 @@ impl Type {
         }
     }
 
+    /// The row of the generated-schema projection (`spec/schemas/generated-1.json`) a declared type
+    /// takes: its name, `enum` for any enum, or `slot`. `None` for a type no input declares.
+    pub(crate) fn projected(&self) -> Option<&'static str> {
+        match self {
+            Type::Integer => Some("integer"),
+            Type::Boolean => Some("boolean"),
+            Type::String => Some("string"),
+            Type::Enum(_) => Some("enum"),
+            Type::Material => Some("material"),
+            Type::Slot => Some("slot"),
+            Type::Quantity(dim) => QUANTITY_TYPES
+                .iter()
+                .find(|(_, d)| dimension(d) == *dim)
+                .map(|(name, _)| *name),
+            Type::List(_) => None,
+        }
+    }
+
     /// The type as the vectors write it (`spec/types-numerics.md`, Vectors): `"integer"`,
     /// `"boolean"`, `"string"`, `{"enum": E}`, a dimension object, or an array for a list.
     /// `"material"` and `"slot"` for the input types the vectors do not write. JSON cannot share,

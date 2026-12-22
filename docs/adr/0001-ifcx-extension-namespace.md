@@ -67,24 +67,40 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
   `ifcxparam::bind::<definitionKey>::<contextName>`.
 * Fixed keys: `ifcxparam::ref`, `row`, `catalog`, `classification`, `ifc`, `derived`, `baked`,
   `bakeProfile`, `definition`, `mesh`, `stale`. The **core schema**, published once by ifcx-param, covers
-  them; every file carries the same `derived` schema, with role-specific members optional and
+  them; one `derived` schema serves every role, with role-specific members optional and
   per-role requirements checked by the extension. The **generated schema** covers one definition's
   value, slot and bind keys. Enum values are member ids typed `String`; membership is checked
   against the pinned definition. Since an input's type is fixed for its id, every version of a
-  definition generates the same schema for a key, and appending enum members changes nothing in it.
+  definition generates the same schema for a key in one version of the projection, and appending enum members changes nothing in it.
 * **Schemas in files.** A file inlines every schema it uses, the stock `bsi::` and `usd::` ones
   included, so a single-file load validates it with nothing fetched. A file's `imports` is empty;
   a non-empty `imports` is a validation error, and an offline or pinned loader never follows an
   import URL ([IFCX carrier](../spec-sketch.md#ifcx-carrier)). When two layers inline different
   schemas for one key, the last layer wins. A property the stock schemas lack takes a publisher
   key, never `bsi::`. A validator that knows ifcx-param regenerates the core
-  and generated schemas from the pinned definitions and rejects a file whose inline copy differs.
+  and generated schemas from the pinned definitions and reports a validation error when an inline
+  copy differs from every published version.
 * **Core and generated schemas, version 1.** The core schema is published as
   [core-1.ifcx](../../spec/schemas/core-1.ifcx), the generated-schema projection as
   [generated-1.json](../../spec/schemas/generated-1.json)
   ([Wire schemas](../../spec/wire-schemas.md#core-schema)). An inline copy differs when it is a
   different JSON value; member order and whitespace do not count. Byte-for-byte comparison was
   rejected because a file's layout is the writer's choice and says nothing about the schema.
+* **Later versions** (provisional, 2026-12-22, [Annex C](../spec-sketch.md#annex-c-open-items) item
+  135). IFCX has no quantity kind for volume flow or voltage, so version 1 describes both as a plain
+  `Real`, and a kind added later must not make old files invalid. A published version is never edited; a
+  change is a new file. A descriptor equal to any published version is valid, and no version number is
+  stored. For `volumetricFlow` and `voltage` only, version 1 plus a `quantityKind` is valid with a lint
+  warning, since a v1.0 reader in use can learn no new rule. An empty kind, or one that version 1 gives
+  another type, is an error, since it is certainly wrong and a general viewer would show the wrong unit.
+  The core schema has no such rule: an unknown member of the derived record can carry meaning. A writer
+  inlines the newest version it knows; in a file meant for v1.0 readers, version 1 of both schemas or an
+  input's descriptor that the kind rule accepts. The pinned definition gives an input's type, never the
+  descriptor ([Schema versions](../../spec/wire-schemas.md#schema-versions)). Rejected: leaving the two
+  without a kind for good, since general IFCX viewers would never show their unit; a descriptor member
+  that names the ifcx-param type, which IFCX does not define and a strict validator may refuse; and
+  choosing the version by the definition's `language`, since two versions of one definition share a key
+  and may declare different releases.
 * **Extension validation** does its own shape checks (integers, array bounds, enum
   membership, reference resolution) and rejects duplicate JSON member names in definitions,
   packages and extension attributes
@@ -97,7 +113,7 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
 
 Both example files load in the IFC5 reference validator at commit 1a63082 with no errors and
 federate in either order. `spec/tools/check.mjs` compares every inline `ifcxparam::` descriptor in
-them with the core schema and the projection. ifc-lite's parser extracted their meshes but did not resolve the
+them with the published versions of the core schema and the projection. ifc-lite's parser extracted their meshes but did not resolve the
 basin and elbow type links. No other IFCX viewer has displayed them
 ([what was run](../examples/README.md#what-was-run)).
 

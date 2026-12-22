@@ -56,6 +56,9 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   drops the iterator between instances, and stops an evaluation through `Resolve::exhausted`.
   `limitOutput` bounds a bake, which has no such stop, and the kernel's own budget each of its
   calls.
+  `check_schemas` compares the `ifcxparam::` schema descriptors of a file with every published version
+  (`spec/wire-schemas.md`, Schema versions) and gives each key with a `SchemaIssue`: `Differs`, the
+  validation error `schemaDiffers`, or `AddedKind`, a warning without a code.
   A private watchdog counts actual lookup scans across the evaluation, including scans
   for unread derived values and diagnostics. It allows 1,000,000,000 lookup units and
   returns `Pending` before a scan would exceed that total. Each top-level evaluation starts

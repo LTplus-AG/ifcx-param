@@ -1,5 +1,9 @@
 {
-  "description": "The generated-schema projection, version 1: the IFCX schema descriptor of a value key by its input type (enum stands for {\"enum\": name}), and of a slot key. See spec/wire-schemas.md.",
+  "description": "The generated-schema projection, version 1: the IFCX schema descriptor of a value key by its input type (enum stands for {\"enum\": name}), and of a slot key. A type in mayGainQuantityKind may gain a quantityKind in a later version. See spec/wire-schemas.md.",
+  "mayGainQuantityKind": [
+    "volumetricFlow",
+    "voltage"
+  ],
   "value": {
     "length": {
       "value": {
