@@ -173,6 +173,7 @@ fn main() -> wasmtime::Result<()> {
     let mut counts = File::create(counts_file)?;
     let mut times = File::create(times_file)?;
     let mut last = "";
+    let mut uncounted = Vec::new();
     for (index, (name, group)) in guest::cases().enumerate() {
         let index = index as u32;
         if group != last {
@@ -191,6 +192,8 @@ fn main() -> wasmtime::Result<()> {
             "op" => &OPS,
             "node" if name.contains("format") => &[25, 50, 100, 200],
             "node" => &NODES,
+            // 100 placements of 200 such texts pass `limitValueBytes`.
+            "placed" if name.contains("1,000 characters, shared") => &[10, 20, 40, 80],
             "placed" => &ENTRIES,
             "walk" if name.contains("layers") => &LAYERS,
             "walk" => &SITES,
@@ -217,6 +220,7 @@ fn main() -> wasmtime::Result<()> {
                 e.root_cause(),
                 phases.collect::<Vec<_>>()
             )?;
+            uncounted.push(name);
             continue;
         }
         // The slope between two sizes is what one more iteration takes.
@@ -283,6 +287,11 @@ fn main() -> wasmtime::Result<()> {
         };
         writeln!(times, "{name} | {each:.3}")?;
         eprintln!("{name}: {:.1} s", start.elapsed().as_secs_f64());
+    }
+    // The other cases are written by now, so one that is not counted costs no second run for them.
+    if !uncounted.is_empty() {
+        eprintln!("not counted: {}", uncounted.join("; "));
+        std::process::exit(1);
     }
     Ok(())
 }

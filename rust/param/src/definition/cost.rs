@@ -33,7 +33,7 @@ pub(super) fn members(values: &BTreeMap<String, Value>) -> u64 {
 }
 
 /// w(o) of `spec/limits.md` (Op weights), the profile's added to an `extrude` or `revolve`.
-/// Those of `difference` and `union` are placeholders until a kernel can be measured.
+/// Those of `difference` and `union` count no kernel.
 fn op_weight(kind: &OpKind) -> u64 {
     match kind {
         OpKind::Group(_) => 1,
@@ -54,8 +54,8 @@ fn profile_weight(op: &str) -> u64 {
     match op {
         "rectangle" => 68,
         "rectangleHollow" => 141,
-        "circle" => 668,
-        "circleHollow" => 1290,
+        "circle" => 669,
+        "circleHollow" => 1339,
         "polygon" => 55,
         _ => unreachable!("PROFILES has no other op"),
     }

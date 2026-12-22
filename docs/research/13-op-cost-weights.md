@@ -6,20 +6,19 @@ Date: 2026-12-22. Where the [op weights](../../spec/limits.md#op-weights) of `li
 
 ## Bottom line
 
-- **The weights** run from 1 for a `group` to 645 for the profile `circleHollow`. Before, every op
+- **The weights** run from 1 for a `group` to 1339 for the profile `circleHollow`. Before, every op
   weighed 1.
 - **`limitCost` stays 10,000,000.** With these weights it stops round solids at 0.95 to 1.0 million
   vertices, about where `limitOutput` stops them. Every example loads.
-- **`difference` and `union` keep a placeholder of 1.** The bench calls no kernel.
+- **`difference` and `union` weigh 1.** That is the evaluator's part. The bench calls no kernel.
 - **A placed `use` pays for what it reads again**: inputs, data packages and members of a slot value.
   `limitValueBytes` bounds how long they are.
 - **Step 4 can take about 6 seconds** at `limitNodeOps`. Naming the slot key of a failed charge adds about 2
   seconds at most, since it stops where the slot values times the ops pass 1,000,000.
 
-**After this note**, on the same day, a circle got 32 points in place of 16 (Annex C item 14). The weights of
-`circle` and `circleHollow` are doubled to 668 and 1290 until the bench has run again. By that count 14,903
-extruded circles or 7,727 extruded `circleHollow` fit in `limitCost`, 983,598 and 989,056 vertices, and the
-railing weighs about 2,850,000 units. Everything below is as measured, with 16 points.
+**A second run**, on the same day, measured the four weights that were open: a circle got 32 points in place of
+16 (Annex C item 14), and the bench got cases for the booleans. [Below](#the-second-run) it has its own section.
+The other sections are as first measured, with 16 points.
 
 ## Method
 
@@ -27,8 +26,8 @@ The bench builds the crate to wasm and counts the instructions it executes in wa
 gave exactly the same counts. Native times are only a rough check, since other work shared the machine.
 
 An op is measured inside a `repeat`, as the slope between two sizes, so what a document costs once
-drops out. The slopes between other sizes differ from it by at most 3 % for the ops below: that is how
-well a weight is known.
+drops out. The slopes between other sizes differ from it by at most 3 % for the ops of the first run and
+3.4 % for those of the second: that is how well a weight is known, about 3 %.
 
 One unit is 4,000 instructions, about one expression node that reads a length: adding two lengths
 took 3,507 a node, reading an input 4,179. Other nodes took from 897 (a literal) up, so Cost charges
@@ -56,6 +55,40 @@ Measured: commit `cc6f951ba3`, rustc 1.93.0-nightly (b6d7ff3aa 2025-11-14).
 | `extrude` of a `circleHollow` | 6 | 2,610,166 | 646.3 | 1 + 645 |
 | `extrude` of a `polygon` of 4 points | 14 | 279,087 | 55.5 | 1 + 55 |
 | `revolve` of a `rectangle` by 90 deg | 6 | 1,533,402 | 377.1 | 309 + 68 |
+
+## The second run
+
+Measured: commit `286ec759a9`, the same compiler. The iteration took 1,047 instructions.
+
+| Case | Nodes | Instructions | Units less nodes | Weight |
+|---|---|---|---|---|
+| `extrude` of a `circle` | 5 | 2,699,485 | 669.6 | 1 + 669 |
+| `extrude` of a `circleHollow` | 6 | 5,384,273 | 1339.8 | 1 + 1339 |
+
+A boolean consumes its operands, and Cost charges each of them by itself. So its weight is what the case
+takes more than its blocks alone:
+
+| Case | Instructions | The blocks alone | Difference, units | Weight |
+|---|---|---|---|---|
+| `union` of 1 block | 251,123 | 235,023 | 4.0 | |
+| `union` of 2 blocks | 303,626 | 474,460 | below 0 | 1 |
+| `difference` of 2 blocks | 303,933 | 474,460 | below 0 | 1 |
+| `union` of 3 blocks | 355,057 | 711,576 | below 0 | |
+| `difference` of 3 blocks | 355,362 | 711,576 | below 0 | |
+| `union` of a block and a `union` of 2 | 365,139 | 711,576 | below 0 | |
+
+- **Why below 0:** most of what a `block` costs is writing its mesh, about 195,000 of 235,000 instructions. An
+  operand is not written, only the result, here one box.
+- **A `union` of one block** needs no kernel and saves nothing. It takes 4 units and pays 2, its weight and one for the name
+  in its `of`, beside 58 for its block and the block's nodes.
+- **A larger result** costs more to write than the box of the stub. `limitOutput` bounds it.
+
+With these weights 14,880 extruded circles or 7,446 extruded `circleHollow` fit in `limitCost`, 982,080 and
+953,088 vertices. The railing weighs about 2,860,000 units.
+
+The ops whose weights were not open came out as before, but for `revolve`: 378.4 units with its `rectangle`,
+where the first run gave 377.1. That is 310 in place of 309. The weight stays, as the difference is far less than the 3 %
+to which a weight is known.
 
 ## What the weights miss
 

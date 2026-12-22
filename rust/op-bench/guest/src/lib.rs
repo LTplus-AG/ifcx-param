@@ -4,7 +4,7 @@
 
 //! The cases of the op cost bench. The host names a case by its index and a size; the guest builds
 //! the documents itself, so nothing but numbers crosses the boundary. [`prepare`] loads a case,
-//! [`evaluate`] and [`bake`] then run the two phases the host counts, bake without a kernel.
+//! [`evaluate`] and [`bake`] then run the two phases the host counts, bake with a stub for the kernel.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -61,16 +61,50 @@ impl Resolve for Pinned {
     }
 }
 
-/// No case holds a boolean, so bake calls no kernel.
-struct NoBooleans;
+/// A kernel that gives one box whatever it is asked, so a case with a boolean counts the crate's own
+/// part: the records, the meshes of the operands, the checks of the result and its bake.
+struct Stub;
 
-impl Kernel for NoBooleans {
+/// The points and triangles of the box, in the order `spec/ops.md` gives those of a `block`.
+const POINTS: [[f64; 3]; 8] = [
+    [0.0, 0.0, 0.0],
+    [0.125, 0.0, 0.0],
+    [0.125, 0.36, 0.0],
+    [0.0, 0.36, 0.0],
+    [0.0, 0.0, 1.2],
+    [0.125, 0.0, 1.2],
+    [0.125, 0.36, 1.2],
+    [0.0, 0.36, 1.2],
+];
+const TRIANGLES: [[u32; 3]; 12] = [
+    [0, 2, 1],
+    [0, 3, 2],
+    [4, 5, 6],
+    [4, 6, 7],
+    [0, 1, 5],
+    [0, 5, 4],
+    [1, 2, 6],
+    [1, 6, 5],
+    [2, 3, 7],
+    [2, 7, 6],
+    [3, 0, 4],
+    [3, 4, 7],
+];
+
+fn a_box() -> Result<Mesh, KernelFailure> {
+    Ok(Mesh {
+        points: POINTS.to_vec(),
+        triangles: TRIANGLES.to_vec(),
+    })
+}
+
+impl Kernel for Stub {
     fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
-        unreachable!("no case holds a difference")
+        a_box()
     }
 
     fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
-        unreachable!("no case holds a union")
+        a_box()
     }
 }
 
@@ -226,6 +260,21 @@ fn using(name: &str, extra: &str) -> String {
     format!(
         r#"{{"op": "use", "id": "uID", "ref": {{"definition": "{}", "digest": "{ZEROS}"}}{extra}}}"#,
         pin(name)
+    )
+}
+
+/// `n` blocks, `b0` and on.
+fn blocks(n: u32) -> String {
+    let one = |i: u32| BLOCK.replace("\"b\"", &format!("\"b{i}\""));
+    (0..n).map(one).collect::<Vec<_>>().join(", ")
+}
+/// A boolean over `n` blocks.
+fn boolean(op: &str, n: u32) -> String {
+    let of: Vec<String> = (0..n).map(|i| format!("\"b{i}\"")).collect();
+    format!(
+        r#"{{"op": "{op}", "id": "o", "of": [{}]}}, {}"#,
+        of.join(", "),
+        blocks(n)
     )
 }
 
@@ -680,6 +729,28 @@ const CASES: &[(&str, Kind)] = &[
     ),
     ("mesh of 8 points", Kind::Repeat(|| mesh(MESHES[0]))),
     ("mesh of 200 points", Kind::Repeat(|| mesh(MESHES[1]))),
+    // Booleans and the blocks they take, with a stub for the kernel. A `union` of one block calls none.
+    ("two blocks", Kind::Repeat(|| blocks(2))),
+    ("three blocks", Kind::Repeat(|| blocks(3))),
+    ("union of 1 block", Kind::Repeat(|| boolean("union", 1))),
+    ("union of 2 blocks", Kind::Repeat(|| boolean("union", 2))),
+    ("union of 3 blocks", Kind::Repeat(|| boolean("union", 3))),
+    (
+        "difference of 2 blocks",
+        Kind::Repeat(|| boolean("difference", 2)),
+    ),
+    (
+        "difference of 3 blocks",
+        Kind::Repeat(|| boolean("difference", 3)),
+    ),
+    (
+        "union of a block and a union of 2",
+        Kind::Repeat(|| {
+            let inner = r#"{"op": "union", "id": "i", "of": ["b1", "b2"]}"#;
+            let outer = r#"{"op": "union", "id": "o", "of": ["b0", "i"]}"#;
+            format!("{outer}, {inner}, {}", blocks(3))
+        }),
+    ),
     // One node more in an expression evaluated once.
     (
         "node: literal argument",
@@ -972,7 +1043,7 @@ pub extern "C" fn evaluate() {
 #[no_mangle]
 pub extern "C" fn bake() {
     EVALUATED.with_borrow(|e| {
-        let made = e.as_ref().map(|e| e.bake(&mut NoBooleans));
+        let made = e.as_ref().map(|e| e.bake(&mut Stub));
         BAKED.replace(made.map(|m| m.unwrap_or_else(|f| panic!("{f}"))));
     });
 }

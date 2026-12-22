@@ -919,7 +919,9 @@ test('a document that would take too much memory is pending, and the module stil
 test('a call gives one answer whatever ran before it and whatever is held open', () => {
   const flex = (n) => {
     const { document } = evaluator.load(copies(n));
-    return document.flex({}, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending ? 'pending' : 'ok';
+    const r = document.flex({}, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 });
+    assert.deepEqual(codes(r), []);
+    return r.pending ? 'pending' : 'ok';
   };
   // The first leaves the linear memory past the limit.
   assert.deepEqual([4_096, 400, 4_096, 400].map(flex), ['pending', 'ok', 'pending', 'ok']);
@@ -931,7 +933,11 @@ test('a call gives one answer whatever ran before it and whatever is held open',
 
 test('a document that was pending has its whole memory again at the next call', () => {
   const { document } = evaluator.load(copies(1));
-  const flex = (n) => Boolean(document.flex({ s: text(n) }, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending);
+  const flex = (n) => {
+    const r = document.flex({ s: text(n) }, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 });
+    assert.deepEqual(codes(r), []);
+    return Boolean(r.pending);
+  };
   assert.deepEqual([flex(4_096), flex(400)], [true, false]);
   assert.equal(flex(4_096), true);
   assert.equal(JSON.parse(document.source()).id, 'example.org/test/box');

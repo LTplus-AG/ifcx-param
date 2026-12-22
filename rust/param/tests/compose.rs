@@ -489,8 +489,8 @@ fn work_past_limit_cost_fails_to_load() {
         load_errors(&format!("[{}]", nest(&[1000, 9997], &when(64_000)))),
         ["limitCost #"]
     );
-    // A cutOut costs its `extrude`, 1, its `circle`, 668, and its two lengths: 671 of the 998 units left.
-    // The `when` costs 3 and its string's n / 64, so 324 more fit beside the envelope and 995 without.
+    // A cutOut costs its `extrude`, 1, its `circle`, 669, and its two lengths: 672 of the 998 units left.
+    // The `when` costs 3 and its string's n / 64, so 323 more fit beside the envelope and 995 without.
     let hole = r#""interface": {"envelopes": {"e": {"kind": "cutOut", "op": "extrude",
         "depth": "= 0.1 m", "profile": {"op": "circle", "radius": "= 0.1 m"}}}}, "representations""#;
     let fits = |units: usize, envelope: bool| {
@@ -508,7 +508,7 @@ fn work_past_limit_cost_fails_to_load() {
         }
     };
     assert_eq!([995, 996].map(|n| fits(n, false)), [true, false]);
-    assert_eq!([324, 325].map(|n| fits(n, true)), [true, false]);
+    assert_eq!([323, 324].map(|n| fits(n, true)), [true, false]);
     // Reported next to the document's other load errors.
     let bad = r#"{"op": "group", "id": "bad", "when": "= w", "ops": []}"#;
     assert_eq!(

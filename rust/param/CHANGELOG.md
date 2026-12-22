@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `definition`: in `limitCost` a `circle` weighs 669 and a `circleHollow` 1339, as measured with 32 points
+  a ring. 0.5.0 had 668 and 1290, doubled from a measurement with 16. A definition whose Cost was just
+  within `limitCost` may now fail to load. `difference` and `union` still weigh 1, now measured
+  (`spec/limits.md`, Op weights; provisional, Annex C item 22).
 - `conformance`: a material or slot input of a vector is held to the patterns of its URI, pin, digest and
   the ids of its `values`. A `Records` file may hold `meshes`, which its examples place. `records.json` is
   at 21, `lowering.json` at 257 and `resolution.json` at 455.
