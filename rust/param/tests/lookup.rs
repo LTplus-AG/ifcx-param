@@ -476,6 +476,41 @@ fn a_direct_scan_over_the_watchdog_leaves_a_check_pending() {
     assert_eq!(d.path.as_deref(), Some("#/checks/extra"));
 }
 
+/// A watchdog that stops the derived values leaves no outcome of `ui`, which reads them. One that stops the
+/// checks does.
+#[test]
+fn a_scan_watchdog_in_the_derived_values_leaves_no_ui() {
+    let flex = |n: usize| {
+        let root = definition("root", &wide(5_000, 1_999), &lookups(n, 1_999), BLOCK)
+            .replace(
+                r#""inputs": {"#,
+                r#""inputs": {"a": {"type": "integer", "default": 1, "ui": {"visible": "=l0 < 0"}}, "#,
+            )
+            .replace(
+                r#""representations":"#,
+                r#""checks":{"extra":{
+                    "expr":"= lookup(t, [\"1\"], \"v\", \"exact\") == 1",
+                    "severity":"error","message":{"en":"Expected row 1"}}}, "representations":"#,
+            );
+        let flex = Document::load(&root)
+            .expect("loads")
+            .flex(&BTreeMap::new(), &[]);
+        let d = &flex.diagnostics()[0];
+        assert!(d.pending, "{d:?}");
+        (d.path.clone().unwrap_or_default(), flex.ui().cloned())
+    };
+    let (path, ui) = flex(101);
+    assert!(path.starts_with("#/derived/"), "{path}");
+    assert_eq!(ui, None);
+    let (path, ui) = flex(100);
+    assert_eq!(path, "#/checks/extra");
+    let a = Value::Object(BTreeMap::from([(
+        "visible".to_string(),
+        Value::Bool(false),
+    )]));
+    assert_eq!(ui, Some(BTreeMap::from([("a".to_string(), a)])));
+}
+
 #[test]
 fn mixed_role_inline_and_packaged_lookup_tables_load_and_isolate_lookup_columns() {
     use ifcx_param::hash::value_digest;

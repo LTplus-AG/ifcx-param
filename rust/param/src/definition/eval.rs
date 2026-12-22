@@ -1834,8 +1834,13 @@ impl Run<'_> {
     /// One that cannot be computed is left out. They run after all else, with a scan watchdog of
     /// their own and no limit, so they cannot change the result of the instance (Annex C item 53).
     /// The meter is new, since a failure within a shared child leaves this run without its own. `None`
-    /// when a watchdog stops them, since what is left out then says nothing about its input.
+    /// when a watchdog stops them or stopped the derived values, since what is left out then says nothing
+    /// about its input.
     fn ui(&self, host: &Host<'_>) -> Option<BTreeMap<String, Value>> {
+        let mut derived = self.def.derived_order.iter();
+        if !derived.all(|name| self.values.settled(name)) {
+            return None;
+        }
         let mut meter = Meter::new(None, Some(host));
         let mut out: BTreeMap<String, Value> = BTreeMap::new();
         for (id, member, node) in &self.def.ui {
