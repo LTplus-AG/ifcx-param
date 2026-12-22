@@ -320,8 +320,8 @@ impl Flex {
     }
 
     /// Each root check evaluated: whether it holds. A check of severity `warning` that is false
-    /// is here and not in [`Flex::diagnostics`]. A check that reaches an unsupported construct is
-    /// left out.
+    /// is here and not in [`Flex::diagnostics`]. A check that reaches an unsupported construct, or
+    /// `limitLookup`, `limitListBytes` or `limitValueBytes`, is left out.
     pub fn checks(&self) -> &BTreeMap<String, bool> {
         &self.checks
     }
