@@ -4,22 +4,23 @@
 
 //! The per-file limits (`spec/limits.md`, Watchdogs and per-file limits) beyond what
 //! `spec/vectors/file-limits.json` holds: supplied meshes, flex cases, composed nodes, what a
-//! failed instance leaves charged, equal paths, kept results, and how a host cancels.
+//! failed instance leaves charged, equal paths, kept results, and how a host cancels. And the check
+//! of the schema descriptors a file carries (`spec/wire-schemas.md`, Schema versions).
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use ifcx_param::carrier::{Composition, Node, NodeFailure};
 use ifcx_param::definition::{
-    BakeError, Context, Failure, FileLimit, FileLimits, FileRun, Given, Instance, InstanceFailure,
-    Resolve,
+    check_schemas, BakeError, Context, Definition, Failure, FileLimit, FileLimits, FileRun, Given,
+    Instance, InstanceFailure, Resolve, SchemaIssue,
 };
 use ifcx_param::document::Document;
 use ifcx_param::hash::digest;
-use ifcx_param::jcs::Value;
+use ifcx_param::jcs::{parse, Value};
 
 mod common;
-use common::{bundle, load, object, resolver, NoKernel, ZEROS};
+use common::{bundle, entries, get, items, load, object, resolver, NoKernel, ZEROS};
 
 const BLOCK: &str =
     r#"{"op": "block", "id": "b", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
@@ -371,4 +372,205 @@ fn kept_results_leave_the_run_free() {
     let ok: Vec<_> = kept.iter().map(|(p, r)| (*p, r.is_ok())).collect();
     assert_eq!(ok, [("a", false), ("a", true), ("a", true), ("a", false)]);
     assert!(run.stopped().is_some());
+}
+
+const GENERATED: &str = include_str!("../../../spec/schemas/generated-1.json");
+const CORE: &str = include_str!("../../../spec/schemas/core-1.ifcx");
+
+/// An input of every type, its id the type's name.
+fn every_type() -> Document {
+    let generated = parse(GENERATED).expect("parses");
+    let mut inputs: Vec<String> = entries(get(&generated, "value"))
+        .iter()
+        .map(|(ty, _)| match ty.as_str() {
+            "enum" => r#""enum": {"type": {"enum": "E"}, "optional": true}"#.to_string(),
+            ty => format!(r#""{ty}": {{"type": "{ty}", "optional": true}}"#),
+        })
+        .collect();
+    inputs.push(
+        r#""slot": {"type": {"slot": {"class": "IfcBeam", "requires": {}}}, "optional": true}"#
+            .into(),
+    );
+    one(&format!(
+        r#""enums": {{"E": ["a"]}}, "inputs": {{{}}},"#,
+        inputs.join(", ")
+    ))
+}
+
+/// The key of input `id` of [`one`].
+fn key(family: &str, id: &str) -> String {
+    format!("ifcxparam::{family}::org.example::test.one::{id}")
+}
+
+/// The core schema and the descriptor of every input of [`every_type`], version 1.
+fn schemas() -> BTreeMap<String, Value> {
+    let (core, generated) = (parse(CORE).unwrap(), parse(GENERATED).unwrap());
+    let core = entries(get(&core, "schemas")).into_iter();
+    let mut out: BTreeMap<_, _> = core.map(|(k, v)| (k.clone(), v.clone())).collect();
+    for (ty, descriptor) in entries(get(&generated, "value")) {
+        out.insert(key("value", ty), descriptor.clone());
+    }
+    let slot = get(&generated, "slot").expect("slot").clone();
+    out.insert(key("slot", "slot"), slot);
+    out
+}
+
+#[test]
+fn the_published_descriptors_have_no_issue() {
+    let (all, schemas) = (every_type(), schemas());
+    assert!(schemas.len() > 20);
+    assert_eq!(check_schemas(&schemas, [all.definition()]), []);
+}
+
+#[test]
+fn a_descriptor_is_compared_with_the_type_of_its_input() {
+    let all = every_type();
+    // The issue of the descriptor `json` at `key`, all others as published.
+    let check = |key: &str, json: &str| {
+        let mut schemas = schemas();
+        schemas.insert(key.to_string(), parse(json).expect("test JSON"));
+        let mut found = check_schemas(&schemas, [all.definition()]).into_iter();
+        let issue = found.next().map(|(k, issue)| {
+            assert_eq!(k, key);
+            issue
+        });
+        assert_eq!(found.next(), None);
+        issue
+    };
+    let value = |id: &str, json: &str| check(&key("value", id), json);
+    let (differs, added) = (Some(SchemaIssue::Differs), Some(SchemaIssue::AddedKind));
+
+    let kind = r#"{"value": {"dataType": "Real", "quantityKind": "Electric voltage"}}"#;
+    assert_eq!(value("voltage", kind), added);
+    assert_eq!(value("volumetricFlow", kind), added);
+    for id in ["dimensionless", "length", "time", "integer", "enum"] {
+        assert_eq!(value(id, kind), differs, "{id}");
+    }
+    assert_eq!(check(&key("slot", "slot"), kind), differs);
+    assert_eq!(check("ifcxparam::row", kind), differs);
+    // A kind may be added, and nothing else.
+    for json in [
+        r#"{"value": {"dataType": "Real", "quantityKind": null}}"#,
+        r#"{"value": {"dataType": "Real", "quantityKind": ["Electric voltage"]}}"#,
+        r#"{"value": {"dataType": "String", "quantityKind": "Electric voltage"}}"#,
+        r#"{"value": {"quantityKind": "Electric voltage"}}"#,
+        r#"{"value": {"dataType": "Real", "optional": true}}"#,
+        r#"{"value": {"dataType": "Real", "quantityKind": "Electric voltage", "optional": true}}"#,
+        r#"{"value": {"dataType": "Real", "quantityKind": "Electric voltage"}, "inherits": []}"#,
+        r#"{"quantityKind": "Electric voltage", "value": {"dataType": "Real"}}"#,
+        r#"{"value": "Real"}"#,
+        "{}",
+        "null",
+    ] {
+        assert_eq!(value("voltage", json), differs, "{json}");
+    }
+    // The bake profile's own quantity kind is a core descriptor's: no kind may change there.
+    let schemas = schemas();
+    let profile = common::canon(&schemas["ifcxparam::bakeProfile"]);
+    let other = profile.replace("\"Length\"", "\"Area\"");
+    assert_ne!(other, profile);
+    assert_eq!(check("ifcxparam::bakeProfile", &other), differs);
+    // No input, family or definition to compare with.
+    for key in [
+        key("value", "none"),
+        key("slot", "voltage"),
+        key("value", "slot"),
+        key("bind", "voltage"),
+        "ifcxparam::value::org.example::test.two::voltage".into(),
+        "ifcxparam::value::voltage".into(),
+        "ifcxparam::value::".into(),
+        "ifcxparam::none".into(),
+        "org.example::prop::Width".into(),
+    ] {
+        assert_eq!(check(&key, "null"), None, "{key}");
+    }
+}
+
+/// Two versions of one definition share its keys, and one descriptor serves both. Versions that
+/// wrongly declare one id with two types cannot both have theirs, in either order.
+#[test]
+fn every_version_of_a_definition_is_compared() {
+    let input = |ty: &str| {
+        one(&format!(
+            r#""inputs": {{"v": {{"type": "{ty}", "optional": true}}}},"#
+        ))
+    };
+    let (none, flow) = (one(""), input("volumetricFlow"));
+    let (volt, ratio) = (input("voltage"), input("dimensionless"));
+    let of = |json: &str| BTreeMap::from([(key("value", "v"), parse(json).unwrap())]);
+    let plain = of(r#"{"value": {"dataType": "Real"}}"#);
+    let kind = of(r#"{"value": {"dataType": "Real", "quantityKind": "Electric voltage"}}"#);
+    let issues = |schemas, documents: [&Document; 2]| -> Vec<SchemaIssue> {
+        let found = check_schemas(schemas, documents.map(|d| d.definition()));
+        found.into_iter().map(|(_, issue)| issue).collect()
+    };
+    assert_eq!(issues(&plain, [&volt, &none]), []);
+    assert_eq!(issues(&plain, [&volt, &ratio]), []);
+    assert_eq!(issues(&kind, [&none, &volt]), [SchemaIssue::AddedKind]);
+    assert_eq!(issues(&kind, [&flow, &volt]), [SchemaIssue::AddedKind]);
+    assert_eq!(issues(&kind, [&volt, &ratio]), [SchemaIssue::Differs]);
+    assert_eq!(issues(&kind, [&ratio, &volt]), [SchemaIssue::Differs]);
+}
+
+/// The example files carry the published descriptors.
+#[test]
+fn the_example_files_have_no_schema_issue() {
+    for (file, key) in [
+        (
+            include_str!("../../../docs/examples/catalog-products.ifcx"),
+            "ifcxparam::value::org.example::sanitary.wall-basin::width",
+        ),
+        (
+            include_str!("../../../docs/examples/casement-in-wall.ifcx"),
+            "ifcxparam::value::org.example::hardware.lever-handle::projection",
+        ),
+    ] {
+        let file = parse(file).expect("parses");
+        let documents: BTreeMap<String, String> = items(get(&file, "data"))
+            .iter()
+            .filter_map(
+                |n| match get(get(n, "attributes")?, "ifcxparam::definition") {
+                    Some(Value::String(text)) => Some(text),
+                    _ => None,
+                },
+            )
+            .map(|text| {
+                let doc = parse(text).expect("parses");
+                let of = |k| common::text(get(&doc, k).expect(k)).to_string();
+                (format!("{}@{}", of("id"), of("version")), text.clone())
+            })
+            .collect();
+        let resolve = |pin: &str, _: &str| documents.get(pin).cloned();
+        // The packages are no definitions, and the window is of a later release.
+        let definitions: Vec<Definition> = documents
+            .values()
+            .filter_map(|text| Definition::load_with(text, &resolve).ok())
+            .collect();
+        let mut schemas: BTreeMap<String, Value> = entries(get(&file, "schemas"))
+            .into_iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        assert_eq!(check_schemas(&schemas, &definitions), []);
+        assert!(schemas.insert(key.into(), Value::Null).is_some(), "{key}");
+        assert_eq!(
+            check_schemas(&schemas, &definitions),
+            [(key, SchemaIssue::Differs)]
+        );
+    }
+}
+
+/// A descriptor from a file may nest as deep as the parser allows.
+#[test]
+fn a_deep_descriptor_differs_on_a_small_stack() {
+    let all = every_type();
+    let deep = format!("{}1{}", r#"{"value": "#.repeat(1000), "}".repeat(1000));
+    let mut schemas = schemas();
+    for id in ["voltage", "material"] {
+        schemas.insert(key("value", id), parse(&deep).expect("parses"));
+    }
+    common::on_a_small_stack(|| {
+        let found = check_schemas(&schemas, [all.definition()]);
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|(_, i)| *i == SchemaIssue::Differs));
+    });
 }

@@ -16,6 +16,7 @@
 //! stack and waits, so the machine stack holds one task's frames whatever the depth.
 
 mod compile;
+pub(crate) mod descriptor;
 pub(crate) mod pattern;
 
 use std::borrow::Cow;

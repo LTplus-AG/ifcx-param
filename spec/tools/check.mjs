@@ -6,10 +6,11 @@
 // 1. The canonical definition schema is current with the source one.
 // 2. Every document in <examples dir>/*.json validates.
 // 3. Every source definition there, lowered by the example tool, validates as canonical.
-// 4. The example tools' core schema and projection equal the published ones, every key and type,
+// 4. The example tools' core schema and projection equal the newest published ones, every key and type,
 //    and their unit table agrees with the schema's unit pattern and per-type unit lists.
 // 5. In every <examples dir>/*.ifcx: each embedded document validates and is canonical, each
-//    inline ifcxparam:: descriptor equals the core schema or the generated-schema projection.
+//    inline ifcxparam:: descriptor equals a published version of the core schema or of the
+//    generated-schema projection (wire-schemas.md, Schema versions); mutation cases of these.
 // 6. Every derived record in those files validates against the record schema, and so does every
 //    record set in ../vectors/records.json.
 // 7. Mutation cases: each edits a valid document or record and must be rejected (or, where stated,
@@ -49,17 +50,43 @@ for (const f of files.filter((f) => f.endsWith('.json'))) {
   valid(lowered, `${f} lowered`);
 }
 
-// The published projection of one input: its key family and descriptor.
-const projection = (input) => (input.type?.slot !== undefined ? ['slot', generated.slot]
-  : ['value', generated.value[input.type?.enum !== undefined ? 'enum' : input.type]]);
+// The projection of one input in one published version: its key family and descriptor.
+const projection = (input, version = generated.at(-1)) => (input.type?.slot !== undefined ? ['slot', version.slot]
+  : ['value', version.value[input.type?.enum !== undefined ? 'enum' : input.type]]);
 
-ok(isDeepStrictEqual(CORE_SCHEMAS, core), 'the example tools\' core schema equals core-1.ifcx');
-for (const t of new Set([...Object.keys(generated.value), ...Object.keys(VALUE_TYPES), 'material'])) {
+// Whether `descriptor` is `published`, which has no quantityKind, plus one.
+const addsKind = (descriptor, published) => typeof descriptor?.value?.quantityKind === 'string'
+  && isDeepStrictEqual(descriptor, { value: { ...published.value, quantityKind: descriptor.value.quantityKind } });
+// What is wrong with the ifcxparam:: descriptors of a file's `schemas`, given the definitions it embeds:
+// [key, issue] each, the issue 'differs' (a validation error), 'addedKind' (valid, a lint warning) or
+// 'noInput', a key that names no input of a definition under its key family.
+function schemaIssues(schemas, definitions, versions = { core, generated }) {
+  const byKey = Map.groupBy(definitions, (d) => definitionKey(d.id));
+  const issueOf = (key, descriptor) => {
+    const fixed = versions.core.filter((v) => Object.hasOwn(v, key));
+    if (fixed.length) return fixed.some((v) => isDeepStrictEqual(descriptor, v[key])) ? null : 'differs';
+    const m = parseInputKey(key);
+    const inputs = (byKey.get(m?.key) ?? []).filter((d) => Object.hasOwn(d.inputs ?? {}, m.id)).map((d) => d.inputs[m.id])
+      .filter((input) => projection(input)[0] === m.kind);
+    if (!inputs.length) return 'noInput';
+    // One type, unless two versions of a definition wrongly disagree: the worse issue counts.
+    const found = inputs.map((input) => {
+      const published = versions.generated.map((v) => [v, projection(input, v)[1]]).filter(([, d]) => d !== undefined);
+      if (published.some(([, d]) => isDeepStrictEqual(descriptor, d))) return null;
+      return published.some(([v, d]) => v.mayGainQuantityKind?.includes(input.type) && addsKind(descriptor, d)) ? 'addedKind' : 'differs';
+    });
+    return found.find((i) => i === 'differs') ?? found.find((i) => i) ?? null;
+  };
+  return Object.entries(schemas).filter(([key]) => key.startsWith(PARAM)).map(([key, d]) => [key, issueOf(key, d)]).filter(([, i]) => i);
+}
+
+ok(isDeepStrictEqual(CORE_SCHEMAS, core.at(-1)), 'the example tools\' core schema equals the newest published one');
+for (const t of new Set([...Object.keys(generated.at(-1).value), ...Object.keys(VALUE_TYPES), 'material'])) {
   const input = { type: t === 'enum' ? { enum: 'E' } : t };
-  ok(isDeepStrictEqual(inputSchema(input), projection(input)), `the example tools' projection of ${t} equals generated-1.json`);
+  ok(isDeepStrictEqual(inputSchema(input), projection(input)), `the example tools' projection of ${t} equals the newest published one`);
 }
 const slotInput = { type: { slot: { class: 'IfcBeam', requires: {} } } };
-ok(isDeepStrictEqual(inputSchema(slotInput), projection(slotInput)), 'the example tools\' projection of a slot equals generated-1.json');
+ok(isDeepStrictEqual(inputSchema(slotInput), projection(slotInput)), 'the example tools\' projection of a slot equals the newest published one');
 
 // The unit pattern is the compound-unit grammar over the example tools' named units, and agrees
 // with their parser on sample strings; each declared type lists the units its literals take.
@@ -79,7 +106,7 @@ for (const [t, { dim, units }] of Object.entries(VALUE_TYPES).filter(([, v]) => 
 const derivedRecords = [];
 for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
   const file = read(f);
-  const byKey = {};
+  const definitions = [];
   for (const node of file.data) {
     const rec = node.attributes?.['ifcxparam::derived'];
     if (rec !== undefined) {
@@ -91,17 +118,11 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
     const doc = JSON.parse(text);
     if (!valid(doc, `${f}: embedded ${doc.id}`)) continue;
     ok(doc.form === 'canonical', `${f}: embedded ${doc.id} is canonical`);
-    if (doc.kind === 'definition') byKey[definitionKey(doc.id)] = doc;
+    if (doc.kind === 'definition') definitions.push(doc);
   }
-  for (const [key, descriptor] of Object.entries(file.schemas)) {
-    if (!key.startsWith(PARAM)) continue;
-    if (Object.hasOwn(core, key)) { ok(isDeepStrictEqual(descriptor, core[key]), `${f}: ${key} equals the core schema`); continue; }
-    const m = parseInputKey(key);
-    const input = m && byKey[m.key]?.inputs?.[m.id];
-    const [family, expected] = input ? projection(input) : [];
-    const fits = Boolean(m) && family === m.kind;
-    ok(fits, `${f}: ${key} names an input of an embedded definition under its key family`);
-    if (fits) ok(isDeepStrictEqual(descriptor, expected), `${f}: ${key} equals the generated-schema projection`);
+  const issues = new Map(schemaIssues(file.schemas, definitions));
+  for (const key of Object.keys(file.schemas).filter((k) => k.startsWith(PARAM))) {
+    ok(!issues.has(key), `${f}: the descriptor of ${key} equals a published version: ${issues.get(key)}`);
   }
 }
 
@@ -467,5 +488,50 @@ for (const [what, base, edit, want] of [...exchangeCases.map(([what, base, edit,
   ok(got === want, `exchange case "${what}": expected ${want ?? 'accepted'}, got ${got ?? 'accepted'}`);
 }
 
-console.log(`${checks} checks, ${failures} failures (${cases.length + recordCases.length + exchangeCases.length + textCases.length} mutation cases)`);
+// Schema version cases: the core schema and the descriptor of one input of every type, `edit`ed, and
+// the issue expected on each key; `v2` adds an invented version 2 to the published ones.
+const kinds = { id: 'example.org/test/kinds', inputs: Object.fromEntries([...Object.keys(generated[0].value), 'slot'].map((t) => [t, { type: { enum: { enum: 'E' }, slot: slotInput.type }[t] ?? t }])) };
+const inputKey = (t, family = 'value') => `${PARAM}${family}::${definitionKey(kinds.id)}::${t}`;
+const allSchemas = { ...core[0], ...Object.fromEntries(Object.entries(kinds.inputs).map(([t, input]) => { const [family, d] = projection(input, generated[0]); return [inputKey(t, family), d]; })) };
+const VOLT = 'Electric voltage';
+const v2 = { core: [...core, structuredClone(core[0])], generated: [...generated, structuredClone(generated[0])] };
+v2.core[1][PARAM + 'derived'].value.objectRestrictions.values.extra = { dataType: 'String', optional: true };
+v2.generated[1].value.voltage.value.quantityKind = VOLT;
+delete v2.generated[1].mayGainQuantityKind;
+// Sets the quantityKind of an input's descriptor.
+const kindOf = (t, quantityKind, family) => (s) => { s[inputKey(t, family)].value.quantityKind = quantityKind; };
+const issue = (t, i, family) => [[inputKey(t, family), i]];
+const other = (type) => ({ id: kinds.id, inputs: { voltage: { type } } });
+// [what, edit, the issues expected, versions, definitions].
+const schemaCases = [
+  ['every descriptor of version 1', () => {}, []],
+  ...generated[0].mayGainQuantityKind.map((t) => [`a quantity kind added to ${t}`, kindOf(t, VOLT), issue(t, 'addedKind')]),
+  ...Object.keys(kinds.inputs).filter((t) => !generated[0].mayGainQuantityKind.includes(t) && t !== 'slot')
+    .map((t) => [`another quantity kind on ${t}`, kindOf(t, VOLT), issue(t, 'differs')]),
+  ['a quantity kind on a slot', kindOf('slot', VOLT, 'slot'), issue('slot', 'differs', 'slot')],
+  ['a missing quantity kind on length', (s) => { delete s[inputKey('length')].value.quantityKind; }, issue('length', 'differs')],
+  ['a null quantity kind on voltage', kindOf('voltage', null), issue('voltage', 'differs')],
+  ['a quantity kind on voltage that is an object', kindOf('voltage', {}), issue('voltage', 'differs')],
+  ['a quantity kind and another member added to voltage', (s) => { kindOf('voltage', VOLT)(s); s[inputKey('voltage')].value.optional = true; }, issue('voltage', 'differs')],
+  ['a quantity kind added beside the value of voltage', (s) => { s[inputKey('voltage')].quantityKind = VOLT; }, issue('voltage', 'differs')],
+  ['a quantity kind on voltage with another data type', (s) => { s[inputKey('voltage')].value = { dataType: 'Integer', quantityKind: VOLT }; }, issue('voltage', 'differs')],
+  ['a null descriptor', (s) => { s[inputKey('voltage')] = null; }, issue('voltage', 'differs')],
+  ['a member added to the derived record\'s descriptor', (s) => { s[PARAM + 'derived'] = v2.core[1][PARAM + 'derived']; }, [[PARAM + 'derived', 'differs']]],
+  ['a quantity kind added to a core descriptor', (s) => { s[PARAM + 'row'].value.quantityKind = VOLT; }, [[PARAM + 'row', 'differs']]],
+  ['a member order of its own', (s) => { s[inputKey('length')].value = { quantityKind: 'Length', dataType: 'Real' }; }, []],
+  ['a key that names no input', (s) => { s[inputKey('none')] = s[inputKey('length')]; }, issue('none', 'noInput')],
+  ['a slot key for an input that is no slot', (s) => { s[inputKey('length', 'slot')] = s[inputKey('length')]; }, issue('length', 'noInput', 'slot')],
+  ['version 1, read with version 2 known', () => {}, [], v2],
+  ['version 2 of two keys and version 1 of the others', (s) => { kindOf('voltage', VOLT)(s); s[PARAM + 'derived'] = v2.core[1][PARAM + 'derived']; }, [], v2],
+  ['a kind of neither version', kindOf('voltage', 'Volt'), issue('voltage', 'addedKind'), v2],
+  ['an added kind, two versions of the definition', kindOf('voltage', VOLT), issue('voltage', 'addedKind'), undefined, [kinds, other('voltage')]],
+  ['an added kind, two versions of the definition with two types', kindOf('voltage', VOLT), issue('voltage', 'differs'), undefined, [kinds, other('dimensionless')]],
+];
+for (const [what, edit, want, versions, definitions = [kinds]] of schemaCases) {
+  const schemas = structuredClone(allSchemas); edit(schemas);
+  const got = schemaIssues(schemas, definitions, versions);
+  ok(isDeepStrictEqual(got, want), `schema case "${what}": expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
+}
+
+console.log(`${checks} checks, ${failures} failures (${cases.length + recordCases.length + exchangeCases.length + textCases.length + schemaCases.length} mutation cases)`);
 process.exit(failures ? 1 : 0);

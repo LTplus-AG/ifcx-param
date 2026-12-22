@@ -24,6 +24,14 @@ fn the_embedded_schemas_are_the_specs() {
         include_str!("../src/schema/definition-canonical-1.schema.json"),
         include_str!("../../../spec/schemas/definition-canonical-1.schema.json")
     );
+    assert_eq!(
+        include_str!("../src/schema/core-1.ifcx"),
+        include_str!("../../../spec/schemas/core-1.ifcx")
+    );
+    assert_eq!(
+        include_str!("../src/schema/generated-1.json"),
+        include_str!("../../../spec/schemas/generated-1.json")
+    );
 }
 
 const BASE: &str = r#"{"form": "canonical", "kind": "definition", "id": "example.org/test/box",

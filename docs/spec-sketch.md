@@ -703,24 +703,28 @@ show the children of a removed node. A writer MUST NOT write `null` into a typed
 
 **Core schema.** Published once by ifcx-param as [core-1.ifcx](../spec/schemas/core-1.ifcx)
 ([Wire schemas](../spec/wire-schemas.md#core-schema)). Two files that carry a descriptor for the
-same key carry the same one, so files federate in either order. `derived` is one Object schema
+same key carry the same or another [published version](../spec/wire-schemas.md#schema-versions), each
+of them valid, so files federate in either order. `derived` is one Object schema
 that requires only `sourceHash`, `outputDigest` (child name to digest) and `evaluator`; the members
 each role requires and allows are in [Derived record](../spec/hashes-records.md#derived-record). An `ifcxparam::` key the key table above does not
 list is a validation error.
 
 **Generated schema.** Produced from the pinned definition, one descriptor per input, by the
-projection in [Wire schemas](../spec/wire-schemas.md#generated-schema).
+projection in [Wire schemas](../spec/wire-schemas.md#generated-schema). The pinned definition gives an
+input's type, never the descriptor.
 
 **Schemas in files.** A file inlines every schema it uses, the stock `bsi::` and `usd::` entries
 included, and its `imports` is empty; a non-empty `imports` is a validation error. When two layers
 inline different schemas for one key, the last layer wins. This rule and the publisher-key rule
 below are the author's position as an IFCX contributor, not a decision of the IFCX group, and the
-group has published no statement of either. ifcx-param's own schemas are the same in every file, so only
-stock or publisher keys can differ. A loader that works offline or on pinned content MUST NOT
+group has published no statement of either. ifcx-param's own schemas differ between files only in their
+published version, and a reader accepts each version it knows. A loader that works offline or on pinned content MUST NOT
 follow an import URL. A writer MUST put a property the stock schemas lack under a publisher key,
 never under `bsi::`: the elbow's nominal diameter is `org.example::prop::NominalDiameter`. An inline
-core or generated schema that differs from the one regenerated from the pinned definitions is a
-validation error; [Wire schemas](../spec/wire-schemas.md#core-schema) defines "differs". With an unresolved definition, a reader MUST treat the object as baked only and
+core or generated schema that differs from every published version, the generated one as regenerated
+from the pinned definitions, is a validation error, except for an added quantity kind, a lint warning
+([Schema versions](../spec/wire-schemas.md#schema-versions), provisional, item 135);
+[Wire schemas](../spec/wire-schemas.md#core-schema) defines "differs". With an unresolved definition, a reader MUST treat the object as baked only and
 MUST NOT trust its inline generated schema.
 
 **Baked children.** Names are `<identifier>`, plus `@<targetView>` when the entry has one, plus
@@ -1348,7 +1352,7 @@ Each item names the section it belongs to.
 33. **Decided 2026-12-07 (maintainer).** A shared `use` child, which has no type node, holds its definition's `ifc.type` itself, as the `type` member of its own `ifcxparam::ifc` ([Properties and IFC attributes](#properties-and-ifc-attributes)). **Clarified 2026-12-11 (maintainer).** After ports and properties the child evaluates `ifc.occurrence`, then `ifc.type`, each in name order.
 34. **Decided 2026-12-07 (maintainer).** Steps 2, 6 and 7 of [Expanding a type node](#expanding-a-type-node) stand as written.
 35. **Decided 2026-12-07 (maintainer).** The orthogonality test on evaluated frame axes accepts axes orthogonal within a fixed bound in ulps instead of exactly. Open: the bound and what it counts against, set in M1a with vectors ([Representations](#representations), [Frames](../spec/transforms-identity.md#frames)).
-36. Settled by [Wire schemas](../spec/wire-schemas.md#core-schema): the core schema is [core-1.ifcx](../spec/schemas/core-1.ifcx), the generated-schema projection is [generated-1.json](../spec/schemas/generated-1.json), and an inline schema differs from the regenerated one when the two are different JSON values ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
+36. Settled by [Wire schemas](../spec/wire-schemas.md#core-schema): the core schema is [core-1.ifcx](../spec/schemas/core-1.ifcx), the generated-schema projection is [generated-1.json](../spec/schemas/generated-1.json), and an inline schema differs from the regenerated one when the two are different JSON values; item 135 covers later versions ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 37. **Decided 2026-12-07 (maintainer).** Each construct below is specified by the milestone that adds it: M2 for 2D and hosts, M3 for paths and sweeps; until then no release allows them, or their meaning is not fixed. They are: `fill` and `textAnchor` and their members; an optional derived `section` and whether it is an op; what the members of `sweep`, `sweepLayers` and `polyline3` mean, and the members of path, layer set, profile set and join records; the member kind of a `use` op's `context`; the signatures of `range`, `map` and the path functions; a lambda as a lambda's body; field paths on names other than contexts (a `layerSet` input, a lambda variable, a list element, all read by the wall draft); `layerSet` and `profileSet` as types of derived values and columns; `point`, `vector`, `frame`, `list` and `record` as declared types; what the representation identifiers `FootPrint`, `Annotation` and `Axis` hold; the release that lifts the upright-only hosted placement ([Hosts and cutting](#hosts-and-cutting)); and how the carrier's release rule applies where no record gives a `language`: a plain host, and a project node's `bakeProfile.cutHeight` in a file that mixes releases ([Release](#definition-documents), [IFCX carrier](#ifcx-carrier)).
 38. **Decided 2026-12-07 (maintainer).** The [step test](#inputs) rounds the quotient (v − base) / step once to the nearest integer k and compares base + k × step, rounded once to binary64, with v; so 1.4 m at step 0.2 m is on its step. This replaces reading the decision as "integer quotient only". A quotient exactly midway between two integers is not on its step ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
 39. **Decided 2026-12-07 (maintainer).** The members of the 1.1 2D ops (`from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed`) are specified in M2 against the 2D shapes of IFC5 draft PR #93 that [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md) references ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
@@ -1444,3 +1448,4 @@ Each item names the section it belongs to.
 129. **Provisional, 2026-12-22 (narrows item 47: the maintainer has to rule on it explicitly before v1.0).** Item 47 as decided speaks of all solids of a representation; this is the looser reading. Only drawn solids join a part and make a key split or unsplit; an operand and a hidden solid do not. Each op is evaluated where it stands in the list, an operand whatever becomes of its boolean, and `partMaterial` is tested on a drawn boolean where it stands, also when it turns out empty ([Material partition](../spec/hashes-records.md#material-partition), [Canonical order](../spec/evaluation.md#canonical-order), item 47).
 130. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A cycle of op references is one load error, at the `of` that closes it in document order ([The graph](../spec/evaluation.md#the-graph)).
 131. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `dependencies.meshes` lists every supplied mesh step 6 resolves, a hidden one and one in an empty boolean included, since a bundle packed from the list must evaluate again; one behind a false `when` or in a case that is not selected is not resolved and not listed. The meshes of a hidden shared child, which has no record of its own, are listed in its parent's ([dependencies](../spec/hashes-records.md#dependencies)).
+135. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The pinned definition gives an input's type, never the schema descriptor. A published version of the core schema or of the generated-schema projection is never edited, and version 1 of each is published with v1.0. A descriptor equal to any published version is valid, each key by itself; one equal to none is the validation error `schemaDiffers`. For `volumetricFlow` and `voltage` only, version 1 plus a `quantityKind` is valid with a lint warning. The last rule does not apply to the core schema ([Schema versions](../spec/wire-schemas.md#schema-versions), [ADR 0001](adr/0001-ifcx-extension-namespace.md), item 36).

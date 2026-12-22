@@ -3,10 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Evaluating and baking the top-level instances of a file under the per-file limits
-//! (`spec/limits.md`, Watchdogs and per-file limits).
+//! (`spec/limits.md`, Watchdogs and per-file limits), and checking the schema descriptors a file
+//! carries for its `ifcxparam::` keys (`spec/wire-schemas.md`, Schema versions).
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::eval::Trace;
@@ -16,6 +17,7 @@ use crate::carrier::{Composition, NodeFailure};
 use crate::document::{Document, Flex};
 use crate::jcs::Value;
 use crate::kernel::Kernel;
+use crate::schema::descriptor::{published, Match};
 
 /// The per-file limits. The default is the spec's; a limit of N allows N.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -309,5 +311,91 @@ impl FileRun {
             .bake_in(kernel, file)
             .map_err(InstanceFailure::Bake)?;
         Ok((evaluation, bake))
+    }
+}
+
+/// What [`check_schemas`] finds on a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SchemaIssue {
+    /// The descriptor equals no published version: a validation error of the file.
+    Differs,
+    /// The descriptor is version 1 of a type IFCX had no quantity kind for, plus a `quantityKind`:
+    /// valid, with a lint warning. The kind is not checked, and says nothing about the input.
+    AddedKind,
+}
+
+impl SchemaIssue {
+    /// The registry code; `None` for the lint warning, which has none.
+    pub fn registry_code(self) -> Option<&'static str> {
+        match self {
+            Self::Differs => Some("schemaDiffers"),
+            Self::AddedKind => None,
+        }
+    }
+}
+
+impl fmt::Display for SchemaIssue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Differs => "the schema descriptor equals no published version",
+            Self::AddedKind => "the schema descriptor adds a quantity kind to version 1",
+        })
+    }
+}
+
+/// Compares the descriptors in `schemas`, the `schemas` of an IFCX file, with every published
+/// version of the core schema and of the generated-schema projection (`spec/wire-schemas.md`,
+/// Schema versions). Gives each key with an issue, in key order. Each key is compared by itself, so
+/// a file may mix versions.
+///
+/// `definitions` are the loaded definitions the file pins. They give each input's type; the
+/// descriptor never does. A value or slot key is compared with its input in every definition of its
+/// `definitionKey` that declares it. Two versions that wrongly declare one id with two types are
+/// both compared, and an error in either counts.
+///
+/// It gives nothing for a key it has no descriptor for: a stock or publisher key, a key of a
+/// definition not given, one that names no input of its family, a `bind` key, and an `ifcxparam::`
+/// key the core schema does not hold. An object whose definition is unresolved is baked only, and
+/// its descriptors are not to be trusted.
+pub fn check_schemas<'f, 'd>(
+    schemas: &'f BTreeMap<String, Value>,
+    definitions: impl IntoIterator<Item = &'d Definition>,
+) -> Vec<(&'f str, SchemaIssue)> {
+    // Each input's rows of the projection, by definitionKey and id: one, unless versions disagree.
+    let mut inputs: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+    for definition in definitions {
+        for (id, input) in &definition.inputs {
+            let rows = inputs.entry((definition.key.as_str(), id.as_str()));
+            rows.or_default().extend(input.ty.projected());
+        }
+    }
+    let compare = |key: &str, descriptor: &Value| {
+        if let Some(found) = published().core(key, descriptor) {
+            return issue(found);
+        }
+        let (slot, rest) = match key.strip_prefix("ifcxparam::slot::") {
+            Some(rest) => (true, rest),
+            None => (false, key.strip_prefix("ifcxparam::value::")?),
+        };
+        let mut worst = None;
+        for row in inputs.get(&rest.rsplit_once("::")?)? {
+            if (*row == "slot") == slot && worst != Some(SchemaIssue::Differs) {
+                worst = issue(published().generated(row, descriptor)).or(worst);
+            }
+        }
+        worst
+    };
+    schemas
+        .iter()
+        .filter_map(|(key, descriptor)| Some((key.as_str(), compare(key, descriptor)?)))
+        .collect()
+}
+
+fn issue(found: Match) -> Option<SchemaIssue> {
+    match found {
+        Match::Equal => None,
+        Match::AddedKind => Some(SchemaIssue::AddedKind),
+        Match::Differs => Some(SchemaIssue::Differs),
     }
 }

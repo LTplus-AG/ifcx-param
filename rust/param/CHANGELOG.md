@@ -12,6 +12,11 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `BakedChild::attributes` is gone. Read `mesh` and `envelope`, or call `to_attributes()` for the same
   JSON values or `write_attributes(out)` for their RFC 8785 text.
 
+- `definition`: add `check_schemas` and `SchemaIssue`. It compares the `ifcxparam::` schema
+  descriptors of a file with every published version of the core schema and of the generated-schema
+  projection. One that equals none is the validation error `schemaDiffers`, a new code. Version 1 plus a
+  `quantityKind` is a warning for `volumetricFlow` and `voltage` (`spec/wire-schemas.md`, Schema
+  versions; provisional, Annex C item 135).
 - **Breaking:** `definition`: a `BakedChild` keeps its mesh packed, as `mesh`, and is hashed and
   written from it. A bake near `limitOutput` built JSON values of hundreds of MiB, which trapped a
   memory-capped wasm module. `to_attributes` builds those values on request. Digests are the same.
