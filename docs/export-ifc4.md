@@ -427,7 +427,7 @@ These are reported (confirmed):
 | an edge in `children` or `inherits` that the file has no node for, or that no row of this page reads, such as a type of a storey, a child of a type node, or a material edge of an element whose parts do not all have that material | nothing: the node is written without it |
 | a document or a material below another node than the project | the edge is not written; the node itself is as usual |
 | an occurrence with no storey ancestor and no element parent | written, in the storey that [Missing levels](#file-project-and-spatial-structure) gives it. The report names that storey, or says that the export made it (provisional, Annex C item 186) |
-| a node that the tree reaches a second time | written once, at the first place |
+| a node that the tree reaches a second time | written once, at the first place in the tree as the file has it: from the project down, depth first, the children of a node by child name in code point order (provisional, Annex C item 186). Its name, its parent, its placement and its storey are those of that place |
 | a node that the tree does not reach, and that is no type node, document, material or baked node of an element | nothing |
 | a type node with no `ifcxparam::ref`, of its own or inherited | nothing: its occurrences are written without a type. Its children are not theirs, since an `inherits` edge supplies attributes only ([Terms](../spec/value-resolution.md#terms)); an exporter that also reads files that compose children this way may write them on each occurrence (provisional) |
 | a mesh on a node that is no element | nothing |

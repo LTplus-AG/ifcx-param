@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // Checks export-ifc.mjs: the expected files of catalog-products.ifcx byte for byte, that a second export is the
-// same and that only the header holds the time stamp, and what an export of each case of export-cases.mjs reports.
+// same, that only the header holds the time stamp, that the order in which a node names its children changes nothing, and what an export of each case of export-cases.mjs reports.
 // Exits 1 on any failure. Usage: node check-export.mjs <examples dir> [--write]
 // --write writes the expected files in place of comparing them.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -32,7 +32,9 @@ for (const schema of Object.keys(SCHEMAS)) {
   check(`${schema}: another time stamp changes more than FILE_NAME`, later.length === now.length && changed.length === 1 && changed[0].startsWith('FILE_NAME('));
   check(`${schema}: the file is not ASCII`, /^[\n\x20-\x7e]*$/.test(text));
   for (const c of CASES) {
-    const result = exportIfc(applyCase(original, c), schema);
+    const file = applyCase(original, c); const turned = structuredClone(file); const result = exportIfc(file, schema);
+    for (const n of turned.data) if (n.children) n.children = Object.fromEntries(Object.entries(n.children).reverse());
+    check(`${schema}, ${c.name}: the export depends on the order of the children`, exportIfc(turned, schema).text === result.text);
     for (const kind of ['errors', 'losses']) for (const d of differences(result[kind], messages(c[kind], schema))) check(`${schema}, ${c.name}, ${kind}: ${d}`, false);
     for (const has of messages(c.has, schema)) check(`${schema}, ${c.name}: the export has no ${has}`, has instanceof RegExp ? has.test(result.text) : result.text.includes(has));
     for (const no of messages(c.without, schema)) check(`${schema}, ${c.name}: the export has ${no}`, !result.text.includes(no));
