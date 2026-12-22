@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::{Context, Failure, Handedness};
+use ifcx_param::definition::{Context, Failure, Handedness, Resolve};
 use ifcx_param::document::{digest, report, report_within, Diagnostic, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 
@@ -170,7 +170,7 @@ fn flex_runs_the_basin_cases() {
             "derived": {"tailBottom": -0.45999999999999996, "wasteY": -0.15},
             "diagnostics": [{"diagnostic": {"check": "#/checks/wasteFits", "kind": "evaluation"},
                 "message": "check wasteFits failed"}],
-            "unsupported": []}"##
+            "ui": {}, "unsupported": []}"##
         )
     );
 }
@@ -721,6 +721,173 @@ fn flex_gives_properties_partition_and_ports() {
         .flex(&BTreeMap::new(), &[])
         .to_json();
     assert_eq!(get(&none, "ports"), None);
+}
+
+/// A source document whose inputs `a`, `b` and `c` have `ui` expressions, with a check that `w` is under 3 m.
+fn steered() -> Document {
+    load(
+        r#"{"form": "source", "kind": "definition", "id": "example.org/test/ui",
+        "version": "1.0.0", "language": "ifcx-param/1.0",
+        "inputs": {
+            "w": {"type": "length", "default": {"q": "2", "u": "m"}, "ui": {"group": "size", "order": 1}},
+            "a": {"type": "integer", "default": 1, "ui": {"visible": "=wide", "enabled": "=w > 0.5 m"}},
+            "b": {"type": "integer", "default": 1, "ui": {"visible": "=ratio > 1", "enabled": "=!wide"}},
+            "c": {"type": "integer", "default": 1, "ui": {"visible": "=true"}}},
+        "derived": {"wide": {"type": "boolean", "expr": "=w > 1.5 m"},
+            "ratio": {"type": "dimensionless", "expr": "=1 m / (w - 1 m)"}},
+        "checks": {"small": {"expr": "=w < 3 m", "severity": "error", "message": {"en": "Too wide"}}},
+        "representations": []}"#,
+    )
+}
+
+#[test]
+fn flex_gives_what_ui_comes_to() {
+    let doc = steered();
+    let at = |w: &str| {
+        let flex = doc.flex(&values(&format!(r#"{{"w": {w}}}"#)), &[]);
+        (flex.evaluation().is_some(), flex.ui().cloned())
+    };
+    let ui = |text: &str| Some(values(text));
+    // An input that declares neither is not listed. At 2 m the ratio is 1, not above it.
+    assert_eq!(
+        at(r#"{"q": "2", "u": "m"}"#),
+        (
+            true,
+            ui(r#"{"a": {"enabled": true, "visible": true},
+                "b": {"enabled": false, "visible": false}, "c": {"visible": true}}"#)
+        )
+    );
+    // At 1 m the ratio divides by zero: that member is left out, and the instance evaluates.
+    assert_eq!(
+        at(r#"{"q": "1", "u": "m"}"#),
+        (
+            true,
+            ui(r#"{"a": {"enabled": true, "visible": false},
+                "b": {"enabled": true}, "c": {"visible": true}}"#)
+        )
+    );
+    // A failed check changes nothing.
+    assert_eq!(
+        at(r#"{"q": "4", "u": "m"}"#),
+        (
+            false,
+            ui(r#"{"a": {"enabled": true, "visible": true},
+                "b": {"enabled": false, "visible": false}, "c": {"visible": true}}"#)
+        )
+    );
+    // With rejected values nothing is evaluated.
+    assert_eq!(at("true"), (false, None));
+    let rejected = doc.flex(&values(r#"{"w": true}"#), &[]);
+    assert_eq!(get(&rejected.to_json(), "ui"), None);
+    assert_eq!(get(&rejected.values_json(usize::MAX), "ui"), None);
+}
+
+#[test]
+fn a_cut_ui_keeps_the_inputs_it_hides_or_disables() {
+    let flex = steered().flex(&BTreeMap::new(), &[]);
+    let whole = flex.values_json(usize::MAX);
+    assert_eq!(get(&whole, "ui"), get(&flex.to_json(), "ui"));
+    assert_eq!(get(&flex.geometry_json(usize::MAX), "ui"), None);
+    // `b` has the largest entry and the only `false`.
+    let cut = flex.values_json(1);
+    assert_eq!(
+        get(&cut, "ui"),
+        Some(&json(r#"{"b": {"enabled": false, "visible": false}}"#))
+    );
+    let total = get(&cut, "truncated").and_then(|t| get(t, "/ui"));
+    assert_eq!(total, Some(&Value::Number(3.0)));
+}
+
+/// A host whose watchdog has tripped.
+struct Stopped;
+
+impl Resolve for Stopped {
+    fn resolve(&self, _: &str, _: &str) -> Option<String> {
+        None
+    }
+
+    fn exhausted(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_pending_instance_has_no_outcome_of_ui() {
+    let flex = steered().flex_with(&BTreeMap::new(), &[], &Stopped);
+    assert!(flex.diagnostics()[0].pending);
+    assert_eq!(flex.ui(), None);
+}
+
+/// A fastener with a length `l` and both members of `ifc`, that fails its check from 1 m.
+fn fastener() -> Document {
+    load(
+        r#"{"form": "source", "kind": "definition", "id": "example.org/test/bolt",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcMechanicalFastener",
+        "inputs": {"l": {"type": "length", "default": {"q": "0.1", "u": "m"}}},
+        "checks": {"short": {"expr": "=l < 1 m", "severity": "error", "message": {"en": "Too long"}}},
+        "ifc": {"type": {"PredefinedType": "ANCHORBOLT"}, "occurrence": {"NominalLength": "=l"}},
+        "representations": []}"#,
+    )
+}
+
+#[test]
+fn flex_gives_the_ifc_attributes_of_an_instance() {
+    let bolt = fastener();
+    let flex = bolt.flex(&BTreeMap::new(), &[]);
+    // `ifc.type` belongs on the type node, which `flex` does not write.
+    let own = json(r#"{"occurrence": {"NominalLength": 0.1}}"#);
+    assert_eq!(get(&flex.to_json(), "ifc"), Some(&own));
+    assert_eq!(get(&flex.values_json(usize::MAX), "ifc"), Some(&own));
+    assert_eq!(get(&flex.geometry_json(usize::MAX), "ifc"), None);
+    assert_eq!(flex.evaluation().and_then(|e| e.ifc()), Some(own));
+    let failed = bolt.flex(&values(r#"{"l": 2}"#), &[]);
+    assert_eq!(get(&failed.to_json(), "ifc"), None);
+    let none = steered().flex(&BTreeMap::new(), &[]);
+    assert_eq!(get(&none.to_json(), "ifc"), None);
+
+    // A generated child has no type node, so it carries both.
+    let text = bolt.canonical().to_string();
+    let pinned = |_: &str, _: &str| Some(text.clone());
+    let rail = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/rail",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+        "inputs": {{"w": {{"type": "length", "default": {{"q": "0.2", "u": "m"}}, "ui": {{"visible": "=w > 0 m"}}}}}},
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "bolt", "shared": true,
+            "ref": {{"definition": "example.org/test/bolt@1.0.0", "digest": "{}"}}, "values": {{"l": "=w"}}}}]}}]}}"#,
+        digest(&text).unwrap()
+    );
+    let rail = Document::load_with(&rail, &pinned).unwrap_or_else(|d| panic!("loads: {d:?}"));
+    let flex = rail.flex_with(&BTreeMap::new(), &[], &pinned).to_json();
+    let child = get(&flex, "sharedChildren").and_then(|c| get(c, "bolt"));
+    assert_eq!(
+        child.and_then(|c| get(c, "ifc")),
+        Some(&json(
+            r#"{"occurrence": {"NominalLength": 0.2}, "type": {"PredefinedType": "ANCHORBOLT"}}"#
+        ))
+    );
+    assert_eq!(get(&flex, "ifc"), None);
+    // The check of the child fails the instance, and the `ui` of the root still comes out.
+    let failed = rail.flex_with(&values(r#"{"w": 2}"#), &[], &pinned);
+    assert!(failed.evaluation().is_none());
+    assert_eq!(failed.ui(), Some(&values(r#"{"w": {"visible": true}}"#)));
+}
+
+#[test]
+fn describe_gives_each_property_its_type() {
+    let doc = load(&source(
+        r#""enums": {"Hand": ["left", "right"]},
+        "properties": {"a::Width": {"expr": "=w", "displayUnit": "mm", "when": "=w > 0 m"},
+            "a::Count": "=2", "a::Hand": "=Hand.left", "a::Side": "=handedness", "a::Inverse": "=1 m / (w * w)"},
+        "representations": []"#,
+    ));
+    // `1 m / (w * w)` has the dimension of no declared type.
+    assert_eq!(
+        get(&doc.describe(), "properties"),
+        Some(&json(
+            r#"{"a::Count": {"type": "integer"}, "a::Hand": {"type": {"enum": "Hand"}}, "a::Inverse": {},
+            "a::Side": {"type": "string"}, "a::Width": {"displayUnit": "mm", "type": "length"}}"#
+        ))
+    );
 }
 
 #[test]

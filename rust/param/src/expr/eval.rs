@@ -314,6 +314,11 @@ impl Values {
         self.failed.insert(name.to_string(), error);
     }
 
+    /// Whether the value `name` was computed or its evaluation raised an error.
+    pub(crate) fn settled(&self, name: &str) -> bool {
+        self.names.contains_key(name) || self.failed.contains_key(name)
+    }
+
     /// A table `lookup` reads: the table as typing sees it, whose `keys` give the key columns,
     /// and its rows.
     pub fn table(&mut self, name: &str, table: &Table, rows: Vec<Row>) {

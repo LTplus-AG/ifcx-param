@@ -28,6 +28,8 @@ const PREFIX: &str = "ifcxparam::";
 /// The prefixes of the value and slot keys.
 const VALUE: &str = "ifcxparam::value::";
 const SLOT: &str = "ifcxparam::slot::";
+/// The key of the IFC attributes a node evaluates to.
+pub(crate) const IFC: &str = "ifcxparam::ifc";
 /// The key a type node's name is stored under, the row id of one written from a row.
 pub(crate) const TYPE_NAME: &str = "bsi::ifc::prop::TypeName";
 

@@ -78,11 +78,28 @@ class Description(_Class):
     inputs: dict[str, dict[str, Any]]
     derived: dict[str, dict[str, Any]]
     checks: dict[str, dict[str, Any]]
+    #: Each with the ``type`` of its value, unless no declared type has its dimension.
+    properties: dict[str, dict[str, Any]]
     representations: list[str]
     envelopes: list[str]
 
 
 Outcomes = dict[str, Literal["pass", "fail"]]
+
+
+class InputState(TypedDict, total=False):
+    """What ``ui.enabled`` and ``ui.visible`` of an input come to. A member whose expression ends in an error is
+    absent: take it as true."""
+
+    enabled: bool
+    visible: bool
+
+
+class IfcAttributes(TypedDict, total=False):
+    """As ``ifcxparam::ifc`` stores them. Only a generated instance, which has no type node, has ``type``."""
+
+    type: dict[str, Any]
+    occurrence: dict[str, Any]
 
 
 class FlexValues(Report):
@@ -91,9 +108,13 @@ class FlexValues(Report):
 
     derived: dict[str, Any]
     checks: Outcomes
+    #: The inputs that declare ``ui.enabled`` or ``ui.visible``. Absent when the values were rejected
+    #: or a watchdog stopped this work: keep what was shown last.
+    ui: NotRequired[dict[str, InputState]]
     sourceHash: NotRequired[str]
     properties: NotRequired[dict[str, Any]]
     ports: NotRequired[dict[str, Any]]
+    ifc: NotRequired[IfcAttributes]
 
 
 class FlexGeometry(Report):
@@ -110,13 +131,14 @@ class Flex(FlexValues):
 
 
 class SharedChild(TypedDict):
-    """A generated instance. ``properties`` and ``ports`` are not in a geometry result."""
+    """A generated instance. ``properties``, ``ports`` and ``ifc`` are not in a geometry result."""
 
     frames: list[Any]
     records: dict[str, Any]
     partition: dict[str, Any]
     properties: NotRequired[dict[str, Any]]
     ports: NotRequired[dict[str, Any]]
+    ifc: NotRequired[IfcAttributes]
     sourceHash: str
     sharedChildren: NotRequired[dict[str, SharedChild]]
 
@@ -160,6 +182,8 @@ class RowValues(TypedDict):
 
 
 class TypeNode(RowValues):
+    #: In stored form, with the evaluated properties that belong on a type node, and ``ifcxparam::ifc`` when the
+    #: definition declares ``ifc.type``. The writer adds the class and the materials and slots not given.
     attributes: dict[str, Any]
 
 

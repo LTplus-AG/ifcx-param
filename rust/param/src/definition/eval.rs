@@ -355,6 +355,8 @@ pub struct Evaluation {
     /// Each port whose `when` holds to its evaluated form, when the definition declares ports.
     pub(super) ports: Option<Value>,
     properties: BTreeMap<String, Value>,
+    /// The attributes evaluated of each member of `ifc` that belongs on the instance, by name.
+    ifc: BTreeMap<&'static str, BTreeMap<String, Value>>,
     pub(super) language: String,
     pub(super) document_digest: String,
     /// Each table read to its package document digest.
@@ -375,9 +377,6 @@ pub struct Evaluation {
     pub(super) key: String,
     /// The materials and slot values of a generated child, as a node stores them, by input id.
     pub(super) carried: BTreeMap<String, Value>,
-    /// Each `ifc` attribute evaluated, by its pointer, `/ifc/type/PredefinedType`.
-    #[cfg(feature = "layer")]
-    pub(super) ifc: BTreeMap<String, Value>,
 }
 
 /// The row of a table that an occurrence's values match, when its type node names another
@@ -461,6 +460,18 @@ impl Evaluation {
         &self.properties
     }
 
+    /// The IFC attributes of the instance as a writer stores them in `ifcxparam::ifc`
+    /// (`docs/spec-sketch.md`, Properties and IFC attributes): `{"occurrence": {<attribute>: <value>}}`,
+    /// and on a generated child, which has no type node, also `type`. `None` when the definition
+    /// declares none of them.
+    pub fn ifc(&self) -> Option<Value> {
+        let members = self.ifc.iter();
+        let members: BTreeMap<String, Value> = members
+            .map(|(member, attributes)| (member.to_string(), Value::Object(attributes.clone())))
+            .collect();
+        (!members.is_empty()).then_some(Value::Object(members))
+    }
+
     /// The `sourceHash` preimage.
     pub fn source_preimage(&self) -> &Value {
         &self.source_preimage
@@ -538,12 +549,14 @@ pub(crate) struct Trace<'f> {
     pub(crate) catalogs: Option<&'f Catalogs>,
     pub(crate) derived: BTreeMap<String, Value>,
     pub(crate) checks: BTreeMap<String, bool>,
+    /// The outcomes of [`Run::ui`], once the values were taken.
+    pub(crate) ui: Option<BTreeMap<String, Value>>,
     pub(crate) values: Option<BTreeMap<String, Value>>,
     pub(crate) uses: Option<BTreeMap<String, BTreeMap<String, Value>>>,
 }
 
 /// A material's stored value, `{ref}`.
-fn reference(r: &str) -> Value {
+pub(super) fn reference(r: &str) -> Value {
     obj([("ref", Value::String(r.to_string()))])
 }
 
@@ -671,6 +684,7 @@ impl Definition {
         Flex {
             derived: trace.derived,
             checks: trace.checks,
+            ui: trace.ui,
             result,
         }
     }
@@ -707,8 +721,18 @@ impl Definition {
     /// The type of the expression of property `key`, when the definition declares it.
     pub(crate) fn property_type(&self, key: &str) -> Option<Type> {
         let mut outputs = self.outputs.iter();
-        let output = outputs.find(|o| o.property.as_deref() == Some(key))?;
-        Some(typecheck(&output.node, &self.env).ok()??.ty)
+        let out = outputs.find(|out| out.property.as_deref() == Some(key))?;
+        self.type_of(out)
+    }
+
+    /// Each property's key and the type of its expression.
+    pub(crate) fn property_types(&self) -> impl Iterator<Item = (&str, Type)> {
+        let outputs = self.outputs.iter();
+        outputs.filter_map(|out| Some((out.property.as_deref()?, self.type_of(out)?)))
+    }
+
+    fn type_of(&self, out: &super::Output) -> Option<Type> {
+        Some(typecheck(&out.node, &self.env).ok()??.ty)
     }
 
     /// As [`Definition::flex_case`], filling `trace`.
@@ -739,6 +763,7 @@ impl Definition {
             form,
             uris: BTreeSet::new(),
             refused: BTreeSet::new(),
+            slots: true,
         };
         let mut values = BTreeMap::new();
         for (id, v) in given {
@@ -768,7 +793,20 @@ impl Definition {
             }
         }
         let host = Host::new(resolver);
-        let evaluation = self.run(&values, Some(&flex), profile, context, &host, trace)?;
+        let given = Some(&flex);
+        let evaluation = self.with_run(
+            &values,
+            given,
+            profile,
+            context,
+            &host,
+            trace,
+            |run, trace| {
+                let result = self.finish(run, trace, context);
+                trace.ui = run.ui(&host);
+                result
+            },
+        )?;
         // The one error of step 7 that is found without a kernel or a mesh, apart from
         // `limitOutput`.
         match evaluation.mesh_difference() {
@@ -813,7 +851,7 @@ impl Definition {
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
-        let nodes = match self.reaches_slots {
+        let nodes = match self.reaches_slots && flex.is_none_or(|f| f.slots) {
             true => {
                 let (nodes, found) = step4::walk(self, slots, host)?;
                 errors.extend(found);
@@ -968,17 +1006,18 @@ impl Definition {
             true => super::child::carried(run),
             false => BTreeMap::new(),
         };
-        #[cfg(feature = "layer")]
-        let mut ifc = BTreeMap::new();
+        let members = self.ifc.iter();
+        let mut ifc: BTreeMap<&'static str, BTreeMap<String, Value>> = members
+            .filter(|member| context.generated || **member == "occurrence")
+            .map(|member| (*member, BTreeMap::new()))
+            .collect();
         for out in &self.outputs {
             if context.generated || !out.pointer.starts_with("/ifc/type/") {
                 let Some(v) = run.output(out)? else { continue };
-                #[cfg(feature = "layer")]
-                if out.property.is_none() {
-                    ifc.insert(out.pointer.clone(), v.clone());
-                }
                 if let Some(key) = &out.property {
                     properties.insert(key.clone(), v);
+                } else if let Some((member, name)) = out.ifc_attribute() {
+                    ifc.entry(member).or_default().insert(name.to_string(), v);
                 }
             }
         }
@@ -1050,6 +1089,7 @@ impl Definition {
             body_keys,
             ports: self.declares_ports.then_some(Value::Object(ports)),
             properties,
+            ifc,
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
             packages: std::mem::take(&mut run.packages)
@@ -1067,8 +1107,6 @@ impl Definition {
             pin: self.pin.clone(),
             key: self.key.clone(),
             carried,
-            #[cfg(feature = "layer")]
-            ifc,
         })
     }
 
@@ -1271,16 +1309,18 @@ pub(super) struct FlexGiven<'a> {
     uris: BTreeSet<&'a str>,
     /// The inputs whose value in a flex case is no typed literal of their type.
     refused: BTreeSet<&'a str>,
+    /// Whether step 4 checks the slot values with their candidates.
+    slots: bool,
 }
 
-#[cfg(feature = "layer")]
 impl FlexGiven<'_> {
     /// Stored values, no material a URI.
-    pub(super) fn stored() -> Self {
+    pub(super) fn stored(slots: bool) -> Self {
         Self {
             form: Form::Stored,
             uris: BTreeSet::new(),
             refused: BTreeSet::new(),
+            slots,
         }
     }
 }
@@ -1788,6 +1828,37 @@ impl Run<'_> {
             }
         }
         result
+    }
+
+    /// The outcome of each `ui.enabled` and `ui.visible`, `{"enabled"?, "visible"?}` by input id.
+    /// One that cannot be computed is left out. They run after all else, with a scan watchdog of
+    /// their own and no limit, so they cannot change the result of the instance (Annex C item 53).
+    /// The meter is new, since a failure within a shared child leaves this run without its own. `None`
+    /// when a watchdog stops them or stopped the derived values, since what is left out then says nothing
+    /// about its input.
+    fn ui(&self, host: &Host<'_>) -> Option<BTreeMap<String, Value>> {
+        let mut derived = self.def.derived_order.iter();
+        if !derived.all(|name| self.values.settled(name)) {
+            return None;
+        }
+        let mut meter = Meter::new(None, Some(host));
+        let mut out: BTreeMap<String, Value> = BTreeMap::new();
+        for (id, member, node) in &self.def.ui {
+            let Ok(Some(typed)) = typecheck(node, &self.def.env) else {
+                continue;
+            };
+            let outcome = evaluate_tracking(&typed, &self.values, &mut |event| meter.scan(&event));
+            if meter.scans.tripped() || meter.exhausted(String::new).is_err() {
+                return None;
+            }
+            if let Ok(Val::Boolean(holds)) = outcome {
+                let input = out.entry(id.clone()).or_insert_with(|| obj([]));
+                if let Value::Object(input) = input {
+                    input.insert((*member).to_string(), Value::Bool(holds));
+                }
+            }
+        }
+        Some(out)
     }
 
     pub(super) fn fail(path: impl fmt::Display, code: &'static str) -> Failure {

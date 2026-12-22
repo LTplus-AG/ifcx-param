@@ -281,7 +281,7 @@ impl ParamDocument {
         })
     }
 
-    /// The type node a writer writes from the row `row`, or the report without one. `catalog` pins the
+    /// The type node a writer writes from the row `row`, evaluated, or the report without one. `catalog` pins the
     /// package the row is in, by name and digest. `part` is `values` for the values alone.
     #[pyo3(signature = (row, values, catalog, part, max_bytes, limits))]
     #[allow(clippy::too_many_arguments)]
@@ -311,7 +311,7 @@ impl ParamDocument {
             let node = rows.and_then(|rows| {
                 let (attributes, values) = match whole {
                     true => {
-                        let node = rows.row(row, &call)?;
+                        let node = rows.evaluated(row, &call)?;
                         (Some(node.attributes), node.values)
                     }
                     false => (None, rows.values(row, &call)?),

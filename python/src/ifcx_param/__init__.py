@@ -32,6 +32,8 @@ from ._types import (
     Flex,
     FlexGeometry,
     FlexValues,
+    IfcAttributes,
+    InputState,
     Issue,
     Loaded,
     NotWritten,
@@ -59,6 +61,8 @@ __all__ = [
     "Flex",
     "FlexGeometry",
     "FlexValues",
+    "IfcAttributes",
+    "InputState",
     "Issue",
     "Loaded",
     "NotWritten",
@@ -319,7 +323,9 @@ class Document:
         """The type node a writer writes from the row ``row``, with ``values`` beside it.
 
         ``catalog`` pins the data package the row is in, one of the ``documents`` given to :func:`load`.
-        ``part="values"`` gives the values alone, also of a definition without a manufacturer or ``uri``.
+        Its properties and ``ifc.type`` are evaluated, and an error there, or a value outside its range or off
+        its step, refuses it. ``part="values"`` gives the values alone and evaluates nothing, also of a
+        definition without a manufacturer or ``uri``.
         """
         pin = None if catalog is None else (catalog["package"], catalog["digest"])
         limits = (timeout, max_memory)

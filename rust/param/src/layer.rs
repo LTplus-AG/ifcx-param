@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use crate::carrier::{Composition, Node, NodeError, NodeFailure, REF, TYPE_NAME};
+use crate::carrier::{Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
 use crate::definition::{
     input_key, write_geometry, Bake, BakeError, BakedChild, Catalogs, Evaluation, Failure,
     FileLimits, FileRun, Given, Instance, InstanceFailure, Member, Meshes, Resolve, Stamp,
@@ -48,7 +48,6 @@ use crate::schema::descriptor::published;
 const CLASS: &str = "bsi::ifc::class";
 const MATERIAL: &str = "bsi::ifc::material";
 const XFORM: &str = "usd::xformop";
-const IFC: &str = "ifcxparam::ifc";
 const DERIVED: &str = "ifcxparam::derived";
 const STALE: &str = "ifcxparam::stale";
 const DEFINITION: &str = "ifcxparam::definition";
@@ -835,12 +834,6 @@ fn type_edge(class: &str) -> String {
         .collect()
 }
 
-/// `{member: attributes}` when `document` declares that member of `ifc`.
-fn declared(document: &Value, member: &str, attributes: Attributes) -> Option<(String, Value)> {
-    document.get_member("ifc")?.get_member(member)?;
-    Some((member.to_string(), Value::Object(attributes)))
-}
-
 /// The attributes of a type node (`docs/spec-sketch.md`, Expanding a type node).
 fn type_node(
     ty: &InputType<'_>,
@@ -891,25 +884,14 @@ fn type_node(
     if !lacking.is_empty() {
         return Err(lacking);
     }
-    let outputs = definition.type_outputs(&values, source).map_err(|f| {
-        let mut found = every(Diagnostic::evaluation(&f));
-        // A type node is no instance: what fails there makes the node invalid (step 7).
-        for issue in &mut found {
-            if issue.diagnostic.kind == Some("evaluation") {
-                issue.diagnostic.kind = Some("validation");
-            }
-        }
-        found
-    })?;
+    let outputs = (definition.type_outputs(&values, true, source)).map_err(every)?;
     let mut attributes = ty.attributes.clone();
     attributes.extend(outputs.properties);
     attributes.extend(node.attributes);
     attributes.extend(definition.stored_values(&values).map_err(every)?);
     attributes.extend(ty.name.map(|name| (TYPE_NAME.to_string(), text(name))));
     attributes.insert(CLASS.to_string(), class(ty.path, json).map_err(one)?);
-    if let Some((member, ifc)) = declared(json, "type", outputs.ifc) {
-        attributes.insert(IFC.to_string(), object([(member.as_str(), ifc)]));
-    }
+    attributes.extend(outputs.ifc.map(|ifc| (IFC.to_string(), ifc)));
     Ok(attributes)
 }
 
@@ -1174,8 +1156,7 @@ impl<'w> Writer<'w> {
             own.filter(|(key, _)| !on_type.contains(key.as_str()))
                 .map(|(key, v)| (key.clone(), v.clone())),
         );
-        let ifc = declared(&json, "occurrence", evaluation.ifc("occurrence"));
-        attributes.extend(ifc.map(|ifc| (IFC.to_string(), Value::Object([ifc].into()))));
+        attributes.extend(evaluation.ifc().map(|ifc| (IFC.to_string(), ifc)));
         let composed = composition.occurrence.attrs.iter();
         let composed = composed
             .filter(|(key, _)| key.starts_with("ifcxparam::"))
@@ -1271,12 +1252,7 @@ impl<'w> Writer<'w> {
             let slot = row_of(&json, &id) == Some("slot");
             attributes.insert(input_key(&key, &id, slot), v);
         }
-        let ifc: Attributes = (["type", "occurrence"].into_iter())
-            .filter_map(|member| declared(&json, member, evaluation.ifc(member)))
-            .collect();
-        if !ifc.is_empty() {
-            attributes.insert(IFC.to_string(), Value::Object(ifc));
-        }
+        attributes.extend(evaluation.ifc().map(|ifc| (IFC.to_string(), ifc)));
         let derived = record(&at.path, &json, &attributes, evaluation, bake)?;
         attributes.insert(DERIVED.to_string(), derived);
         let children = self.outputs(&at.path, evaluation, bake)?;

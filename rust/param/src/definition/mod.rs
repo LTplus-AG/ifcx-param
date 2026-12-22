@@ -327,6 +327,10 @@ pub struct Definition {
     derived_order: Vec<String>,
     /// The checks in id order: id, expression, whether severity is `error`.
     checks: Vec<(String, Node, bool)>,
+    /// Each `ui.enabled` and `ui.visible` in input id order: the input, the member, its expression.
+    ui: Vec<(String, &'static str, Node)>,
+    /// The members of `ifc` it declares, `type` and `occurrence`, each a key of `ifcxparam::ifc`.
+    ifc: Vec<&'static str>,
     /// The outputs step 7's canonical order evaluates after geometry: the properties in key
     /// order, then the `ifc.occurrence` attributes in name order, then those of `ifc.type`.
     outputs: Vec<Output>,
@@ -563,6 +567,15 @@ struct Output {
     when: Option<Node>,
     /// What an attribute's IFC type asks of the value.
     bound: Bound,
+}
+
+impl Output {
+    /// The member of `ifc` that holds the attribute, and its name; `None` for a property.
+    fn ifc_attribute(&self) -> Option<(&'static str, &str)> {
+        let at = self.pointer.strip_prefix("/ifc/")?;
+        (["type", "occurrence"].into_iter())
+            .find_map(|member| Some((member, at.strip_prefix(member)?.strip_prefix('/')?)))
+    }
 }
 
 /// A port: its `when`, then its members in name order (`spec/evaluation.md`, item 4).
@@ -1313,7 +1326,7 @@ impl Loader<'_> {
         let rows = self.rows(&tables, &inputs, properties);
         let derived = self.derived(top.get("derived"));
         let derived_order = acyclic(&derived, &mut self.errors);
-        self.ui(top.get("inputs"));
+        let ui = self.ui(top.get("inputs"));
         let checks = self.checks(top.get("checks"));
         self.flex_contexts(top);
         let class = match top.get("class") {
@@ -1322,6 +1335,9 @@ impl Loader<'_> {
         };
         let ifc = top.get("ifc");
         let outputs = self.outputs(top.get("properties"), ifc, class, &inputs, &derived);
+        let declared_ifc = (["type", "occurrence"].into_iter())
+            .filter(|member| ifc.is_some_and(|ifc| ifc.get_member(member).is_some()))
+            .collect();
         self.ifc_properties(top);
         let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut entries = Vec::new();
@@ -1526,6 +1542,8 @@ impl Loader<'_> {
             derived,
             derived_order,
             checks,
+            ui,
+            ifc: declared_ifc,
             outputs,
             graph,
             entries,
@@ -1624,11 +1642,12 @@ impl Loader<'_> {
         out
     }
 
-    /// Each input's `ui.enabled` and `ui.visible`, typed as booleans and not evaluated: they
-    /// steer an editor, not the records.
-    fn ui(&mut self, inputs: Option<&Value>) {
+    /// Each input's `ui.enabled` and `ui.visible`, typed as booleans. They steer an editor and not the
+    /// records, so [`Document::flex`](crate::document::Document::flex) alone evaluates them.
+    fn ui(&mut self, inputs: Option<&Value>) -> Vec<(String, &'static str, Node)> {
+        let mut out = Vec::new();
         let Some(Value::Object(inputs)) = inputs else {
-            return;
+            return out;
         };
         for (name, decl) in inputs {
             let Some(ui) = decl.get_member("ui") else {
@@ -1640,10 +1659,13 @@ impl Loader<'_> {
             };
             for k in ["enabled", "visible"] {
                 if let Some(e) = ui.get(k) {
-                    self.typed(Some(e), &format!("{path}/{k}"), Some(&Type::Boolean), false);
+                    let node =
+                        self.typed(Some(e), &format!("{path}/{k}"), Some(&Type::Boolean), false);
+                    out.extend(node.map(|node| (name.clone(), k, node)));
                 }
             }
         }
+        out
     }
 
     /// A construct of release `since` that the slice does not evaluate: a load error when the

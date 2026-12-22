@@ -2,61 +2,22 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What [`crate::layer`] reads of a definition and an evaluation beside the public API: the outputs of
-//! a type node and the `ifc` attributes.
+//! What [`crate::layer`] reads of a definition and an evaluation beside the public API.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::child::{input_key, stored_slot};
-use super::eval::{FlexGiven, Trace};
 use super::nest::Declared;
 use super::slot;
 use super::type_node::Read;
-use super::{
-    refs, Context, Definition, Evaluation, Failure, Host, Input, Member, Output, Resolve, TypeNode,
-    TypeNodes,
-};
+use super::{Definition, Evaluation, Host, Input, Member, Resolve, TypeNode, TypeNodes};
 use crate::document::Diagnostic;
 use crate::expr::Type;
 use crate::jcs::Value;
 use crate::kernel::Mesh;
 
-/// The outputs that belong on a type node.
-#[derive(Debug, Default)]
-pub(crate) struct TypeOutputs {
-    /// The properties, by key.
-    pub(crate) properties: BTreeMap<String, Value>,
-    /// The attributes of `ifc.type`, by name.
-    pub(crate) ifc: BTreeMap<String, Value>,
-}
-
 impl Definition {
-    /// Whether the value of property `out` belongs on the type node
-    /// (`docs/spec-sketch.md`, Properties and IFC attributes): every input that it and its `when`
-    /// read, directly or through derived values, is type-scoped, and they do not read `handedness`.
-    fn on_type_node(&self, out: &Output) -> bool {
-        let mut names = BTreeSet::new();
-        for node in [Some(&out.node), out.when.as_ref()].into_iter().flatten() {
-            refs(node, &mut names);
-        }
-        let mut open: Vec<String> = names.into_iter().collect();
-        let mut seen = BTreeSet::new();
-        while let Some(name) = open.pop() {
-            if name == "handedness" || self.inputs.get(&name).is_some_and(|i| i.instance) {
-                return false;
-            }
-            if let Some(node) = self.derived.get(&name) {
-                if seen.insert(name) {
-                    let mut names = BTreeSet::new();
-                    refs(node, &mut names);
-                    open.extend(names);
-                }
-            }
-        }
-        true
-    }
-
     /// The keys of the properties whose values belong on the type node.
     pub(crate) fn type_properties(&self) -> BTreeSet<&str> {
         (self.outputs.iter())
@@ -68,45 +29,6 @@ impl Definition {
     /// The key of every property.
     pub(crate) fn property_keys(&self) -> impl Iterator<Item = &str> {
         (self.outputs.iter()).filter_map(|out| out.property.as_deref())
-    }
-
-    /// The outputs of a type node with `values`, in stored form by input id (`docs/spec-sketch.md`,
-    /// Expanding a type node, step 6): no check runs, and nothing is drawn.
-    pub(crate) fn type_outputs(
-        &self,
-        values: &BTreeMap<String, Value>,
-        resolver: &dyn Resolve,
-    ) -> Result<TypeOutputs, Failure> {
-        // An input that the occurrences set has no value yet, a material included.
-        let unset = FlexGiven::stored();
-        let host = Host::new(resolver);
-        let (context, mut trace) = (Context::default(), Trace::default());
-        self.with_run(
-            values,
-            Some(&unset),
-            &[],
-            &context,
-            &host,
-            &mut trace,
-            |run, trace| {
-                run.derive(&mut trace.derived)?;
-                let mut found = TypeOutputs::default();
-                for out in &self.outputs {
-                    let attribute = out.pointer.strip_prefix("/ifc/type/");
-                    let property = (out.property.as_ref()).filter(|_| self.on_type_node(out));
-                    if attribute.is_none() && property.is_none() {
-                        continue;
-                    }
-                    let Some(v) = run.output(out)? else { continue };
-                    if let Some(name) = attribute {
-                        found.ifc.insert(name.to_string(), v);
-                    } else if let Some(key) = property {
-                        found.properties.insert(key.clone(), v);
-                    }
-                }
-                Ok(found)
-            },
-        )
     }
 
     /// Whether input `id` is instance-scoped; `None` when there is no such input.
@@ -182,15 +104,6 @@ impl Evaluation {
     /// The digest of the document evaluated.
     pub(crate) fn document_digest(&self) -> &str {
         &self.document_digest
-    }
-
-    /// The attributes evaluated of `ifc.type` or `ifc.occurrence`, `member`, by name.
-    pub(crate) fn ifc(&self, member: &str) -> BTreeMap<String, Value> {
-        let prefix = format!("/ifc/{member}/");
-        let attributes = self.ifc.iter();
-        attributes
-            .filter_map(|(at, v)| Some((at.strip_prefix(&prefix)?.to_string(), v.clone())))
-            .collect()
     }
 
     /// Adds to `into` every supplied mesh this evaluation and its shared children resolved, by digest.

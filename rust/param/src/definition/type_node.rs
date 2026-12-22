@@ -5,21 +5,22 @@
 //! A row of a table as the type node a writer writes from it (`docs/spec-sketch.md`, Expanding a
 //! type node, steps 1 to 5): the pin, the row, the value keys, the catalog fields, the
 //! classification and the property cells. What each cell writes is worked out once, when the table
-//! loads, so a row takes time for itself, whatever the size of its table.
+//! loads, so a row takes time for itself, whatever the size of its table. Steps 6 and 7, the evaluation of
+//! a type node, are `Definition::type_outputs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::size_of;
 use std::sync::Arc;
 
-use super::eval::{json, material_uri};
+use super::eval::{json, material_uri, reference, FlexGiven, Trace};
 use super::nest::{Declared, NotLoaded};
 use super::row_index::{key, Key, RowIndex};
 use super::slot::{stored_values, Form, SlotValue};
 use super::{
-    table, token, utf16_order, Catalog, Catalogs, Definition, Host, LoadError, LoadErrors, Member,
-    Resolve, Rows,
+    refs, table, token, utf16_order, Catalog, Catalogs, Context, Definition, Host, LoadError,
+    LoadErrors, Member, Output, Resolve, Rows,
 };
-use crate::carrier::{CATALOG, REF, ROW, TYPE_NAME};
+use crate::carrier::{CATALOG, IFC, REF, ROW, TYPE_NAME};
 use crate::document::Diagnostic;
 use crate::expr::{lower, Lit, NodeKind, Scope, Type, Val};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -277,7 +278,16 @@ fn stored(cell: &Value) -> Value {
     }
 }
 
-/// The type node a writer writes from a row ([`TypeNodes::row`]).
+/// What the evaluation of a type node gives it.
+#[derive(Debug)]
+pub(crate) struct TypeOutputs {
+    /// The properties that belong on it, by key.
+    pub(crate) properties: BTreeMap<String, Value>,
+    /// Its `ifcxparam::ifc`, when the definition declares `ifc.type`.
+    pub(crate) ifc: Option<Value>,
+}
+
+/// The type node a writer writes from a row ([`TypeNodes::evaluated`]).
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct TypeNode {
@@ -285,11 +295,13 @@ pub struct TypeNode {
     /// `bsi::ifc::prop::TypeName`, `ifcxparam::catalog`, `ifcxparam::classification` when the
     /// definition has one, the property cells and the value and slot keys.
     ///
+    /// [`TypeNodes::evaluated`] gives the evaluated properties and `ifcxparam::ifc` as well, which
+    /// [`TypeNodes::row`] leaves out.
+    ///
     /// The writer adds what needs more than the row: `bsi::ifc::class`, whose URI names an IFC
-    /// release, the evaluated properties and `ifcxparam::ifc`, the key of every material input
-    /// that neither the row nor the values beside it give as the `{"ref"}` of its node, and the key
-    /// of each slot input it resolves itself. A material without a key is `missingMaterial`,
-    /// and a slot without one takes its default.
+    /// release, the key of every material input that neither the row nor the values beside it give as
+    /// the `{"ref"}` of its node, and the key of each slot input it resolves itself. A material without
+    /// a key is `missingMaterial`, and a slot without one takes its default.
     pub attributes: BTreeMap<String, Value>,
     /// The values of the row and those given beside it, by input id, as
     /// [`Document::flex`](crate::document::Document::flex) takes them. A value given for an
@@ -473,6 +485,93 @@ impl Definition {
         }
     }
 
+    /// Whether the value of property `out` belongs on the type node
+    /// (`docs/spec-sketch.md`, Properties and IFC attributes): every input that it and its `when`
+    /// read, directly or through derived values, is type-scoped, and they do not read `handedness`.
+    pub(super) fn on_type_node(&self, out: &Output) -> bool {
+        let mut names = BTreeSet::new();
+        for node in [Some(&out.node), out.when.as_ref()].into_iter().flatten() {
+            refs(node, &mut names);
+        }
+        let mut open: Vec<String> = names.into_iter().collect();
+        let mut seen = BTreeSet::new();
+        while let Some(name) = open.pop() {
+            if name == "handedness" || self.inputs.get(&name).is_some_and(|i| i.instance) {
+                return false;
+            }
+            if let Some(node) = self.derived.get(&name) {
+                if seen.insert(name) {
+                    let mut names = BTreeSet::new();
+                    refs(node, &mut names);
+                    open.extend(names);
+                }
+            }
+        }
+        true
+    }
+
+    /// What the evaluation of a type node with `values`, in stored form by input id, gives it
+    /// (`docs/spec-sketch.md`, Expanding a type node, step 6): no check runs, and nothing is drawn. A
+    /// type node is no instance, so an evaluation error is one of validation (step 7). The slot values
+    /// are held to their candidates when `slots`; an expression reads only whether one is set.
+    pub(crate) fn type_outputs(
+        &self,
+        values: &BTreeMap<String, Value>,
+        slots: bool,
+        resolver: &dyn Resolve,
+    ) -> Result<TypeOutputs, Vec<Diagnostic>> {
+        let mut values = values.clone();
+        // Every type node has a material for each of these, of which an expression reads only that.
+        for (id, input) in &self.inputs {
+            if input.ty == Type::Material && !input.instance {
+                values.insert(id.clone(), reference(""));
+            }
+        }
+        // An input that the occurrences set has no value yet, a material included.
+        let unset = FlexGiven::stored(slots);
+        let host = Host::new(resolver);
+        let (context, mut trace) = (Context::default(), Trace::default());
+        let found = self.with_run(
+            &values,
+            Some(&unset),
+            &[],
+            &context,
+            &host,
+            &mut trace,
+            |run, trace| {
+                run.derive(&mut trace.derived)?;
+                let (mut properties, mut ifc) = (BTreeMap::new(), BTreeMap::new());
+                for out in &self.outputs {
+                    match (out.ifc_attribute(), &out.property) {
+                        (Some(("type", name)), _) => {
+                            let v = run.output(out)?;
+                            ifc.extend(v.map(|v| (name.to_string(), v)));
+                        }
+                        (None, Some(key)) if self.on_type_node(out) => {
+                            let v = run.output(out)?;
+                            properties.extend(v.map(|v| (key.clone(), v)));
+                        }
+                        _ => {}
+                    }
+                }
+                let ifc = self.ifc.contains(&"type").then(|| {
+                    let ifc = ("type".to_string(), Value::Object(ifc));
+                    Value::Object(BTreeMap::from([ifc]))
+                });
+                Ok(TypeOutputs { properties, ifc })
+            },
+        );
+        found.map_err(|failure| {
+            let mut found = Diagnostic::evaluation(&failure);
+            for error in &mut found {
+                if error.kind == Some("evaluation") {
+                    error.kind = Some("validation");
+                }
+            }
+            found
+        })
+    }
+
     /// The stored form of `v`, given for input `id` as a flex value is, or as a type node stores it: a
     /// material as `{uri}` or `{ref}`. Or the code of the rule it breaks.
     pub(super) fn given(&self, scope: &Scope, id: &str, v: &Value) -> Result<Value, &'static str> {
@@ -509,12 +608,35 @@ impl TypeNodes<'_> {
     /// in the row; and with a `catalogField` for each of `manufacturer` and `uri` the definition
     /// lacks, since no type node is valid without them.
     ///
-    /// A type node this gives may still be invalid: the range and the step of a value given beside the
-    /// row, and what a candidate does not take of a slot value given there, are found by the evaluation
-    /// of the type node, before which a writer does not write it.
+    /// A type node this gives may still be invalid: it is not evaluated, as [`TypeNodes::evaluated`]
+    /// does.
     pub fn row(&self, id: &str, resolver: &dyn Resolve) -> Result<TypeNode, Vec<Diagnostic>> {
         let (table, row) = self.find(id)?;
         self.expand(table, row, &Host::new(resolver), &mut Read::default())
+    }
+
+    /// As [`TypeNodes::row`], with the type node evaluated (`docs/spec-sketch.md`, Expanding a type
+    /// node, steps 6 and 7): its attributes have the properties that belong on it, but for one whose
+    /// `when` is false, and `ifcxparam::ifc` when the definition declares `ifc.type`. Fails as well with
+    /// the error of an expression evaluated there and with that of a value given beside the row that is
+    /// outside its range or off its step, each of the kind `validation`.
+    ///
+    /// What the writer still gives makes no error unless an expression reads it: an input with no value
+    /// and no default is `unsetInput` there. A material counts as set, since every type node has one. A
+    /// slot value given beside the row is not held to its candidate, which the evaluation of an
+    /// occurrence does.
+    pub fn evaluated(&self, id: &str, resolver: &dyn Resolve) -> Result<TypeNode, Vec<Diagnostic>> {
+        let mut node = self.row(id, resolver)?;
+        let on_type = |id: &str| !self.def.inputs[id].instance;
+        let values = node.values.iter().filter(|(id, _)| on_type(id));
+        let values = values.map(|(id, v)| (id.clone(), v.clone())).collect();
+        let outputs = self.def.type_outputs(&values, false, resolver)?;
+        for (key, v) in outputs.properties {
+            node.attributes.entry(key).or_insert(v);
+        }
+        let ifc = outputs.ifc.map(|ifc| (IFC.to_string(), ifc));
+        node.attributes.extend(ifc);
+        Ok(node)
     }
 
     /// The values of the type node of the row `id`, [`TypeNode::values`], also of a definition without

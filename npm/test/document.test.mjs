@@ -65,6 +65,68 @@ test('describe lists inputs with their types and ranges', () => {
   assert.deepEqual(d.derived.wasteY, { type: 'length' });
   assert.equal(d.checks.wasteFits.severity, 'error');
   assert.deepEqual(d.representations, ['Body']);
+  assert.deepEqual(d.properties, { 'bsi::ifc::prop::Depth': { type: 'length' }, 'bsi::ifc::prop::Width': { type: 'length' } });
+});
+
+test('flex says which inputs to show, and gives the attributes of ifc.occurrence', () => {
+  const doc = loaded(source({
+    class: 'IfcMechanicalFastener',
+    inputs: {
+      l: { type: 'length', default: { q: '100', u: 'mm' } },
+      washer: { type: 'boolean', default: false, ui: { enabled: '=l > 50 mm' } },
+      thickness: { type: 'length', default: { q: '2', u: 'mm' }, ui: { visible: '=washer' } },
+    },
+    ifc: { occurrence: { NominalLength: '=l' } },
+    representations: [],
+  }));
+  const r = doc.flex();
+  assert.deepEqual(r.diagnostics, []);
+  assert.deepEqual(r.ui, { thickness: { visible: false }, washer: { enabled: true } });
+  assert.deepEqual(r.ifc, { occurrence: { NominalLength: 0.1 } });
+  const values = doc.flex({ washer: true }, { part: 'values' });
+  assert.deepEqual([values.ui.thickness, values.ifc], [{ visible: true }, r.ifc]);
+  const geometry = doc.flex({}, { part: 'geometry' });
+  assert.deepEqual([geometry.ui, geometry.ifc], [undefined, undefined]);
+  assert.equal(doc.flex({ washer: 1 }).ui, undefined);
+  doc.free();
+});
+
+test('typeNode evaluates ifc.type and the properties that belong on the type node', () => {
+  const doc = loaded(source({
+    class: 'IfcSanitaryTerminal', manufacturer: 'Example', uri: 'https://example.org/tap',
+    inputs: {
+      kind: { type: 'string', default: 'SINK' },
+      rim: { type: 'boolean', default: false },
+      steel: { type: 'material', optional: true },
+    },
+    derived: { side: { type: 'string', expr: '=if(handedness == "mirrored", "L", "R")' } },
+    tables: {
+      taps: {
+        columns: { kind: { role: 'input' }, rim: { role: 'input' } },
+        rows: { sink: { kind: 'SINK', rim: false }, bath: { kind: 'BATH', rim: true }, wrong: { kind: 'TAP', rim: false } },
+      },
+    },
+    properties: {
+      'bsi::ifc::prop::Kind': '=kind',
+      'bsi::ifc::prop::Rim': { expr: '=kind', when: '=rim' },
+      'bsi::ifc::prop::Side': '=side',
+    },
+    ifc: { type: { PredefinedType: '=kind' } },
+    representations: [],
+  }));
+  const evaluated = (row) => {
+    const r = doc.typeNode(row);
+    assert.ok(r.ok, JSON.stringify(r));
+    const { 'bsi::ifc::prop::Kind': kind, 'bsi::ifc::prop::Rim': rim, 'bsi::ifc::prop::Side': side, 'ifcxparam::ifc': ifc } = r.attributes;
+    return { kind, rim, side, ifc };
+  };
+  assert.deepEqual(evaluated('sink'), { kind: 'SINK', rim: undefined, side: undefined, ifc: { type: { PredefinedType: 'SINK' } } });
+  assert.deepEqual(evaluated('bath'), { kind: 'BATH', rim: 'BATH', side: undefined, ifc: { type: { PredefinedType: 'BATH' } } });
+  const wrong = doc.typeNode('wrong');
+  assert.equal(wrong.ok, false);
+  assert.deepEqual(wrong.diagnostics.map((e) => [e.diagnostic.kind, e.diagnostic.path]), [['validation', '#/ifc/type/PredefinedType']]);
+  assert.equal(doc.typeNode('wrong', {}, { part: 'values' }).values.kind, 'TAP');
+  doc.free();
 });
 
 test("flex passes the basin's own flex cases", () => {

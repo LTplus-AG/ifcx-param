@@ -230,7 +230,7 @@ impl ParamDocument {
         json(&report_within(&errors, max))
     }
 
-    /// The type node a writer writes from the row `row`, as `Document::type_nodes` gives it, with
+    /// The type node a writer writes from the row `row`, as `TypeNodes::evaluated` gives it, with
     /// `values` as [`ParamDocument::flex`] takes them given beside it: `{"attributes", "values",
     /// "unchecked"}` as JSON text, or the report `{"diagnostics", "unsupported"}` without one, each list of it at about
     /// `max_bytes` at most. `package` and `digest` pin the catalog package the row is in, one of the
@@ -261,7 +261,7 @@ impl ParamDocument {
         let node = rows.and_then(|rows| {
             let (attributes, values) = match whole {
                 true => {
-                    let node = rows.row(row, &self.1)?;
+                    let node = rows.evaluated(row, &self.1)?;
                     (Some(node.attributes), node.values)
                 }
                 false => (None, rows.values(row, &self.1)?),
