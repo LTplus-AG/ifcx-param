@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use super::bake::{leaves_plane, marker, normal_length, orthogonal, profile_outline, Placement};
 use super::file::{self, FileLimit, FileMeter};
-use super::nest::Resolve;
+use super::nest::{Host, Resolve};
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
@@ -22,12 +22,12 @@ use super::{
 };
 use crate::document::Flex;
 use crate::expr::{
-    evaluate_tracking, input_literal, lower, typecheck, Charge, EvalError, EvalErrorCode,
-    LookupMeter, Node, NodeKind, Scope, Type, Val, Values,
+    evaluate_tracking, input_literal, lower, past_string_cap, typecheck, Charge, EvalError,
+    EvalErrorCode, LookupMeter, Node, NodeKind, Scope, Type, Val, Values,
 };
 use crate::hash::value_digest;
 use crate::identity::GeneratedChild;
-use crate::jcs::Value;
+use crate::jcs::{write_string, write_value, Length, Sink, Value};
 use crate::kernel::polygon::{self, Invalid};
 use crate::kernel::{segments, Mesh, Outline, Steps, STEPS};
 use crate::schema::pattern;
@@ -124,7 +124,8 @@ pub enum Failure {
         /// charge with `code` would pass, when exactly one is. A later charge may still fail
         /// then, and names its own key where exactly one slot input qualifies for it. None where
         /// the slot values in effect give more nodes than `limitUseCount`, or `limitNodeOps` fails, or
-        /// the instance gives more than 64 slot values, those nested in them included.
+        /// the slot values the instance gives, those nested in them included, times the ops that
+        /// `limitNodeOps` counts are more than 1,000,000.
         key: Option<String>,
     },
     /// A slot candidate in effect that does not resolve (`unresolved`), resolves to another
@@ -562,7 +563,8 @@ impl Definition {
         resolver: &dyn Resolve,
     ) -> Result<Evaluation, Failure> {
         let mut trace = Trace::default();
-        self.run(values, None, profile, context, resolver, &mut trace)
+        let host = Host::new(resolver);
+        self.run(values, None, profile, context, &host, &mut trace)
     }
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
@@ -707,7 +709,8 @@ impl Definition {
                 flex.uris.insert(id.as_str());
             }
         }
-        let evaluation = self.run(&values, Some(&flex), profile, context, resolver, trace)?;
+        let host = Host::new(resolver);
+        let evaluation = self.run(&values, Some(&flex), profile, context, &host, trace)?;
         // The one error of step 7 that is found without a kernel or a mesh, apart from
         // `limitOutput`.
         match evaluation.mesh_difference() {
@@ -724,7 +727,7 @@ impl Definition {
         flex: Option<&FlexGiven>,
         profile: &[String],
         context: &super::Context,
-        resolver: &dyn Resolve,
+        host: &Host<'_>,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
         let (mut resolved, mut source_values, slots, mut errors) = self.resolve(values, flex);
@@ -737,7 +740,7 @@ impl Definition {
         // `slotCycle` and the per-instance charges.
         let nodes = match self.reaches_slots {
             true => {
-                let (nodes, found) = step4::walk(self, slots, resolver)?;
+                let (nodes, found) = step4::walk(self, slots, host)?;
                 errors.extend(found);
                 Some(nodes)
             }
@@ -745,6 +748,9 @@ impl Definition {
         };
         // A slot value in effect, its `values` stored as its candidate declares them.
         if let Some(nodes) = &nodes {
+            if !nodes.read_defaults(0, Some(host)) {
+                return Err(Failure::Pending { path: "#".into() });
+            }
             source_values.extend(nodes.source_forms(0).map(|(id, f)| (id.to_string(), f)));
         }
         if !errors.is_empty() {
@@ -763,7 +769,7 @@ impl Definition {
             }
         }
         match &nodes {
-            Some(nodes) => nodes.charge(trace.file, resolver)?,
+            Some(nodes) => nodes.charge(trace.file, host)?,
             // Its own bounds passed the instance limits at load.
             None => file::charge_cost(trace.file, self.cost)?,
         }
@@ -776,7 +782,7 @@ impl Definition {
                     true => "uri",
                     false => "ref",
                 };
-                (id.clone(), obj([(form, v.clone())]))
+                (id.clone(), Arc::new(obj([(form, v.clone())])))
             })
             .collect();
         let mut run = Run {
@@ -790,7 +796,7 @@ impl Definition {
             frames: Vec::new(),
             records: 0,
             steps: Steps::new(STEPS),
-            meter: Meter::new(trace.file, Some(resolver)),
+            meter: Meter::new(trace.file, Some(host)),
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: String::new(),
@@ -998,27 +1004,56 @@ impl Definition {
     pub(super) fn site_values(
         &self,
         mut bound: BTreeMap<&str, Value>,
-        materials: &BTreeMap<String, Value>,
+        materials: &BTreeMap<String, Arc<Value>>,
     ) -> BTreeMap<String, Value> {
         self.inputs
             .iter()
             .map(|(id, input)| {
-                let form = materials.get(id).and_then(|m| match m {
-                    Value::Object(m) => m.values().next().cloned(),
-                    _ => None,
-                });
-                let default = || match (&input.default, &input.default_uri, &input.slot_default) {
-                    (Some(lit), ..) => json(&Val::from_lit(lit)),
-                    (None, Some(uri), _) => Value::String(uri.clone()),
-                    (None, None, Some(slot)) => slot.source_form(),
-                    (None, None, None) => Value::Null,
+                let v = match material_text(materials, id) {
+                    Some(material) => material.clone(),
+                    None => match bound.remove(id.as_str()) {
+                        Some(v) => v,
+                        None => input.stored_default(),
+                    },
                 };
-                let v = form
-                    .or_else(|| bound.remove(id.as_str()))
-                    .unwrap_or_else(default);
                 (id.clone(), v)
             })
             .collect()
+    }
+
+    /// The RFC 8785 bytes of the object [`Self::site_values`] gives. `slot` counts the slot
+    /// value in effect on a slot input, and is false where there is none. Copies no value given, and stops after the member with
+    /// which they are more than `most`.
+    pub(super) fn site_bytes(
+        &self,
+        bound: &BTreeMap<&str, Value>,
+        materials: &BTreeMap<String, Arc<Value>>,
+        slot: impl Fn(&str, &mut Length) -> bool,
+        most: u64,
+    ) -> u64 {
+        let mut out = Length::default();
+        out.push('{');
+        for (i, (id, input)) in self.inputs.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            write_string(&mut out, id);
+            out.push(':');
+            // A value that has no canonical form fails where the preimage is hashed.
+            let _ = match material_text(materials, id) {
+                Some(material) => write_value(&mut out, material),
+                None if slot(id, &mut out) => Ok(()),
+                None => match bound.get(id.as_str()) {
+                    Some(v) => write_value(&mut out, v),
+                    None => write_value(&mut out, &input.stored_default()),
+                },
+            };
+            if out.0 > most {
+                return out.0;
+            }
+        }
+        out.push('}');
+        out.0
     }
 
     /// A flex value of input `id` in its stored form: a typed literal of the input's type, its
@@ -1163,6 +1198,26 @@ pub(super) struct FlexGiven<'a> {
 }
 
 /// The URI of a material given as `{uri}` or as a bare string.
+impl super::Input {
+    /// What a `use` site that leaves the input unset stores: its default, or null.
+    fn stored_default(&self) -> Value {
+        match (&self.default, &self.default_uri, &self.slot_default) {
+            (Some(lit), ..) => json(&Val::from_lit(lit)),
+            (None, Some(uri), _) => Value::String(uri.clone()),
+            (None, None, Some(slot)) => slot.source_form(),
+            (None, None, None) => Value::Null,
+        }
+    }
+}
+
+/// The path or URI a `use` site stores for material input `id`, of its form in `materials`.
+fn material_text<'m>(materials: &'m BTreeMap<String, Arc<Value>>, id: &str) -> Option<&'m Value> {
+    match &**materials.get(id)? {
+        Value::Object(form) => form.values().next(),
+        _ => None,
+    }
+}
+
 fn material_uri(v: &Value) -> Option<&str> {
     match v {
         Value::String(uri) => Some(uri),
@@ -1193,36 +1248,64 @@ pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
 /// A single budget moves through all uses, including generated children.
 pub(super) struct Meter<'f> {
     /// The caller, asked whether a watchdog stops the evaluation.
-    host: Option<&'f dyn Resolve>,
+    host: Option<&'f Host<'f>>,
     file: Option<&'f FileMeter>,
     scans: LookupMeter,
     lookups: LookupMeter,
     list_bytes: usize,
+    /// What `limitValueBytes` leaves for the values of the shared children placed next.
+    value_bytes: u64,
 }
 
 impl<'f> Meter<'f> {
-    pub(super) fn new(file: Option<&'f FileMeter>, host: Option<&'f dyn Resolve>) -> Self {
+    pub(super) fn new(file: Option<&'f FileMeter>, host: Option<&'f Host<'f>>) -> Self {
         Self {
             host,
             file,
             scans: LookupMeter::new(1_000_000_000),
             lookups: LookupMeter::new(10_000_000),
             list_bytes: 16_777_216,
+            value_bytes: 16_777_216,
         }
     }
 
     /// Pending at field path `path` when the caller's watchdog stops the evaluation.
     pub(super) fn exhausted(&self, path: impl FnOnce() -> String) -> Result<(), Failure> {
-        match self.host.is_some_and(Resolve::exhausted) {
+        match self.host.is_some_and(Host::exhausted) {
             true => Err(Failure::Pending { path: path() }),
             false => Ok(()),
         }
+    }
+
+    /// The caller, for what asks it on its own.
+    pub(super) fn host(&self) -> Option<&'f Host<'f>> {
+        self.host
     }
 
     /// Counts the placement of a generated child towards the per-file limit, which a `false`
     /// says it exceeds.
     pub(super) fn child(&self) -> bool {
         file::charge(self.file, FileLimit::Instances, 1)
+    }
+
+    /// Charges `limitValueBytes` and the per-file limit, which comes first where both are exceeded,
+    /// for the values of a shared child about to be placed by the `use` at `path`. `count` counts
+    /// them, stopping once they are more than the bytes it is given. So a charge past
+    /// `limitValueBytes` charges the file one byte more than was left (`spec/limits.md`).
+    pub(super) fn values(
+        &mut self,
+        path: &str,
+        count: impl FnOnce(u64) -> u64,
+    ) -> Result<(), Failure> {
+        let left = self.value_bytes;
+        let bytes = count(left).min(left + 1);
+        if !file::charge(self.file, FileLimit::ValueBytes, bytes) {
+            return Err(Failure::Pending { path: path.into() });
+        }
+        self.value_bytes = left.checked_sub(bytes).ok_or(Failure::Limit {
+            code: "limitValueBytes",
+        })?;
+        Ok(())
     }
 
     /// Whether the scan watchdog or a per-file limit tripped: either leaves the instance pending.
@@ -1323,7 +1406,7 @@ pub(super) struct Run<'d> {
     pub(super) packages: BTreeMap<String, (String, String)>,
     /// The record form of each material input that holds a value: `{ref}` at the root, or the
     /// form of the input a `use` binds it to.
-    pub(super) materials: BTreeMap<String, Value>,
+    pub(super) materials: BTreeMap<String, Arc<Value>>,
     /// The material of each part emitted so far, by record-set key and part, over every use
     /// the instance expands.
     pub(super) parts: BTreeMap<(String, String), Value>,
@@ -1838,20 +1921,30 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// The record form of material input `m`: `{ref}` for a root's value, the form a `use`
-    /// passed, or `{uri}` for its default URI (V5). None when it is unset.
-    pub(super) fn material_form(&self, m: &str) -> Option<Value> {
-        let uri = || {
-            Some(obj([(
-                "uri",
-                Value::String(self.def.inputs[m].default_uri.clone()?),
-            )]))
+    /// The record form of material input `m`, read at `path`: `{ref}` for a root's value, the form
+    /// a `use` passed, or `{uri}` for its default URI (V5). An unset one is `unsetInput`, and a node
+    /// path or URI over the cap of a string an expression reads is `limitString`: each record
+    /// holds a copy of it.
+    pub(super) fn material_form(&self, m: &str, path: &str) -> Result<Value, Failure> {
+        let form = match (self.materials.get(m), &self.def.inputs[m].default_uri) {
+            (Some(form), _) => (**form).clone(),
+            (None, Some(uri)) => obj([("uri", Value::String(uri.clone()))]),
+            (None, None) => return Err(Self::fail(path.into(), "unsetInput")),
         };
-        self.materials.get(m).cloned().or_else(uri)
+        let text = match &form {
+            Value::Object(form) => form.values().next(),
+            _ => None,
+        };
+        match text {
+            Some(Value::String(s)) if past_string_cap(s) => {
+                Err(Self::fail(path.into(), "limitString"))
+            }
+            _ => Ok(form),
+        }
     }
 
     /// Puts a solid's `material`, in [`Run::material_form`], and `part` in its record `r`, when
-    /// it has a material input `m`; an unset one is `unsetInput` at its `material`.
+    /// it has a material input `m`, read at its `material`.
     fn material(
         &self,
         op: &Op,
@@ -1859,9 +1952,7 @@ impl Run<'_> {
         r: &mut BTreeMap<String, Value>,
     ) -> Result<(), Failure> {
         let Some(m) = m else { return Ok(()) };
-        let Some(value) = self.material_form(m) else {
-            return Err(Self::fail(format!("{}/material", op.path), "unsetInput"));
-        };
+        let value = self.material_form(m, &format!("{}/material", op.path))?;
         r.insert("material".into(), value);
         r.insert("part".into(), Value::String(m.clone()));
         Ok(())

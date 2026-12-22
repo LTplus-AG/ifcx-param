@@ -249,6 +249,17 @@ pub(crate) trait Sink: fmt::Write {
 
 impl<W: fmt::Write> Sink for W {}
 
+/// A [`Sink`] that keeps only how many bytes of canonical text it was given.
+#[derive(Debug, Default)]
+pub(crate) struct Length(pub(crate) u64);
+
+impl fmt::Write for Length {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.0 = self.0.saturating_add(s.len() as u64);
+        Ok(())
+    }
+}
+
 /// Writes `value` without recursing, the arrays and objects open around it kept on a stack, so a
 /// value as deep as [`MAX_DEPTH`] allows writes on a small stack.
 pub(crate) fn write_value(out: &mut impl Sink, value: &Value) -> Result<(), JcsError> {
@@ -329,7 +340,7 @@ fn enter_within(depth: usize, max: usize) -> Result<(), JcsError> {
 /// RFC 8785 section 3.2.2.2: `"` and `\` and the short forms `\b \t \n \f \r`, any other
 /// control character as lowercase `\u00xx`, everything else literal (including U+007F,
 /// U+2028 and U+2029). No normalisation is applied.
-fn write_string(out: &mut impl Sink, s: &str) {
+pub(crate) fn write_string(out: &mut impl Sink, s: &str) {
     out.push('"');
     for c in s.chars() {
         match c {

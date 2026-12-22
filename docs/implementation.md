@@ -400,7 +400,8 @@ the M0 exit criteria were run is in the [M0 exit record](milestones/m0-exit.md).
     inherited values, nested versions per use site, data packages and bake profiles.
 11. **Worked example vectors.** Records and material partition for the basin and the elbow.
 12. **Expression and structure limits.** Counting rules and the static recurrence with
-    provisional numbers; vectors generated from the table. Kernel weights follow in M1a.
+    provisional numbers; vectors generated from the table. The op weights are measured; those of the booleans
+    follow with the kernel in M1a.
 13. **RFC 8785 canonicaliser** in Rust and TypeScript, gated on one shared vector file. The
     TypeScript one merged in ifc-lite #12778; the Rust one is `ifcx_param::jcs`, which passes a
     copy of that file and a number corpus checked against V8.

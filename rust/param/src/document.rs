@@ -25,7 +25,7 @@ mod cut;
 use std::collections::BTreeMap;
 
 use crate::definition::{
-    is_expr, Context, Definition, Evaluation, Failure, LoadError, LoadErrors, Member, Nest,
+    is_expr, Context, Definition, Evaluation, Failure, Host, LoadError, LoadErrors, Member, Nest,
     Resolve, SourceSpan, MAX_ERRORS,
 };
 use crate::expr::{to_text, Node};
@@ -119,7 +119,8 @@ impl Document {
             }
             _ => Form::Canonical,
         };
-        let loaded = Definition::load_any(parsed, &mut Nest::new(resolver));
+        let host = Host::new(resolver);
+        let loaded = Definition::load_any(parsed, &mut Nest::new(&host));
         let (definition, canonical, document) =
             loaded.map_err(|f| f.errors.map(Diagnostic::load))?;
         Ok(Self {

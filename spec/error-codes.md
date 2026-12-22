@@ -112,6 +112,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitString` | evaluation | string length |
 | `limitListBytes` | evaluation | aggregate list bytes |
 | `limitRecords` | evaluation | emitted records |
+| `limitValueBytes` | evaluation | bytes of the values of shared children |
 | `limitOutput` | evaluation | baked output per instance |
 
 ### Value resolution

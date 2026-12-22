@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::eval::{Failure, Trace};
 use super::{
     slot::{Form, SlotValue},
-    step4, token, Definition, Resolve,
+    step4, token, Definition, Host, Resolve,
 };
 use crate::carrier::{pinned, Composed, Composition, NodeError, NodeFailure, CATALOG, REF, ROW};
 use crate::definition::Evaluation;
@@ -43,7 +43,8 @@ impl Definition {
         profile: &[String],
         resolver: &dyn Resolve,
     ) -> Result<Evaluation, NodeFailure> {
-        self.evaluate_node_traced(composition, profile, resolver, &mut Trace::default())
+        let host = Host::new(resolver);
+        self.evaluate_node_traced(composition, profile, &host, &mut Trace::default())
     }
 
     /// As [`Definition::evaluate_node`], filling `trace`.
@@ -51,14 +52,14 @@ impl Definition {
         &self,
         composition: &Composition<'_>,
         profile: &[String],
-        resolver: &dyn Resolve,
+        host: &Host<'_>,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, NodeFailure> {
         let pin = composition.pin().map_err(NodeFailure::NotEvaluable)?;
         if pin != self.pin {
             return Err(NodeFailure::OtherDefinition(pin.to_string()));
         }
-        let Resolved { values, own } = Resolver::new(self, composition).resolve(resolver)?;
+        let Resolved { values, own } = Resolver::new(self, composition).resolve(host)?;
         let slot_location = |id: &str| {
             let attr = format!("ifcxparam::slot::{}::{id}", self.key);
             let holder = if composition.occurrence.own.contains_key(attr.as_str()) {
@@ -79,7 +80,7 @@ impl Definition {
             None,
             profile,
             &super::Context::default(),
-            resolver,
+            host,
             trace,
         )
         .map_err(|f| match f {
@@ -180,7 +181,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
     }
 
     /// The carrier checks, then the resolution table.
-    fn resolve(mut self, resolver: &dyn Resolve) -> Result<Resolved, NodeFailure> {
+    fn resolve(mut self, host: &Host<'_>) -> Result<Resolved, NodeFailure> {
         let conflicts: Vec<(&str, &str)> = (self.occurrence.conflicts.iter())
             .filter(|(_, k)| self.resolved(k))
             .copied()
@@ -217,7 +218,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                 .collect();
             if !slots.is_empty() {
                 let (_, errors) =
-                    step4::walk(self.def, slots, resolver).map_err(NodeFailure::Evaluation)?;
+                    step4::walk(self.def, slots, host).map_err(NodeFailure::Evaluation)?;
                 for e in errors {
                     let key = format!("{}{}", self.slot_prefix, e.input);
                     let mut err = NodeError::validation(e.code, t.holder[key.as_str()], &key);

@@ -413,7 +413,7 @@ fn layout(kind: Kind) -> Layout {
         ),
         Kind::FileLimits => (
             &["cases"],
-            &["format", "description", "limits", "definitions"],
+            &["format", "description", "limits", "definitions", "packages"],
             |x, _, c| file_limits::run(x.file, c).unwrap_or_else(Outcome::Fail),
         ),
         Kind::Load => (
@@ -2539,7 +2539,8 @@ mod file_limits {
             return Err(format!("the file's limits are not {stated:?}"));
         }
         lower(&mut limits, get(case, "limits"))?;
-        let resolve = bundle_resolver(get(file, "definitions"));
+        let sources = ["definitions", "packages"].map(|list| bundle_resolver(get(file, list)));
+        let resolve = |pin: &str, digest: &str| sources.iter().find_map(|r| r(pin, digest));
         let mut definitions = BTreeMap::new();
         let mut given = Vec::new();
         for instance in items(get(case, "instances")) {
@@ -2575,6 +2576,7 @@ mod file_limits {
                 FileLimit::Vertices => "vertices",
                 FileLimit::Cost => "cost",
                 FileLimit::Lookup => "lookup",
+                FileLimit::ValueBytes => "values",
             };
             let path = stop.path.clone().unwrap_or_default();
             let stop = [("limit", limit.to_string()), ("path", path)];
@@ -2593,6 +2595,7 @@ mod file_limits {
                 "vertices" => &mut limits.vertices,
                 "cost" => &mut limits.cost,
                 "lookup" => &mut limits.lookup,
+                "values" => &mut limits.value_bytes,
                 _ => return Err(format!("no per-file limit {name:?}")),
             };
             *limit = match n {

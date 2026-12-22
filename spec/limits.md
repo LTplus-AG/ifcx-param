@@ -51,7 +51,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 
 | Limit | Code | Checked | Number | Counting rule |
 |---|---|---|---|---|
-| File bytes | `limitFileBytes` | intake | 536,870,912 bytes (512 MiB) | The bytes of the IFCX file as read, before any decoding. |
+| File bytes | `limitFileBytes` | intake | 500,000,000 bytes | The bytes of the IFCX file as read, before any decoding. Below the longest string of Node 22, 536,870,888 characters, so a tool there can decode a file within the limit to one string (provisional, Annex C item 16). |
 | Embedded document | `limitEmbedded` | intake | 4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file | The UTF-8 bytes of each document or supplied mesh a node embeds as a string ([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)), after JSON unescaping, counted before the string is allocated; the per-file number sums them. |
 | Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The points of each baked mesh or curve and each embedded supplied mesh, counted as `limitOutput` counts vertices. The per-file number sums them over all nodes. Triangles are bounded by the file and embedded-string byte limits. |
 | IFCX structure | `limitStructure` | intake | 1,000,000 entries; 10,000,000 attributes; depth 64 | Entries: the members of the file's `data` list. Attributes: the members of every entry's `attributes`, summed. Depth: the JSON nesting depth of the file as read, a scalar 0 and an array or object one more than its deepest element or member value. |
@@ -70,13 +70,14 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | `use` occurrences | `limitUseCount` | load; evaluation, step 4 | 4,096 | Uses of the root definition ([recurrence](#the-static-recurrence)). In step 4 also the nodes below the root, counted before each is added ([nodes](#nodes-in-step-4)) (nodes provisional, Annex C item 141). |
 | Ops in step 4 | `limitNodeOps` | evaluation, step 4 | 1,000,000 | NodeOps of the instance: the ops, inputs and values that the walks of step 4 go over, on every node, the root too, counted before a node is added ([nodes](#nodes-in-step-4)) (provisional, Annex C item 141). |
 | Slots by path | `limitSlotBytes` | load; evaluation, step 4 | 16,777,216 bytes (16 MiB) | SlotBytes of the root definition: the slots by path in its body key and in those of the shared children it places, each the bytes of its path and 77 more ([recurrence](#the-static-recurrence)) (provisional, Annex C item 141). |
-| Weighted cost | `limitCost` | load; evaluation, step 4 | 10,000,000 units | Cost of the root definition ([recurrence](#the-static-recurrence)); the op weights come with the kernel weights in M1a. |
+| Weighted cost | `limitCost` | load; evaluation, step 4 | 10,000,000 units | Cost of the root definition ([recurrence](#the-static-recurrence)), with the [op weights](#op-weights). |
 | Boolean nesting | `limitBooleanDepth` | load; evaluation, step 4 | 256 | Booleans of the root definition ([recurrence](#the-static-recurrence)) (provisional, Annex C item 127). |
-| String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an expression reads from an input or slot value or a `lookup` returns, in code points. `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
+| String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an expression reads from an input or slot value or a `lookup` returns, in code points. A material that an op or a binding reads counts by its node path or URI, wherever it comes from (provisional, Annex C item 145). `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
 | `lookup` units | `limitLookup` | evaluation | 10,000,000 units per instance | Each `lookup` the instance evaluates charges R × (K + L) before it scans: R rows in the table, K key columns, and L the code points of the string key values the call passes, summed. |
 | List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
 | List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
 | Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. A record a boolean holds counts too, each copy again, and so does the union a composed operand stands for ([Counting records](#counting-records)). |
+| Values of shared children | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | For each placement of a shared `use`: the RFC 8785 bytes of the `values` in the child's [`sourceHash`](hashes-records.md#sourcehash) preimage, defaults and nested slot values included. Charged after the bindings and value tests of the `use`, before the child is evaluated and before its values are written (provisional, Annex C item 144). |
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
 
 A table that breaks `limitTable` is split into several data packages
@@ -123,7 +124,7 @@ case that a per-file limit interrupts gives no result
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.
 
 Each use site of a shared child, reused or not, also charges the per-instance limits
-(`limitLookup`, `limitRecords`, `limitOutput`) at its use site, as if it were evaluated there, so
+(`limitLookup`, `limitRecords`, `limitValueBytes`, `limitOutput`) at its use site, as if it were evaluated there, so
 reuse never shows in a result (ruled 2026-12-18, maintainer). `limitListBytes` does the same, since
 all expanded uses draw from the same per-instance limits
 ([Evaluation order](evaluation.md#evaluation-order)).
@@ -132,7 +133,8 @@ The per-file rows count as follows:
 
 * **Instances evaluated**: one for each top-level instance when its evaluation starts, even if it
   turns out not evaluable, and one for each generated child at each use site that evaluates it,
-  reused or not, after the bindings and value tests of its `use` and before its own evaluation. A
+  reused or not, after the bindings and value tests of its `use` and the charge of `limitValueBytes`, and
+  before its own evaluation. A
   shared `use` that `emit: false` hides evaluates its child and counts it, though it places none
   (provisional, Annex C item 126). A flex case counts none, nor do the
   children it generates.
@@ -141,6 +143,9 @@ The per-file rows count as follows:
   slot candidates in effect, charged where [step 4](evaluation.md#canonical-order) charges
   `limitCost`: the whole Cost, also where it passes `limitCost`. It covers every `use`, so a generated child adds none of its own.
 * **`lookup` units**: each charge `limitLookup` counts, when it counts it.
+* **Values of shared children**: each charge `limitValueBytes` counts, when it counts it. One that passes
+  `limitValueBytes` charges the file one byte more than the instance had left, however long the values
+  are, so a tool can stop counting there (provisional, Annex C item 144).
 
 An instance's failure ends its charges. What a tool evaluates past it, such as the checks after a
 failed one, charges the file nothing, so it cannot make the instance pending
@@ -164,6 +169,7 @@ Four points are provisional, until the maintainer rules on them
 | Watchdog | Wall time per file | 120 s | evaluation stops (above) |
 | Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
 | Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
+| Per file | Values of shared children over all instances and flex cases (provisional, Annex C item 144) | 1,677,721,600 bytes | evaluation stops (above) |
 
 ### Counting records
 
@@ -230,9 +236,9 @@ its ops.
 
 | Op o | Uses(o) | Cost(o) |
 |---|---|---|
-| `use` with `ref` naming d′ | 1 + Uses(d′) | w(o) + N(o) + Cost(d′) |
+| `use` with `ref` naming d′ | 1 + Uses(d′) | w(o) + N(o) + E(d′) + Cost(d′) |
 | `use` with `slot`, at load | 0 | w(o) + N(o) |
-| `use` with `slot`, in step 4, candidate c | 1 + Uses(c) | w(o) + N(o) + Cost(c) |
+| `use` with `slot`, in step 4, candidate c | 1 + Uses(c) | w(o) + N(o) + E(c) + M(o) + Cost(c) |
 | `repeat` | `max` × Uses(`body`) | w(o) + N(o) + `max` × (N(`key`) + Cost(`body`)) |
 | `switch` | the greatest Uses(case) | w(o) + N(o) + the greatest Cost(case) |
 | `group` | Uses(`ops`) | w(o) + N(o) + Cost(`ops`) |
@@ -274,18 +280,16 @@ its ops.
   its ops.
 * In Cost, a string `lit` of n code points counts 1 + ⌊n / 64⌋ nodes, so string comparison and
   scanning work stays bounded; `limitAstNodes` still counts it as one. The divisor, like every number
-  here, is calibrated in M1a (L4).
+  here, is provisional (L4).
 * N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `repeat`'s `count`, a
   `switch`'s `on`, a `use`'s `values` and every other member that is not `body`, `ops`, `cases`,
   `profile` or a `repeat`'s `key`, which the `repeat` row counts per iteration. An operand an `of` names is
   counted where it is defined, not again.
-* w(o) is the weight of the op's kind. The weights are measured on real content with the kernel
-  bench and published with the kernel weights in M1a, provisional until v1.0
-  ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). Until then every op weighs 1
-  (provisional, 2026-12-11). Each measured weight is at least 1, so this never rejects a
-  definition the measured weights accept, and it bounds the work no record meters, such as
-  nested `repeat`s over ops that emit nothing. The `cost-*` vectors count with these weights and
-  change when the measured ones land.
+* w(o) is the [weight](#op-weights) of the op's kind.
+* E(d) is what each placement of d reads again, shared or not: its `inputs` and its `tables` that name a
+  `package`. M(o) is the entries in the `values` of the slot value in effect for the slot that o names,
+  those of a slot value nested in them not included. [Op weights](#op-weights) gives what each counts.
+  The root pays no E, as nothing places it (provisional, Annex C item 142).
 
 In step 4 every slot use, at any depth, counts as the step 4 row with the candidate its use site
 resolves by [value resolution](value-resolution.md#slots-and-nested-values): the instance's value, a
@@ -304,6 +308,10 @@ implementation may fuse the walks if it reports in this order. So the work is bo
 the ops they hold, not by paths. At load the documents bound both, each a node once; in step 4
 `limitUseCount` and `limitNodeOps` do.
 
+Example of E: a `repeat` with `max` 1,000 over a `use` of a definition with 200 inputs and no ops counts
+1 + 1 + 1,000 × (N(`key`) + 13 + 200): its own weight, its `count`, and for each iteration the key, the
+`use` and the inputs.
+
 Example of SlotBytes: 16 uses, `u00` to `u15`, of a definition with 16 uses, also `u00` to `u15`, of one
 that reads 64 slots, `s00` to `s63`, give 16,384 paths such as `u00/u00/s00`. Each takes 11 + 77 bytes,
 1,441,792 in all, whatever the `max` of a `repeat` around them.
@@ -312,6 +320,50 @@ Example of Booleans: a `union` of a `group` that holds a `union` of a block coun
 
 Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
 of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
+
+### Op weights
+
+One unit is 4,000 wasm instructions of the reference evaluator, about what one expression node costs
+that reads a length. The weight of an op is what it costs to evaluate and bake in the cheapest form
+measured, without its expression nodes, which N(o) counts, rounded to a whole unit and at least 1. A `profile`
+carries the work of its outline and of the extruded mesh, so `extrude` weighs 1 itself and `revolve` what a turn of
+90 deg adds. The numbers come from [the op bench](../rust/op-bench/README.md)
+([research note 13](../docs/research/13-op-cost-weights.md)) and are provisional until v1.0
+([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). The weights of `difference` and
+`union` are placeholders until a kernel can be measured.
+
+The weights leave out what grows with the points of one mesh: a wider turn, more points of a `polygon`, a
+larger supplied mesh. `limitOutput` bounds that work.
+
+| Op | w(o) |
+|---|---|
+| `group` | 1 |
+| `switch` | 1 |
+| `repeat` | 1 |
+| `use` | 13 |
+| `block` | 49 |
+| `extrude` | 1 |
+| `revolve` | 309 |
+| `mesh` | 69 |
+| `difference` | 1 |
+| `union` | 1 |
+| `rectangle` | 68 |
+| `rectangleHollow` | 141 |
+| `circle` | 334 |
+| `circleHollow` | 645 |
+| `polygon` | 55 |
+
+What a placement reads again, E(d) and M(o), counts:
+
+| Entry | Units |
+|---|---|
+| an input | 1 |
+| a table that names a `package` | 11 |
+| a member of a slot value | 3 |
+
+How long an id, a `default` or a value is does not count. Only a shared placement writes and hashes them,
+and `limitValueBytes` bounds that. An evaluator reads the values of a slot value once, not again for each use
+of the slot.
 
 ### Nodes in step 4
 
@@ -405,7 +457,10 @@ document and evaluating every expression case: a case of a limit those tools enf
 outcome, and any other case must pass there, which shows it breaks none of the rules those tools
 check. Document cases are load vectors; the example tools do not evaluate them. An `ok` case is not
 checked against the limits those tools do not enforce, `limitCost` among them; the `cost-*` cases
-recount by the recurrence with the provisional weights above.
+recount by the recurrence with the [op weights](#op-weights) and change with them. Each holds the op it
+names next to two nested repeats that make up the rest, so a weight that is one off moves its outcome.
+`cost-placed` and `cost-placed-shared` hold a `use` of a definition with two inputs and a `use` in a
+`repeat` of `max` 0, which each placement pays for.
 
 The file holds `format`, `description`, `limits` (each tested code to its number, and
 `limitTable.cells` to the second number of `limitTable`) and `cases`. A case has an
@@ -454,14 +509,15 @@ differ in length so that the bytes meet the limit.
 `slot-bytes-shared` reaches it by two shared children with half the paths each, and
 `slot-bytes-identifiers` has as many bytes for `Body` as for `Clearance`, of which the greater count.
 
-The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords` and
+The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords`, `limitValueBytes` and
 `limitOutput`, which trip while an instance evaluates or bakes, of `limitUseDepth`,
 `limitUseCount`, `limitNodeOps`, `limitSlotBytes` and `limitCost` in step 4, and of `limitString` on a
-string read from a slot value.
+string read from a slot value and on a material.
 No boundary vectors exist yet for:
 
 * the intake limits, which need a vector format for IFCX files, and some of whose cases are files of
   hundreds of megabytes; they follow in M1a;
+* `limitJsonDepth` on an embedded supplied mesh, which unit tests of the crate cover;
 * `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:
@@ -477,9 +533,10 @@ node tools/limits.mjs --write   # regenerates vectors/limits.json
 [per-file limits](#watchdogs-and-per-file-limits) and of the per-instance limits that need an
 instance to trip, in strict JSON with one definition and one case
 per line. The file holds `format`, `description`, `limits` (each per-file limit's number in the
-table: `instances`, `vertices`, `cost` and `lookup`), `definitions`, a map from `<id>@<version>` to
-source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in the
-[vectors](#vectors) above. A case has:
+table: `instances`, `vertices`, `cost`, `lookup` and `values`), `definitions`, a map from `<id>@<version>` to
+source definitions, `packages`, the same for the data packages their tables pin, and `cases`. The digest
+of a package is its own; every other is `sha256-` and 64 zeros, as in the [vectors](#vectors) above. A
+case has:
 
 * `id`;
 * `limits`, optional: the per-file limits it lowers, the others keeping their number;
@@ -499,15 +556,26 @@ counts each case again: it walks the ops with the example tools' evaluator and t
 its total and one past it.
 
 The `*-at-instance-limit` and `*-past-instance-limit` cases hold one instance at a per-instance limit
-and one past it by the least a charge can add, which fails alone: the instance after it evaluates.
-They are:
+and one past it by the least a charge can add. In every case past the limit but that of
+`shared-lookup`, which has one instance, the instance after it evaluates. They are:
 
 * `list-bytes`, `records`, `vertices` and `bytes`: `limitListBytes`, `limitRecords` and the two
   numbers of `limitOutput`. The least is a list of one element (8 bytes), a record, a vertex and a
   byte;
+* `values-string`, `values-material` and `values-slot`: `limitValueBytes` over 2,048 placements of a shared
+  child that takes one value of that type, nearly all of it characters of two bytes. Past the limit the
+  value of the last placement is one byte longer;
+* `values-at-limit` and `values-past-limit`: the per-file limit on those bytes, lowered.
+  `values-instance-limit-alone` and `values-both-limits`: an instance far past `limitValueBytes`, which
+  charges the file one byte more than it had left;
 * `held-records`: `limitRecords` on records that booleans hold as operands and none draws;
 * `slot-use-depth`, `slot-use-count` and `slot-cost`: `limitUseDepth`, `limitUseCount` and
   `limitCost` in step 4. The candidate in the slot loads on its own, and its use passes the limit;
+* `slot-cost-members`: the same for a candidate with two inputs, which the slot value sets. The `use`
+  pays for each input and each member, and the candidate past the limit costs one unit more;
+* `slot-cost-mixed`: the same for a candidate that also has an inline table, a table that pins a data
+  package and a `cutOut` envelope. The `use` pays for the package and not for the inline table, and the
+  `cutOut` counts as its `extrude` and `circle`;
 * `slot-nodes`: `limitUseCount` in step 4 by the nodes, not by the uses expanded;
 * `slot-nodes-shared`: the same number of nodes, nearly all below one definition that the root and two
   candidates use by `ref`. An evaluator that tells its nodes apart by who uses them counts three times
@@ -516,10 +584,13 @@ They are:
 * `slot-bytes` and `slot-bytes-shared`: `limitSlotBytes` in step 4, in the second case in two shared
   children. The slot values nested in the instance's own give nearly all of it, and the one past the
   limit has an id one character longer;
-* `slot-key-at-64` and `slot-key-past-64`, which are no boundary of a limit: `limitUseDepth` in step 4
-  of an instance that gives 64 slot values, which names its slot key, and of one that gives 65,
-  one more nested in the last, which names none ([Diagnostics](evaluation.md#diagnostics));
+* `slot-key-at-bound` and `slot-key-past-bound`, which are no boundary of a limit: `limitUseDepth` in
+  step 4 of an instance that gives 80 slot values, one of them nested. Over 12,500 ops the charge names its
+  slot key, and over 12,501 it names none ([Diagnostics](evaluation.md#diagnostics));
 * `slot-string`: `limitString` on a string read from a slot value, one character longer;
+* `material-path`, `material-default` and `slot-material`: `limitString` on the material a block reads: a
+  node path the instance gives, the default URI of a definition that a `use` places, and a node path in a
+  slot value;
 * `shared-lookup`, `shared-list-bytes` and `shared-records`: the count spread over two placements of
   a shared child that read the same. In the last two the parent makes the last charge. An evaluator
   that reuses the second placement and does not charge it misses the limit, and the check of the

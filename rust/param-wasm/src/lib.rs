@@ -64,7 +64,12 @@ impl Resolve for Documents {
     }
 
     fn exhausted(&self) -> bool {
-        LIVE.allocated() > self.2.get()
+        let past = LIVE.allocated() > self.2.get();
+        if past {
+            // Stopped work is dropped and leaves room again, so nothing fits until the next call.
+            self.2.set(0);
+        }
+        past
     }
 }
 

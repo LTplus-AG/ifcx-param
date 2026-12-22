@@ -12,7 +12,7 @@ use std::fmt;
 
 use super::eval::Trace;
 use super::slot::Form;
-use super::{Bake, BakeError, Context, Definition, Evaluation, Failure, Resolve};
+use super::{Bake, BakeError, Context, Definition, Evaluation, Failure, Host, Resolve};
 use crate::carrier::{Composition, NodeFailure};
 use crate::document::{Document, Flex};
 use crate::jcs::Value;
@@ -30,6 +30,9 @@ pub struct FileLimits {
     pub cost: u64,
     /// `lookup` units, as `limitLookup` counts them, over all instances and flex cases.
     pub lookup: u64,
+    /// Bytes of the values of shared children, as `limitValueBytes` counts them, over all instances
+    /// and flex cases.
+    pub value_bytes: u64,
 }
 
 impl Default for FileLimits {
@@ -39,6 +42,7 @@ impl Default for FileLimits {
             vertices: 50_000_000,
             cost: 1_000_000_000,
             lookup: 1_000_000_000,
+            value_bytes: 1_677_721_600,
         }
     }
 }
@@ -55,6 +59,8 @@ pub enum FileLimit {
     Cost,
     /// [`FileLimits::lookup`].
     Lookup,
+    /// [`FileLimits::value_bytes`].
+    ValueBytes,
 }
 
 /// The diagnostic of a file whose evaluation stopped.
@@ -74,6 +80,7 @@ impl fmt::Display for FileStop {
             FileLimit::Vertices => "vertices baked",
             FileLimit::Cost => "weighted cost",
             FileLimit::Lookup => "lookup units",
+            FileLimit::ValueBytes => "bytes of values of shared children",
         };
         write!(f, "evaluation stopped at the per-file limit on {what}, at ")?;
         match &self.path {
@@ -88,7 +95,7 @@ impl fmt::Display for FileStop {
 #[derive(Debug)]
 pub(crate) struct FileMeter {
     /// By `FileLimit as usize`.
-    left: [Cell<u64>; 4],
+    left: [Cell<u64>; 5],
     exceeded: Cell<Option<FileLimit>>,
 }
 
@@ -187,10 +194,11 @@ impl FileRun {
             vertices,
             cost,
             lookup,
+            value_bytes,
         } = limits;
         Self {
             meter: FileMeter {
-                left: [instances, vertices, cost, lookup].map(Cell::new),
+                left: [instances, vertices, cost, lookup, value_bytes].map(Cell::new),
                 exceeded: Cell::new(None),
             },
             stopped: None,
@@ -222,8 +230,8 @@ impl FileRun {
         })
     }
 
-    /// As [`Document::flex_with`], the case's weighted cost and `lookup` units charged to the
-    /// file. `None` when a per-file limit interrupts the case or stopped the run before it.
+    /// As [`Document::flex_with`], the case's weighted cost, `lookup` units and value bytes charged
+    /// to the file. `None` when a per-file limit interrupts the case or stopped the run before it.
     pub fn flex(
         &mut self,
         document: &Document,
@@ -297,13 +305,12 @@ impl FileRun {
             file,
             ..Trace::default()
         };
+        let host = Host::new(resolver);
         let definition = instance.definition;
         let evaluation = match instance.given {
-            Given::Node(node) => {
-                definition.evaluate_node_traced(node, profile, resolver, &mut trace)
-            }
+            Given::Node(node) => definition.evaluate_node_traced(node, profile, &host, &mut trace),
             Given::Values(values, context) => definition
-                .run(values, None, profile, context, resolver, &mut trace)
+                .run(values, None, profile, context, &host, &mut trace)
                 .map_err(NodeFailure::Evaluation),
         }
         .map_err(InstanceFailure::Evaluation)?;

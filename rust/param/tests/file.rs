@@ -200,8 +200,14 @@ fn a_flex_case_charges_the_file() {
         evaluate(&mut run, &[(&pair, "{}")]),
         [Err(InstanceFailure::Stopped)]
     );
-    // `pair` costs 22: 2 × (1 + 0 + 10).
-    let mut run = limits(|l| l.cost = 43);
+    // Each child of `pair` has the values `{}`, 2 bytes.
+    let mut run = limits(|l| l.value_bytes = 7);
+    assert_eq!(flex(&mut run, &pair), Some(true));
+    assert_eq!(flex(&mut run, &pair), None);
+    let stop = run.stopped().expect("stopped");
+    assert_eq!((stop.limit, &stop.path), (FileLimit::ValueBytes, &None));
+    // `pair` costs 142: 2 × (13 + 58), a `use` weighs 13.
+    let mut run = limits(|l| l.cost = 283);
     assert_eq!(flex(&mut run, &pair), Some(true));
     assert_eq!(flex(&mut run, &pair), None);
 }
@@ -238,8 +244,8 @@ fn a_failed_instance_keeps_its_charges() {
         evaluate(&mut run, &[(&bad, "{}"), (&bad, "{}")]),
         [failed(), Err(InstanceFailure::Stopped)]
     );
-    // `good` costs 10.
-    let mut run = limits(|l| (l.instances, l.cost) = (2, 10));
+    // `good` costs 58: a `block` weighs 49 and has 9 nodes.
+    let mut run = limits(|l| (l.instances, l.cost) = (2, 58));
     let three = [(&good, r#"{"x": 1}"#), (&good, "{}"), (&good, "{}")];
     let results = evaluate(&mut run, &three);
     assert!(matches!(
@@ -587,4 +593,70 @@ fn a_deep_descriptor_differs_on_a_small_stack() {
         assert_eq!(found.len(), 2);
         assert!(found.iter().all(|(_, i)| *i == SchemaIssue::Differs));
     });
+}
+
+/// Cost(d) of `document`, by the least per-file `cost` its evaluation passes.
+fn cost(document: &Document, resolver: &dyn Resolve) -> u64 {
+    let passes = |cost| {
+        let mut run = limits(|l| l.cost = cost);
+        let flexed = run.flex(document, &BTreeMap::new(), &[], resolver);
+        flexed.is_some()
+    };
+    let (mut low, mut high) = (0, 1 << 24);
+    while low < high {
+        let mid = (low + high) / 2;
+        match passes(mid) {
+            true => high = mid,
+            false => low = mid + 1,
+        }
+    }
+    low
+}
+
+/// Each placed `use`, shared or not, pays for the inputs and the packages of its definition
+/// (`spec/limits.md`, The static recurrence): 3 inputs and a package for the elbow, and nothing for
+/// two uses that no iteration reaches.
+#[test]
+fn a_placement_pays_for_what_it_reads_again() {
+    let elbow = include_str!("../../../docs/examples/pipe-elbow.json");
+    let using = |id: &str, name: &str, shared: bool| {
+        format!(
+            r#"{{"op": "use", "id": "{id}", "shared": {shared}, "ref": {{"definition": "{name}@1.0.0", "digest": "{ZEROS}"}}}}"#
+        )
+    };
+    let elbows = ["a", "b"].map(|id| using(id, "example.org/pipe/copper-elbow", false));
+    let idle = format!(
+        r#"{{"op": "repeat", "id": "r", "index": "i", "count": 0, "max": 0, "key": "= format(i, \"0\")", "keyKind": "ordinal", "body": [{}]}}"#,
+        elbows.join(", ")
+    );
+    let twice = definition("twice", "", &idle);
+    let resolver = |pin: &str, _: &str| match pin {
+        "example.org/pipe/copper-elbow@1.0.0" => Some(elbow.to_string()),
+        "example.org/pipe/copper-elbow-dims@1.0.0" => {
+            Some(include_str!("../../../docs/examples/pipe-elbow-dims.json").to_string())
+        }
+        "example.org/test/twice@1.0.0" => Some(twice.clone()),
+        _ => None,
+    };
+    let cost = |text: &str| {
+        let document = Document::load_with(text, &resolver).expect("loads");
+        cost(&document, &resolver)
+    };
+    // An input counts 1 and a data package 11.
+    for (name, text, entries) in [
+        ("example.org/pipe/copper-elbow", elbow, 3 + 11),
+        ("example.org/test/twice", twice.as_str(), 0),
+    ] {
+        let below = cost(text);
+        for shared in [false, true] {
+            let root = |n: usize| {
+                let uses: Vec<String> = (0..n)
+                    .map(|i| using(&format!("u{i}"), name, shared))
+                    .collect();
+                cost(&definition("root", "", &uses.join(", ")))
+            };
+            // 13 is the weight of a `use`.
+            assert_eq!(root(3) - root(1), 2 * (13 + entries + below), "{name}");
+        }
+    }
 }

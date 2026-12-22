@@ -170,10 +170,11 @@ fn a_type_nodes_pin_resolves_to_its_package() {
     assert_eq!(errors(pin, &own, &held), ["load /columns/none"]);
 }
 
-/// A host that runs out after some asks.
+/// A host that runs out after some asks: for good, or `once`, with room again at the next ask.
 struct Limited {
     text: String,
     left: Cell<usize>,
+    once: bool,
 }
 
 impl Resolve for Limited {
@@ -183,7 +184,11 @@ impl Resolve for Limited {
 
     fn exhausted(&self) -> bool {
         let left = self.left.get();
-        self.left.set(left.saturating_sub(1));
+        let next = match (left, self.once) {
+            (0, true) => usize::MAX,
+            _ => left.saturating_sub(1),
+        };
+        self.left.set(next);
         left == 0
     }
 }
@@ -195,25 +200,28 @@ fn a_watchdog_leaves_a_catalog_pending() {
     let shelf = shelf();
     let text = package(COLUMNS, ROWS);
     let own = digest(text.as_bytes());
-    let mut asks = 0;
-    loop {
-        let host = Limited {
-            text: text.clone(),
-            left: Cell::new(asks),
-        };
-        match shelf.catalog("example.org/shelves/a@1.0.0", &own, &host) {
-            Ok(_) => break,
-            Err(errors) => {
-                assert!(
-                    matches!(&errors[..], [LoadError::Pending { .. }]),
-                    "after {asks}: {errors:?}"
-                );
+    for once in [false, true] {
+        let mut asks = 0;
+        loop {
+            let host = Limited {
+                text: text.clone(),
+                left: Cell::new(asks),
+                once,
+            };
+            match shelf.catalog("example.org/shelves/a@1.0.0", &own, &host) {
+                Ok(_) => break,
+                Err(errors) => {
+                    assert!(
+                        matches!(&errors[..], [LoadError::Pending { .. }]),
+                        "after {asks}: {errors:?}"
+                    );
+                }
             }
+            asks += 1;
         }
-        asks += 1;
+        // Once before the package, and at each of its four rows in both steps.
+        assert_eq!(asks, 9);
     }
-    // Once before the package, and at each of its four rows in both steps.
-    assert_eq!(asks, 9);
 }
 
 /// `lookup` reads the `lookup` columns of an inline table that also holds rows a writer expands;
@@ -459,20 +467,23 @@ fn the_errors_of_many_tables_are_all_counted() {
 fn a_watchdog_leaves_pinned_tables_pending() {
     let package = sizes(r#"{"a": {"k": 1}, "b": {"k": 2}}"#);
     let root = rack("1.0.0", FINISH, &pins(&package, 3), &[]);
-    let mut asks = 0;
-    loop {
-        let host = Limited {
-            text: package.clone(),
-            left: Cell::new(asks),
-        };
-        match Document::load_with(&root, &host) {
-            Ok(_) => break,
-            Err(errors) => assert!(
-                errors.len() == 1 && errors[0].pending,
-                "after {asks}: {errors:?}"
-            ),
+    for once in [false, true] {
+        let mut asks = 0;
+        loop {
+            let host = Limited {
+                text: package.clone(),
+                left: Cell::new(asks),
+                once,
+            };
+            match Document::load_with(&root, &host) {
+                Ok(_) => break,
+                Err(errors) => assert!(
+                    errors.len() == 1 && errors[0].pending,
+                    "after {asks}: {errors:?}"
+                ),
+            }
+            asks += 1;
         }
-        asks += 1;
+        assert!(asks > 5, "{asks}");
     }
-    assert!(asks > 5, "{asks}");
 }

@@ -177,7 +177,10 @@ mod tests {
     #[test]
     fn intake_limits() {
         let mut m = Meshes::new();
-        let deep = format!("{}{}", "[".repeat(601), "]".repeat(601));
+        let nested = |n| format!("{}{}", "[".repeat(n), "]".repeat(n));
+        // At the limit it is read, and unresolved since it is no mesh.
+        assert_eq!(m.insert("d", &nested(600)), Ok(()));
+        let deep = nested(601);
         assert_eq!(m.insert("d", &deep), Err("limitJsonDepth"));
         assert_eq!(
             m.insert("d", &" ".repeat(MAX_BYTES + 1)),

@@ -12,7 +12,7 @@
 
 use super::*;
 use crate::carrier::{Composition, CompositionError, Node, NodeError, NodeFailure};
-use crate::definition::{Failure, Resolve, Trace};
+use crate::definition::{Failure, Host, Resolve, Trace};
 use crate::document::{checks_json, Diagnostic, Document};
 use crate::schema::pattern::decimal;
 
@@ -171,7 +171,7 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
             Ok(doc) => doc.definition().evaluate_node_traced(
                 &composition,
                 &["Body".to_string()],
-                &Bundle::of(file)?,
+                &Host::new(&Bundle::of(file)?),
                 &mut trace,
             ),
             Err(outcome) => return Ok(outcome),

@@ -163,9 +163,9 @@ const seeds = (b) => [
     { derived: { a: derived('string', '= "ABABABABABABABAB"'), ...Object.fromEntries('bcd'.split('').map((id, i) => [id, derived('string', `= concat(${Array(8).fill('abc'[i]).join(', ')})`)])), code: derived('string', '= d') }, ...value('= code') },
     { derived: { code: derived('string', '= "ABABABABABABABAB"') } }],
   ['limitRecords', undefined, 'A grid of 10 by 10 pegs, 20 mm apart, each a 10 mm cube.',
-    { inputs: { n: integer(400) }, ...counted }, { inputs: { n: integer(10) } }, [{ n: 3 }]],
-  ['limitOutput', undefined, 'A grid of 10 by 10 round pins, 20 mm apart, each 10 mm in diameter and 10 mm high.',
-    { inputs: { n: integer(300) }, ...grid(500, '= n', pin) }, { inputs: { n: integer(10) } }, [{ n: 3 }]],
+    { inputs: { n: integer(320) }, ...counted }, { inputs: { n: integer(10) } }, [{ n: 3 }]],
+  ['limitOutput', undefined, 'A grid of 10 by 10 upright rings, 20 mm apart, each bent from 2 mm round bar and 10 mm across.',
+    { inputs: { n: integer(50) }, ...grid(50, '= n', ring) }, { inputs: { n: integer(10) } }, [{ n: 3 }]],
   ['undeclaredKey', 'widht', 'A panel 400 mm to 900 mm wide. Its flex case tests a width of 700 mm.',
     { inputs: { width: length(600, { range: [mm(400), mm(900)] }) }, flex: [pass({ widht: mm(700) })] }, { flex: [pass({ width: mm(700) })] }],
   ['valueType', 'width', 'A panel 400 mm to 900 mm wide. Its flex case tests a width of 700 mm.',
@@ -202,11 +202,12 @@ function plinth(members) {
   );
 }
 const peg = block(['= i * 20 mm', '= i * 20 mm + 10 mm'], ['= j * 20 mm', '= j * 20 mm + 10 mm'], ['= 0 mm', '= 10 mm'], { id: 'peg' });
-const pin = extrude({ op: 'circle', radius: '= 5 mm', origin: ['= i * 20 mm', '= j * 20 mm'] }, '= 10 mm', { id: 'pin' });
+const ring = { op: 'revolve', id: 'ring', angle: '= 360 deg', profile: { op: 'circle', radius: '= 1 mm', origin: ['= 4 mm', '= 0 mm'] }, at: { origin: ['= i * 20 mm', '= j * 20 mm', '= 0 mm'] } };
 function grid(max, count = '= 10', solid = peg) {
   return body({ id: 'rows', op: 'repeat', count, max, index: 'i', body: { id: 'row', op: 'repeat', count, max, index: 'j', body: solid } });
 }
-const counted = grid(500, '= n');
+// Within limitCost whatever n is: 320 × 320 pegs weigh about 7.2 million units.
+const counted = grid(320, '= n');
 function collar(pin) {
   return {
     inputs: { dn: integer(20) }, tables: { dims: { package: 'example.org/eval/pipe-dims@1.0.0', ...pin } },
@@ -223,7 +224,7 @@ export const UNSEEDED = {
     'catalogFamily', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'slotCycle', 'sharedOperand', 'meshDifference', 'slotClass', 'slotRequires', 'slotBound', 'childValue', 'schemaDiffers',
   ],
   'needs a kernel, which this evaluator does not hold': ['kernelBoolean'],
-  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth'],
+  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitValueBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth'],
   'no failure of the document': ['unsupported', 'stale', 'checkFailed'],
 };
 

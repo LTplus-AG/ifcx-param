@@ -7,11 +7,12 @@
 //! value against the candidate it names (`spec/value-resolution.md`, Slots and nested values).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use super::nest::Pin;
+use super::nest::{Host, Pin};
 use super::{Definition, Member};
-use crate::expr::{input_literal, ErrorCode, Scope, Type, Val};
-use crate::jcs::{canonical_string, Value};
+use crate::expr::{input_literal, ErrorCode, Inputs, Scope, Type, Val};
+use crate::jcs::{canonical_string, write_string, write_value, Length, Sink, Value};
 use crate::schema::pattern;
 
 /// A slot input's type, `{"slot": {class, requires: {inputs?, ports?}}}`.
@@ -95,7 +96,61 @@ pub(super) struct SlotValue {
     pub(super) form: Form,
 }
 
+/// The `values` of a slot value as the inputs of its candidate, read once for every use that places
+/// it, however long they are.
+#[derive(Debug)]
+pub(super) struct Read {
+    pub(super) inputs: Inputs,
+    /// Each material, in the form it is written in.
+    pub(super) materials: Vec<(String, Arc<Value>)>,
+    /// The `sourceHash` form of each other value that is no slot value.
+    pub(super) stored: BTreeMap<String, Value>,
+    /// Each input whose value test fails, with its code.
+    pub(super) failed: Vec<(String, &'static str)>,
+    /// A watchdog stopped the read, so members are missing and the instance is pending. Kept here,
+    /// since a caller that watches memory may have room again once the read has ended.
+    pub(super) cut: bool,
+}
+
 impl SlotValue {
+    /// Its `values`, which its carrier checks passed, as the inputs of `candidate`. Asks `host` before
+    /// each member, and is [`Read::cut`] where that stops it.
+    pub(super) fn read(&self, candidate: &Definition, host: Option<&Host<'_>>) -> Read {
+        let mut inputs = Vec::new();
+        let (mut materials, mut stored, mut failed) = (Vec::new(), BTreeMap::new(), Vec::new());
+        let mut cut = false;
+        for (id, member) in &self.values {
+            if host.is_some_and(Host::exhausted) {
+                cut = true;
+                break;
+            }
+            let Some(declared) = candidate.inputs.get(id) else {
+                continue;
+            };
+            let Ok(v) = read(member, &declared.ty, self.form, &candidate.enums) else {
+                continue;
+            };
+            if let Some(code) = declared.test.as_ref().and_then(|t| t.test_val(&v)) {
+                failed.push((id.clone(), code));
+            }
+            match declared.ty {
+                Type::Slot => {}
+                Type::Material => materials.push((id.clone(), Arc::new(member.clone()))),
+                _ => {
+                    stored.insert(id.clone(), super::eval::json(&v));
+                }
+            }
+            inputs.push((id.clone(), v));
+        }
+        Read {
+            inputs: inputs.into_iter().collect(),
+            materials,
+            stored,
+            failed,
+            cut,
+        }
+    }
+
     /// The slot value `v` holds, its `values` in `form`, or None when it is not one.
     pub(super) fn parse(v: &Value, form: Form) -> Option<Self> {
         let Value::Object(m) = v else { return None };
@@ -136,28 +191,53 @@ impl SlotValue {
         Some(Value::Array(key))
     }
 
-    /// The `sourceHash` form with `values` stored as `candidate` declares its inputs, so a slot
+    /// The `sourceHash` form with `values` stored as the candidate declares its inputs, so a slot
     /// `default`'s typed literals take their stored form, SI for a quantity, as a value given
     /// is stored (`spec/hashes-records.md`, sourceHash `values`). A slot `default` holds no
-    /// nested slot value, so its members are scalars.
-    pub(super) fn source_form_of(&self, candidate: &Definition) -> Value {
+    /// nested slot value, so its members are scalars. `read` gives what [`Self::read`] does, which
+    /// only a `default` needs.
+    pub(super) fn source_form_of<'r>(&self, read: impl FnOnce() -> &'r Read) -> Value {
         let mut out = self.source_form();
         if let (Form::Literal, Value::Object(m)) = (self.form, &mut out) {
+            let read = read();
             let stored = self
                 .values
                 .iter()
-                .map(|(id, v)| {
-                    let read = candidate
-                        .inputs
-                        .get(id)
-                        .and_then(|i| read(v, &i.ty, self.form, &candidate.enums).ok());
-                    let v = read.map_or_else(|| v.clone(), |v| super::eval::json(&v));
-                    (id.clone(), v)
-                })
+                .map(|(id, v)| (id.clone(), read.stored.get(id).unwrap_or(v).clone()))
                 .collect();
             m.insert("values".into(), Value::Object(stored));
         }
         out
+    }
+
+    /// Counts in `out` the RFC 8785 bytes of what [`Self::source_form_of`] gives, without building
+    /// it. The members come in another order there, which takes as many bytes.
+    pub(super) fn count_source_form<'r>(&self, read: impl FnOnce() -> &'r Read, out: &mut Length) {
+        let literals = (self.form == Form::Literal).then(|| &read().stored);
+        let mut todo = vec![(&*self.pin.0, Some(&self.values))];
+        while let Some((pin, values)) = todo.pop() {
+            out.push_str("{\"definition\":");
+            write_string(out, id_of(pin));
+            out.push_str(",\"values\":{");
+            for (i, (id, v)) in values.into_iter().flatten().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_string(out, id);
+                out.push(':');
+                // A value that has no canonical form fails where the preimage is hashed.
+                match (literals, nested_value(v)) {
+                    (Some(stored), _) => {
+                        let _ = write_value(out, stored.get(id).unwrap_or(v));
+                    }
+                    (None, Some(nested)) => todo.push(nested),
+                    (None, None) => {
+                        let _ = write_value(out, v);
+                    }
+                }
+            }
+            out.push_str("}}");
+        }
     }
 
     /// The `sourceHash` form (`spec/hashes-records.md`, sourceHash `values`): the candidate's
@@ -166,9 +246,8 @@ impl SlotValue {
     /// can nest as deep as the document.
     pub(super) fn source_form(&self) -> Value {
         let top = |pin: &str, values: Option<&BTreeMap<String, Value>>| {
-            let id = pin.rsplit_once('@').map_or(pin, |(id, _)| id);
             Value::Object(BTreeMap::from([
-                ("definition".to_string(), Value::String(id.into())),
+                ("definition".to_string(), Value::String(id_of(pin).into())),
                 (
                     "values".to_string(),
                     Value::Object(values.cloned().unwrap_or_default()),
@@ -183,25 +262,35 @@ impl SlotValue {
                 continue;
             };
             for member in values.values_mut() {
-                let reduced = match &*member {
-                    Value::Object(m) if m.contains_key("digest") => match m.get("definition") {
-                        Some(Value::String(pin)) => {
-                            let values = match m.get("values") {
-                                Some(Value::Object(values)) => Some(values),
-                                _ => None,
-                            };
-                            top(pin, values)
-                        }
-                        _ => continue,
-                    },
-                    _ => continue,
+                let Some((pin, values)) = nested_value(member) else {
+                    continue;
                 };
-                *member = reduced;
+                *member = top(pin, values);
                 todo.push(member);
             }
         }
         out
     }
+}
+
+/// The id of `<id>@<version>`.
+fn id_of(pin: &str) -> &str {
+    pin.rsplit_once('@').map_or(pin, |(id, _)| id)
+}
+
+/// The pin and the `values` of the slot value that a member of another holds.
+fn nested_value(member: &Value) -> Option<(&str, Option<&BTreeMap<String, Value>>)> {
+    let Value::Object(m) = member else {
+        return None;
+    };
+    let (true, Some(Value::String(pin))) = (m.contains_key("digest"), m.get("definition")) else {
+        return None;
+    };
+    let values = match m.get("values") {
+        Some(Value::Object(values)) => Some(values),
+        _ => None,
+    };
+    Some((pin, values))
 }
 
 /// A diagnostic code and its message.
@@ -297,6 +386,8 @@ pub(super) fn read(
     form: Form,
     enums: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<Val, Code> {
+    #[cfg(test)]
+    super::step4::tests::VALUES.with(|n| n.set(n.get() + 1));
     if *t == Type::Slot {
         return match form {
             // A slot `default` holds scalar literals only (`spec/hashes-records.md`).
@@ -318,10 +409,11 @@ pub(super) fn read(
         (Form::Stored, t, v) => super::eval::stored(v, t).ok_or(VALUE_TYPE),
         (Form::Literal, t, v) => {
             let mut scope = Scope::new();
-            if let Type::Enum(e) = t {
-                if let Some(ids) = enums.get(e) {
+            // Only the member it names, so that a read does not go over the whole enum.
+            if let (Type::Enum(e), Some(Value::String(m))) = (t, v.get_member("member")) {
+                if enums.get(e).is_some_and(|ids| ids.contains(m)) {
                     // Declared by the candidate's load, so it fits the grammar.
-                    let _ = scope.declare_enum(e, ids.iter().map(String::as_str));
+                    let _ = scope.declare_enum(e, [m.as_str()]);
                 }
             }
             match input_literal(v, t, &scope) {
@@ -441,5 +533,27 @@ mod tests {
             Some(VALUE_TYPE)
         );
         assert_eq!(facts.value(&v, &Type::Slot, Form::Stored), None);
+    }
+
+    /// A literal of the input's enum reads as the member it names, one the enum lacks is
+    /// `enumMember`, and one of another enum `valueType`, whether that one has the member or not.
+    #[test]
+    fn an_enum_literal_names_a_member_of_the_input_enum() {
+        let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<BTreeSet<_>>();
+        let enums = BTreeMap::from([
+            ("Hand".to_string(), ids(&["left", "right"])),
+            ("Side".to_string(), ids(&["back", "left"])),
+        ]);
+        let read = |name: &str, member: &str| {
+            let v = Value::Object(BTreeMap::from([
+                ("enum".to_string(), Value::String(name.into())),
+                ("member".to_string(), Value::String(member.into())),
+            ]));
+            super::read(&v, &Type::Enum("Hand".into()), Form::Literal, &enums)
+        };
+        assert_eq!(read("Hand", "right"), Ok(Val::Enum("right".into())));
+        assert_eq!(read("Hand", "back"), Err(ENUM_MEMBER));
+        assert_eq!(read("Side", "back"), Err(VALUE_TYPE));
+        assert_eq!(read("Side", "left"), Err(VALUE_TYPE));
     }
 }

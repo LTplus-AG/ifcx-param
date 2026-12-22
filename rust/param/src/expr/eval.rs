@@ -202,7 +202,20 @@ pub struct Values {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Defaults {
     inputs: Arc<BTreeMap<String, Slot>>,
+    /// Input values read before `inputs`: those a slot value sets.
+    set: Inputs,
     tables: Arc<BTreeMap<String, Arc<TableRows>>>,
+}
+
+/// Input values held once for every use site that reads them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Inputs(Arc<BTreeMap<String, Slot>>);
+
+impl FromIterator<(String, Val)> for Inputs {
+    fn from_iter<I: IntoIterator<Item = (String, Val)>>(values: I) -> Self {
+        let slot = |(name, v): (String, Val)| (name, Slot::Input(Some(v.normalised())));
+        Self(Arc::new(values.into_iter().map(slot).collect()))
+    }
 }
 
 impl Defaults {
@@ -214,6 +227,7 @@ impl Defaults {
             .collect();
         Self {
             inputs: Arc::new(slots),
+            set: Inputs::default(),
             tables: Arc::default(),
         }
     }
@@ -265,6 +279,12 @@ impl Values {
         }
     }
 
+    /// With the inputs that `set` holds, read before the defaults and after each input given.
+    pub(crate) fn with_set(mut self, set: &Inputs) -> Self {
+        self.defaults.set = set.clone();
+        self
+    }
+
     /// An input's resolved value: its stored value or else its default, in SI, or `None` when it
     /// is unset and has no default (`spec/value-resolution.md`, Unset and optional inputs). A
     /// material or slot input, which no expression reads but `isSet`, takes any value when set.
@@ -301,10 +321,11 @@ impl Values {
             .insert(name.to_string(), Arc::new(TableRows::new(table, rows)));
     }
 
-    /// A name's value: its own, or for an input it is not given, the shared default.
+    /// A name's value: its own, or for an input it is not given, the shared one or default.
     fn slot(&self, name: &str) -> Option<&Slot> {
         self.names
             .get(name)
+            .or_else(|| self.defaults.set.0.get(name))
             .or_else(|| self.defaults.inputs.get(name))
     }
 
@@ -1013,6 +1034,11 @@ fn over_cap(len: usize) -> EvalError {
         EvalErrorCode::LimitString,
         format!("a string of {len} code points, over the cap of {MAX_STRING}"),
     )
+}
+
+/// Whether `s` is longer than `limitString` allows, for a string that is read by no expression.
+pub(crate) fn past_string_cap(s: &str) -> bool {
+    chars_past(s, MAX_STRING).is_some()
 }
 
 fn capped_ref(s: &str) -> Result<(), EvalError> {
