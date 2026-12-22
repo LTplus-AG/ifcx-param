@@ -8,7 +8,7 @@ Rows needed only for hosted openings are in [Hosted openings](#hosted-openings-v
 
 **Checked at the start of M1d (2026-12-22).** Every row was read against the EXPRESS files and the
 documentation buildingSMART publishes for IFC4 ADD2 TC1 and IFC4.3 ADD2, and against the rules of
-its validation service (`ifc-gherkin-rules` at commit `981a2066`). The rows that were wrong
+its validation service ([validation pin](export-acceptance.md#validation-pin)). The rows that were wrong
 or open are corrected here and listed in [What the check changed](#what-the-check-changed). An
 exporter that follows this page wrote the [catalog example](examples/catalog-products.ifcx) in both
 schemas, and the service's schema, header and rule checks, run locally, gave no error. That file has

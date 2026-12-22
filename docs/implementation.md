@@ -416,7 +416,7 @@ the M0 exit criteria were run is in the [M0 exit record](milestones/m0-exit.md).
 M1b adds tables, packages, ports and the baked-only port validation contract. M1d confirms the
 draft [export mapping](export-ifc4.md), publishes an expected IFC4 export of the catalog example
 with its IDS, pins the validation rules version and checks the IFC4 export against the
-EN 17549-2 subset.
+EN 17549-2 subset ([acceptance](export-acceptance.md)).
 M2 adds host cut fixtures, 2D, datums, view cuts, the 1.1 ops and builtins; M3 paths, joins and `profileSet`; M4
 generative identity.
 

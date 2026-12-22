@@ -1,0 +1,78 @@
+{
+  "classes": {
+    "IfcCivilElement": { "IFC4X3_ADD2": "error" },
+    "IfcDistributionElement": { "IFC4": "written", "IFC4X3_ADD2": "written" },
+    "IfcElectricDistributionBoard": { "IFC4X3_ADD2": "IfcDistributionBoard" },
+    "IfcEnergyConversionDevice": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+    "IfcFlowController": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+    "IfcFlowFitting": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+    "IfcFlowMovingDevice": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+    "IfcFlowSegment": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+    "IfcFlowStorageDevice": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+    "IfcFlowTerminal": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+    "IfcFlowTreatmentDevice": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+    "IfcFurnishingElement": { "IFC4": "written", "IFC4X3_ADD2": "written" }
+  },
+  "values": {
+    "IfcBuildingElementProxyTypeEnum": {
+      "COMPLEX": { "IFC4": "written", "IFC4X3_ADD2": "written" },
+      "ELEMENT": { "IFC4": "written", "IFC4X3_ADD2": "written" },
+      "PARTIAL": { "IFC4": "written", "IFC4X3_ADD2": "written" },
+      "PROVISIONFORSPACE": { "IFC4X3_ADD2": "error" },
+      "PROVISIONFORVOID": { "IFC4X3_ADD2": "error" }
+    },
+    "IfcCableCarrierFittingTypeEnum": {
+      "CROSS": { "IFC4X3_ADD2": "JUNCTION" },
+      "REDUCER": { "IFC4X3_ADD2": "TRANSITION" },
+      "TEE": { "IFC4X3_ADD2": "JUNCTION" }
+    },
+    "IfcFireSuppressionTerminalTypeEnum": { "SPRINKLERDEFLECTOR": { "IFC4X3_ADD2": "error" } },
+    "IfcFootingTypeEnum": { "CAISSON_FOUNDATION": { "IFC4X3_ADD2": "written" } },
+    "IfcGeographicElementTypeEnum": { "SOIL_BORING_POINT": { "IFC4X3_ADD2": "error" } },
+    "IfcSanitaryTerminalTypeEnum": { "WCSEAT": { "IFC4": "written", "IFC4X3_ADD2": "written" } },
+    "IfcWallTypeEnum": {
+      "ELEMENTEDWALL": { "IFC4": "error" },
+      "POLYGONAL": { "IFC4": "error", "IFC4X3_ADD2": "error" },
+      "STANDARD": { "IFC4": "error", "IFC4X3_ADD2": "error" }
+    }
+  },
+  "attributes": {
+    "IfcMechanicalFastener": { "NominalDiameter": ["IFC4", "IFC4X3_ADD2"], "NominalLength": ["IFC4", "IFC4X3_ADD2"] },
+    "IfcPile": { "ConstructionType": ["IFC4", "IFC4X3_ADD2"] },
+    "IfcReinforcingBar": {
+      "BarLength": ["IFC4", "IFC4X3_ADD2"],
+      "BarSurface": ["IFC4", "IFC4X3_ADD2"],
+      "NominalDiameter": ["IFC4", "IFC4X3_ADD2"],
+      "SteelGrade": ["IFC4", "IFC4X3_ADD2"]
+    },
+    "IfcReinforcingMesh": {
+      "LongitudinalBarCrossSectionArea": ["IFC4", "IFC4X3_ADD2"],
+      "LongitudinalBarNominalDiameter": ["IFC4", "IFC4X3_ADD2"],
+      "LongitudinalBarSpacing": ["IFC4", "IFC4X3_ADD2"],
+      "MeshLength": ["IFC4", "IFC4X3_ADD2"],
+      "MeshWidth": ["IFC4", "IFC4X3_ADD2"],
+      "SteelGrade": ["IFC4", "IFC4X3_ADD2"],
+      "TransverseBarCrossSectionArea": ["IFC4", "IFC4X3_ADD2"],
+      "TransverseBarNominalDiameter": ["IFC4", "IFC4X3_ADD2"],
+      "TransverseBarSpacing": ["IFC4", "IFC4X3_ADD2"]
+    },
+    "IfcStairFlight": {
+      "NumberOfRisers": ["IFC4", "IFC4X3_ADD2"],
+      "NumberOfTreads": ["IFC4", "IFC4X3_ADD2"],
+      "RiserHeight": ["IFC4", "IFC4X3_ADD2"],
+      "TreadLength": ["IFC4", "IFC4X3_ADD2"]
+    },
+    "IfcTendon": {
+      "AnchorageSlip": ["IFC4"],
+      "CrossSectionArea": ["IFC4", "IFC4X3_ADD2"],
+      "FrictionCoefficient": ["IFC4"],
+      "MinCurvatureRadius": ["IFC4"],
+      "NominalDiameter": ["IFC4", "IFC4X3_ADD2"],
+      "PreStress": ["IFC4"],
+      "SteelGrade": ["IFC4", "IFC4X3_ADD2"]
+    },
+    "IfcTendonAnchor": { "SteelGrade": ["IFC4", "IFC4X3_ADD2"] },
+    "IfcTendonConduit": { "SteelGrade": ["IFC4X3_ADD2"] },
+    "IfcTendonType": { "CrossSectionArea": ["IFC4"], "NominalDiameter": ["IFC4"], "SheathDiameter": ["IFC4"] }
+  }
+}
