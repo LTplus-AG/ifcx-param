@@ -60,7 +60,13 @@ impl ValueTest {
         match &self.0 {
             Form::Allowed(values) => (!values.contains(&bits(v))).then_some("allowed"),
             Form::Steps(segments) => {
-                let mut within = segments.iter().filter(|(r, _)| inside(r)).peekable();
+                // In order, each starting at or after the end of the one before, so those that hold
+                // `v` stand together, and a search finds the first.
+                let first = segments.partition_point(|([_, hi], _)| hi.si() < v);
+                let mut within = segments[first..]
+                    .iter()
+                    .take_while(|(r, _)| inside(r))
+                    .peekable();
                 if within.peek().is_none() {
                     return Some("range");
                 }

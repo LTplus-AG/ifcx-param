@@ -135,13 +135,14 @@ function mismatch(evaluator, doc, id, value, cell) {
 }
 
 /** The tables that may hold a row of the table `name`: itself when it is inline, and else the
- * catalog packages in the bundle written for this definition, whose ids share the family id the
- * table names as their prefix (spec sketch, Data packages). */
+ * catalog packages in the bundle written for this definition, whose id is the family's the table
+ * names, or below it on whole path segments (spec sketch, Data packages). */
 function holders(bundle, doc, name, table) {
   const catalog = own(table, 'catalog');
   if (catalog === undefined) return [{ at: `#/tables/${token(name)}`, table }];
+  const inFamily = (id) => id === catalog || id.startsWith(`${catalog}/`);
   return [...bundle().entries]
-    .filter(([, { kind, json }]) => kind === 'package' && json.for === doc.id && json.id.startsWith(catalog))
+    .filter(([, { kind, json }]) => kind === 'package' && json.for === doc.id && inFamily(json.id))
     .map(([digest, { pin, json }]) => ({ at: `#/tables/${token(name)}`, package: pin, digest, table: json }));
 }
 

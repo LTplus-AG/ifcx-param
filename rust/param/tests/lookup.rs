@@ -147,9 +147,12 @@ fn a_lookup_table_that_breaks_a_rule_does_not_load() {
         load_error(&definition("t", no_enum, "{}", BLOCK)),
         (Some("load"), Some("#/tables/t/columns/g/type".into()))
     );
-    // A table without columns is not a lookup table, so a cell of no column is not read.
+    // A cell of no column is an error in every table, one without columns included.
     let empty = r#"{"t": {"columns": {}, "rows": {"r": {"a": 1}}}}"#;
-    Document::load(&definition("t", empty, "{}", BLOCK)).expect("loads");
+    assert_eq!(
+        load_error(&definition("t", empty, "{}", BLOCK)),
+        (Some("load"), Some("#/tables/t/rows/r/a".into()))
+    );
     // With `keys` empty, every row has the empty key tuple; without `keys`, none is unique.
     let empty_keys = r#"{"t": {"keys": [], "columns": {"v": {"role": "lookup", "type": "integer"}},
         "rows": {"a": {"v": 1}, "b": {"v": 2}}}}"#;
@@ -575,9 +578,14 @@ fn mixed_role_lookup_table_rejects_invalid_keys_roles_and_cells() {
         );
     }
 
+    // `i` is an input column that names no input; one that does loads beside a lookup column
+    // (`mixed_inline_tables_load` in tests/package.rs).
     let mixed_input = r#"{"t": {"keys": ["k"], "columns": {"k": {"role": "lookup", "type": "string"}, "i": {"role": "input"}}, "rows": {}}}"#;
     let errs = load_err(mixed_input);
-    assert!(errs.iter().any(|e| e.contains("#/tables/t")), "{errs:?}");
+    assert!(
+        errs.iter().any(|e| e.contains("#/tables/t/columns/i")),
+        "{errs:?}"
+    );
 
     let bad_cells = [
         (

@@ -407,6 +407,9 @@ test('a catalog row comes from a package of the family written for the definitio
   const split = [pack('example.org/cat/a/s1', row), pack('example.org/cat/a/s2', { B: { w: mm(800) } })];
   assert.equal(ok(run(split)).properties['org.example::prop::W'], 0.7);
   assert.deepEqual(codes(run([pack('example.org/cat/a', row, { for: 'example.org/other' })])), ['unresolved']);
+  // The family counts whole path segments.
+  assert.deepEqual(codes(run([pack('example.org/cat/a-old', row)])), ['unresolved']);
+  assert.equal(ok(run([pack('example.org/cat/a-old', { A: { w: mm(800) } }), split[0]])).properties['org.example::prop::W'], 0.7);
   // Two versions: the tool does not choose.
   const two = run([pack('example.org/cat/a', row), pack('example.org/cat/a', row, { version: '1.1.0' })]);
   assert.deepEqual([codes(two), two.candidates.map((c) => c.package)], [['rowAmbiguous'], ['example.org/cat/a@1.0.0', 'example.org/cat/a@1.1.0']]);
@@ -617,6 +620,10 @@ test('a hint depends on the place', () => {
   const [list] = hintFor('load', '#/flex/0/expect/geometry').split('. ');
   assert.deepEqual(list.replace('The members of expect are ', '').split(/, | and /).sort(), Object.keys(members).sort());
   assert.equal(hintFor('load', 'handle:sash1#/inputs/a/default'), hintFor('load', '#/inputs/a/default'));
+  for (const at of ['#/tables/t/rows/B-600', '#/rows/B-600']) assert.match(hintFor('load', at), /`article` or `gtin` column/);
+  // A row whose key tuple another row has is an error at the same place, with a good id.
+  assert.equal(hintFor('load', '#/rows/B600'), general);
+  assert.equal(hintFor('load', '#/tables/t/rows/B600'), hintFor('load', '#/tables/t/rows/B600/w'));
   for (const at of ['#/unknown', '#/representations/1/view']) assert.equal(hintFor('load', at), general);
   assert.equal(ok(t.param_explain({ code: 'load', location: '#/inputs/a/default' })).hint, hintFor('load', '#/inputs/a/default'));
 });

@@ -57,7 +57,10 @@ Chosen option: "pin, resolve offline, upgrade explicitly".
   ([spec sketch](../spec-sketch.md#tables-and-data-packages)). Amended 2026-12-07 (maintainer):
   a definition's `catalog` names a package family (an id prefix); any package of the family may
   hold rows and the type node's pin picks one, so adding a package repins no definition
-  (Annex C item 9).
+  (Annex C item 9). Amended 2026-12-22 (provisional, Annex C item 136): the prefix counts whole path
+  segments, a package outside the family is the load error `catalogFamily`, and a package loads by
+  itself and then against the definition version of the type node that pins it
+  ([Data packages](../../spec/evaluation.md#data-packages)).
 * **Resolution.** The file bundle first, then a content-addressed cache. A loader fetches a missing
   document only when the deployment's policy allows network access, as a separate step, from a
   location built from local policy, never taken from model data: https only, no private or

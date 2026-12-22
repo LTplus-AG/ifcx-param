@@ -1469,7 +1469,7 @@ fn an_unsplit_solid_takes_the_objects_material() {
 }
 
 /// An inline table of `input` and `article` columns holds rows a writer expands: it loads, its
-/// cells are typed as their inputs, and an expression that reads it is unsupported.
+/// cells are typed as their inputs, and no expression reads it.
 #[test]
 fn an_inline_table_of_rows_loads() {
     let table = |columns: &str, cell: &str| {
@@ -1490,21 +1490,20 @@ fn an_inline_table_of_rows_loads() {
             r#""v": {"role": "input"}, "art": {"role": "article"}"#,
             cell
         )),
-        ["invalid /tables/t/columns/v"]
+        [
+            "invalid /tables/t/columns/v",
+            "invalid /tables/t/rows/A/w",
+            "invalid /tables/t/rows/B/w"
+        ]
     );
     assert_eq!(
-        unsupported(&table(r#""mat": {"role": "input"}"#, cell)),
-        "/tables/t/columns/mat"
-    );
-    // A `lookup` column is a lookup table, outside the slice.
-    assert_eq!(
-        unsupported(&table(r#""w": {"role": "lookup", "type": "length"}"#, cell)),
-        "/tables/t"
+        load_errors(&table(r#""w": {"role": "input"}"#, cell)),
+        ["invalid /tables/t/rows/A/art"]
     );
     let read = definition(&format!(
         r#""tables": {{"t": {{"columns": {{{columns}}}, "rows": {{}}}}}}, "derived": {{"n": {{"type": "boolean", "expr": {{"op": "isSet", "args": [{}]}}}}}}, {}"#,
         r("t"),
         body(&unit_block(""))
     ));
-    assert_eq!(unsupported(&read), "/derived/n/expr");
+    assert_eq!(load_errors(&read), ["invalid /derived/n/expr"]);
 }
