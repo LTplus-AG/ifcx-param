@@ -104,7 +104,8 @@ fn a_placed_mesh_bakes_without_a_kernel() {
     );
     let (def, d) = load_placing(TRIANGLE, |d| definition("placed", &[mesh(&lit(d), &at)]));
     let eval = evaluate(&def, None).expect("evaluates");
-    let record = get(eval.records(), "representations").unwrap();
+    let records = eval.records();
+    let record = get(&records, "representations").unwrap();
     let want = format!(
         r##"{{"Body": [{{"digest": "{d}", "frames": [{{"axis": [0, 0, 1], "origin": [1, 2, 3],
         "refDirection": [0, 1, 0]}}], "material": {{"ref": "m1"}}, "part": "mat",

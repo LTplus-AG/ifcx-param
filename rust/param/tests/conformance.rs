@@ -41,16 +41,17 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 108, 108),
-    ("file-limits.json", FileLimits, 78, 78),
+    ("file-limits.json", FileLimits, 106, 106),
     ("hashes.json", Hashes, 190, 190),
     ("identity.json", Identity, 23, 23),
+    ("intake.json", Intake, 113, 99),
     ("limits.json", Limits, 115, 115),
     ("load.json", Load, 106, 106),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 114, 114),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 20, 20),
-    ("resolution.json", Resolution, 364, 364),
+    ("resolution.json", Resolution, 366, 366),
     ("transforms.json", Transforms, 39, 39),
 ];
 
@@ -1757,7 +1758,7 @@ fn an_example_resolves_its_uses_by_digest() {
     let json = |v: &Value| canonical_string(v).unwrap();
     let example = format!(
         r#", "records": {}, "partition": {}"#,
-        json(eval.records()),
+        json(&eval.records()),
         json(eval.partition())
     );
     assert!(matches!(&outcome(&example, &[&root, &leaf])[..], [Pass]));
@@ -1956,6 +1957,83 @@ fn a_flex_case_that_trips_the_watchdog_waits() {
         let outcome = resolution_outcome(file.clone(), parse(&case).unwrap());
         assert_eq!(outcome, Wait(NotYet::Limit), "{expect}");
     }
+}
+
+/// An intake case compares the length and the SHA-256 of the file its recipe builds, and finds a
+/// member name that occurs twice.
+#[test]
+fn an_intake_case_builds_its_file() {
+    const ONCE: &str = "c82eac97ef55b2f05b20616da2e88f9459043ceb8aee7715dba4c730c3abd278";
+    const TWICE: &str = "4bbf41d64b5430ca598c8398385fc2df789da17738bd33303ce1059002c4deab";
+    let outcome_of = |kind, classes: &str, file: &str, bytes: u32, sha256: &str, expect: &str| {
+        let case = format!(
+            r#"{{"id": "c", "section": "", "file": {file}, "bytes": {bytes}, "sha256": "{sha256}", "expect": {expect}}}"#
+        );
+        let source = format!(
+            r#"{{"format": "", "description": "", "limits": {{"limitJsonDepth": {{"mesh": 600}}}}, "classes": {classes}, "cases": [{case}]}}"#
+        );
+        let report = run(kind, &source).expect("runs");
+        report.cases[0].outcome.clone()
+    };
+    let outcome = |classes: &str, file: &str, bytes: u32, sha256: &str, expect: &str| {
+        outcome_of(Kind::Intake, classes, file, bytes, sha256, expect)
+    };
+    let classes = r#"{"small": 20, "medium": 40}"#;
+    let (accept, twice) = (r#"{"accept": true}"#, r#"{"code": "duplicateMember"}"#);
+    let once = r#"["{\"a\":0,\"b\":0}"]"#;
+    let nested = r#"["{", [["\"a\"", [":", 1], "0,"], 2], "}"]"#;
+    let double = r#"["{", ["\"a\":0,", 1], "\"a\":0}"]"#;
+    assert_eq!(outcome(classes, once, 13, ONCE, accept), Pass);
+    assert_eq!(outcome(classes, double, 13, TWICE, twice), Pass);
+    assert!(fails(
+        "a member name",
+        &outcome(classes, once, 13, ONCE, twice)
+    ));
+    assert!(fails(
+        "a member name",
+        &outcome(classes, double, 13, TWICE, accept)
+    ));
+    assert!(fails(
+        "the SHA-256",
+        &outcome(classes, once, 13, TWICE, accept)
+    ));
+    assert!(fails(
+        "the file has 13",
+        &outcome(classes, once, 14, ONCE, accept)
+    ));
+    assert!(fails(
+        "the file has 14",
+        &outcome(classes, nested, 13, ONCE, accept)
+    ));
+    assert!(fails(
+        "expect",
+        &outcome(classes, once, 13, ONCE, r#"{"code": "load"}"#)
+    ));
+    assert!(fails(
+        "0 is not",
+        &outcome(classes, r#"[["a", 0]]"#, 1, ONCE, accept)
+    ));
+    // A medium file is built by its own kind only, and not parsed; a large one is not built.
+    let medium = r#"{"small": 5, "medium": 40}"#;
+    let unbuilt = Wait(NotYet::Unbuilt);
+    assert_eq!(outcome(medium, once, 13, TWICE, accept), unbuilt);
+    let both = |classes, sha256| outcome_of(Kind::IntakeMedium, classes, once, 13, sha256, twice);
+    assert_eq!(both(medium, ONCE), Pass);
+    assert!(fails("the SHA-256", &both(medium, TWICE)));
+    let large = r#"{"small": 5, "medium": 12}"#;
+    assert_eq!(both(large, TWICE), unbuilt);
+}
+
+/// The files of the medium class too, about 300 MB, which CI builds once.
+#[test]
+#[ignore = "builds and hashes about 300 MB"]
+fn the_medium_intake_files_build() {
+    let file = include_str!("../../../spec/vectors/intake.json");
+    let report = run(Kind::IntakeMedium, file).expect("runs");
+    let tally = report.tally();
+    println!("intake.json, medium files too: {tally}");
+    assert_eq!(report.failures(), Vec::<String>::new());
+    assert!(tally.pass >= 109, "{tally}");
 }
 
 /// A flex resolution case compares its values, uses, diagnostic and checks: each one wrong fails.

@@ -164,10 +164,8 @@ fn a_long_derived_chain_evaluates_iteratively() {
     let eval = def
         .evaluate(&with_mat(r#"{"w": 2}"#), &[])
         .expect("evaluates");
-    let x = at(
-        eval.records(),
-        &["representations", "Body", "0", "block", "x"],
-    );
+    let records = eval.records();
+    let x = at(&records, &["representations", "Body", "0", "block", "x"]);
     assert_eq!(canonical_string(x).unwrap(), "[0,2]");
 }
 
@@ -302,7 +300,7 @@ fn record_determinism_pins() {
     for profile in [vec![], vec!["Clearance".to_string()]] {
         let eval = def.evaluate(&given, &profile).expect("evaluates");
         got.push((
-            value_digest(eval.records()).unwrap(),
+            value_digest(&eval.records()).unwrap(),
             value_digest(eval.partition()).unwrap(),
             eval.source_hash().to_string(),
         ));
@@ -372,7 +370,7 @@ fn a_derived_error_takes_effect_only_where_read() {
         .evaluate(&with_mat("{}"), &[])
         .expect("the error is never read");
     assert_eq!(
-        canonical_string(at(eval.records(), &["representations"])).unwrap(),
+        canonical_string(at(&eval.records(), &["representations"])).unwrap(),
         "{}"
     );
 
@@ -497,7 +495,7 @@ fn op_members_outside_the_subset() {
         .unwrap();
     assert_eq!(
         canonical_string(at(
-            eval.records(),
+            &eval.records(),
             &["representations", "Body", "0", "part"]
         ))
         .unwrap(),
@@ -1596,7 +1594,8 @@ fn an_unsplit_solid_takes_the_objects_material() {
     let block = unit_block("").replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "");
     let def = Definition::load(&definition(&body(&block))).expect("loads");
     let eval = def.evaluate(&with_mat("{}"), &[]).expect("evaluates");
-    let record = at(eval.records(), &["representations", "Body", "0"]);
+    let records = eval.records();
+    let record = at(&records, &["representations", "Body", "0"]);
     let has = |v: &Value, k: &str| matches!(v, Value::Object(m) if m.contains_key(k));
     assert!(!has(record, "part") && !has(record, "material"));
     let child = at(eval.partition(), &["Body"]);

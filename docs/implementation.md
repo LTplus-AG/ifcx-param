@@ -263,11 +263,12 @@ layer hashing (`packages/ifcx/src/canonical.ts`) is unchanged. `BAKE_STRIPPED_PR
 (`packages/ifcx/src/bake.ts:28`) strips `ifclite::derived`, which `ifcxparam::derived`
 does not match; a test will pin that. `materializeNode` (`bake.ts:86`) resolves `inherits`
 into plain attributes; a param-aware path will keep the type node, the occurrence's
-`inherits` and own attributes. One verifier, `checkBakedNodes` (proposed, `packages/ifcx`),
-recomputes each baked child's digest against its path, marker and record within the intake
-limits. It runs in `packages/collab-server/src/layer-registry.ts`, `layer-registry-fs.ts`,
-`packages/cli/src/commands/layer-store.ts` and `apps/viewer/src/lib/layers/browser-store.ts`,
-and before analysis or export; a mismatch withholds that geometry. The merge rule lands in
+`inherits` and own attributes. One verifier, `checkBakedNodes`
+(`packages/ifcx/src/param/baked-nodes.ts`), recomputes each baked child's digest against its path,
+marker and record within the points of `limitMesh`. It runs on every load, when the CLI publishes a
+layer and when a collaboration room is seeded. A mismatch is reported, and that geometry stays
+visible but is kept out of analysis and export
+([#14357](https://github.com/LTplus-AG/ifc-lite/pull/14357)). The merge rule lands in
 `packages/merge/src/component-state.ts`.
 
 ### IFC export adapter
@@ -307,12 +308,12 @@ changeset and an update of `scripts/api-surface.json` (ifc-lite guidelines).
 
 ### Type nodes and properties in ifc-lite
 
-ifc-lite resolves only architectural classes as types (`packages/data/src/types.ts`), so the
-basin and elbow type nodes in `catalog-products.ifcx` parse as occurrences. Type-node
-geometry is suppressed only for STEP-derived types. The property extractor skips every
-`ifclite::` key except `ifclite::classifications` (`packages/ifcx/src/property-extractor.ts:165`),
-but not `ifcxparam::` keys: parsing `catalog-products.ifcx` turns the pin, catalog fields,
-derived record, bake profile and value keys into property sets. All three are M1a work items.
+Done in M1a. ifc-lite takes type classes from the IFC schema tables, so the basin and elbow type
+nodes in `catalog-products.ifcx` are types with their `DefinesByType` links, and shows the stored
+input values as one read-only property set, `IfcxParam_Values`; the other `ifcxparam::` keys no
+longer appear as properties ([#14254](https://github.com/LTplus-AG/ifc-lite/pull/14254)). Geometry
+under a type node is drawn at its occurrences only
+([#14261](https://github.com/LTplus-AG/ifc-lite/pull/14261)).
 
 ### Hosts, joins and diagnostics (v1.1, v1.2)
 
@@ -550,7 +551,8 @@ Before M0.5 starts, a maintainer opens the ifc-lite tracking issue with the `rea
 guidelines, Work selection); ifc-lite PRs close it and PRs here reference it. The maintainer also
 decides the stacking plan for about 9,000 to 11,000 lines over fourteen PRs in two repositories.
 
-How the M0.5 exit criteria were run is in the [M0.5 exit record](milestones/m05-exit.md).
+How the M0.5 exit criteria were run is in the [M0.5 exit record](milestones/m05-exit.md), and where
+the M1a criteria stand in the [M1a exit record](milestones/m1a-exit.md).
 
 ## Performance
 

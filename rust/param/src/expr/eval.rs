@@ -437,6 +437,8 @@ pub enum EvalErrorCode {
     LimitLookup,
     /// The instance exhausted its list allocation budget.
     LimitListBytes,
+    /// The instance exhausted what `limitValueBytes` leaves for the keys of data packages.
+    LimitValueBytes,
     /// Registry code `unsupported`: the expression is valid, as far as this evaluator checked
     /// it, and reaches what it does not evaluate yet: a node typing leaves pending.
     /// Also given when the [`Values`] lack a name or a table the expression reads, or hold a
@@ -460,6 +462,7 @@ impl EvalErrorCode {
             Self::LimitString => "limitString",
             Self::LimitLookup => "limitLookup",
             Self::LimitListBytes => "limitListBytes",
+            Self::LimitValueBytes => "limitValueBytes",
             Self::Unsupported => "unsupported",
         }
     }

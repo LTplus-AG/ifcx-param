@@ -95,7 +95,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitUseCount` | load; evaluation, step 4, through a slot value | expanded `use` occurrences, or in step 4 the nodes that slot values lead to |
 | `limitNodeOps` | evaluation, step 4 | ops, inputs and values that step 4 goes over, on every [node](limits.md#nodes-in-step-4) that slot values lead to |
 | `limitSlotBytes` | load; evaluation, step 4, through a slot value | bytes of the slots by path in the body keys of an instance |
-| `limitJsonDepth` | load | JSON nesting depth of a document |
+| `limitJsonDepth` | load; validation of the file, on an embedded supplied mesh | JSON nesting depth of a document or of an embedded supplied mesh |
 | `limitName` | load | characters of a [name](limits.md#names) in a document |
 | `limitAstDepth` | load | AST depth |
 | `limitAstNodes` | load | AST nodes per definition |
@@ -113,7 +113,9 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitString` | evaluation | string length |
 | `limitListBytes` | evaluation | aggregate list bytes |
 | `limitRecords` | evaluation | emitted records |
-| `limitValueBytes` | evaluation | bytes of the values of shared children |
+| `limitFrames` | evaluation | frames on a record or placed shared child, and per instance |
+| `limitRecordText` | evaluation | bytes of the paths, materials and parts of records |
+| `limitValueBytes` | evaluation | bytes of the values of shared children, and of use sites |
 | `limitOutput` | evaluation | baked output per instance |
 
 ### Value resolution
@@ -139,6 +141,16 @@ stored body is shown with a diagnostic (Annex C item 52).
 | `slotRequires` | a slot candidate that lacks a required input or port, or an enum member that a `use` of the slot can pass | same |
 | `slotBound` | a slot value that sets an input the `use` binds | same |
 | `childValue` | a generated child's stored value that differs from the value its use site resolves | [Generated children](value-resolution.md#generated-children) |
+
+### Member names in files
+
+Provisional (Annex C item 161). The diagnostic carries `kind` and `code` alone
+([Diagnostics](evaluation.md#diagnostics)). In a definition or a package the same is a load error with the
+code `load`.
+
+| Code | Kind | Condition | Defined at |
+|---|---|---|---|
+| `duplicateMember` | validation of the file | two members of one object, anywhere in an IFCX file, with the same name after unescaping | [Trust and strings](../docs/spec-sketch.md#trust-and-strings) |
 
 ### Schemas in files
 

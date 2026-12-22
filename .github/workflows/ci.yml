@@ -51,6 +51,13 @@ jobs:
       - name: Conformance summary
         if: matrix.os == 'ubuntu-latest'
         run: cargo test -p ifcx-param --locked --test conformance -- --nocapture
+      # The medium files of spec/vectors/intake.json, about 300 MB; every other run builds the small
+      # ones only.
+      - name: Medium intake files
+        if: matrix.os == 'ubuntu-latest'
+        run: >-
+          cargo test -p ifcx-param --locked --test conformance --
+          --ignored --exact the_medium_intake_files_build --nocapture
       # The shipping wasm32 target; the tests run on wasm32 in the next steps.
       - run: cargo build --workspace --locked --target wasm32-unknown-unknown
         if: matrix.os == 'ubuntu-latest'
@@ -203,6 +210,7 @@ jobs:
         run: |
           node tools/limits.mjs
           node tools/file-limits.mjs
+          node tools/intake.mjs
       - name: Mesh, frame and identity vectors
         working-directory: spec
         run: node tools/vectors.mjs

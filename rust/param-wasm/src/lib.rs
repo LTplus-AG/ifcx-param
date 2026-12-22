@@ -9,10 +9,11 @@
 use std::alloc::System;
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 
 use cap::Cap;
-use ifcx_param::definition::{Context, Handedness, Meshes, Resolve};
+use ifcx_param::definition::{Context, Evaluation, Handedness, Meshes, Resolve};
 use ifcx_param::document::{report, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
@@ -31,9 +32,13 @@ struct Documents(BTreeMap<String, String>, Meshes, Cell<usize>);
 #[global_allocator]
 static LIVE: Cap<System> = Cap::new(System, usize::MAX);
 
-/// The live bytes a load or an evaluation may add. Writing a result as JSON can take twice as much
-/// again, which keeps a call at about 1 GiB (`spec/limits.md`, Watchdogs).
+/// The live bytes a load or an evaluation may add. The JSON values of its result take about as much
+/// again and [`FRAME`] for each frame, at most 135 MiB (`limitFrames`). Its text is written once the
+/// evaluation is freed. That keeps a call at about 1 GiB (`spec/limits.md`, Watchdogs).
 const LIMIT: usize = 402_653_184;
+
+/// The bytes of the JSON values of one frame with both axes, the largest.
+const FRAME: usize = 565;
 
 /// The live bytes past which every call is pending, whatever it adds: what is left of the 4 GiB a
 /// wasm module can address is about what one call can take.
@@ -43,6 +48,28 @@ const FULL: usize = 3_221_225_472;
 /// the schemas and the settable attributes.
 const TABLES: &str = r#"{"form": "canonical", "kind": "definition", "id": "a.org/b",
     "version": "1.0.0", "language": "ifcx-param/1.0", "ifc": {"type": {"Name": 1}}}"#;
+
+/// Makes sure that `ahead` bytes are free, in one step. The allocator grows the linear memory by 64 KiB
+/// where it runs out, and in Node each growth costs a few tenths of a millisecond, whatever its size,
+/// which came to most of the time of a large evaluation.
+fn grow(ahead: usize) {
+    let mut room: Vec<u8> = Vec::new();
+    // Where there is no such room, the allocator still finds what it can.
+    let _ = room.try_reserve_exact(ahead);
+    // Used, so that the compiler keeps the allocation. Freed, it stays part of the linear memory.
+    std::hint::black_box(&room);
+}
+
+/// Keeps a quarter of the live bytes free, at least 1 MiB, asked again once half of that is used.
+fn keep_ahead() {
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+    let live = LIVE.allocated();
+    if live >= ASKED.load(Ordering::Relaxed) {
+        let ahead = (live / 4).max(1 << 20);
+        grow(ahead);
+        ASKED.store(live + ahead / 2, Ordering::Relaxed);
+    }
+}
 
 impl Documents {
     /// Starts a call that may add [`LIMIT`] live bytes.
@@ -63,7 +90,9 @@ impl Resolve for Documents {
         Some(&self.1)
     }
 
+    /// Asked at each step of a load or an evaluation, so the memory grows here too.
     fn exhausted(&self) -> bool {
+        keep_ahead();
         let past = LIVE.allocated() > self.2.get();
         if past {
             // Stopped work is dropped and leaves room again, so nothing fits until the next call.
@@ -162,14 +191,21 @@ impl ParamDocument {
             ..Context::default()
         };
         let max = max_bytes.unwrap_or(usize::MAX);
+        let before = LIVE.allocated();
         let flex = (self.0).flex_in(&values, &representations, &context, self.1.start());
+        // The JSON values take about as much memory as the evaluation holds, and each record lists all
+        // its frames, which the evaluation holds once.
+        if part.as_deref() != Some("values") {
+            let frames = flex.evaluation().map_or(0, Evaluation::frame_count);
+            grow(LIVE.allocated().saturating_sub(before) + frames * FRAME);
+        }
         let result = match part.as_deref() {
             None => flex.to_json(),
             Some("values") => flex.values_json(max),
             Some("geometry") => flex.geometry_json(max),
             Some(_) => return Err("part: not values or geometry".into()),
         };
-        // Freed first: its JSON takes about as much again.
+        // Freed first: the text takes memory of its own.
         drop(flex);
         json(&result)
     }

@@ -71,9 +71,9 @@ in parallel. Three rules fix what it observes:
    `limitNodeOps`, fails with that code before all of these (provisional, Annex C item 141).
 2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
    fails when its expression is false or raises an error; an error gives it severity `error`. The
-   first check in id order that fails with severity `error` is the failure; a `limitLookup` or
-   `limitListBytes` that reaches it is the failure in its place
-   ([Diagnostics](#diagnostics)).
+   first check in id order that fails with severity `error` is the failure; a `limitLookup`,
+   `limitListBytes` or `limitValueBytes` that reaches it is the failure in its place
+   ([Diagnostics](#diagnostics); `limitValueBytes` provisional, Annex C item 160).
    A failed `warning` check is a lint warning.
 3. **Step 6, geometry.** The representation entries whose identifier the effective profile lists,
    in the order of `representations`; an entry's `when` first, then its ops in list order. Entries
@@ -148,7 +148,7 @@ leaves the instance pending, and a tool stops at the trip: an evaluation error l
 canonical order is not reported ([E3](#decisions)).
 In a flex case, `expect.error` is the code of that failure, or `meshUnresolved`, which a case may
 name although its kind is load (Annex C item 51); a failed check has no code, so the case
-expects `error` absent unless a `limitLookup` or `limitListBytes` took the check's place
+expects `error` absent unless a `limitLookup`, `limitListBytes` or `limitValueBytes` took the check's place
 ([E1](#decisions); [Canonical order](#canonical-order) items 2 and 3;
 [Flex cases](../docs/spec-sketch.md#flex-cases)).
 
@@ -203,11 +203,13 @@ free text and is not compared.
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; provisional, Annex C item 135) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values`; `portShape` and `portDigest` (provisional, Annex C item 146) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
 
-A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitValueBytes`, `limitOutput`)
+A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitFrames`, `limitRecordText`, `limitValueBytes`, `limitOutput`)
 carries `kind` and `code`. On a type node only `limitLookup` and `limitListBytes` meter, over the
-whole expansion, and the limit is a validation error that also carries `node`. A `limitLookup` or
-`limitListBytes` that reaches the failing check is reported in its place ([Canonical
-order](#canonical-order) items 2 and 3) ([E1](#decisions)); no vector holds one yet. A failed check that no such limit replaces carries `kind` `evaluation` and `check` alone;
+whole expansion, and the limit is a validation error that also carries `node`. A `limitLookup`,
+`limitListBytes` or `limitValueBytes` that reaches the failing check is reported in its place ([Canonical
+order](#canonical-order) items 2 and 3) ([E1](#decisions); `limitValueBytes` provisional, Annex C item 160).
+A [file vector](limits.md#file-vectors) holds `limitValueBytes` in a check of a nested definition; no vector
+holds another yet. A failed check that no such limit replaces carries `kind` `evaluation` and `check` alone;
 an error that reached it is not reported. A validation error of the file, such as an intake limit,
 carries `kind` and `code` alone, except that `schemaDiffers` also carries `attribute`, the key whose
 descriptor differs; no node holds it. A validation error found by evaluating a type node, other than a
@@ -361,7 +363,8 @@ mesh resolves from them only, never from a cache. Every `meshes` value, pinned o
 intake limits `limitEmbedded` and `limitJsonDepth` ([limits.md](limits.md)) on the bytes it stands
 for; one that does not is a validation error of the file, which fails every case. Its depth
 counts `[` and `{` up and `]` and `}` down outside strings, a backslash in a string escaping the
-next character, whether or not the bytes are JSON.
+next character, whether or not the bytes are JSON. `limitMesh` is not checked on them: a mesh
+that resolves cannot pass it within `limitEmbedded`, since a point takes at least 8 bytes.
 
 A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, exactly
 one subject and `expect`, and no other member; `expect` and each diagnostic have only the members

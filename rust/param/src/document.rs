@@ -361,7 +361,7 @@ impl Flex {
 /// `values` adds the properties and the ports.
 fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: bool) {
     out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
-    out.insert("records".into(), e.records().clone());
+    out.insert("records".into(), e.records());
     out.insert("partition".into(), e.partition().clone());
     if values {
         out.insert("properties".into(), Value::Object(e.properties().clone()));
@@ -374,7 +374,8 @@ fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: 
             .shared_children()
             .iter()
             .map(|(site, (frames, child))| {
-                let mut fields = BTreeMap::from([("frames".into(), Value::Array(frames.clone()))]);
+                let frames = Value::Array(frames.iter().cloned().collect());
+                let mut fields = BTreeMap::from([("frames".into(), frames)]);
                 evaluation_fields(&mut fields, child, values);
                 (site.clone(), Value::Object(fields))
             })

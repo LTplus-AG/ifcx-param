@@ -357,7 +357,8 @@ fn transform(case: &Value) -> Result<(), String> {
         "result",
     )?;
     let eval = evaluate(cube(), &frames).map_err(|e| e.to_string())?;
-    let record = get(eval.records(), "representations")
+    let records = eval.records();
+    let record = get(&records, "representations")
         .and_then(|r| items(get(r, "Body")).first())
         .ok_or("no record")?;
     let (got, want) = (
@@ -390,12 +391,13 @@ fn placement(case: &Value) -> Result<(), String> {
         ),
     ]);
     let eval = evaluate(shared, &frames).map_err(|e| e.to_string())?;
+    let placements: Vec<Placement> = frames.iter().map(Placement::of).collect();
     // The document's frames hold `0` for a `-0`, so the case's own are composed as well.
     for (what, got) in [
         ("shared_transform", eval.shared_transform("u")),
         (
             "the frames composed",
-            Placement::composed(&frames).transform(),
+            Placement::composed(&placements).transform(),
         ),
     ] {
         let got = got.ok_or_else(|| format!("{what}: no finite transform"))?;

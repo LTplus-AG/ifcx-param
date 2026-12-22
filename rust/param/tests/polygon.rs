@@ -67,7 +67,8 @@ fn evaluate(text: &str) -> Result<ifcx_param::definition::Evaluation, Failure> {
 fn the_record_holds_the_outline() {
     let cw = points(&[[0.0, 0.0], [0.0, 2.0], [1.0, 2.0], [1.0, 0.0], [0.0, 0.0]]);
     let eval = evaluate(&definition(&[extrude("e", 1.0, &cw, None)])).expect("evaluates");
-    let profile = get(eval.records(), "representations")
+    let records = eval.records();
+    let profile = get(&records, "representations")
         .and_then(|r| get(r, "Body"))
         .and_then(|b| items(Some(b)).first())
         .and_then(|r| get(r, "profile"))

@@ -146,6 +146,9 @@ bake with a test kernel that is exact for boxes: the calls and their operands, e
 results, a kernel that fails or returns a bad mesh, supplied meshes and what counts against the limits;
 `tests/live_records.rs` reads the process's peak memory, on Linux only, to check that booleans hold
 no copy of an operand that `limitRecords` does not count;
+`tests/record_text.rs` checks that `limitRecordText` counts what the record form holds as text;
+`tests/memory_frames.rs` checks that records and shared children in 60 frames take hardly more memory than
+in none;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner
@@ -176,6 +179,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order; a data package by itself, then against the case's `definition` |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, a data package loaded by itself, a source document's nesting counted in canonical form too, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
 | `FileLimits` | `file-limits.json` | `spec/limits.md`, File vectors | every case: each instance's status, code and vertices in evaluation order, and the limit and instance that stopped the file |
+| `Intake`, `IntakeMedium` | `intake.json` | `spec/limits.md`, Intake vectors | the small files: the recipe gives the stated length and SHA-256, and whether a member name occurs twice. `IntakeMedium` also builds the medium files, about 300 MB, in one ignored test that CI runs once, natively. The crate reads no IFCX file and applies no intake limit, so a pass here says nothing about a limit |
 
 The runner relies on these members:
 

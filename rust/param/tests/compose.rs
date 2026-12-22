@@ -74,7 +74,8 @@ fn evaluate(def: &Definition, values: &str) -> Result<Evaluation, Failure> {
 
 /// The `Body` records, each as `<path> <frames>`.
 fn records(eval: &Evaluation) -> Vec<String> {
-    let Some(Value::Object(reps)) = get(eval.records(), "representations") else {
+    let records = eval.records();
+    let Some(Value::Object(reps)) = get(&records, "representations") else {
         panic!("no representations")
     };
     let Some(Value::Array(body)) = reps.get("Body") else {

@@ -148,7 +148,8 @@ impl Document {
             let mut shown = BTreeMap::new();
             let outcomes = checks_json(flex.checks());
             // A limit metered per instance leaves the check that reaches it open (E1).
-            let open = matches!(code, Some("limitLookup" | "limitListBytes"));
+            let limits = ["limitLookup", "limitListBytes", "limitValueBytes"];
+            let open = code.is_some_and(|code| limits.contains(&code));
             for (id, want) in members(expect, "checks") {
                 let got = outcomes.get_member(id);
                 let declared = members(&self.document, "checks").contains_key(id);

@@ -18,6 +18,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 * [Units, exponents and digits](#units-exponents-and-digits)
 * [Vectors](#vectors)
 * [File vectors](#file-vectors)
+* [Intake vectors](#intake-vectors)
 * [Decisions](#decisions)
 
 ## Rules
@@ -52,10 +53,10 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Limit | Code | Checked | Number | Counting rule |
 |---|---|---|---|---|
 | File bytes | `limitFileBytes` | intake | 500,000,000 bytes | The bytes of the IFCX file as read, before any decoding. Below the longest string of Node 22, 536,870,888 characters, so a tool there can decode a file within the limit to one string (provisional, Annex C item 16). |
-| Embedded document | `limitEmbedded` | intake | 4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file | The UTF-8 bytes of each document or supplied mesh a node embeds as a string ([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)), after JSON unescaping, counted before the string is allocated; the per-file number sums them. |
-| Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The points of each baked mesh or curve and each embedded supplied mesh, counted as `limitOutput` counts vertices. The per-file number sums them over all nodes. Triangles are bounded by the file and embedded-string byte limits. |
-| IFCX structure | `limitStructure` | intake | 1,000,000 entries; 10,000,000 attributes; depth 64 | Entries: the members of the file's `data` list. Attributes: the members of every entry's `attributes`, summed. Depth: the JSON nesting depth of the file as read, a scalar 0 and an array or object one more than its deepest element or member value. |
-| JSON nesting | `limitJsonDepth` | load | 600 | Each definition and package document in canonical form, a source document counted after lowering, and each embedded supplied mesh: a scalar has depth 0, an array or object one more than its deepest element or member value. Lowering adds nesting and removes none, so a loader may reject a source document deeper than the limit while parsing it. |
+| Embedded document | `limitEmbedded` | intake | 4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file | The UTF-8 bytes of each document or supplied mesh a node embeds as a string ([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)), after JSON unescaping, counted before the string is allocated; the per-file number sums them, every occurrence as the file has it, before composition (provisional, Annex C item 162). |
+| Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The points of each baked mesh or curve and each embedded supplied mesh, by the [rules below](#counting-at-intake). The number per node is on each mesh or curve as the file has it, before composition, and the per-file number sums every occurrence (provisional, Annex C item 162). Triangles are bounded by the file and embedded-string byte limits. |
+| IFCX structure | `limitStructure` | intake | 1,000,000 entries; 10,000,000 attributes; depth 64 | Entries: the members of the file's `data` list. Attributes: the members of every entry's `attributes`, summed. Both count every occurrence, before composition: two entries of one path are two, and an attribute that both have counts twice (provisional, Annex C item 162). Depth: the JSON nesting depth of the file as read, a scalar 0 and an array or object one more than its deepest element or member value. |
+| JSON nesting | `limitJsonDepth` | load; intake, on an embedded supplied mesh | 600 | Each definition and package document in canonical form, a source document counted after lowering, and each embedded supplied mesh: a scalar has depth 0, an array or object one more than its deepest element or member value. Lowering adds nesting and removes none, so a loader may reject a source document deeper than the limit while parsing it. |
 | Name | `limitName` | load | 256 characters | Each [name](#names) of a definition or package document, in Unicode code points, as `limitString` counts them. |
 | AST depth | `limitAstDepth` | load | 256 | Each expression after lowering: the nodes on its longest root-to-leaf path, the root counting 1. A `lit`'s arguments add none, nor do the strings that `ref`, `lambda` and `get` take. Lowering stops at 257, so expression text, where parentheses add no node, and JSON reach the same verdict. |
 | AST nodes | `limitAstNodes` | load | 100,000 | Each definition document: the nodes of all its expressions after lowering, summed; a `lit` is one node. A nested definition counts in its own document. |
@@ -77,13 +78,35 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
 | List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
 | Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. A record a boolean holds counts too, each copy again, and so does the union a composed operand stands for ([Counting records](#counting-records)). |
-| Values of shared children | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | For each placement of a shared `use`: the RFC 8785 bytes of the `values` in the child's [`sourceHash`](hashes-records.md#sourcehash) preimage, defaults and nested slot values included. Charged after the bindings, value tests and table checks of the `use`, before the child is evaluated and before its values are written (provisional, Annex C item 144). |
+| Frames | `limitFrames` | evaluation | 64 on one record or placed shared child; 250,000 per instance | The [frames](hashes-records.md#procedural-records) that place a record or a placed shared child: one for the `at` of its op and of each op around it, enclosing uses included. Per instance: those of all records that `limitRecords` counts, copies included, and of all placed shared children ([Counting frames](#counting-frames)) (provisional, Annex C item 158). |
+| Text of records | `limitRecordText` | evaluation | 33,554,432 bytes (32 MiB) per instance | For each record that `limitRecords` counts, copies included: the RFC 8785 bytes of the values of its `path`, `material` and `part`, as the [record form](hashes-records.md#procedural-records) writes them. A member the record lacks counts nothing ([Counting record text](#counting-record-text)) (provisional, Annex C item 159). |
+| Values and use sites | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | What the [`sourceHash`](hashes-records.md#sourcehash) preimages of the instance and of the shared children it places hold as RFC 8785 bytes in two places: the `values` of each shared child, defaults and nested slot values included, and each key of `uses` and `packages` ([Counting values and use sites](#counting-values-and-use-sites)) (provisional, Annex C items 144 and 160). |
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
 
 A table that breaks `limitTable` is split into several data packages
 ([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). An op named in an `of` is consumed:
 it emits no record of its own where it stands, only within its boolean's `operands`
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 4).
+
+### Counting at intake
+
+Provisional (Annex C items 161 to 163).
+
+* An attribute counts by its key as a direct member of an entry's `attributes`: `usd::usdgeom::mesh` for
+  a baked mesh, `ifcxparam::definition` and `ifcxparam::mesh` for an embedded document or mesh, a
+  string. The same key anywhere else means nothing here.
+* The points of a mesh are the elements of the list that is the member `points` of its object, each
+  element one, whatever it is.
+* The nesting of an embedded mesh counts `[` and `{` up and `]` and `}` down outside strings, a
+  backslash in a string escaping the next character, whether or not the text is JSON, as for the
+  [vectors](evaluation.md#vectors).
+* The points of an embedded mesh count only once its text has ended and is JSON, so a counter does not
+  stop at them before that. A text that is not JSON has no points: the reader refuses it when it
+  parses it, and `limitEmbedded` bounds its size.
+* Intake does not judge the member names in an embedded text. Whoever parses the text refuses a
+  repeated name: a definition does not load, and a mesh is not canonical and stays unresolved
+  ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)). Until then every occurrence of `points`
+  counts for the mesh.
 
 ## Watchdogs and per-file limits
 
@@ -124,7 +147,7 @@ case that a per-file limit interrupts gives no result
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.
 
 Each use site of a shared child, reused or not, also charges the per-instance limits
-(`limitLookup`, `limitRecords`, `limitValueBytes`, `limitOutput`) at its use site, as if it were evaluated there, so
+(`limitLookup`, `limitRecords`, `limitFrames`, `limitRecordText`, `limitValueBytes`, `limitOutput`) at its use site, as if it were evaluated there, so
 reuse never shows in a result (ruled 2026-12-18, maintainer). `limitListBytes` does the same, since
 all expanded uses draw from the same per-instance limits
 ([Evaluation order](evaluation.md#evaluation-order)).
@@ -143,9 +166,9 @@ The per-file rows count as follows:
   slot candidates in effect, charged where [step 4](evaluation.md#canonical-order) charges
   `limitCost`: the whole Cost, also where it passes `limitCost`. It covers every `use`, so a generated child adds none of its own.
 * **`lookup` units**: each charge `limitLookup` counts, when it counts it.
-* **Values of shared children**: each charge `limitValueBytes` counts, when it counts it. One that passes
+* **Values and use sites**: each charge `limitValueBytes` counts, when it counts it. One that passes
   `limitValueBytes` charges the file one byte more than the instance had left, however long the values
-  are, so a tool can stop counting there (provisional, Annex C item 144).
+  are, so a tool can stop counting there (provisional, Annex C items 144 and 160).
 
 An instance's failure ends its charges. What a tool evaluates past it, such as the checks after a
 failed one, charges the file nothing, so it cannot make the instance pending
@@ -169,21 +192,85 @@ Four points are provisional, until the maintainer rules on them
 | Watchdog | Wall time per file | 120 s | evaluation stops (above) |
 | Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
 | Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
-| Per file | Values of shared children over all instances and flex cases (provisional, Annex C item 144) | 1,677,721,600 bytes | evaluation stops (above) |
+| Per file | Values and use sites over all instances and flex cases (provisional, Annex C items 144 and 160) | 1,677,721,600 bytes | evaluation stops (above) |
 
 ### Counting records
 
 A record counts towards `limitRecords` when evaluation makes it, before it is kept: a drawn one, and
-one an op named in an `of` gives, once each. When the ops of a scope have evaluated, its booleans
-are put together, each after those its operands hold or name. Then each of these counts too, before
-it is made: the `union` a composed operand stands for, 1; a copy of an operand that an earlier
-boolean of the scope has taken, every record in it; and a boolean that is not empty, 1. All of a
-scope's are counted before the first is made, so no more records are held than are counted, but for
+one an op named in an `of` gives, once each. When the ops of a scope have evaluated, its booleans are
+put together. Then each of these counts too, before it is made: the `union` a composed operand stands
+for, 1; a copy of an operand that an earlier boolean of the scope has taken, every record in it; and a
+boolean that is not empty, 1.
+
+The ops of a scope count these in document order, each after the ops it holds and then those its `of`
+names, in the order of that list. An op whose `when` is false keeps its place in this order, with the ops
+it holds and names. So an instance past two of `limitRecords`, `limitFrames` and `limitRecordText` reports the one it
+passes first (provisional, Annex C items 158 and 159).
+
+All of a scope's are counted before the first is made, so no more records are held than are counted, but for
 a boolean's own: one that waits for its scope to close, and one that proves empty, holds its own
 record uncounted, at most one at a time for each `difference` and `union` in the document. A
 hidden record counts nothing, nor does a hidden boolean, which takes no operands, and an empty
 `difference` takes none (provisional, Annex C item 125). A hidden shared `use` still evaluates its
 child, whose records count as if it were placed (provisional, Annex C item 126).
+
+### Counting frames
+
+The frames of a record are the evaluated `at` of its op and of each op around it, also of those around
+each enclosing `use` that is not shared. The frames of a shared child that is placed are those of its
+`use`, and its own records start without any. An `at` that moves nothing is a frame, an op without an
+`at` adds none, and the own frame of a profile is not counted.
+
+The work an instance causes is bounded before it is done, so both numbers of `limitFrames` are tested
+before a frame or a record is added (provisional, Annex C item 158):
+
+* **64 on one record or placed shared child**: when an `at` has evaluated and 64 frames enclose its op
+  already, whatever the op then gives.
+* **250,000 per instance**: each record adds its frames where it counts towards `limitRecords`
+  ([Counting records](#counting-records)), after that count, so a record that passes both limits is
+  `limitRecords`. The copy of an operand adds the frames of every record in it. A shared child that is placed adds
+  its frames after the charge of `limitValueBytes`, before it counts as an instance evaluated. A shared
+  `use` that `emit: false` hides adds none for itself, but its child's records add theirs.
+
+No per-file limit counts frames. Step 6 makes a frame where it evaluates an `at`, which Cost pays for,
+step 7 takes a vertex through at most 64, and both are bounded per file. An evaluator can hold a frame once for all
+the records in it. The record form lists it on each, so the second number bounds that form.
+
+### Counting record text
+
+The work an instance causes is bounded before it is done, so each record adds its text where it counts
+towards `limitRecords` ([Counting records](#counting-records)), before it is kept. The text comes after that
+count and after `limitFrames`: a record that passes several of the three is reported by the first of them
+(provisional, Annex C item 159).
+
+* The text of a record is the RFC 8785 bytes of the values of `path`, `material` and `part`, quotes, braces
+  and the member name inside `material` included. The names of the three members are not counted.
+* A record without a `material` has no `part` either, and its `path` alone counts. So it is for the `union` that
+  a composed operand stands for.
+* The `path` is the whole one, with the use site before the `#`. A shared child's records have the paths of the
+  child's own record set, so a child counts the same wherever it is placed.
+* A `difference` or `union` counts once the ops of its scope have evaluated, and its record holds no text until
+  then. An empty one adds none.
+* The copy of an operand adds the text of every record in it. A hidden record adds none, and the records
+  of a hidden shared `use`'s child add theirs.
+
+No per-file limit counts text. Copying what an instance holds at the limit is work of the order that the Cost
+of such an instance stands for, and Cost is bounded per file. A tool can drop the records of an instance
+before it evaluates the next.
+
+### Counting values and use sites
+
+`limitValueBytes` counts as an instance evaluates, before what it counts is written:
+
+* **a key of `uses`**, the use site in quotes: for each `use` that is expanded, shared or not, hidden or not,
+  after its bindings, value tests and [table checks](value-resolution.md#tables-that-check-themselves);
+* **the `values` of a shared child**: next, before the child is evaluated;
+* **a key of `packages`**, the table name with its use site, in quotes: where the instance first reads that table,
+  after the charge of `limitLookup`.
+
+Each key counts as the preimage that holds it writes it: with the use sites below the instance or the innermost
+shared child. The digests beside the keys have one length and are not counted. The count changes no
+preimage and no digest (provisional, Annex C items 144 and 160).
 
 ### Counting a mesh
 
@@ -509,15 +596,14 @@ differ in length so that the bytes meet the limit.
 `slot-bytes-shared` reaches it by two shared children with half the paths each, and
 `slot-bytes-identifiers` has as many bytes for `Body` as for `Clearance`, of which the greater count.
 
-The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords`, `limitValueBytes` and
-`limitOutput`, which trip while an instance evaluates or bakes, of `limitUseDepth`,
+The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords`, `limitFrames`, `limitRecordText`,
+`limitValueBytes` and `limitOutput`, which trip while an instance evaluates or bakes, of `limitUseDepth`,
 `limitUseCount`, `limitNodeOps`, `limitSlotBytes` and `limitCost` in step 4, and of `limitString` on a
 string read from a slot value and on a material.
+The [intake vectors](#intake-vectors) hold the cases of the intake limits.
 No boundary vectors exist yet for:
 
-* the intake limits, which need a vector format for IFCX files, and some of whose cases are files of
-  hundreds of megabytes; they follow in M1a;
-* `limitJsonDepth` on an embedded supplied mesh, which unit tests of the crate cover;
+* `limitBooleanDepth` in step 4, through a slot value, which only a test of the crate covers;
 * `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:
@@ -563,12 +649,31 @@ and one past it by the least a charge can add. In every case past the limit but 
   numbers of `limitOutput`. The least is a list of one element (8 bytes), a record, a vertex and a
   byte;
 * `values-string`, `values-material` and `values-slot`: `limitValueBytes` over 2,048 placements of a shared
-  child that takes one value of that type, nearly all of it characters of two bytes. Past the limit the
-  value of the last placement is one byte longer;
+  child that takes one value of that type, nearly all of it characters of four bytes, and the keys of all
+  uses. Past the limit the value of the last placement is one byte longer;
+* `values-keys`: the same limit by keys of `uses` and `packages` alone, but for the `{}` of one shared child. Nested
+  repeats of one iteration make the use sites long. One definition is placed at each: it has two uses and
+  reads a data package twice, which counts once. The last key is that of a data package which an `error` check
+  of a nested definition reads first. Past the limit that key and the use site in it, which is a key too,
+  are each one byte longer, so this case passes the limit by two bytes;
 * `values-at-limit` and `values-past-limit`: the per-file limit on those bytes, lowered.
   `values-instance-limit-alone` and `values-both-limits`: an instance far past `limitValueBytes`, which
   charges the file one byte more than it had left;
 * `held-records`: `limitRecords` on records that booleans hold as operands and none draws;
+* `frames-record`, `frames-use`, `frames-child` and `frames-group`: the first number of `limitFrames`, passed
+  by a block, a block in a `use` that is not shared, a shared child, and a `group` without ops. Each
+  `at` moves nothing. `angle-before-frames`: a `revolve` whose `angle` passes `limitString` and whose `at`
+  passes that number. The `angle` evaluates first;
+* `frames`, `shared-frames` and `held-frames`: the second number, by drawn records, by two shared children with
+  their records, and by records that booleans hold, copies included.
+  `records-and-frames-past-instance-limit`: one record that passes `limitRecords` and `limitFrames`;
+* `records-before-frames`, `frames-before-records` and `frames-first-when-false`: two independent booleans of
+  a scope, one past `limitRecords` and one past `limitFrames`, so the one put together first gives the code
+  ([Counting records](#counting-records)). In the last, an op whose `when` is false names the second first;
+* `record-text`, `shared-record-text` and `held-record-text`: `limitRecordText` by drawn blocks with a material, by two
+  shared children with theirs, and by records that booleans hold, copies included, which have no material. The use
+  sites are as long as in `values-keys`. Past the limit the material of the last record is one byte longer.
+  `frames-and-record-text-past-instance-limit`: one record that passes `limitFrames` and `limitRecordText`;
 * `slot-use-depth`, `slot-use-count` and `slot-cost`: `limitUseDepth`, `limitUseCount` and
   `limitCost` in step 4. The candidate in the slot loads on its own, and its use passes the limit;
 * `slot-cost-members`: the same for a candidate with two inputs, which the slot value sets. The `use`
@@ -591,20 +696,75 @@ and one past it by the least a charge can add. In every case past the limit but 
 * `material-path`, `material-default` and `slot-material`: `limitString` on the material a block reads: a
   node path the instance gives, the default URI of a definition that a `use` places, and a node path in a
   slot value;
-* `shared-lookup`, `shared-list-bytes` and `shared-records`: the count spread over two placements of
-  a shared child that read the same. In the last two the parent makes the last charge. An evaluator
+* `shared-lookup`, `shared-list-bytes`, `shared-records`, `shared-frames` and `shared-record-text`: the count spread over
+  two placements of a shared child that read the same. In all but the first the parent makes the last charge. An evaluator
   that reuses the second placement and does not charge it misses the limit, and the check of the
   file runs such an evaluator to show that the case past the limit catches it. `shared-lookup` passes
   its limit by one lookup in each placement.
 
 The `bytes-*` cases rest on the provisional
-[count of a mesh](#counting-a-mesh), and the `held-records-*` cases on the provisional
-[count of records](#counting-records); no case rests on another provisional point or covers a flex
+[count of a mesh](#counting-a-mesh), the `held-records-*` cases on the provisional
+[count of records](#counting-records), those of `limitFrames` on the provisional
+[count of frames](#counting-frames), those of `limitRecordText` on the provisional
+[count of record text](#counting-record-text) and the `values-*` cases on the provisional
+[count of values and use sites](#counting-values-and-use-sites); no case rests on another provisional point or covers a flex
 case or a supplied mesh.
 
 ```sh
 node tools/file-limits.mjs           # checks
 node tools/file-limits.mjs --write   # regenerates vectors/file-limits.json
+```
+
+## Intake vectors
+
+[vectors/intake.json](vectors/intake.json) holds the vectors of the checks an IFCX reader makes before it
+parses a file: the intake limits, `limitJsonDepth` on an embedded supplied mesh, and the member names that
+occur twice (`duplicateMember`, provisional, Annex C item 161). It is strict JSON with one case per
+line. Some files are hundreds of megabytes, so a case states a recipe and the runner builds the bytes.
+
+The file holds `format`, `description`, `limits`, the numbers of the table by code, `classes`, the most
+bytes of a `small` and of a `medium` file, and `cases`. A case has:
+
+* `id`, `section`, the file and anchor of the rule it tests, and an optional `note`;
+* `limits`, optional: the numbers it lowers, in the form of the file's `limits`; the others keep theirs;
+* `file`, the recipe: a list of parts. A part is a string, which stands for its UTF-8 bytes, or a pair
+  `[what, n]`, which stands for `what` n times in a row, n an integer of at least 1. `what` is a string
+  or a list of parts;
+* `bytes` and `sha256`, the length of the built file and its SHA-256 in lower-case hex. A runner
+  compares both before it judges the file;
+* `expect`: `{"accept": true}`, or `{"code": "<code>"}` for the validation error of the file.
+
+For example, `["{\"data\":[", ["{\"path\":\"a\"},", 2], "{\"path\":\"a\"}]}"]` is a file of three entries.
+
+`accept` says that the file passes these checks and nothing more: a reader may still find it invalid for
+another reason. A case breaks one rule at most, so no case fixes the order of the checks. A file above
+both numbers of `classes` is large. A runner may leave out the medium or the large class; it
+states which one and how many cases it left out.
+
+Each number has a case at the limit and one past it: the number of the table, and one lowered so
+that the file is small. For the number per node of `limitMesh` on an embedded mesh there are lowered
+cases only. The other cases test what counts: escapes and characters of several bytes in an
+embedded string, brackets in strings, names written with an escape, whitespace between tokens,
+numbers in several spellings, elements of `points` that are no point, a text that is not JSON,
+keys that mean something only at their place, two entries of one path, and sums over baked and
+embedded meshes.
+
+`tools/intake.mjs` generates the file from the table and prints the number of `limitFileBytes` it
+used. In CI it checks that the file is what it generates, builds every case, and counts it again with
+`tools/intake-count.mjs`, which shares no code with it and reads the bytes in one pass. With `--max` it
+does not build the files of the classes above, and takes their stored hashes as they stand.
+
+No vector exists yet for (Annex C item 164):
+
+* a baked curve, since no attribute key for one is specified;
+* bytes that are not UTF-8, which a recipe of strings cannot state, a byte order mark, and an escaped
+  lone surrogate, whose UTF-8 length is not defined.
+
+```sh
+node tools/intake.mjs                 # checks
+node tools/intake.mjs --max medium    # checks, without building the large files
+node tools/intake.mjs --write         # regenerates vectors/intake.json
+node tools/intake-count.mjs a.ifcx    # prints the counts of any IFCX file
 ```
 
 ## Decisions

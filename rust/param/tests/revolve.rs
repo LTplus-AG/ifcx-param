@@ -87,8 +87,9 @@ fn evaluate(text: &str) -> Result<Evaluation, Failure> {
 }
 
 /// The records of `Body`.
-fn body(eval: &Evaluation) -> &[Value] {
-    items(get(eval.records(), "representations").and_then(|r| get(r, "Body")))
+fn body(eval: &Evaluation) -> Vec<Value> {
+    let records = eval.records();
+    items(get(&records, "representations").and_then(|r| get(r, "Body"))).to_vec()
 }
 
 fn json(text: &str) -> Value {

@@ -119,11 +119,12 @@ fn evaluate(def: &Definition) -> Result<Evaluation, Failure> {
 /// The `Body` records of a definition with these ops, loaded and evaluated.
 fn records(ops: &[String]) -> Vec<Value> {
     let def = load(&definition("d", ops), &[]).expect("loads");
-    body(&evaluate(&def).expect("evaluates")).to_vec()
+    body(&evaluate(&def).expect("evaluates"))
 }
 
-fn body(eval: &Evaluation) -> &[Value] {
-    items(get(eval.records(), "representations").and_then(|r| get(r, "Body")))
+fn body(eval: &Evaluation) -> Vec<Value> {
+    let records = eval.records();
+    items(get(&records, "representations").and_then(|r| get(r, "Body"))).to_vec()
 }
 
 /// A record as `<path of its op>` and, for a boolean, its operands in brackets.
@@ -191,7 +192,7 @@ fn an_operand_that_expands_others() {
         ] {
             let root = definition("d", &[boolean("union", "u", "o", &[]), operand]);
             let def = load(&root, &[("leaf", &leaf)]).expect("loads");
-            let given = shapes(body(&evaluate(&def).expect("evaluates")));
+            let given = shapes(&body(&evaluate(&def).expect("evaluates")));
             // Every iteration of the repeat gives a record of its one op.
             let one = |i: usize| match inside {
                 "1/body/" => "1/body/0".to_string(),
@@ -217,7 +218,7 @@ fn a_hidden_use() {
         let ops = [use_op("s", "leaf", &leaf, &hidden), block("a", &[])];
         let def = load(&definition("d", &ops), &[("leaf", &leaf)]).expect("loads");
         let eval = evaluate(&def).expect("evaluates");
-        assert_eq!(shapes(body(&eval)), ["1"], "shared {shared}");
+        assert_eq!(shapes(&body(&eval)), ["1"], "shared {shared}");
         assert_eq!(bake(&eval).expect("bakes").children().len(), 1);
     }
     let flat = definition("flat", &[sized("a", 0.0, &[])]);
@@ -261,7 +262,7 @@ fn an_operand_through_a_slot() {
         );
         common::evaluate(&root, &bundle, &values)
     };
-    assert_eq!(shapes(body(&run("leaf").expect("evaluates"))), ["0[o0]"]);
+    assert_eq!(shapes(&body(&run("leaf").expect("evaluates"))), ["0[o0]"]);
     match run("sharing") {
         Err(Failure::Evaluation { code, path, .. }) => {
             assert_eq!(
@@ -353,7 +354,7 @@ fn operand_paths_go_under_the_use_site() {
     let root = definition("root", &[use_op("s", "leaf", &leaf, &[&at(3)])]);
     let def = load(&root, &[("leaf", &leaf)]).expect("loads");
     let eval = evaluate(&def).expect("evaluates");
-    assert_eq!(shapes(body(&eval)), ["s0[s1[s2[s2/ops/0 s2/ops/1]]]"]);
+    assert_eq!(shapes(&body(&eval)), ["s0[s1[s2[s2/ops/0 s2/ops/1]]]"]);
     let origins = |r: &Value| -> Vec<String> {
         let frames = items(get(r, "frames")).iter();
         frames.map(|f| canon(get(f, "origin").unwrap())).collect()
