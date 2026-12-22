@@ -155,7 +155,7 @@ pub fn object(json: &str) -> BTreeMap<String, Value> {
     }
 }
 
-/// A kernel no record reaches: only booleans take one, and none is evaluated yet.
+/// A kernel no record reaches: only booleans take one, and none bakes yet.
 pub struct NoKernel;
 
 impl Kernel for NoKernel {

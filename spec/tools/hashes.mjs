@@ -211,6 +211,88 @@ const placedProfiles = lower({
   ] }],
 }).doc;
 
+// Booleans (Annex C item 4, H2, O2, O6). `cut` names ops before and after it, in `of` order rather
+// than list order, one of them another boolean and one that is never drawn whatever its `emit`;
+// `far` stands in a frame that encloses none of its operands; `spare` is hidden; `never` is empty,
+// having no first operand. With `rest` false, `both` is empty and so is `cut`, whose first operand
+// it is, and `trim` loses its last operand.
+const span = (a, b) => at(a, b);
+const box = (id, x, more = {}) => ({ id, op: 'block', material: '= mat', x: span(x, `= ${x} m + w`), y: span(0, 1), z: span(0, 1), ...more });
+const MAT = { mat: { type: 'material', default: { uri: 'https://example.org/steel' } } };
+const STEEL = { mat: { ref: 'steel' } };
+const booleans = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/booleans', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: {
+    ...MAT, w: { type: 'length', default: { q: '2', u: 'm' } }, bore: { type: 'length', default: { q: '100', u: 'mm' } },
+    rest: { type: 'boolean', default: true }, unread: { type: 'length', default: { q: '1', u: 'm' } },
+  },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'cut', op: 'difference', of: ['both', 'hole', 'slot'], material: '= mat', at: { origin: at(9, 0, 0) } },
+    box('left', 0, { at: { origin: at(0, 1, 0) }, when: '= rest' }),
+    { id: 'both', op: 'union', of: ['right', 'left'], material: '= mat' },
+    { id: 'holes', op: 'group', at: { origin: at(0, 0, 2), axis: [0, 1, 0], refDirection: [1, 0, 0] }, ops: [
+      { id: 'hole', op: 'extrude', emit: false, material: '= mat', depth: '= 1 m', profile: { op: 'circle', radius: '= bore' }, at: { origin: at(0.5, 0, 0) } },
+      box('slot', 3),
+    ] },
+    box('right', 1, { when: '= rest' }),
+    box('spare', 4, { emit: false }),
+    { id: 'aside', op: 'group', at: { origin: at(7, 0, 0) }, ops: [{ id: 'far', op: 'union', of: ['peg'], material: '= mat' }] },
+    box('peg', 5),
+    { id: 'gone', op: 'group', when: false, ops: [box('base', 6)] },
+    { id: 'never', op: 'difference', of: ['base', 'chip'], material: '= mat' },
+    box('chip', 6),
+    { id: 'trim', op: 'difference', of: ['bar', 'end'], material: '= mat' },
+    box('bar', 7), box('end', 8, { when: '= rest' }),
+  ] }],
+}).doc;
+// An `of` inside a `repeat` body and a `switch` case names the ops of that iteration or case only.
+const booleanScopes = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/boolean-scopes', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  enums: { End: ['open', 'capped'] },
+  inputs: { ...MAT, w: { type: 'length', default: { q: '2', u: 'm' } }, end: { type: { enum: 'End' }, default: { enum: 'End', member: 'open' } } },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'row', op: 'repeat', index: 'i', count: 3, max: 3, at: { origin: at(0, 1, 0) }, body: [
+      { id: 'post', op: 'difference', of: ['shaft', 'notch'], material: '= mat', at: { origin: ['= i * 1 m', '= 0 m', '= 0 m'] } },
+      box('shaft', 0, { at: { origin: ['= i * 10 m', '= 0 m', '= 0 m'] }, when: '= i != 1' }),
+      { id: 'top', op: 'group', ops: [box('notch', 1, { when: '= i != 0' })] },
+    ] },
+    { id: 'ends', op: 'switch', on: '= end', cases: {
+      open: [box('lip', 20), { id: 'rim', op: 'union', of: ['lip'], material: '= mat' }],
+      capped: [box('cap', 30), box('vent', 31), { id: 'lid', op: 'difference', of: ['cap', 'vent'], material: '= mat' }],
+    } },
+  ] }],
+}).doc;
+// Operands that expand other ops: one record stands for itself, two or more for a `union` at the op,
+// in its frames, and none for nothing. `post` is named twice, and each boolean holds its own copy.
+// `kit` is hidden, an operand all the same, `store` hides all it holds but `pin`, which `far` draws,
+// and `attic` draws nothing.
+const booleanComposed = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/boolean-composed', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  enums: { End: ['bare', 'plain', 'double'] },
+  inputs: { ...MAT, w: { type: 'length', default: { q: '2', u: 'm' } }, n: { type: 'integer', default: 3 }, end: { type: { enum: 'End' }, default: { enum: 'End', member: 'double' } } },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'cut', op: 'difference', of: ['legs', 'tools'], material: '= mat', at: { origin: at(9, 0, 0) } },
+    { id: 'frame', op: 'group', at: { origin: at(0, 0, 5) }, ops: [
+      { id: 'legs', op: 'repeat', index: 'i', count: '= n', max: 3, at: { origin: at(0, 1, 0) }, body: [box('leg', 0, { at: { origin: ['= i * 3 m', '= 0 m', '= 0 m'] } })] },
+    ] },
+    { id: 'tools', op: 'group', ops: [
+      box('drill', 1), box('blank', 1, { emit: false }),
+      { id: 'inner', op: 'group', at: { origin: at(0, 0, 1) }, ops: [{ id: 'pair', op: 'union', of: ['ends', 'post'], material: '= mat' }] },
+    ] },
+    { id: 'ends', op: 'switch', on: '= end', at: { origin: at(4, 0, 0) }, cases: {
+      bare: [],
+      plain: [box('plug', 20)],
+      double: [{ id: 'lid', op: 'difference', of: ['cap', 'vent'], material: '= mat' }, box('cap', 20), box('vent', 21), box('rim', 22)],
+    } },
+    box('post', 5, { at: { origin: at(0, 0, 3) } }),
+    { id: 'trim', op: 'union', of: ['ends', 'post', 'kit'], material: '= mat' },
+    { id: 'kit', op: 'group', emit: false, ops: [box('saw', 6), box('file', 7)] },
+    { id: 'store', op: 'group', emit: false, at: { origin: at(0, 8, 0) }, ops: [box('pin', 8), box('nail', 9)] },
+    { id: 'far', op: 'union', of: ['pin'], material: '= mat' },
+    { id: 'attic', op: 'switch', emit: false, on: '= end', cases: { bare: [box('dust', 10)], plain: [], double: [box('trunk', 11)] } },
+  ] }],
+}).doc;
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -347,6 +429,7 @@ documents.push(
   docCase('frame', jcs(frame)),
   docCase('holder', jcs(holder)),
   docCase('placed profiles', jcs(placedProfiles)),
+  docCase('booleans', jcs(booleans)),
 );
 meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]));
 const source = [
@@ -427,6 +510,7 @@ const bodyKey = [
   ...BRACKETS.map(([tag, b]) => bodyCase(`holder Body, nested bracket ${tag}`, holder, holderOpts(b), 'Body')),
   bodyCase('holder Body, braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true), 'Body'),
   bodyCase('placed profiles Body, values only a profile frame reads', placedProfiles, { values: {}, profile }, 'Body'),
+  bodyCase('booleans Body, values only an operand reads', booleans, { values: STEEL, profile }, 'Body'),
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.
@@ -534,12 +618,21 @@ try {
     recordExample(UNSPLIT, bracket, {}, profile),
     recordExample(URI_MATERIAL, handle, {}, profile, {}, { flex: true }),
     recordExample('profiles with their own frames', placedProfiles, {}, profile),
+    recordExample('booleans', booleans, STEEL, profile),
+    recordExample('booleans, empty operands', booleans, { ...STEEL, rest: false }, profile),
+    recordExample('booleans in a repeat and a switch', booleanScopes, STEEL, profile),
+    recordExample('booleans in a repeat and the other case', booleanScopes, { ...STEEL, end: 'capped' }, profile),
+    recordExample('composed operands, two or more records each', booleanComposed, STEEL, profile),
+    recordExample('composed operands, one record each', booleanComposed, { ...STEEL, n: 1, end: 'plain' }, profile),
+    recordExample('composed operands, no records', booleanComposed, { ...STEEL, n: 0, end: 'bare' }, profile),
   ];
 } finally { Object.assign(Math, realTrig); }
 const records = {
   spec: 'spec/hashes-records.md#worked-examples',
   // The definitions of the examples that no example carrier embeds.
-  documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles))],
+  documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
+    docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
+    docCase('composed operands', jcs(booleanComposed))],
   trig: [...trigUsed.values()],
   examples,
 };

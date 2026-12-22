@@ -8,6 +8,12 @@
 //! use site. The records come out flat, in the assembly order of `spec/ops.md`, each carrying
 //! the frames that enclose it, so bake sees no structure. The walk is iterative, since ops nest
 //! as deep as the document does; a `use` recurses once per level, at most `limitUseDepth`.
+//!
+//! An op that an `of` names is evaluated where it stands, like any other, and what it gives is
+//! held until its scope ends: the entry, the `switch` case or the iteration (`spec/ops.md`, O2).
+//! Then every operand is known, whichever side of its boolean it stands on, and the booleans of
+//! the scope are put together, each after the ops it names, and take the places they stand in
+//! (provisional, Annex C items 124 to 126).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,12 +21,12 @@ use super::eval::{json, under, Failure, Run, Trace};
 use super::slot;
 use super::step4::Origin;
 use super::token;
-use super::{Definition, Op, OpKind, Target};
+use super::{Definition, Fate, Member, Op, OpKind, Solid, Target};
 use crate::expr::{Node, NodeKind, Type, Val, Values};
 use crate::identity::{is_key, step_site};
 use crate::jcs::Value;
 
-/// `limitRecords`: the procedural records one instance emits.
+/// `limitRecords`: the procedural records one instance emits or holds as operands.
 const MAX_RECORDS: usize = 100_000;
 
 /// What the walk does next.
@@ -29,6 +35,10 @@ enum Step {
     Op(usize),
     /// Leave the innermost enclosing frame.
     Leave,
+    /// Leave the innermost sink, that of the op in this graph slot.
+    Gather(usize),
+    /// Leave the innermost `of` scope: a `switch` case or one iteration of a `repeat`.
+    Close,
     /// Run iteration `index` of the `repeat` in graph slot `op`, of `count`, after the
     /// iterations that gave `keys`.
     Iterate {
@@ -39,22 +49,120 @@ enum Step {
     },
 }
 
+/// An element of a list of records whose booleans are not all put together yet.
+enum Item {
+    Record(Value),
+    /// The boolean in this graph slot, which stands here.
+    Boolean(usize),
+}
+
+/// Where records go: the list of the run, or what an op that expands others gives when a boolean
+/// names it or `emit: false` hides it.
+struct Sink {
+    fate: Fate,
+    /// The graph slot of that op, none for the list of the run.
+    slot: Option<usize>,
+    items: Vec<Item>,
+}
+
+/// What an op that an `of` names gave.
+enum Held {
+    Record(Value),
+    /// The records an op that expands others expanded, and the `frames` of the `union` that
+    /// stands for two or more.
+    Records(Vec<Item>, Vec<Value>),
+}
+
+/// An `of` scope: a representation entry, a `switch` case or one iteration of a `repeat`.
+#[derive(Default)]
+struct Scope {
+    /// Where its records start in the sink it stands in.
+    start: usize,
+    /// What each op that an `of` names gave, by slot.
+    held: BTreeMap<usize, Held>,
+    /// The booleans whose result goes somewhere, by slot, each a record without `operands`.
+    booleans: BTreeMap<usize, Value>,
+}
+
+/// The state of the walk. The innermost sink and scope are last, and neither list is empty.
+struct Walk {
+    steps: Vec<Step>,
+    sinks: Vec<Sink>,
+    scopes: Vec<Scope>,
+}
+
+impl Walk {
+    fn sink(&mut self) -> &mut Sink {
+        self.sinks.last_mut().expect("the run's own sink")
+    }
+
+    fn scope(&mut self) -> &mut Scope {
+        self.scopes.last_mut().expect("the entry's scope")
+    }
+
+    /// Opens an `of` scope whose records go to the innermost sink.
+    fn open(&mut self) {
+        let start = self.sink().items.len();
+        self.scopes.push(Scope {
+            start,
+            ..Scope::default()
+        });
+    }
+}
+
+/// `record` and every record in its `operands`, at any depth. Iterative.
+fn nested(record: &Value) -> impl Iterator<Item = &Value> {
+    let mut stack = vec![record];
+    std::iter::from_fn(move || {
+        let record = stack.pop()?;
+        if let Some(Value::Array(operands)) = record.get_member("operands") {
+            stack.extend(operands);
+        }
+        Some(record)
+    })
+}
+
 impl<'d> Run<'d> {
-    /// Appends the records of the ops in these graph slots, in order, to `out`.
+    /// Appends the records of the ops in these graph slots, one `of` scope, in order, to `out`.
     pub(super) fn ops(&mut self, ops: &[usize], out: &mut Vec<Value>) -> Result<(), Failure> {
-        let mut steps: Vec<Step> = ops.iter().rev().map(|&i| Step::Op(i)).collect();
-        while let Some(step) = steps.pop() {
+        let mut walk = Walk {
+            steps: vec![Step::Close],
+            sinks: vec![Sink {
+                fate: self.fate,
+                slot: None,
+                items: Vec::new(),
+            }],
+            scopes: vec![Scope::default()],
+        };
+        walk.steps.extend(ops.iter().rev().map(|&i| Step::Op(i)));
+        while let Some(step) = walk.steps.pop() {
             match step {
-                Step::Op(slot) => self.op(slot, out, &mut steps)?,
+                Step::Op(slot) => self.op(slot, &mut walk)?,
                 Step::Leave => {
                     self.frames.pop();
+                }
+                Step::Gather(slot) => {
+                    let sink = walk.sinks.pop().expect("opened by the op");
+                    if sink.fate == Fate::Consumed {
+                        // Its own frame, if it has one, is still the innermost.
+                        let frames = self.frames.iter().rev().cloned().collect();
+                        let held = Held::Records(sink.items, frames);
+                        walk.scope().held.insert(slot, held);
+                    }
+                }
+                Step::Close => {
+                    let scope = walk.scopes.pop().expect("opened with the step");
+                    self.close(scope, &mut walk.sink().items)?;
                 }
                 Step::Iterate {
                     op,
                     index,
                     count,
                     keys,
-                } if index < count => self.iterate(op, index, count, keys, &mut steps)?,
+                } if index < count => {
+                    self.iterate(op, index, count, keys, &mut walk.steps)?;
+                    walk.open();
+                }
                 // The last step of a keyed repeat leaves its key.
                 Step::Iterate { op, .. } => {
                     if let OpKind::Repeat { key: Some(_), .. } = self.def.graph[op].kind {
@@ -63,21 +171,186 @@ impl<'d> Run<'d> {
                 }
             }
         }
+        let items = walk.sinks.pop().into_iter().flat_map(|sink| sink.items);
+        out.extend(items.filter_map(|item| match item {
+            Item::Record(record) => Some(record),
+            Item::Boolean(_) => None,
+        }));
         Ok(())
     }
 
-    /// Evaluates one op: nothing when its `when` is false. A solid appends its record to `out`.
+    /// Counts `n` more records towards `limitRecords`, before they are kept.
+    fn count(&mut self, n: usize) -> Result<(), Failure> {
+        self.records = self.records.saturating_add(n);
+        match self.records > MAX_RECORDS {
+            true => Err(Failure::Limit {
+                code: "limitRecords",
+            }),
+            false => Ok(()),
+        }
+    }
+
+    /// The end of `scope`: gives each op that an `of` names and that expands others its one
+    /// record, then puts together the booleans, each op after those it holds and names, and
+    /// writes the drawn ones where they stand in `items`, the list the scope's records go to. An
+    /// empty boolean leaves its place empty.
+    ///
+    /// Every size is known, and every record counted, before the first record is built or copied,
+    /// so `limitRecords` bounds what is held (`spec/limits.md`, Counting records).
+    fn close(&mut self, scope: Scope, items: &mut Vec<Item>) -> Result<(), Failure> {
+        let def: &'d Definition = self.def;
+        let Scope {
+            start,
+            mut held,
+            mut booleans,
+        } = scope;
+        let names = |slot: usize| match &def.graph[slot].kind {
+            OpKind::Solid {
+                solid: Solid::Boolean(boolean),
+                ..
+            } => boolean,
+            _ => unreachable!("only a boolean waits for its operands"),
+        };
+        let expanded = held.iter().filter_map(|(&slot, held)| match held {
+            Held::Record(_) => None,
+            Held::Records(..) => Some(slot),
+        });
+        let mut order: Vec<usize> = expanded.chain(booleans.keys().copied()).collect();
+        order.sort_by_key(|&slot| def.graph[slot].rank);
+
+        // The records each op gives in all, those in `operands` included; an empty one has no
+        // entry.
+        let mut sizes: BTreeMap<usize, usize> = BTreeMap::new();
+        // The booleans that take each operand: those that are not empty, for one that is not.
+        let mut takers: BTreeMap<usize, usize> = BTreeMap::new();
+        let single = |(&slot, held): (&usize, &Held)| match held {
+            Held::Record(_) => Some((slot, 1)),
+            Held::Records(..) => None,
+        };
+        sizes.extend(held.iter().filter_map(single));
+        for &slot in &order {
+            self.meter.exhausted(|| def.graph[slot].path.clone())?;
+            let mut size = 0usize;
+            if let Some(Held::Records(items, _)) = held.get(&slot) {
+                let mut given = 0;
+                for item in items {
+                    let n = match item {
+                        Item::Record(record) => nested(record).count(),
+                        Item::Boolean(slot) => sizes.get(slot).copied().unwrap_or(0),
+                    };
+                    size = size.saturating_add(n);
+                    given += usize::from(n > 0);
+                }
+                // Two or more stand as their union.
+                if given > 1 {
+                    self.count(1)?;
+                    size = size.saturating_add(1);
+                }
+            } else {
+                let boolean = names(slot);
+                let first = boolean.of.first();
+                // A `difference` with an empty first operand is empty and takes none of the
+                // others.
+                if !boolean.difference || first.is_some_and(|o| sizes.contains_key(o)) {
+                    for o in &boolean.of {
+                        let Some(&n) = sizes.get(o) else { continue };
+                        let taken = takers.entry(*o).or_default();
+                        // Each boolean after the first takes a copy.
+                        if *taken > 0 {
+                            self.count(n)?;
+                        }
+                        *taken += 1;
+                        size = size.saturating_add(n);
+                    }
+                }
+                if size > 0 {
+                    self.count(1)?;
+                    size = size.saturating_add(1);
+                }
+            }
+            if size > 0 {
+                sizes.insert(slot, size);
+            }
+        }
+
+        // The operands built and still to be taken, each while a boolean is left to take it, and
+        // the result of each boolean that stands in a list.
+        let mut ready: BTreeMap<usize, Value> = BTreeMap::new();
+        let mut drawn: BTreeMap<usize, Value> = BTreeMap::new();
+        let standing = !booleans.is_empty();
+        let mut expanded = BTreeMap::new();
+        for (slot, held) in std::mem::take(&mut held) {
+            match held {
+                Held::Record(record) if takers.contains_key(&slot) => {
+                    ready.insert(slot, record);
+                }
+                Held::Record(_) => {}
+                Held::Records(items, frames) => {
+                    expanded.insert(slot, (items, frames));
+                }
+            }
+        }
+        for slot in order {
+            self.meter.exhausted(|| def.graph[slot].path.clone())?;
+            let record = if let Some((items, frames)) = expanded.remove(&slot) {
+                let mut records = settle(items, &mut drawn);
+                if records.len() < 2 {
+                    records.pop()
+                } else {
+                    let text = |s: &str| Value::String(s.into());
+                    Some(Value::Object(BTreeMap::from([
+                        ("record".into(), text("boolean")),
+                        ("path".into(), text(&def.graph[slot].path)),
+                        ("frames".into(), Value::Array(frames)),
+                        ("operation".into(), text("union")),
+                        ("operands".into(), Value::Array(records)),
+                    ])))
+                }
+            } else {
+                let record = booleans.remove(&slot);
+                // An empty one takes nothing, so it leaves its operands to the others.
+                record.filter(|_| sizes.contains_key(&slot)).map(|record| {
+                    let mut operands = Vec::new();
+                    for o in &names(slot).of {
+                        let Some(left) = takers.get_mut(o) else {
+                            continue;
+                        };
+                        *left -= 1;
+                        operands.extend(match *left {
+                            0 => ready.remove(o),
+                            _ => ready.get(o).cloned(),
+                        });
+                    }
+                    let Value::Object(mut members) = record else {
+                        unreachable!("a record is an object")
+                    };
+                    members.insert("operands".into(), Value::Array(operands));
+                    Value::Object(members)
+                })
+            };
+            let Some(record) = record else { continue };
+            if def.graph[slot].fate != Fate::Consumed {
+                drawn.insert(slot, record);
+            } else if takers.contains_key(&slot) {
+                ready.insert(slot, record);
+            }
+        }
+        if standing {
+            let settled = settle(items.split_off(start), &mut drawn);
+            items.extend(settled.into_iter().map(Item::Record));
+        }
+        Ok(())
+    }
+
+    /// Evaluates one op: nothing when its `when` is false. A solid's record goes to the innermost
+    /// sink, or when an `of` names the op, to its scope; with `emit: false`, or in a hidden sink,
+    /// nowhere. A boolean waits for the end of its scope, and its place in the list is kept.
     /// A `group` evaluates its `at`, then queues its ops in its frame (members in name order). A
     /// `switch` evaluates its `at`, then `on`, then queues the case `on` selects, if any, in its
     /// frame. A `repeat` evaluates its `at`, then `count`, then queues its iterations in its
     /// frame. The `at` of a `switch` or `repeat` is evaluated whether or not anything follows
     /// (`spec/evaluation.md`, Canonical order, E4). `slot` is the op's graph slot.
-    fn op(
-        &mut self,
-        slot: usize,
-        out: &mut Vec<Value>,
-        steps: &mut Vec<Step>,
-    ) -> Result<(), Failure> {
+    fn op(&mut self, slot: usize, walk: &mut Walk) -> Result<(), Failure> {
         let def: &'d Definition = self.def;
         let op = &def.graph[slot];
         let p = |m: &str| format!("{}/{m}", op.path);
@@ -87,35 +360,87 @@ impl<'d> Run<'d> {
                 return Ok(());
             }
         }
+        // Where the op's records go: where it stands is itself hidden or part of an operand when
+        // an op around it is.
+        let fate = match op.fate {
+            Fate::Drawn => walk.sink().fate,
+            fate => fate,
+        };
+        // The op that an `of` of this definition names and that holds this op or is it.
+        let named = match op.fate {
+            Fate::Consumed => Some(slot),
+            _ => walk.sink().slot.filter(|_| fate == Fate::Consumed),
+        };
         match &op.kind {
             OpKind::Solid { material, solid } => {
-                if let Some(record) = self.record(op, material.as_ref(), solid)? {
-                    self.records += 1;
-                    if self.records > MAX_RECORDS {
-                        return Err(Failure::Limit {
-                            code: "limitRecords",
-                        });
+                let Some(record) = self.record(op, material.as_ref(), solid)? else {
+                    return Ok(());
+                };
+                match fate {
+                    Fate::Drawn => self.part(op, &record)?,
+                    Fate::Hidden => return Ok(()),
+                    Fate::Consumed => {}
+                }
+                let named = op.fate == Fate::Consumed;
+                if let Solid::Boolean(_) = solid {
+                    walk.scope().booleans.insert(slot, record);
+                    if !named {
+                        walk.sink().items.push(Item::Boolean(slot));
                     }
-                    out.push(record);
+                    return Ok(());
+                }
+                self.count(1)?;
+                if named {
+                    walk.scope().held.insert(slot, Held::Record(record));
+                } else {
+                    walk.sink().items.push(Item::Record(record));
                 }
             }
             OpKind::Group(ops) => {
                 let frame = self.at(op)?;
-                self.enter(frame, ops, steps);
+                self.enter(frame, slot, walk);
+                walk.steps.extend(ops.iter().rev().map(|&i| Step::Op(i)));
             }
             OpKind::Switch { on, cases } => {
                 let frame = self.at(op)?;
                 // Typed at load as a member of the enum whose members key the cases.
                 if let Val::Enum(member) = self.eval(on, &p("on"))? {
                     if let Some(case) = cases.get(&member) {
-                        self.enter(frame, case, steps);
+                        self.enter(frame, slot, walk);
+                        walk.open();
+                        walk.steps.push(Step::Close);
+                        walk.steps.extend(case.iter().rev().map(|&i| Step::Op(i)));
                     }
                 }
             }
             OpKind::Use {
                 id, target, values, ..
             } => {
-                self.expand(op, slot, id, target, values, out)?;
+                let frame = self.at(op)?;
+                let own = frame.iter().chain(self.frames.iter().rev());
+                let frames = match op.fate {
+                    Fate::Consumed => own.cloned().collect(),
+                    _ => Vec::new(),
+                };
+                let mut records = Vec::new();
+                self.expand(
+                    op,
+                    slot,
+                    id,
+                    target,
+                    values,
+                    frame,
+                    (fate, named),
+                    &mut records,
+                )?;
+                let items = records.into_iter().map(Item::Record);
+                match op.fate {
+                    Fate::Consumed => {
+                        let held = Held::Records(items.collect(), frames);
+                        walk.scope().held.insert(slot, held);
+                    }
+                    _ => walk.sink().items.extend(items),
+                }
             }
             OpKind::Repeat {
                 count, max, key, ..
@@ -127,11 +452,11 @@ impl<'d> Run<'d> {
                 if !(0..=*max).contains(&count) {
                     return Err(Self::fail(p("count"), "repeatCount"));
                 }
-                self.enter(frame, &[], steps);
+                self.enter(frame, slot, walk);
                 if key.is_some() {
                     self.keys.push(String::new());
                 }
-                steps.push(Step::Iterate {
+                walk.steps.push(Step::Iterate {
                     op: slot,
                     index: 0,
                     count,
@@ -182,19 +507,24 @@ impl<'d> Run<'d> {
             count,
             keys,
         });
+        steps.push(Step::Close);
         steps.extend(body.iter().rev().map(|&i| Step::Op(i)));
         Ok(())
     }
 
-    /// Expands a `use` where it stands (`spec/evaluation.md`, step 6): its `at`, then
-    /// for a use through a slot the slot, `unsetInput` at `slot` when it is unset, then its
+    /// Expands a `use` where it stands (`spec/evaluation.md`, step 6), its `at` evaluated as
+    /// `frame`: for a use through a slot the slot, `unsetInput` at `slot` when it is unset, then its
     /// bindings in input id order, then the value tests of the nested inputs in input id order,
     /// then the full evaluation of a shared child, or the nested checks and records of entries with
     /// the key of the entry being expanded, each one's `when` first (`spec/hashes-records.md`,
     /// Procedural records, ruled 2026-12-11). A nested input takes its binding, else the slot
     /// value's `values` member, else its default (`spec/value-resolution.md`, Resolution table,
     /// Use site). The records carry the use's frame and those enclosing it, and `path` under the
-    /// use site. `slot` is the op's graph slot.
+    /// use site. `slot` is the op's graph slot, and `fate` says where the records go: a hidden use
+    /// evaluates all the same and gives none, and places no shared child. In an operand, `named` is
+    /// the op of this definition that the boolean's `of` names, none when a definition further up
+    /// holds the boolean.
+    #[allow(clippy::too_many_arguments)]
     fn expand(
         &mut self,
         op: &Op,
@@ -202,10 +532,15 @@ impl<'d> Run<'d> {
         id: &str,
         target: &'d Target,
         bindings: &'d BTreeMap<String, Node>,
+        frame: Option<Value>,
+        (fate, named): (Fate, Option<usize>),
         out: &mut Vec<Value>,
     ) -> Result<(), Failure> {
         let shared = matches!(op.kind, OpKind::Use { shared: true, .. });
-        let frame = self.at(op)?;
+        // Load refuses the ones it sees, so a slot brought this one.
+        if shared && fate == Fate::Consumed {
+            return Err(self.shared_operand(named));
+        }
         // The node the use reaches, and through a slot the slot value in effect with the slot
         // input that holds it.
         let reached = self
@@ -397,6 +732,8 @@ impl<'d> Run<'d> {
                 parts: BTreeMap::new(),
                 sites: self.sites.as_ref().map(|_| BTreeMap::new()),
                 lifted: None,
+                fate: Fate::Drawn,
+                unplaced: false,
                 meshes: BTreeMap::new(),
             };
             let child_context = super::context::Context {
@@ -416,8 +753,14 @@ impl<'d> Run<'d> {
             if let (Some(sites), Some(inner)) = (&mut self.sites, trace.uses) {
                 sites.extend(inner.into_iter().map(|(s, v)| (format!("{site}/{s}"), v)));
             }
-            self.child_order.push(site.clone());
-            self.children.insert(site.clone(), (frames, evaluation));
+            if fate == Fate::Drawn {
+                self.child_order.push(site.clone());
+                self.children.insert(site.clone(), (frames, evaluation));
+            } else {
+                // Nothing writes the derived record of a child that is not placed, so the meshes it
+                // resolved are listed here (provisional, Annex C item 131).
+                evaluation.resolved(&mut self.meshes);
+            }
             self.uses.insert(site, def);
             return Ok(());
         }
@@ -448,6 +791,8 @@ impl<'d> Run<'d> {
             node: reached,
             passed,
             lifted: None,
+            fate,
+            unplaced: false,
             meshes: std::mem::take(&mut self.meshes),
         };
         let mut records = Vec::new();
@@ -464,6 +809,9 @@ impl<'d> Run<'d> {
             self.frames.pop();
         }
         if let Err(f) = result {
+            if nested.unplaced {
+                return Err(self.shared_operand(named));
+            }
             let mut f = f.under(&site);
             match nested.lifted {
                 // The member is this run's `default`: its `at` is set here.
@@ -487,10 +835,17 @@ impl<'d> Run<'d> {
             self.packages.insert(rooted(&name)?, pair);
         }
         for mut record in records {
-            meter.exhausted(|| op.path.clone())?;
-            if let Value::Object(m) = &mut record {
-                if let Some(Value::String(path)) = m.get_mut("path") {
-                    *path = under(&site, path);
+            // The record's own path and those of its operands, at any depth.
+            let mut stack = vec![&mut record];
+            while let Some(record) = stack.pop() {
+                meter.exhausted(|| op.path.clone())?;
+                let Value::Object(m) = record else { continue };
+                for (name, member) in m {
+                    match (name.as_str(), member) {
+                        ("path", Value::String(path)) => *path = under(&site, path),
+                        ("operands", Value::Array(operands)) => stack.extend(operands),
+                        _ => {}
+                    }
                 }
             }
             out.push(record);
@@ -533,6 +888,28 @@ impl<'d> Run<'d> {
         Ok(())
     }
 
+    /// `sharedOperand`: a shared `use` that a slot value brings into an operand, at the `of` that
+    /// names `named`, the first in document order. When `named` is none, a definition further up
+    /// holds the boolean, and its run places the failure (provisional, Annex C item 128).
+    fn shared_operand(&mut self, named: Option<usize>) -> Failure {
+        let naming = named.and_then(|named| {
+            let naming = self.def.graph.iter().filter(|op| match &op.kind {
+                OpKind::Solid {
+                    solid: Solid::Boolean(boolean),
+                    ..
+                } => boolean.of.contains(&named),
+                _ => false,
+            });
+            // They stand in one scope, so their paths differ in list indices alone.
+            let place =
+                |op: &&Op| -> Vec<usize> { op.path.split('/').flat_map(str::parse).collect() };
+            naming.min_by_key(place)
+        });
+        self.unplaced = naming.is_none();
+        let path = naming.map_or_else(String::new, |op| format!("{}/of", op.path));
+        Self::fail(path, "sharedOperand")
+    }
+
     /// The evaluated `at` of an op, if it has one.
     pub(super) fn at(&mut self, op: &Op) -> Result<Option<Value>, Failure> {
         match &op.at {
@@ -541,12 +918,30 @@ impl<'d> Run<'d> {
         }
     }
 
-    /// Queues `ops` to evaluate next, in order, inside `frame` when there is one.
-    fn enter(&mut self, frame: Option<Value>, ops: &[usize], steps: &mut Vec<Step>) {
+    /// Enters the op in `slot`, which expands others: its `frame`, when there is one, and a sink
+    /// of its own when a boolean names it or it is hidden.
+    fn enter(&mut self, frame: Option<Value>, slot: usize, walk: &mut Walk) {
         if let Some(frame) = frame {
             self.frames.push(frame);
-            steps.push(Step::Leave);
+            walk.steps.push(Step::Leave);
         }
-        steps.extend(ops.iter().rev().map(|&i| Step::Op(i)));
+        let fate = self.def.graph[slot].fate;
+        if fate != Fate::Drawn {
+            walk.sinks.push(Sink {
+                fate,
+                slot: Some(slot),
+                items: Vec::new(),
+            });
+            walk.steps.push(Step::Gather(slot));
+        }
     }
+}
+
+/// The records of `items`, each boolean replaced by its result in `drawn`, if it is not empty.
+fn settle(items: Vec<Item>, drawn: &mut BTreeMap<usize, Value>) -> Vec<Value> {
+    let record = |item| match item {
+        Item::Record(record) => Some(record),
+        Item::Boolean(slot) => drawn.remove(&slot),
+    };
+    items.into_iter().filter_map(record).collect()
 }

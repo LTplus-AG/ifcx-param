@@ -18,17 +18,31 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `document`: `digest` hashes the canonical text as it is written and no longer holds it.
 - **Breaking:** `kernel`: `block`, `extrude` and `revolve` bake the crate's own mesh rules, and the
   `Kernel` trait serves booleans only: `difference(first, others)` and `union(operands)`, with no
-  default bodies (ruled 2026-12-21, ADR 0005). Boolean records are not evaluated yet, so
+  default bodies (ruled 2026-12-21, ADR 0005). Boolean records do not bake yet, so
   `Evaluation::bake` and `FileRun::evaluate` take a kernel and do not call it. Every baked mesh and
   digest is the same.
 - **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
   `BakeError::marker` writes that code for it, where it gave `None`.
 - **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
-- `conformance`: `limits.json` runs 65/65 and `file-limits.json` 44/44, with new cases for the cells of
-  `limitTable`, `limitListBytes`, `limitRecords`, both numbers of `limitOutput`, `limitUseDepth`,
-  `limitUseCount` and `limitCost` in step 4, and `limitString` on a string read from an input, a slot
-  value or a `lookup`. A `Limits` case may have a `part`.
+- `conformance`: `limits.json` runs 73/73 and `file-limits.json` 46/46, with new cases for
+  `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, both numbers of
+  `limitOutput`, `limitUseDepth`, `limitUseCount` and `limitCost` in step 4, and `limitString` on a
+  string read from an input, a slot value or a `lookup`. A `Limits` case may have a `part`.
 - `definition`: a data package nested deeper than 600 is the load error `limitJsonDepth`, not `load`.
+- `definition`: a `difference` or `union` loads and evaluates to its procedural record, which holds
+  the records of the ops its `of` names (`spec/ops.md`, `spec/hashes-records.md`). It was
+  `LoadError::Unsupported`. An operand that is a `group`, `switch`, `repeat` or non-shared `use`
+  enters as the `union` of its records, or as the one record it has. `emit: false` keeps the records
+  of an op, and of all it expands, out of the record set. An `of` that is empty, names no op of its
+  scope or one op twice, or closes a cycle, a supplied mesh in an operand of a `difference`, and a
+  shared `use` in any operand, are load errors (`load`) at the `of`. A shared `use` that only a slot
+  value brings into an operand is the evaluation error `sharedOperand`, a new code, at the `of`.
+- `definition`: add the limit `limitBooleanDepth`: booleans nest at most 256 deep, at load and, with
+  the slot candidates in effect, in step 4. `limitRecords` counts the records booleans hold, copies
+  included.
+- `definition`: `emit: false` on a shared `use` hides its child, which is still evaluated.
+  `dependencies.meshes` of the parent lists the supplied meshes that child resolves.
+- `definition`: add `BakeError::Unsupported`, which baking a boolean gives. It has no marker.
 
 ## 0.4.0 (2026-12-18)
 

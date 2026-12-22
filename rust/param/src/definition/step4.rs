@@ -8,8 +8,8 @@
 //! input's `default`. The walk reaches every node the expansion can reach, every branch
 //! included, loads each candidate once per pin, and runs the carrier checks of every slot value
 //! in effect. Then, over the nodes, `slotCycle` and the per-instance charges `limitUseDepth`,
-//! `limitUseCount` and `limitCost`, counted with the candidates in effect. Iterative throughout,
-//! since a chain of candidates can be as long as the resolver makes it.
+//! `limitUseCount`, `limitCost` and `limitBooleanDepth`, counted with the candidates in effect.
+//! Iterative throughout, since a chain of candidates can be as long as the resolver makes it.
 
 use std::borrow::Cow;
 use std::collections::btree_map::Entry;
@@ -18,6 +18,7 @@ use std::ops::Deref;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use super::boolean;
 use super::cost::{self, Bounds};
 use super::eval::{under, Failure, ValidationError};
 use super::file::{self, FileMeter};
@@ -440,8 +441,8 @@ impl<'d> Nodes<'d> {
 
 impl Nodes<'_> {
     /// `slotCycle`, then the per-instance charges in the order step 4 reports them:
-    /// `limitUseDepth`, `limitUseCount`, `limitCost` (`spec/limits.md`, The walks). The cost also
-    /// charges `file`, whose limit comes first where both are exceeded.
+    /// `limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth` (`spec/limits.md`, The
+    /// walks). The cost also charges `file`, whose limit comes first where both are exceeded.
     pub(super) fn charge(&self, file: Option<&FileMeter>) -> Result<(), Failure> {
         let order = self.acyclic()?;
         // The root's charge, counting a use only when `kept` keeps the node it reaches, each
@@ -449,15 +450,24 @@ impl Nodes<'_> {
         let charge = |kept: &dyn Fn(usize) -> bool| {
             let mut depth = vec![0u32; self.nodes.len()];
             let mut bounds = vec![Bounds::default(); self.nodes.len()];
+            let mut booleans = vec![0u32; self.nodes.len()];
             for &n in &order {
                 (depth[n], bounds[n]) = self.measure(n, &depth, &bounds, kept);
+                let node = &self.nodes[n];
+                let reach = |slot, _: &Target| {
+                    let reached = node.uses.get(&slot).filter(|&&c| kept(c));
+                    reached.map_or(0, |&c| booleans[c])
+                };
+                let nested = boolean::depth(&node.def.graph, &node.def.ranked, |_| None, reach);
+                booleans[n] = nested;
             }
-            (depth[0], bounds[0])
+            (depth[0], bounds[0], booleans[0])
         };
-        let (depth, root) = charge(&|_| true);
-        let code = failed(depth, root);
-        if matches!(code, None | Some("limitCost")) {
-            file::charge_cost(file, root.cost)?;
+        let root = charge(&|_| true);
+        let code = failed(root);
+        let (_, bounds, _) = root;
+        if matches!(code, None | Some("limitCost" | "limitBooleanDepth")) {
+            file::charge_cost(file, bounds.cost)?;
         }
         let Some(code) = code else {
             return Ok(());
@@ -469,8 +479,7 @@ impl Nodes<'_> {
         // `use` by `ref` that passes it on, so every node is measured again without it.
         let keys: BTreeSet<&str> = self.nodes.iter().filter_map(|n| n.key.as_deref()).collect();
         let mut passing = keys.into_iter().filter(|&k| {
-            let (depth, root) = charge(&|c: usize| self.nodes[c].key.as_deref() != Some(k));
-            failed(depth, root) != Some(code)
+            failed(charge(&|c: usize| self.nodes[c].key.as_deref() != Some(k))) != Some(code)
         });
         let key = match (passing.next(), passing.next()) {
             (Some(k), None) => Some(k.to_string()),
@@ -507,6 +516,7 @@ impl Nodes<'_> {
                 Some(c) => Bounds {
                     uses: bounds[c].uses.saturating_add(1),
                     cost: bounds[c].cost,
+                    booleans: 0,
                 },
                 None => Bounds::default(),
             },
@@ -604,15 +614,17 @@ impl Nodes<'_> {
     }
 }
 
-/// The per-instance charge that a node of this depth and these bounds fails, in the order step 4
-/// reports them: `limitUseDepth`, `limitUseCount`, `limitCost` (`spec/limits.md`, The walks).
-fn failed(depth: u32, bounds: Bounds) -> Option<&'static str> {
+/// The per-instance charge that a node of this depth, these bounds and this depth of booleans
+/// fails, in the order step 4 reports them (`spec/limits.md`, The walks).
+fn failed((depth, bounds, booleans): (u32, Bounds, u32)) -> Option<&'static str> {
     if depth > nest::MAX_USE_DEPTH {
         Some("limitUseDepth")
     } else if bounds.uses > nest::MAX_USE_COUNT {
         Some("limitUseCount")
     } else if bounds.cost > cost::MAX_COST {
         Some("limitCost")
+    } else if booleans > boolean::MAX_BOOLEAN_DEPTH {
+        Some("limitBooleanDepth")
     } else {
         None
     }

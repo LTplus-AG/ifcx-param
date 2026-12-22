@@ -42,7 +42,7 @@ pub enum BakeError {
     /// counted before the next is made.
     LimitOutput,
     /// The kernel rejected a boolean: `kernelBoolean`, an evaluation error of the instance. No
-    /// boolean is evaluated yet, so bake does not give it.
+    /// boolean bakes yet, so bake does not give it.
     Rejected {
         /// The field path of the boolean's `of`.
         path: String,
@@ -64,6 +64,14 @@ pub enum BakeError {
         /// Which of the cases it is.
         reason: &'static str,
     },
+    /// A record this crate does not bake yet: a boolean. Not a failure of the document or the
+    /// instance (registry code `unsupported`).
+    Unsupported {
+        /// The field path of the record.
+        path: String,
+        /// What it is.
+        what: &'static str,
+    },
     /// The evaluation's own records and partition disagree, or a record is one bake cannot
     /// read: a bug in this crate, never a property of the definition.
     Internal(String),
@@ -77,6 +85,7 @@ impl fmt::Display for BakeError {
             Self::Rejected { path, reason } => write!(f, "kernelBoolean at {path}: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
             Self::ChildName { name, reason } => write!(f, "baked child name {name}: {reason}"),
+            Self::Unsupported { path, what } => write!(f, "unsupported at {path}: {what}"),
             Self::Internal(what) => write!(f, "internal error: {what}"),
         }
     }
@@ -149,8 +158,8 @@ pub(super) fn marker(status: &str, reason: &str) -> Value {
 impl BakeError {
     /// The `ifcxparam::stale` marker a writer sets after this failure, as
     /// [`Failure::marker`](super::Failure::marker):
-    /// `failed` with the registry code. `None` for a pending bake, which writes nothing, and for
-    /// a failure with no registry code yet.
+    /// `failed` with the registry code. `None` for a pending bake, which writes nothing, for
+    /// [`BakeError::Unsupported`], and for a failure with no registry code yet.
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Evaluation { code, .. } => Some(marker("failed", code)),
@@ -170,7 +179,7 @@ impl Evaluation {
     /// record in op order, then the envelopes in id order (UTF-16). Shared children follow in
     /// use-site order, all under the same output limits.
     ///
-    /// `kernel` is for the boolean records alone. None is evaluated yet, so it is never called.
+    /// `kernel` is for the boolean records alone. None bakes yet, so it is never called.
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
         self.bake_in(kernel, None)
     }
@@ -266,6 +275,7 @@ impl Evaluation {
                 match &mut e {
                     BakeError::Pending { path }
                     | BakeError::Rejected { path, .. }
+                    | BakeError::Unsupported { path, .. }
                     | BakeError::Evaluation { path, .. } => *path = super::eval::under(site, path),
                     _ => {}
                 }
@@ -414,11 +424,20 @@ fn solid(
 ) -> Result<(), BakeError> {
     let path = text(record.get_member("path"));
     let bug = |what: &str| BakeError::Internal(format!("{path}: {what}"));
-    if text(record.get_member("record")) == "mesh" {
-        let local = supplied
-            .get(text(record.get_member("digest")))
-            .ok_or_else(|| bug("a mesh not placed"))?;
-        return place(local, record, path, mesh, budget);
+    match text(record.get_member("record")) {
+        "mesh" => {
+            let local = supplied
+                .get(text(record.get_member("digest")))
+                .ok_or_else(|| bug("a mesh not placed"))?;
+            return place(local, record, path, mesh, budget);
+        }
+        "boolean" => {
+            return Err(BakeError::Unsupported {
+                path: path.to_string(),
+                what: "baking a boolean",
+            })
+        }
+        _ => {}
     }
     let (outline, sweep) =
         outline(record).ok_or_else(|| bug("not a block, extrude or revolve record"))?;

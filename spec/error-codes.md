@@ -72,6 +72,7 @@ expression.
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |
 | `partMaterial` | evaluation | 6 | a record whose part already holds another material, `{ref}` against `{uri}` or two different values, one of them merged in by a non-shared `use` or not (ruled 2026-12-11) | [Material partition](hashes-records.md#material-partition) |
+| `sharedOperand` | evaluation | 6 | a shared `use` that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (provisional, Annex C item 128) | [Op catalogue](ops.md#solids) |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6 | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects, a known degraded result or a failure that leaves it empty included; not a work-budget trip | [Op catalogue](ops.md#geometry-calls) |
@@ -99,6 +100,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitUnitNames` | load | names in one unit string |
 | `limitExponent` | load | magnitude of a dimension exponent |
 | `limitCost` | load; evaluation, step 4, through a slot value | weighted cost |
+| `limitBooleanDepth` | load; evaluation, step 4, through a slot value | nesting of `difference` and `union` |
 | `limitTable` | load | table rows or cells |
 | `limitPoints` | load | points of one polygon |
 | `limitRepeat` | load | `max` of one `repeat` |
@@ -138,7 +140,7 @@ The codes below leave the instance [not evaluable](../docs/spec-sketch.md#instan
 also checks when it computes a mesh digest. A slot candidate that resolves but
 fails to load reports its own load error's code, of kind `load` too. The members that locate
 both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
-(`limitUseDepth`, `limitUseCount`, `limitCost`) and `slotCycle` stay evaluation errors
+(`limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth`) and `slotCycle` stay evaluation errors
 ([Steps](../docs/spec-sketch.md#steps) step 4); a candidate whose own bound exceeds one fails to load (E2).
 
 | Code | Condition | Defined at |

@@ -103,7 +103,12 @@ type Key = (Vec<u16>, usize, &'static str, u64);
 
 /// The limits a load finds at the document itself, in the order step 4 charges them
 /// (`spec/limits.md`, Rules).
-const CHARGES: [&str; 3] = ["limitUseDepth", "limitUseCount", "limitCost"];
+const CHARGES: [&str; 4] = [
+    "limitUseDepth",
+    "limitUseCount",
+    "limitCost",
+    "limitBooleanDepth",
+];
 
 /// The first [`MAX_ERRORS`] entries of one kind, and how many were found.
 #[derive(Default)]
@@ -366,6 +371,7 @@ mod tests {
             "load",
             "limitCost",
             "limitUseCount",
+            "limitBooleanDepth",
             "limitCost",
             "limitUseDepth",
         ] {
@@ -378,7 +384,13 @@ mod tests {
             .collect();
         assert_eq!(
             codes,
-            ["limitUseDepth", "limitUseCount", "limitCost", "load"]
+            [
+                "limitUseDepth",
+                "limitUseCount",
+                "limitCost",
+                "limitBooleanDepth",
+                "load"
+            ]
         );
     }
 

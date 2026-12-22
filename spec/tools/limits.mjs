@@ -136,6 +136,35 @@ pair('limitCost', (n) => {
     ...body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: a, body: inner }),
   }) }]];
 });
+// A union of three blocks in two nested repeats: each block costs 10 where it stands, its weight
+// and the 9 nodes of its members, and the union 1, not its operands again. Cost
+// 2 + 32 × (2 + 10,000 × 31), and a derived value makes up the rest.
+pair('limitCost', (n) => {
+  const [a, b] = [32, 10_000];
+  const k = n - (2 + a * (2 + b * 31));
+  const parts = ['p', 'q', 's'].map((id) => ({ ...block, id }));
+  const inner = { op: 'repeat', id: 'c', index: 'j', count: 1, max: b, body: [{ op: 'union', id: 'u', of: ['p', 'q', 's'] }, ...parts] };
+  return [['cost-union', { document: doc(`cost-union-${n}`, {
+    derived: { a: { type: 'integer', expr: `= max(${list(k - 1, () => '0').join(', ')})` } },
+    ...body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: a, body: inner }),
+  }) }]];
+});
+// Nested booleans: a chain of n unions over a block; n / 2 unions, each of a group that holds the
+// next and counts one more for the union it stands for, with one union around them when n is odd;
+// and a union of a use, which counts one, of a definition with n - 2.
+const union = (id, of) => ({ op: 'union', id, of: [of] });
+const unions = (n) => [...list(n, (i) => union(`u${i}`, i + 1 < n ? `u${i + 1}` : 'box')), block];
+pair('limitBooleanDepth', (n) => {
+  let ops = [block];
+  for (let i = n >> 1; i > 0; i--) ops = [union(`u${i}`, `g${i}`), { op: 'group', id: `g${i}`, ops }];
+  if (n & 1) ops.unshift(union('u0', 'u1'));
+  const leaf = doc(`boolean-depth-leaf-${n}`, body(...unions(n - 2)));
+  return [
+    ['boolean-depth', { document: doc(`boolean-depth-${n}`, body(...unions(n))) }],
+    ['boolean-depth-groups', { document: doc(`boolean-depth-groups-${n}`, body(...ops)) }],
+    ['boolean-depth-use', { document: doc(`boolean-depth-use-${n}`, body(union('top', 'u'), useOf(leaf))), bundle: { [key(leaf)]: leaf } }],
+  ];
+});
 pair('limitTable', (n) => [['table-rows', { document: doc(`table-rows-${n}`, { tables: { t: {
   keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: Object.fromEntries(list(n, (i) => [`r${i}`, { k: i }])),
 } } }) }]]);
@@ -247,10 +276,31 @@ const recount = {
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
   // The derived max call and its arguments, then each repeat's weight, count and max times its
-  // body, the group weighing 1.
+  // body: the group weighing 1, or a list of a union, which weighs 1 whatever it names, and
+  // blocks, each 1 and per member a list and the numbers in it.
   limitCost: (c) => {
     const r = c.document.representations[0].ops[0];
-    return c.document.derived.a.expr.split(',').length + 1 + 2 + r.max * (2 + r.body.max);
+    const interval = (t) => 1 + t.split(',').length;
+    const each = [].concat(r.body.body).reduce((s, o) => s + 1 + (o.op === 'block' ? interval(o.x) + interval(o.y) + interval(o.z) : 0), 0);
+    return c.document.derived.a.expr.split(',').length + 1 + 2 + r.max * (2 + r.body.max * each);
+  },
+  // Booleans(d) by recursion over the ops these cases use, whose ids are unique in their document.
+  limitBooleanDepth: (c) => {
+    const depth = (d) => {
+      const { ops } = d.representations[0];
+      const byId = new Map(); const add = (o) => { byId.set(o.id, o); (o.ops ?? []).forEach(add); };
+      ops.forEach(add);
+      const known = new Map();
+      const of = (o) => {
+        if (!known.has(o)) {
+          known.set(o, o.op === 'union' ? 1 + maxOf(o.of, (id) => of(byId.get(id)) + (['union', 'block'].includes(byId.get(id).op) ? 0 : 1))
+            : o.op === 'use' ? depth(c.bundle[o.ref.definition]) : maxOf(o.ops ?? [], of));
+        }
+        return known.get(o);
+      };
+      return maxOf(ops, of);
+    };
+    return depth(c.document);
   },
   limitTable: (c) => { const { rows, columns } = c.document.tables.t; return Object.keys(rows).length * (c.part === 'cells' ? Object.keys(columns).length : 1); },
   // Uses: max × (1 + Uses of the leaf, which holds no use).

@@ -12,6 +12,24 @@
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/placed-profiles\",\"inputs\":{\"shift\":{\"default\":{\"q\":\"100\",\"u\":\"mm\"},\"type\":\"length\"},\"turn\":{\"default\":{\"q\":\"30\",\"u\":\"deg\"},\"type\":\"angle\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"bar\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[\"shift\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[{\"args\":[\"turn\"],\"op\":\"ref\"}],\"op\":\"cos\"},{\"args\":[{\"args\":[\"turn\"],\"op\":\"ref\"}],\"op\":\"sin\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"rectangle\",\"x\":{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},\"y\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"plate\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-2],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[3],\"op\":\"lit\"},{\"args\":[4],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"polygon\",\"points\":{\"args\":[{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}],\"op\":\"list\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"frame\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"rectangleHollow\",\"wall\":{\"args\":[0.1,{\"m\":1}],\"op\":\"lit\"},\"x\":{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},\"y\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"rod\",\"op\":\"extrude\",\"profile\":{\"at\":{},\"op\":\"circle\",\"radius\":{\"args\":[0.5,{\"m\":1}],\"op\":\"lit\"}}},{\"angle\":{\"args\":[1.5707963267948966,{\"rad\":1}],\"op\":\"lit\"},\"id\":\"elbow\",\"op\":\"revolve\",\"profile\":{\"at\":{\"origin\":{\"args\":[{\"args\":[\"shift\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"circleHollow\",\"radius\":{\"args\":[0.02,{\"m\":1}],\"op\":\"lit\"},\"wall\":{\"args\":[0.002,{\"m\":1}],\"op\":\"lit\"}}}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
       "digest": "sha256-bc400332bae46f603db1eae81183b099f7d044f872405fbfc5f789ddeacc4a25"
+    },
+    {
+      "name": "booleans",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/booleans\",\"inputs\":{\"bore\":{\"default\":{\"q\":\"100\",\"u\":\"mm\"},\"type\":\"length\"},\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"rest\":{\"default\":true,\"type\":\"boolean\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"w\":{\"default\":{\"q\":\"2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"cut\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"both\",\"hole\",\"slot\"],\"op\":\"difference\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"left\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"both\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"right\",\"left\"],\"op\":\"union\"},{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"holes\",\"op\":\"group\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0.5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"emit\":false,\"id\":\"hole\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[\"bore\"],\"op\":\"ref\"}}},{\"id\":\"slot\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[3,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[3,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},{\"id\":\"right\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"emit\":false,\"id\":\"spare\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"aside\",\"op\":\"group\",\"ops\":[{\"id\":\"far\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"peg\"],\"op\":\"union\"}]},{\"id\":\"peg\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"gone\",\"op\":\"group\",\"ops\":[{\"id\":\"base\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"when\":{\"args\":[false],\"op\":\"lit\"}},{\"id\":\"never\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"base\",\"chip\"],\"op\":\"difference\"},{\"id\":\"chip\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"trim\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"bar\",\"end\"],\"op\":\"difference\"},{\"id\":\"bar\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"end\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-3ee731824ba48dba85eabd81817afbad4e9655d8dbcf4a8dbe92e25673d0b3d7"
+    },
+    {
+      "name": "boolean scopes",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"enums\":{\"End\":[{\"id\":\"open\"},{\"id\":\"capped\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/boolean-scopes\",\"inputs\":{\"end\":{\"default\":{\"enum\":\"End\",\"member\":\"open\"},\"type\":{\"enum\":\"End\"}},\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"w\":{\"default\":{\"q\":\"2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"body\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"post\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"shaft\",\"notch\"],\"op\":\"difference\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[10,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"shaft\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"!=\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"top\",\"op\":\"group\",\"ops\":[{\"id\":\"notch\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"!=\"},\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"count\":{\"args\":[3],\"op\":\"lit\"},\"id\":\"row\",\"index\":\"i\",\"max\":3,\"op\":\"repeat\"},{\"cases\":{\"capped\":[{\"id\":\"cap\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[30,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[30,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"vent\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[31,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[31,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"lid\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"cap\",\"vent\"],\"op\":\"difference\"}],\"open\":[{\"id\":\"lip\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"rim\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"lip\"],\"op\":\"union\"}]},\"id\":\"ends\",\"on\":{\"args\":[\"end\"],\"op\":\"ref\"},\"op\":\"switch\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-3fd86123d6a8a38a61ba7d2955615dded694dd0ff54fac8f69844c21654bc612"
+    },
+    {
+      "name": "composed operands",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"enums\":{\"End\":[{\"id\":\"bare\"},{\"id\":\"plain\"},{\"id\":\"double\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/boolean-composed\",\"inputs\":{\"end\":{\"default\":{\"enum\":\"End\",\"member\":\"double\"},\"type\":{\"enum\":\"End\"}},\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"n\":{\"default\":3,\"type\":\"integer\"},\"w\":{\"default\":{\"q\":\"2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"cut\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"legs\",\"tools\"],\"op\":\"difference\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[5,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"frame\",\"op\":\"group\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"body\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"leg\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"count\":{\"args\":[\"n\"],\"op\":\"ref\"},\"id\":\"legs\",\"index\":\"i\",\"max\":3,\"op\":\"repeat\"}]},{\"id\":\"tools\",\"op\":\"group\",\"ops\":[{\"id\":\"drill\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"emit\":false,\"id\":\"blank\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"inner\",\"op\":\"group\",\"ops\":[{\"id\":\"pair\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"ends\",\"post\"],\"op\":\"union\"}]}]},{\"at\":{\"origin\":{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"cases\":{\"bare\":[],\"double\":[{\"id\":\"lid\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"cap\",\"vent\"],\"op\":\"difference\"},{\"id\":\"cap\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"vent\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[21,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[21,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"rim\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[22,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[22,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"plain\":[{\"id\":\"plug\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},\"id\":\"ends\",\"on\":{\"args\":[\"end\"],\"op\":\"ref\"},\"op\":\"switch\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"post\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"trim\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"ends\",\"post\",\"kit\"],\"op\":\"union\"},{\"emit\":false,\"id\":\"kit\",\"op\":\"group\",\"ops\":[{\"id\":\"saw\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"file\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"emit\":false,\"id\":\"store\",\"op\":\"group\",\"ops\":[{\"id\":\"pin\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"nail\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},{\"id\":\"far\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"pin\"],\"op\":\"union\"},{\"cases\":{\"bare\":[{\"id\":\"dust\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[10,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[10,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"double\":[{\"id\":\"trunk\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[11,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[11,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"plain\":[]},\"emit\":false,\"id\":\"attic\",\"on\":{\"args\":[\"end\"],\"op\":\"ref\"},\"op\":\"switch\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-9c1652cef5aa8867f56c6caae373a386e64ecf0a1f8e2111f2a5397adc2bc11d"
     }
   ],
   "trig": [
@@ -615,6 +633,1450 @@
           "representation": "Body",
           "records": [0, 1, 2, 3, 4],
           "inherits": {}
+        }
+      }
+    },
+    {
+      "name": "booleans",
+      "definition": "example.org/test/booleans@1.0.0",
+      "digest": "sha256-3ee731824ba48dba85eabd81817afbad4e9655d8dbcf4a8dbe92e25673d0b3d7",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        }
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/0",
+              "frames": [
+                {
+                  "origin": [9, 0, 0]
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "boolean",
+                  "path": "#/representations/0/ops/2",
+                  "frames": [],
+                  "operation": "union",
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat",
+                  "operands": [
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/4",
+                      "frames": [],
+                      "block": {
+                        "x": [1, 3],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    },
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/1",
+                      "frames": [
+                        {
+                          "origin": [0, 1, 0]
+                        }
+                      ],
+                      "block": {
+                        "x": [0, 2],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    }
+                  ]
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/3/ops/0",
+                  "frames": [
+                    {
+                      "origin": [0.5, 0, 0]
+                    },
+                    {
+                      "origin": [0, 0, 2],
+                      "axis": [0, 1, 0],
+                      "refDirection": [1, 0, 0]
+                    }
+                  ],
+                  "profile": {
+                    "profile": "circle",
+                    "origin": [0, 0],
+                    "radius": 0.1
+                  },
+                  "depth": 1,
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/3/ops/1",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 2],
+                      "axis": [0, 1, 0],
+                      "refDirection": [1, 0, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [3, 5],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/6/ops/0",
+              "frames": [
+                {
+                  "origin": [7, 0, 0]
+                }
+              ],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/7",
+                  "frames": [],
+                  "block": {
+                    "x": [5, 7],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/11",
+              "frames": [],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/12",
+                  "frames": [],
+                  "block": {
+                    "x": [7, 9],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/13",
+                  "frames": [],
+                  "block": {
+                    "x": [8, 10],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1, 2],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      }
+    },
+    {
+      "name": "booleans, empty operands",
+      "definition": "example.org/test/booleans@1.0.0",
+      "digest": "sha256-3ee731824ba48dba85eabd81817afbad4e9655d8dbcf4a8dbe92e25673d0b3d7",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        },
+        "rest": false
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/6/ops/0",
+              "frames": [
+                {
+                  "origin": [7, 0, 0]
+                }
+              ],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/7",
+                  "frames": [],
+                  "block": {
+                    "x": [5, 7],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/11",
+              "frames": [],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/12",
+                  "frames": [],
+                  "block": {
+                    "x": [7, 9],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      }
+    },
+    {
+      "name": "booleans in a repeat and a switch",
+      "definition": "example.org/test/boolean-scopes@1.0.0",
+      "digest": "sha256-3fd86123d6a8a38a61ba7d2955615dded694dd0ff54fac8f69844c21654bc612",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        }
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/0/body/0",
+              "frames": [
+                {
+                  "origin": [0, 0, 0]
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/0/body/1",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 0]
+                    },
+                    {
+                      "origin": [0, 1, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [0, 2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/0/body/0",
+              "frames": [
+                {
+                  "origin": [2, 0, 0]
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/0/body/1",
+                  "frames": [
+                    {
+                      "origin": [20, 0, 0]
+                    },
+                    {
+                      "origin": [0, 1, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [0, 2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/0/body/2/ops/0",
+                  "frames": [
+                    {
+                      "origin": [0, 1, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [1, 3],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/1/cases/open/1",
+              "frames": [],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/cases/open/0",
+                  "frames": [],
+                  "block": {
+                    "x": [20, 22],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1, 2],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      }
+    },
+    {
+      "name": "booleans in a repeat and the other case",
+      "definition": "example.org/test/boolean-scopes@1.0.0",
+      "digest": "sha256-3fd86123d6a8a38a61ba7d2955615dded694dd0ff54fac8f69844c21654bc612",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        },
+        "end": "capped"
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/0/body/0",
+              "frames": [
+                {
+                  "origin": [0, 0, 0]
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/0/body/1",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 0]
+                    },
+                    {
+                      "origin": [0, 1, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [0, 2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/0/body/0",
+              "frames": [
+                {
+                  "origin": [2, 0, 0]
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/0/body/1",
+                  "frames": [
+                    {
+                      "origin": [20, 0, 0]
+                    },
+                    {
+                      "origin": [0, 1, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [0, 2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/0/body/2/ops/0",
+                  "frames": [
+                    {
+                      "origin": [0, 1, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [1, 3],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/1/cases/capped/2",
+              "frames": [],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/cases/capped/0",
+                  "frames": [],
+                  "block": {
+                    "x": [30, 32],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/cases/capped/1",
+                  "frames": [],
+                  "block": {
+                    "x": [31, 33],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1, 2],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      }
+    },
+    {
+      "name": "composed operands, two or more records each",
+      "definition": "example.org/test/boolean-composed@1.0.0",
+      "digest": "sha256-9c1652cef5aa8867f56c6caae373a386e64ecf0a1f8e2111f2a5397adc2bc11d",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        }
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/0",
+              "frames": [
+                {
+                  "origin": [9, 0, 0]
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "boolean",
+                  "path": "#/representations/0/ops/1/ops/0",
+                  "frames": [
+                    {
+                      "origin": [0, 1, 0]
+                    },
+                    {
+                      "origin": [0, 0, 5]
+                    }
+                  ],
+                  "operation": "union",
+                  "operands": [
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/1/ops/0/body/0",
+                      "frames": [
+                        {
+                          "origin": [0, 0, 0]
+                        },
+                        {
+                          "origin": [0, 1, 0]
+                        },
+                        {
+                          "origin": [0, 0, 5]
+                        }
+                      ],
+                      "block": {
+                        "x": [0, 2],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    },
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/1/ops/0/body/0",
+                      "frames": [
+                        {
+                          "origin": [3, 0, 0]
+                        },
+                        {
+                          "origin": [0, 1, 0]
+                        },
+                        {
+                          "origin": [0, 0, 5]
+                        }
+                      ],
+                      "block": {
+                        "x": [0, 2],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    },
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/1/ops/0/body/0",
+                      "frames": [
+                        {
+                          "origin": [6, 0, 0]
+                        },
+                        {
+                          "origin": [0, 1, 0]
+                        },
+                        {
+                          "origin": [0, 0, 5]
+                        }
+                      ],
+                      "block": {
+                        "x": [0, 2],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    }
+                  ]
+                },
+                {
+                  "record": "boolean",
+                  "path": "#/representations/0/ops/2",
+                  "frames": [],
+                  "operation": "union",
+                  "operands": [
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/2/ops/0",
+                      "frames": [],
+                      "block": {
+                        "x": [1, 3],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    },
+                    {
+                      "record": "boolean",
+                      "path": "#/representations/0/ops/2/ops/2/ops/0",
+                      "frames": [
+                        {
+                          "origin": [0, 0, 1]
+                        }
+                      ],
+                      "operation": "union",
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat",
+                      "operands": [
+                        {
+                          "record": "boolean",
+                          "path": "#/representations/0/ops/3",
+                          "frames": [
+                            {
+                              "origin": [4, 0, 0]
+                            }
+                          ],
+                          "operation": "union",
+                          "operands": [
+                            {
+                              "record": "boolean",
+                              "path": "#/representations/0/ops/3/cases/double/0",
+                              "frames": [
+                                {
+                                  "origin": [4, 0, 0]
+                                }
+                              ],
+                              "operation": "difference",
+                              "material": {
+                                "ref": "steel"
+                              },
+                              "part": "mat",
+                              "operands": [
+                                {
+                                  "record": "extrude",
+                                  "path": "#/representations/0/ops/3/cases/double/1",
+                                  "frames": [
+                                    {
+                                      "origin": [4, 0, 0]
+                                    }
+                                  ],
+                                  "block": {
+                                    "x": [20, 22],
+                                    "y": [0, 1],
+                                    "z": [0, 1]
+                                  },
+                                  "material": {
+                                    "ref": "steel"
+                                  },
+                                  "part": "mat"
+                                },
+                                {
+                                  "record": "extrude",
+                                  "path": "#/representations/0/ops/3/cases/double/2",
+                                  "frames": [
+                                    {
+                                      "origin": [4, 0, 0]
+                                    }
+                                  ],
+                                  "block": {
+                                    "x": [21, 23],
+                                    "y": [0, 1],
+                                    "z": [0, 1]
+                                  },
+                                  "material": {
+                                    "ref": "steel"
+                                  },
+                                  "part": "mat"
+                                }
+                              ]
+                            },
+                            {
+                              "record": "extrude",
+                              "path": "#/representations/0/ops/3/cases/double/3",
+                              "frames": [
+                                {
+                                  "origin": [4, 0, 0]
+                                }
+                              ],
+                              "block": {
+                                "x": [22, 24],
+                                "y": [0, 1],
+                                "z": [0, 1]
+                              },
+                              "material": {
+                                "ref": "steel"
+                              },
+                              "part": "mat"
+                            }
+                          ]
+                        },
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/4",
+                          "frames": [
+                            {
+                              "origin": [0, 0, 3]
+                            }
+                          ],
+                          "block": {
+                            "x": [5, 7],
+                            "y": [0, 1],
+                            "z": [0, 1]
+                          },
+                          "material": {
+                            "ref": "steel"
+                          },
+                          "part": "mat"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/5",
+              "frames": [],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "boolean",
+                  "path": "#/representations/0/ops/3",
+                  "frames": [
+                    {
+                      "origin": [4, 0, 0]
+                    }
+                  ],
+                  "operation": "union",
+                  "operands": [
+                    {
+                      "record": "boolean",
+                      "path": "#/representations/0/ops/3/cases/double/0",
+                      "frames": [
+                        {
+                          "origin": [4, 0, 0]
+                        }
+                      ],
+                      "operation": "difference",
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat",
+                      "operands": [
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/3/cases/double/1",
+                          "frames": [
+                            {
+                              "origin": [4, 0, 0]
+                            }
+                          ],
+                          "block": {
+                            "x": [20, 22],
+                            "y": [0, 1],
+                            "z": [0, 1]
+                          },
+                          "material": {
+                            "ref": "steel"
+                          },
+                          "part": "mat"
+                        },
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/3/cases/double/2",
+                          "frames": [
+                            {
+                              "origin": [4, 0, 0]
+                            }
+                          ],
+                          "block": {
+                            "x": [21, 23],
+                            "y": [0, 1],
+                            "z": [0, 1]
+                          },
+                          "material": {
+                            "ref": "steel"
+                          },
+                          "part": "mat"
+                        }
+                      ]
+                    },
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/3/cases/double/3",
+                      "frames": [
+                        {
+                          "origin": [4, 0, 0]
+                        }
+                      ],
+                      "block": {
+                        "x": [22, 24],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    }
+                  ]
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/4",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 3]
+                    }
+                  ],
+                  "block": {
+                    "x": [5, 7],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "boolean",
+                  "path": "#/representations/0/ops/6",
+                  "frames": [],
+                  "operation": "union",
+                  "operands": [
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/6/ops/0",
+                      "frames": [],
+                      "block": {
+                        "x": [6, 8],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    },
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/6/ops/1",
+                      "frames": [],
+                      "block": {
+                        "x": [7, 9],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/8",
+              "frames": [],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/7/ops/0",
+                  "frames": [
+                    {
+                      "origin": [0, 8, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [8, 10],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1, 2],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      }
+    },
+    {
+      "name": "composed operands, one record each",
+      "definition": "example.org/test/boolean-composed@1.0.0",
+      "digest": "sha256-9c1652cef5aa8867f56c6caae373a386e64ecf0a1f8e2111f2a5397adc2bc11d",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        },
+        "n": 1,
+        "end": "plain"
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/0",
+              "frames": [
+                {
+                  "origin": [9, 0, 0]
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/ops/0/body/0",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 0]
+                    },
+                    {
+                      "origin": [0, 1, 0]
+                    },
+                    {
+                      "origin": [0, 0, 5]
+                    }
+                  ],
+                  "block": {
+                    "x": [0, 2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "boolean",
+                  "path": "#/representations/0/ops/2",
+                  "frames": [],
+                  "operation": "union",
+                  "operands": [
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/2/ops/0",
+                      "frames": [],
+                      "block": {
+                        "x": [1, 3],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    },
+                    {
+                      "record": "boolean",
+                      "path": "#/representations/0/ops/2/ops/2/ops/0",
+                      "frames": [
+                        {
+                          "origin": [0, 0, 1]
+                        }
+                      ],
+                      "operation": "union",
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat",
+                      "operands": [
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/3/cases/plain/0",
+                          "frames": [
+                            {
+                              "origin": [4, 0, 0]
+                            }
+                          ],
+                          "block": {
+                            "x": [20, 22],
+                            "y": [0, 1],
+                            "z": [0, 1]
+                          },
+                          "material": {
+                            "ref": "steel"
+                          },
+                          "part": "mat"
+                        },
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/4",
+                          "frames": [
+                            {
+                              "origin": [0, 0, 3]
+                            }
+                          ],
+                          "block": {
+                            "x": [5, 7],
+                            "y": [0, 1],
+                            "z": [0, 1]
+                          },
+                          "material": {
+                            "ref": "steel"
+                          },
+                          "part": "mat"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/5",
+              "frames": [],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/3/cases/plain/0",
+                  "frames": [
+                    {
+                      "origin": [4, 0, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [20, 22],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/4",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 3]
+                    }
+                  ],
+                  "block": {
+                    "x": [5, 7],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "boolean",
+                  "path": "#/representations/0/ops/6",
+                  "frames": [],
+                  "operation": "union",
+                  "operands": [
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/6/ops/0",
+                      "frames": [],
+                      "block": {
+                        "x": [6, 8],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    },
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/6/ops/1",
+                      "frames": [],
+                      "block": {
+                        "x": [7, 9],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/8",
+              "frames": [],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/7/ops/0",
+                  "frames": [
+                    {
+                      "origin": [0, 8, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [8, 10],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1, 2],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      }
+    },
+    {
+      "name": "composed operands, no records",
+      "definition": "example.org/test/boolean-composed@1.0.0",
+      "digest": "sha256-9c1652cef5aa8867f56c6caae373a386e64ecf0a1f8e2111f2a5397adc2bc11d",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        },
+        "n": 0,
+        "end": "bare"
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/5",
+              "frames": [],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/4",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 3]
+                    }
+                  ],
+                  "block": {
+                    "x": [5, 7],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "boolean",
+                  "path": "#/representations/0/ops/6",
+                  "frames": [],
+                  "operation": "union",
+                  "operands": [
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/6/ops/0",
+                      "frames": [],
+                      "block": {
+                        "x": [6, 8],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    },
+                    {
+                      "record": "extrude",
+                      "path": "#/representations/0/ops/6/ops/1",
+                      "frames": [],
+                      "block": {
+                        "x": [7, 9],
+                        "y": [0, 1],
+                        "z": [0, 1]
+                      },
+                      "material": {
+                        "ref": "steel"
+                      },
+                      "part": "mat"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/8",
+              "frames": [],
+              "operation": "union",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/7/ops/0",
+                  "frames": [
+                    {
+                      "origin": [0, 8, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [8, 10],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1],
+          "inherits": {
+            "material": "steel"
+          }
         }
       }
     }
