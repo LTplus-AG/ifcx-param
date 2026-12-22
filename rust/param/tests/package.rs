@@ -168,6 +168,49 @@ fn a_catalog_of_empty_rows_is_indexed() {
     assert!(rows(&catalog, r#"{"count": 1}"#).is_empty());
 }
 
+/// A definition of `reference/` loads as in the example tools: its flex cases pass and its package fits.
+fn takes_its_package(definition: &str, package: &str) {
+    fn nowhere(_: &str, _: &str) -> Option<String> {
+        None
+    }
+    let doc = Document::load(definition).expect("loads");
+    assert!(doc.case_count() > 0);
+    for i in 0..doc.case_count() {
+        let result = doc.run_case(i, &nowhere, usize::MAX).expect("a case");
+        let Value::Object(members) = &result else {
+            panic!("{result:?}")
+        };
+        let pass = members.get("pass");
+        assert_eq!(pass, Some(&Value::Bool(true)), "case {i}: {result:?}");
+    }
+    let package = Package::load(package).expect("loads");
+    package.check(doc.definition()).expect("fits");
+}
+
+#[test]
+fn the_reference_charging_device_takes_its_package() {
+    takes_its_package(
+        include_str!("../../../reference/charging-device.json"),
+        include_str!("../../../reference/charging-device-catalog.json"),
+    );
+}
+
+#[test]
+fn the_reference_expansion_vessel_takes_its_package() {
+    takes_its_package(
+        include_str!("../../../reference/expansion-vessel.json"),
+        include_str!("../../../reference/expansion-vessel-catalog.json"),
+    );
+}
+
+#[test]
+fn the_reference_duct_valve_takes_its_package() {
+    takes_its_package(
+        include_str!("../../../reference/duct-valve.json"),
+        include_str!("../../../reference/duct-valve-catalog.json"),
+    );
+}
+
 #[test]
 fn a_type_nodes_pin_resolves_to_its_package() {
     let shelf = shelf();

@@ -29,19 +29,21 @@ the text that moved here.
 ([Vectors](types-numerics.md#vectors)); from `docs/examples`, run
 `node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json`.
 
-`tools/check.mjs` validates every example document, the canonical form the example lowering gives
-each source example, every document embedded in an example IFCX file, every derived record in those
+`tools/check.mjs` validates every example document and
+[reference definition](../reference/README.md), the canonical form the example lowering gives each
+source document, every document embedded in an example IFCX file, every derived record in those
 files and every record set in [vectors/records.json](vectors/records.json); compares each inline
 `ifcxparam::` descriptor in those files with every [published version](wire-schemas.md#schema-versions)
 of the core schema and of the generated-schema projection, and the example tools' tables with the
-newest; checks that the canonical schema is current; checks the two
+newest; checks that the canonical schema is current; validates the draft importer profiles of the
+reference definitions against [their schema](../reference/profiles/schema/etim-profile-0.schema.json); checks the two
 example messages of the draft [host exchange contract](../docs/host-exchange.md); and runs mutation
 cases that must be rejected. Its one dependency is Ajv, pinned with its lockfile. Node 22 or
 later, from this directory:
 
 ```sh
 npm ci --ignore-scripts
-node tools/check.mjs ../docs/examples   # validates the examples against the schemas
+node tools/check.mjs ../docs/examples ../reference   # validates the examples and the reference definitions
 node tools/schemas.mjs                  # regenerates the canonical definition schema
 ```
 

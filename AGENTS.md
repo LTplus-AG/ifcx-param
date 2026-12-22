@@ -10,6 +10,7 @@ implementation and the first consumer. This repository must not depend on ifc-li
 |---|---|
 | `docs/` | Proposal, spec sketch, ADRs, implementation plan, research notes |
 | `docs/examples/` | Worked examples and the Node scripts that build and check them |
+| `reference/` | Reference definitions with invented products, each with a catalogue package and a draft importer profile |
 | `spec/` | Normative text written for M0, one file per deliverable, with its schemas and checks |
 | `rust/param/` | `ifcx-param`, the reference evaluator crate |
 | `rust/param-wasm/` | Its JavaScript bindings (wasm-bindgen), unpublished |

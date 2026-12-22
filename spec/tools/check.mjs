@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// Checks the wire schemas against the examples. Usage: node tools/check.mjs <examples dir>
+// Checks the wire schemas against the examples. Usage: node tools/check.mjs <examples dir> [<dir> ...]
 // 1. The canonical definition schema is current with the source one.
-// 2. Every document in <examples dir>/*.json validates.
+// 2. Every document in <examples dir>/*.json validates, and so does every one in the other dirs. Every importer
+//    profile in <dir>/profiles validates against the draft schema in its folder `schema`.
 // 3. Every source definition there, lowered by the example tool, validates as canonical.
 // 4. The example tools' core schema and projection equal the newest published ones, every key and type,
 //    their unit table agrees with the schema's unit pattern and per-type unit lists, and their closed
@@ -22,16 +23,16 @@
 //    contract and keep the rules its schema cannot state (docs/host-exchange.md); mutation cases
 //    of both.
 // Exits 1 on any failure.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { load } from './schemas.mjs';
+import { compiler, load } from './schemas.mjs';
 import { intakeError } from './supplied-meshes.mjs';
 import { normalAxis, orthogonal } from './geometry.mjs';
 
-const EX = process.argv[2];
-if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
+const [EX, ...MORE] = process.argv.slice(2);
+if (!EX) { console.error('usage: node tools/check.mjs <examples dir> [<dir> ...]'); process.exit(2); }
 const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, INPUT_KEY_PREFIXES, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex, PORT_SETS, KEY_KINDS, VOLTAGE_TYPES, INPUT_PARTS, PROPERTY_TARGET } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { duplicateKey } = await import(pathToFileURL(resolve(EX, 'tools/verify.mjs')).href);
 const { validate, validateDerived, validateRecordSet, validateHostExchange, canonicalCurrent, core, generated, common } = load();
@@ -49,12 +50,18 @@ ok(common.propertyTarget.pattern === PROPERTY_TARGET, 'the example tools and the
 
 const files = readdirSync(EX).sort();
 const docs = {};
-for (const f of files.filter((f) => f.endsWith('.json'))) {
+const jsonIn = (dir) => readdirSync(dir).sort().filter((f) => f.endsWith('.json'));
+for (const f of [...jsonIn(EX), ...MORE.flatMap((dir) => jsonIn(dir).map((f) => resolve(dir, f)))]) {
   docs[f] = read(f);
   if (!valid(docs[f], f) || docs[f].form !== 'source') continue;
   let lowered;
   try { lowered = lower(docs[f]).doc; } catch (e) { ok(false, `${f} lowers: ${e.message}`); continue; }
   valid(lowered, `${f} lowered`);
+}
+
+for (const dir of MORE.map((d) => resolve(d, 'profiles')).filter((d) => existsSync(d))) {
+  const v = compiler(true).compile(read(resolve(dir, 'schema/etim-profile-0.schema.json')));
+  for (const f of jsonIn(dir)) ok(v(read(resolve(dir, f))), `profiles/${f}: ${errors(v)}`);
 }
 
 // The projection of one input in one published version: its key family and descriptor.

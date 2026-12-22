@@ -444,6 +444,26 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 | M5 | after v1.0, each item with the release that needs it | Static index, yanks, upgrade tool with migrations, signing and authenticated revocation, IFC2x3 export, node graph round trip, MCP publish with confirmation, table editor, final host exchange contract, IFC type recovery. | A definition published, pinned, upgraded and migrated across two versions. A host exchange document loads as a definition with baked types. IFC2x3 export opens in a third-party viewer with stated losses. | XL | Index, migrations, importers |
 | M6 | after the gate | Proposal to buildingSMART: spec, suite, implementations, key rename migration. | The conditions [before a formal submission](proposal.md#before-a-formal-submission) are met. | M | Process and review |
 
+### Later work from the reference definitions
+
+Gaps that the [reference definitions](../reference/README.md) showed. None is in v1.0:
+
+* fields on a port for a range: the least and greatest voltage and conductor size;
+* a flag on a port whose direction the source of the data does not state;
+* a value of an `ifc` attribute for each IFC schema, such as `RECHARGER` in IFC4.3 and `USERDEFINED` in IFC4;
+* short and long article texts, and `property` cells with a text in several languages;
+* a coordinate as one `point` input in place of three lengths ([Annex C](spec-sketch.md#annex-c-open-items) item 37);
+* a warning for a GTIN with a wrong check digit, once the npm tools check a data package by itself;
+* a tool command that copies a definition and its catalogue under new ids, to start one from a template;
+* `bounds` in the `expect` of a flex case, so that a definition tests its own geometry;
+* a field on a port for the length that goes into the other part, such as the insert end of a duct valve;
+* the `flow` of a port as an expression, for a catalogue whose products do not all have the same inlet;
+* a property on a port, so that a value of one port needs no name of its own on the object;
+* a field on a port for the kind of joint, such as an outside thread or a flange, where the source names no connection type;
+* values on an enum member that an expression can read, in place of a `lookup` table with a row for each member;
+* an arc in the outline of a profile, with a stated number of segments;
+* standard properties by IFC version, for one that is `NominalCapacity` in IFC4 and `TankNominalCapacity` in IFC4.3.
+
 ## Publishing the crate
 
 `ifcx-param` is its own Cargo workspace (the root `Cargo.toml`). It was first published as 0.1.0
@@ -502,8 +522,8 @@ PRs into this repository pass its own checks, called **CI** in the table:
   `clippy.toml` (FMA, platform `libm` functions, `HashMap` and `HashSet`), the wasm32 build, and
   the tests on `wasm32-wasip1` under wasmtime;
 - the `Docs and examples` job: `verify.mjs` on each example, `selftest.mjs`, `check-lowering.mjs`,
-  `check-settable.mjs`, the wire schema check, the resolution vectors, the mesh, frame and identity
-  vectors, offline link check;
+  `check-settable.mjs`, `check-reference.mjs` on `reference/`, the wire schema check, the resolution
+  vectors, the mesh, frame and identity vectors, offline link check;
 - the [merge rule](../AGENTS.md#pull-requests): record the local correctness review on the PR for
   the exact head commit. Squash after CI passes and every review thread is answered and resolved.
 
