@@ -9,8 +9,8 @@ The [M1b exit criteria](../implementation.md#milestones) as checked on 2026-12-2
 - ifc-lite's side of the catalogue is written but not merged: products checked against their data
   packages, the ETIM MC importer and the batch CLI. ifc-lite's `main` uses `ifcx-param` 0.4.0 and has still to
   move to 0.5.0, which is on crates.io and npm;
-- the authoring evals have results for the lever handle and an edit of the basin only. Three tasks that
-  write a whole product exist, and no model has run them;
+- the authoring evals have one attempt for each of the three tasks that write a whole product, a basin, an
+  elbow and a silencer. All three passed, but three attempts of each are planned;
 - the output grant has had no legal review;
 - the cells that say **Pending** wait for a merge and hold no result yet.
 
@@ -88,7 +88,7 @@ where the solids are with the sizes it expects.
 | The ports of an object that is only read, checked against `portsDigest`. Written, not merged | ifc-lite, after its move to 0.5.0 |
 | ETIM MC importer, which can also split a catalogue into several packages. Written, not merged | ifc-lite, after its move to 0.5.0 |
 | Batch CLI. Written, not merged. It does not take definitions with nested products, slots, supplied meshes, lookup packages, a context or inputs that each occurrence sets | ifc-lite, after its move to 0.5.0 |
-| Authoring evals over the v1.0 examples. The [results](../../evals/results/2026-12-18.md) cover the lever handle, an upstand added to the basin, repairs and explanations. The [tasks](../../evals/README.md) that write a basin, an elbow and a silencer from their data sheets have no result yet | this repository |
+| Authoring evals over the v1.0 examples. The [results of 2026-12-18](../../evals/results/2026-12-18.md) cover the lever handle, an upstand added to the basin, repairs and explanations. Those of [2026-12-22](../../evals/results/2026-12-22.md) cover a basin, an elbow and a silencer written from their data sheets, with one attempt each, all passed. Missing: the three attempts of each that the [tasks](../../evals/README.md) plan | this repository |
 | Legal review of the output grant ([ADR 0018](../adr/0018-licence-and-output-grant.md)), before the first definitions are published. Until then the reference products stay marked as examples | the maintainer |
 
 ## M1b pull requests
