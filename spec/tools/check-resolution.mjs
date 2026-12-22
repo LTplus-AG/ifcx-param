@@ -31,7 +31,7 @@ import * as trig from './trig.mjs';
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, isWritten, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -438,16 +438,22 @@ function geometry(ctx, only) {
 const meshDifference = ({ cut, children }) => cut ?? children.map(meshDifference).find(Boolean);
 // The outputs: `ifc.occurrence`, then, for a shared child, its own `ifc.type` (Annex C item 33).
 function outputs(ctx, shared = false) {
+  // Whether the property or port member `v` at `at` is written: its own `when` comes first.
+  const written = (v, at) => isWritten(v, (when) => evalAt(ctx, when, `${at}/when`));
   for (const id of sorted(ctx.doc.interface?.ports)) {
     const p = ctx.doc.interface.ports[id]; const base = `/interface/ports/${id}`;
     if (p.when !== undefined && !evalAt(ctx, p.when, `${base}/when`)) continue;
     for (const m of sorted(p).filter((k) => !['when', 'domain', 'flow', 'system', 'label', 'description'].includes(k))) {
-      const v = m === 'frame' ? evalFrame(ctx, p.frame, `${base}/frame`) : evalAt(ctx, p[m], `${base}/${m}`);
+      if (m !== 'frame' && !written(p[m], `${base}/${m}`)) continue;
+      const v = m === 'frame' ? evalFrame(ctx, p.frame, `${base}/frame`) : evalAt(ctx, propExpr(p[m]), `${base}/${m}`);
       const code = portValueError(m, v);
       if (code) fail(ctx, code, `${base}/${m}`);
     }
   }
-  for (const k of sorted(ctx.doc.properties)) evalAt(ctx, propExpr(ctx.doc.properties[k]), `/properties/${k}`);
+  for (const k of sorted(ctx.doc.properties)) {
+    const p = ctx.doc.properties[k];
+    if (written(p, `/properties/${k}`)) evalAt(ctx, propExpr(p), `/properties/${k}`);
+  }
   for (const node of shared ? ['occurrence', 'type'] : ['occurrence']) {
     for (const k of ifcAttributes(ctx.doc.ifc?.[node]).map(([a]) => a).sort()) {
       const p = `/ifc/${node}/${k}`;

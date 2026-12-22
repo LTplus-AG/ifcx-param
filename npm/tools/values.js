@@ -10,7 +10,7 @@ import { child, hinted, isObject, own, token, tokens } from './document.js';
 const UNITS = {
   length: ['m', 'mm'], angle: ['rad', 'deg'], area: ['m2', 'mm2'], volume: ['m3', 'mm3'],
   mass: ['kg', 'g'], power: ['W'], temperatureDifference: ['K'],
-  pressure: ['Pa', 'bar'], time: ['s', 'min'], volumetricFlow: ['m3/s', 'm3/h'], voltage: ['V'],
+  pressure: ['Pa', 'bar'], time: ['s', 'min'], volumetricFlow: ['m3/s', 'm3/h'], voltage: ['V'], current: ['A'],
 };
 
 /** The most rejected values listed, more than a result holds. The rest are counted. */

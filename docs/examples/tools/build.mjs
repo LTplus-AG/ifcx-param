@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
   jcs, sha, digestOf, uuidv5, URL_NS, ID_NS, lower, evaluationDigest, packageEvaluationProjection, inputsHash,
   bakedNode, definitionKey, si, box, merge, translate, cylinderZ, hollowBend, usdMesh, stats, globalId,
-  effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, portsPreimage, envelopeMesh, ROLE_FIELD, sourcePreimage, propExpr, CORE_SCHEMAS, inputSchema, PARAM,
+  effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, portsPreimage, envelopeMesh, ROLE_FIELD, sourcePreimage, isWritten, propExpr, CORE_SCHEMAS, inputSchema, PARAM,
 } from './lib.mjs';
 
 const [EX, STOCK, LOG] = process.argv.slice(2);
@@ -148,7 +148,7 @@ function bakeEnvelopes(c, ev, label, profile) {
   }
   return out;
 }
-const evalProperties = (c, ev) => Object.fromEntries(Object.entries(c.doc.properties || {}).map(([k, n]) => [k, ev(propExpr(n))]));
+const evalProperties = (c, ev) => Object.fromEntries(Object.entries(c.doc.properties || {}).filter(([, n]) => isWritten(n, ev)).map(([k, n]) => [k, ev(propExpr(n))]));
 // ifcxparam::ifc for a type node (`type`) or an occurrence (`occurrence`): absent when the
 // definition declares no such member.
 const ifcKey = (c, member, ev) => { const v = evalIfc(c.doc, member, ev); return v ? { 'ifcxparam::ifc': v } : {}; };

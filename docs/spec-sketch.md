@@ -229,6 +229,7 @@ part are expression positions, structural or literal-only. The schemas there enc
 | `area`, `volume`, `mass` | `{"m": 2}`, `{"m": 3}`, `{"kg": 1}` | `Real` with `Area`, `Volume`, `Mass` | 1.0 |
 | `power`, `temperatureDifference` | `{"kg": 1, "m": 2, "s": -3}`, `{"K": 1}` | `Real` with `Power`, `Thermodynamic temperature` | 1.0 |
 | `pressure`, `time` | `{"kg": 1, "m": -1, "s": -2}`, `{"s": 1}` | `Real` with `Pressure`, `Time` | 1.0 |
+| `current` | `{"A": 1}` | `Real` with `Electric current` | 1.0 |
 | `dimensionless`, `volumetricFlow`, `voltage` | `{}`, `{"m": 3, "s": -1}`, `{"kg": 1, "m": 2, "s": -3, "A": -1}` | `Real`, no `quantityKind`: IFCX has no kind for these | 1.0 |
 | `integer`, `boolean`, `string` | none | `Integer`, `Boolean`, `String` | 1.0 |
 | `{"enum": "<name>"}` | none | `String` holding the member id | 1.0 |
@@ -281,7 +282,7 @@ id.
 ### Inputs
 
 An input has `type`, and optionally `default`, `range`, `step`, `allowed`, `steps`, `optional`, `scope` (`type` or
-`instance`, default `type`), `schedulable`, `uri`, `portCode`, `displayUnit`, `label` (localised),
+`instance`, default `type`), `schedulable`, `uri`, `portCode`, `part`, `displayUnit`, `label` (localised),
 `description` and `ui`. `ui` holds `enabled` and `visible`, and `group` and `order` for grouping and
 ordering inputs in an editor; no other member ([Annex C](#annex-c-open-items) item 24). Values are stored in SI ([Stored values](#stored-values)); `displayUnit`
 only sets how an editor shows them. A
@@ -292,9 +293,18 @@ that is not a literal of the input's type is a load error. Only quantity and int
 is a load error, and so is an angle input that writes some of its `range` bounds and `step` in `deg`
 and others not. Range bounds are inclusive. A `range` whose first bound is greater than its second,
 or a `default` outside its range or off its step (the step test below), is a load error. An input without a default that is not `"optional": true` is a load error. A
-schedulable input without `uri` is a load error; its identity on schedules is `(uri, portCode?)`:
+schedulable input without `uri` is a load error; its identity on schedules is `(uri, portCode?, part?)`:
 `portCode` tells apart two inputs with the same `uri`, such as the drain diameter of port 1 and
-port 2. Input types are the rows of the [value-type table](#values-types-and-units); any other type
+port 2. `part` does so where one property gives several inputs: `min` or `max` for an end of a range, `x`, `y`
+or `z` for a coordinate of a point. Another `part` is a load error (provisional,
+[Annex C](#annex-c-open-items) item 166).
+
+A `uri` says that the input holds the same value as the property it names, in that property's meaning. A length
+or a coordinate is measured in the definition's own frame, so an importer whose source has another origin or
+other axes converts it first. An input that holds only a part of the property's value says so with `part`; one that
+holds something else, such as the middle of a range, has no `uri` for it.
+
+Input types are the rows of the [value-type table](#values-types-and-units); any other type
 is a load error.
 
 **Step test.** Range bounds are compared in SI. A stored SI value v is on its step when the exact
@@ -371,8 +381,12 @@ number in the `article` or `gtin` column and gives the row an id such as `B600` 
 
 A `status` cell other than `active` or `discontinued`, a `validFrom` or `validTo` cell that is not
 an ISO 8601 date, and a `successor` row id that names no row of its own table, are load errors. A
-cell may be `null`. A null `input` cell writes no value key, so the input reads its default, or is
-unset without one ([Unset and optional inputs](../spec/value-resolution.md#unset-and-optional-inputs)).
+cell may be `null`, and a cell a row leaves out reads as `null`. In an `input` column whose input has a
+`default` either is a load error (code `load`) at the cell: the publisher writes the value, also where it is
+the default (provisional, [Annex C](#annex-c-open-items) item 168). Of an input without a default it writes no
+value key, so the input is unset
+([Unset and optional inputs](../spec/value-resolution.md#unset-and-optional-inputs)). A table whose products
+leave a value open to the occurrence has no column for that input.
 
 `lookup(table, keys, column, mode)` takes one key value per entry of `keys`, in that order, and may
 read only columns whose role is `lookup`, key columns included; reading any other column is a load
@@ -626,7 +640,12 @@ not use ports that fail.
 
 **Optionality.** A port without `frame`, `domain` or `flow`, or without `size` when `domain` is not
 `CABLE` or `height` is set, is a load error (code `load`) at the missing member. The other fields are optional; an optional field the definition omits is
-absent from the evaluated port.
+absent from the evaluated port. So is one written `{expr, when}` where its boolean `when` is false:
+`"phases": {"expr": "= if(phases == Phases.single, 1, 3)", "when": "= phases != Phases.other"}` leaves
+`phases` out for the rows of a catalogue that do not state it, and does not evaluate the `expr` for them.
+`frame`, `domain`, `flow`, `system` and a `size` the port needs do not take this form, a load error
+(code `load`) at that member. An `{expr, when}` without one of its two is one too, at the member it lacks (provisional,
+[Annex C](#annex-c-open-items) item 165).
 
 **Cable fields.** A port whose `domain` is `CABLE` may carry `voltage`, the nominal voltage, a
 quantity in `V`; `voltageType`, a string that says AC or DC; `phases`, the number of phases, an integer; and `crossSection`, the conductor
@@ -715,9 +734,11 @@ and every other space, is derived on export, not declared ([Annex C](#annex-c-op
 
 ### Properties and IFC attributes
 
-`properties` maps a property key to an expression, or to `{expr, displayUnit}`, where `displayUnit`
-is metadata like an input's ([Hashes](../spec/hashes-records.md)). A writer MUST put the property value on the type
-node when every input it reads, directly or through derived values, is type-scoped and it reads no
+`properties` maps a property key to an expression, or to `{expr, displayUnit?, when?}`, where `displayUnit`
+is metadata like an input's ([Hashes](../spec/hashes-records.md)). A property whose boolean `when` is false is
+not evaluated and has no key on any node, and a flex case that expects a value of it fails (provisional,
+[Annex C](#annex-c-open-items) item 165). A writer MUST put the property value on the type
+node when every input it and its `when` read, directly or through derived values, is type-scoped and it reads no
 context, `handedness` included; otherwise on each instance. `TypeName` is set as
 [Expanding a type node](#expanding-a-type-node) says.
 
@@ -1590,3 +1611,7 @@ Each item names the section it belongs to.
 162. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `limitEmbedded`, `limitMesh` and `limitStructure` count what the file holds, before composition: every entry, attribute, embedded string and mesh, also where a later entry of the same path replaces it. The number per node of `limitMesh` is on each mesh value by itself. Every element of a `points` list counts one, whatever it is; an embedded text that is not JSON has none ([Counting at intake](../spec/limits.md#counting-at-intake)).
 163. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `limitJsonDepth` on an embedded supplied mesh is a validation error of the file, found at intake as `limitEmbedded` is, by brackets outside strings whether or not the text is JSON; on a definition or package it stays a load error of the document ([Limits](../spec/limits.md#the-table)).
 164. **Open, 2026-12-22.** Intake points without a vector: the attribute key of a baked curve, whose points `limitMesh` counts; bytes that are not UTF-8; a byte order mark; and the length of an escaped lone surrogate in an embedded string ([Intake vectors](../spec/limits.md#intake-vectors)).
+165. **Provisional, 2026-12-22 (the maintainer has yet to rule).** An optional member of a port that is an expression, and a property, may be written `{expr, when}`, a property with its `displayUnit` beside them. Where `when` is false the `expr` is not evaluated and the member is not in the record, or the property on no node. Without it a definition for a catalogue cannot say that one product does not state its phases: no value of `phases` or `voltageType` means that, and a second port with its own `when` changes the port's id with the product. The record needs no change, since a reader already takes a port without these members. `frame`, `domain`, `flow`, `system` and a `size` its port needs refuse the form with `load`. The `ifc` attributes do not take it yet ([Ports](#ports), [Properties and IFC attributes](#properties-and-ifc-attributes)).
+166. **Provisional, 2026-12-22 (the maintainer has yet to rule).** An input may have a `part`, from the closed set `min`, `max`, `x`, `y`, `z`, and an input's identity on schedules is `(uri, portCode?, part?)`. One ETIM feature can fill several inputs, a range its two ends and a coordinate three lengths, which had one identity and so could not be schedulable. Two inputs with the same identity are still no load error. A `uri` means that the input holds the same value as the property, in the definition's own frame, so an importer converts from another origin. A `point` input (item 37) can later take the place of the three ([Inputs](#inputs)).
+167. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The value type `current`, dimension `{"A": 1}`, for inputs, derived values and table columns. Its literals take `A`. The rated current is what tells the products of an electrical catalogue apart, and it had no type. IFCX has the quantity kind `Electric current`, so its descriptor has one from version 1 on. IFC has `IfcElectricCurrentMeasure`. A port gets no field for it, and frequency gets no type ([Values, types and units](#values-types-and-units), [Units of an input's literals](../spec/types-numerics.md#units-of-an-inputs-literals)).
+168. **Provisional, 2026-12-22 (the maintainer has yet to rule).** An empty cell in an `input` column, `null` or left out, is a load error when the input has a default, in an inline table and in a data package. The code is `load`, at the cell, and the message names the row, the column and the way out: write the value. Before, the input silently read its default, so a data sheet that states nothing gave a product with a value nobody stated. An input without a default is unset. No row loses a choice: an empty cell stood for the default and nothing else, so an occurrence could take only values that some row holds, as now. A value that is free for all products has no column. A lint warning may take the place of the error after v1.0, which breaks no file; the reverse would ([Tables and data packages](#tables-and-data-packages), [Tables that check themselves](../spec/value-resolution.md#tables-that-check-themselves)).

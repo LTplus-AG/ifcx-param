@@ -176,9 +176,9 @@ reads it, and so is `unsetInput`. An optional input with a default is never unse
 is true. An unset input enters `sourceHash` `values` as `null`
 ([Hashes](hashes-records.md)).
 
-A `null` cell writes no value key ([Tables](../docs/spec-sketch.md#tables-and-data-packages)), so the
-input resolves to its next source, its default or unset. A `null` cell never stands for `null`
-on a node, which is `nullValue`.
+A `null` cell, and one a row leaves out, writes no value key, so the input is unset. Only an input without
+a default takes one ([Tables](../docs/spec-sketch.md#tables-and-data-packages)). A `null` cell never stands
+for `null` on a node, which is `nullValue`.
 
 ## Rows
 
@@ -217,7 +217,7 @@ provisional but for the first sentence of rule 3, ruled 2026-12-21 (Annex C item
 
 1. **What is compared.** The resolved value of each input that has an `input` column, its default
    included; a material and a slot are not compared, and a table with no other `input` column has
-   nothing to check. A `null` cell stands for the input's default, or for unset when it has none.
+   nothing to check. A `null` cell stands for unset.
    Values compare as under `mustMatchRow`. Any row may match, not only the named one.
 2. **Which tables.** Each inline table of the definition, by itself, and the catalog table with the rows
    of the package the type node pins. No other package of the family is read: a row that only another

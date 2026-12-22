@@ -6,10 +6,10 @@
 import { jcs, own } from './canon.mjs';
 import { VALUE_TYPES, norm, rangeStepError, si, unitOf } from './units.mjs';
 import { combineDims, ifcAttributes, ifcValueError, scaleDim, typeOf } from './types.mjs';
-import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, propExpr } from './lower.mjs';
+import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, isWritten, propExpr } from './lower.mjs';
 import { portValueError } from './ports.mjs';
 
-// Unset rule: a missing value key or null cell leaves an input unset. Reading it gives its declared
+// Unset rule: a missing value key leaves an input unset. Reading it gives its declared
 // default; without a default every read is an error except inside isSet().
 // packages maps a table name to the resolved data package of a lookup table pinned by
 // {package, digest}; inline tables are read from the definition. context maps a declared context
@@ -440,8 +440,8 @@ export function runFlex(doc, packages = {}) {
           const evaluation = () => { raised = 'evaluation'; };
           ports = evalPorts(doc, e.ev, (id, fn) => attempt(`port ${id}`, fn, evaluation)?.[0]);
           properties = Object.fromEntries(Object.entries(doc.properties || {}).flatMap(([k, p]) => {
-            const got = attempt(`property ${k}`, () => e.ev(propExpr(p)), evaluation);
-            return got ? [[k, got[0]]] : [];
+            const got = attempt(`property ${k}`, () => (isWritten(p, e.ev) ? [e.ev(propExpr(p))] : []), evaluation);
+            return (got?.[0] ?? []).map((v) => [k, v]);
           }));
           evalIfc(doc, 'occurrence', e.ev, (path, fn) => attempt(path, fn, evaluation)?.[0]);
         }
@@ -462,6 +462,7 @@ export function runFlex(doc, packages = {}) {
         const typed = { ...doc, tables: { ...doc.tables, ...packages } };
         for (const [k, want] of Object.entries(expected)) {
           const w = attempt(`property ${k}`, () => si(want));
+          if (w && Object.hasOwn(doc.properties || {}, k) && !Object.hasOwn(properties, k) && !tool.length) problems.push(`property ${k}: not written`);
           if (!w || !Object.hasOwn(properties, k)) continue;
           const wrong = Object.is(w[0], own(properties, k)) ? attempt(`property ${k}`, () => expectedError(want, typeOf(propExpr(doc.properties[k]), typed)))?.[0] : `expected ${w[0]}, computed ${own(properties, k)}`;
           if (wrong) problems.push(`property ${k}: ${wrong}`);
@@ -495,7 +496,8 @@ export function evalPort(p, ev) {
       if (other !== undefined) throw new Error(`evaluator does not implement a port frame with ${other}`);
       const [axis, origin, refDirection] = Object.entries(OBJECT_FRAME).map(([m, d]) => (p.frame[m] === undefined ? [...d] : ev(p.frame[m])));
       r.frame = { origin, axis, refDirection };
-    } else r[k] = ev(p[k]);
+    } else if (isWritten(p[k], ev)) r[k] = ev(propExpr(p[k]));
+    else continue;
     const code = portValueError(k, r[k]);
     if (code) fail(`${k} ${r[k]} is not a value of a port`, code);
   }

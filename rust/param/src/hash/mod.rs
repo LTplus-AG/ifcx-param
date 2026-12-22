@@ -391,10 +391,17 @@ fn unpin(pin: Option<&mut Value>) {
     }
 }
 
-/// A property written `{expr, displayUnit}` becomes its bare expression.
+/// A property written as an object loses its `displayUnit`, and becomes its bare expression when it
+/// has no `when`.
 fn bare_properties(props: &mut BTreeMap<String, Value>) {
     for p in props.values_mut() {
         if let Value::Object(m) = p {
+            if m.contains_key("expr") {
+                m.remove("displayUnit");
+            }
+            if m.contains_key("when") {
+                continue;
+            }
             if let Some(expr) = m.remove("expr") {
                 *p = expr;
             }

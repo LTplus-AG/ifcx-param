@@ -254,6 +254,31 @@ impl Found {
         }
     }
 
+    /// Adds `errors`, `count` errors with the code `load` at members of the object at `path`. Once the
+    /// report is full, those past it cost no more than their count and are not built: they may be at
+    /// members the document leaves out, so its text does not bound how many there are.
+    pub(super) fn members(
+        &mut self,
+        path: &str,
+        count: usize,
+        mut errors: impl Iterator<Item = LoadError>,
+    ) {
+        // `limitName` keeps these paths short of the cut, so a member's sorts after this one.
+        if !self.invalid.past(&format!("{path}/")) {
+            errors.for_each(|e| self.push(e));
+            return;
+        }
+        // One stands for all in the mistakes that an earlier check found at the object or around it.
+        if !self.before.is_empty() {
+            if let Some(e) = errors.next() {
+                self.repeats(&e);
+            }
+        }
+        self.pushed += count;
+        self.invalid.total += count;
+        self.invalid.codes.insert("load");
+    }
+
     /// How many errors the loader reported, which tells whether a step reported any.
     pub(super) fn pushed(&self) -> usize {
         self.pushed
@@ -430,6 +455,33 @@ mod tests {
         }
         assert_eq!(found.joined, MAX_ERRORS + 99);
         assert_eq!(found.finish().total(), 150_000);
+    }
+
+    /// Errors at members of many objects give what they give one by one, and are built only until
+    /// the report is full. An earlier failure around them is the same mistake.
+    #[test]
+    fn errors_at_members_past_the_limit_are_only_counted() {
+        for (earlier, built_past) in [(None, 0), (Some("/t"), 90)] {
+            let (mut whole, mut single) = (Found::default(), Found::default());
+            for found in [&mut whole, &mut single] {
+                if let Some(path) = earlier {
+                    found.before(invalid(path, "schema"));
+                }
+            }
+            let mut built = 0;
+            for row in 0..100 {
+                let path = format!("/t/rows/r{row:02}");
+                let error = |i: i32| invalid(&format!("{path}/c{i:03}"), "empty");
+                let counted = (0..100).map(error).inspect(|_| built += 1);
+                whole.members(&path, 100, counted);
+                (0..100).for_each(|i| single.push(error(i)));
+            }
+            assert_eq!(built, 1_000 + built_past);
+            assert_eq!(whole.pushed(), single.pushed());
+            let report = whole.finish();
+            assert_eq!((report.len(), report.total()), (1_000, 10_000));
+            assert_eq!(report, single.finish());
+        }
     }
 
     #[test]

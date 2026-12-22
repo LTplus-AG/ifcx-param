@@ -70,6 +70,11 @@ struct EnumCells {
     malformed: Option<LoadErrors>,
 }
 
+/// Whether `columns` and `rows` fit `limitTable`.
+pub(super) fn fits(columns: &BTreeMap<String, Value>, rows: &BTreeMap<String, Value>) -> bool {
+    rows.len() <= MAX_ROWS && rows.len().saturating_mul(columns.len()) <= MAX_CELLS
+}
+
 /// Whether `columns` and `rows` fit `limitTable`; reports a load error at `path` if not.
 pub(super) fn within_limit(
     loader: &mut Loader<'_>,
@@ -77,10 +82,10 @@ pub(super) fn within_limit(
     rows: &BTreeMap<String, Value>,
     path: &str,
 ) -> bool {
-    let cells = rows.len().saturating_mul(columns.len());
-    if rows.len() <= MAX_ROWS && cells <= MAX_CELLS {
+    if fits(columns, rows) {
         return true;
     }
+    let cells = rows.len().saturating_mul(columns.len());
     loader.report(coded(
         "limitTable",
         path,
@@ -462,6 +467,36 @@ pub(super) fn enum_member<'a>(cell: &'a Value, name: &str) -> Option<&'a str> {
         }
         _ => None,
     }
+}
+
+/// Reports the empty cells of `row`, whose cells are `cells`, in the `needed` columns, those of inputs
+/// with a default, of the table at `path`. `written` of these columns hold a value.
+pub(super) fn empty_cells(
+    found: &mut Found,
+    path: &str,
+    row: &str,
+    cells: &BTreeMap<String, Value>,
+    needed: &[&str],
+    written: usize,
+) {
+    let count = needed.len() - written;
+    if count == 0 {
+        return;
+    }
+    let path = format!("{path}/rows/{}", token(row));
+    let empty = (needed.iter().copied())
+        .filter(|column| matches!(cells.get(*column), None | Some(Value::Null)));
+    let error = |column: &str| empty_cell(&format!("{path}/{}", token(column)), row, column);
+    found.members(&path, count, empty.map(error));
+}
+
+/// The error of a cell at `at` that is `null` or left out, though its input has a default (Annex C
+/// item 168).
+pub(super) fn empty_cell(at: &str, row: &str, column: &str) -> LoadError {
+    let message = format!(
+        "row {row:?} leaves column {column:?} empty, and the input has a default: write the value"
+    );
+    invalid(at, message)
 }
 
 /// The value a cell of an `input` column sets on `input`: a literal as the input's `default` is,

@@ -1208,6 +1208,68 @@ fn load_rules_round_six() {
             ("portVoltageType", format!("#{at}").as_str(), None)
         );
     }
+    // An optional member may be `{expr, when}` (Annex C item 165): left out where `when` is false,
+    // its expression not evaluated, and tested at its own path where it is true.
+    let guarded = |v: &str, when: &str| {
+        cable(&supply(&format!(
+            r#"{{"expr": {v}, "when": {}}}"#,
+            lit(when)
+        )))
+    };
+    let wrong = format!(
+        r#"{{"op": "if", "args": [{}, {}, {}]}}"#,
+        lit("true"),
+        quoted("ac"),
+        quoted("AC")
+    );
+    let ac = Some(Value::String("AC".into()));
+    assert_eq!(stored(&guarded(&quoted("AC"), "true")), ac);
+    assert_eq!(stored(&guarded(&wrong, "false")), None);
+    assert_eq!(
+        evaluation(&failure(&guarded(&wrong, "true"), "{}")),
+        ("portVoltageType", format!("#{at}").as_str(), None)
+    );
+    assert_eq!(
+        invalid_at(&guarded(&quoted("AC"), "1")),
+        format!("{at}/when")
+    );
+    let half = |members: &str| cable(&supply(&format!("{{{members}}}")));
+    let only_expr = half(&format!(r#""expr": {}"#, quoted("AC")));
+    assert_eq!(invalid_at(&only_expr), format!("{at}/when"));
+    let only_when = half(&format!(r#""when": {}"#, lit("true")));
+    assert_eq!(invalid_at(&only_when), format!("{at}/expr"));
+    // A malformed node is reported in the node, not as a missing `expr`.
+    let node = cable(r#", "size": {"op": "lit", "args": []}"#);
+    assert_eq!(invalid_at(&node), "/interface/ports/p/size/args");
+    // A `size` the port needs takes no `when`.
+    let size = format!(
+        r#", "size": {{"expr": {}, "when": {}}}"#,
+        m(0.1),
+        lit("true")
+    );
+    assert!(Definition::load(&cable(&size)).is_ok());
+    let high = format!(r#"{size}, "height": {}"#, m(0.1));
+    assert_eq!(invalid_at(&cable(&high)), "/interface/ports/p/size");
+    let no_expr = high.replacen(r#""expr""#, r#""other""#, 1);
+    assert!(load_errors(&cable(&no_expr)).contains(&"invalid /interface/ports/p/size/expr".into()));
+    let when_only = with(&format!(
+        r#""properties": {{"a::P": {{"when": {}}}}}"#,
+        lit("true")
+    ));
+    assert_eq!(invalid_at(&when_only), "/properties/a::P/expr");
+    // A property that is left out, then one that is written.
+    let property = |when: &str| {
+        let text = with(&format!(
+            r#""properties": {{"a::P": {{"expr": {}, "when": {}}}}}"#,
+            m(2.0),
+            lit(when)
+        ));
+        let def = Definition::load(&text).expect("loads");
+        let evaluated = def.evaluate(&with_mat("{}"), &[]).expect("evaluates");
+        evaluated.properties().get("a::P").cloned()
+    };
+    assert_eq!(property("false"), None);
+    assert_eq!(property("true"), Some(Value::Number(2.0)));
     // A port fails before a property, and a port whose `when` is false is absent.
     let divide = call("/", &r("w"), &lit("0"));
     let port_and_property = |when: &str| {
@@ -1609,13 +1671,20 @@ fn an_unsplit_solid_takes_the_objects_material() {
 fn an_inline_table_of_rows_loads() {
     let table = |columns: &str, cell: &str| {
         definition(&format!(
-            r#""tables": {{"t": {{"mustMatchRow": true, "columns": {{{columns}}}, "rows": {{"A": {{"w": {cell}, "art": "A-1"}}, "B": {{"w": null}}}}}}}}, {}"#,
+            r#""tables": {{"t": {{"mustMatchRow": true, "columns": {{{columns}}}, "rows": {{"A": {{"w": {cell}, "art": "A-1"}}, "B": {{"w": {{"q": "1", "u": "m"}}}}}}}}}}, {}"#,
             body(&unit_block(""))
         ))
     };
     let columns = r#""w": {"role": "input"}, "art": {"role": "article"}"#;
     let cell = r#"{"q": "2", "u": "m"}"#;
     assert!(Definition::load(&table(columns, cell)).is_ok());
+    // `w` has a default, so its cell is neither null nor left out (Annex C item 168).
+    assert_eq!(
+        load_errors(&table(columns, "null")),
+        ["invalid /tables/t/rows/A/w"]
+    );
+    let left_out = table(columns, cell).replace(r#","w":{"q":"2","u":"m"}"#, "");
+    assert_eq!(load_errors(&left_out), ["invalid /tables/t/rows/A/w"]);
     assert_eq!(
         load_errors(&table(columns, "true")),
         ["invalid /tables/t/rows/A/w"]

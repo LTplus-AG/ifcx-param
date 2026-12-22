@@ -2,12 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// The closed sets of a port's `domain`, `flow` and `system` and of a repeat's `keyKind`
-// (spec-sketch.md, Ports; Annex C item 42), and the rule that a port's `size` and `height` are above
+// The closed sets of a port's `domain`, `flow` and `system`, of a repeat's `keyKind`
+// (spec-sketch.md, Ports; Annex C item 42) and of an input's `part` (Inputs; item 166), and the rule that a port's `size` and `height` are above
 // zero (item 143). The sets are those of spec/schemas/common-1.schema.json, so a copy of the examples
 // folder runs on its own; spec/tools/check.mjs checks that the two are equal.
 import { digestOf, own } from './canon.mjs';
 import { normalAxis, orthogonal } from './frames.mjs';
+
+// The expression of a port member, which may stand in {expr, when}.
+const exprOf = (v) => (v !== null && typeof v === 'object' && Object.hasOwn(v, 'expr') ? v.expr : v);
 
 export const PORT_SETS = {
   domain: ['CABLE', 'CABLECARRIER', 'DUCT', 'PIPE'],
@@ -20,6 +23,7 @@ export const PORT_SETS = {
     'SECURITY', 'SEWAGE', 'SIGNAL', 'STORMWATER', 'TELEPHONE', 'TV', 'VACUUM', 'VENT', 'VENTILATION', 'WASTEWATER', 'WATERSUPPLY'],
 };
 export const KEY_KINDS = ['ordinal'];
+export const INPUT_PARTS = ['max', 'min', 'x', 'y', 'z'];
 
 // The closed set of a CABLE port's `voltageType` (item 70), an expression.
 export const VOLTAGE_TYPES = ['AC', 'ACDC', 'DC'];
@@ -78,16 +82,20 @@ const keyKinds = (v, at) => (v === null || typeof v !== 'object' ? [] : [
   ...(v.op === 'repeat' && Object.hasOwn(v, 'keyKind') && !KEY_KINDS.includes(v.keyKind) ? [{ code: 'load', path: `${at}/keyKind`, message: 'is not a keyKind' }] : []),
   ...Object.entries(v).flatMap(([k, x]) => keyKinds(x, `${at}/${token(k)}`))]);
 // The load errors these rules find in a lowered definition, each {code, path, message}, `path` a JSON
-// Pointer: a stated member or a literal `voltageType` outside its set, and a literal length that is not above zero.
+// Pointer: an input's `part`, a stated member or a literal `voltageType` outside its set, a required `size` with a `when`,
+// and a literal length that is not above zero.
 export const portErrors = (doc) => [
   ...Object.entries(doc?.interface?.ports ?? {}).flatMap(([id, p]) => {
     const at = `/interface/ports/${token(id)}`;
     return [
       ...Object.keys(PORT_SETS).filter((k) => Object.hasOwn(p, k) && !PORT_SETS[k].includes(p[k])).map((k) => ({ code: 'load', path: `${at}/${k}`, message: `is not in the set of a port's ${k}` })),
-      ...['height', 'size'].filter((k) => own(p, k)?.op === 'lit' && p[k].args[1]?.m === 1 && portValueError(k, p[k].args[0])).map((k) => ({ code: 'portSize', path: `${at}/${k}`, message: 'is not above zero' })),
-      ...(own(p, 'voltageType')?.op === 'lit' && typeof p.voltageType.args[0] === 'string' && portValueError('voltageType', p.voltageType.args[0])
+      ...(['expr', 'when'].every((k) => own(p, 'size')?.[k] !== undefined) && (p.domain !== 'CABLE' || Object.hasOwn(p, 'height')) ? [{ code: 'load', path: `${at}/size`, message: 'is required, so it has no when' }] : []),
+      ...['height', 'size'].filter((k) => exprOf(own(p, k))?.op === 'lit' && exprOf(p[k]).args[1]?.m === 1 && portValueError(k, exprOf(p[k]).args[0])).map((k) => ({ code: 'portSize', path: `${at}/${k}`, message: 'is not above zero' })),
+      ...(exprOf(own(p, 'voltageType'))?.op === 'lit' && typeof exprOf(p.voltageType).args[0] === 'string' && portValueError('voltageType', exprOf(p.voltageType).args[0])
         ? [{ code: 'load', path: `${at}/voltageType`, message: 'is not AC, DC or ACDC' }] : []),
     ];
   }),
+  ...Object.entries(doc?.inputs ?? {}).filter(([, i]) => Object.hasOwn(i, 'part') && !INPUT_PARTS.includes(i.part))
+    .map(([id]) => ({ code: 'load', path: `/inputs/${token(id)}/part`, message: 'is not min, max, x, y or z' })),
   ...keyKinds(doc?.representations, '/representations'),
 ];

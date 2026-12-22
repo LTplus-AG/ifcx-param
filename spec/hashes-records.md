@@ -51,7 +51,8 @@ locations only:
 * `label` and `code` of each enum member;
 * `label`, `description`, `ui` and `displayUnit` of each input;
 * `displayUnit` of each property in the top-level `properties` and in an op's `properties`, a
-  property written `{expr, displayUnit}` becoming its bare expression;
+  property written `{expr, displayUnit}` becoming its bare expression, and one with a `when`
+  `{expr, when}`;
 * `message` of each check;
 * in an inline table, each column whose role is not `input` or `lookup`, with its cells (a
   property column's `displayUnit` with them);
@@ -245,7 +246,7 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `outputDigest` | each stored child name to its outputDigest |
 | `evaluator` | `<name>@<semver>`, as `ifcx-param@0.2.0`, naming the evaluator and its version; informational, in no hash (Annex C item 21) |
 | `language` | the pinned definition's `language`; [Release](../docs/spec-sketch.md#definition-documents) gives the rule for later members and keys |
-| `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; `domain`, `flow` and `system` in their [closed sets](../docs/spec-sketch.md#closed-sets-of-a-port), `voltageType` one of `AC`, `DC` and `ACDC`, `size` and `height` above zero; a record with a port value outside these is invalid; an optional field the definition omits is absent |
+| `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; `domain`, `flow` and `system` in their [closed sets](../docs/spec-sketch.md#closed-sets-of-a-port), `voltageType` one of `AC`, `DC` and `ACDC`, `size` and `height` above zero; a record with a port value outside these is invalid; an optional field the definition omits, or whose own `when` is false, is absent |
 | `portsDigest` | the digest of `ports` ([Port digest](#port-digest)) |
 | `context` | the `sourceHash` `context` object, present exactly when it is not empty |
 | `outputs` (1.1), `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |

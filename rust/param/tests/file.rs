@@ -449,7 +449,14 @@ fn a_descriptor_is_compared_with_the_type_of_its_input() {
     let kind = r#"{"value": {"dataType": "Real", "quantityKind": "Electric voltage"}}"#;
     assert_eq!(value("voltage", kind), added);
     assert_eq!(value("volumetricFlow", kind), added);
-    for id in ["dimensionless", "length", "time", "integer", "enum"] {
+    for id in [
+        "dimensionless",
+        "length",
+        "time",
+        "current",
+        "integer",
+        "enum",
+    ] {
         assert_eq!(value(id, kind), differs, "{id}");
     }
     assert_eq!(check(&key("slot", "slot"), kind), differs);

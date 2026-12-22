@@ -57,10 +57,14 @@ const COLUMNS: &str = r#"{"article": {"role": "article"}, "count": {"role": "inp
     "width": {"role": "input"}}"#;
 
 const ROWS: &str = r#"{
-    "ash": {"finish": {"enum": "Finish", "member": "ash"}, "count": 2, "width": {"q": "0.6", "u": "m"}},
-    "default": {"mat": {"uri": "https://example.org/ash"}},
-    "same": {"finish": null, "offset": {"q": "-0", "u": "mm"}, "width": {"q": "600", "u": "mm"}},
-    "wide": {"article": "W-800", "width": {"q": "800", "u": "mm"}}}"#;
+    "ash": {"finish": {"enum": "Finish", "member": "ash"}, "count": 2, "mat": {"uri": "https://example.org/oak"},
+        "offset": {"q": "0", "u": "mm"}, "width": {"q": "0.6", "u": "m"}},
+    "default": {"finish": {"enum": "Finish", "member": "oak"}, "mat": {"uri": "https://example.org/ash"},
+        "offset": {"q": "0", "u": "mm"}, "width": {"q": "600", "u": "mm"}},
+    "same": {"count": null, "finish": {"enum": "Finish", "member": "oak"}, "mat": {"uri": "https://example.org/oak"},
+        "offset": {"q": "-0", "u": "mm"}, "width": {"q": "600", "u": "mm"}},
+    "wide": {"article": "W-800", "finish": {"enum": "Finish", "member": "oak"}, "mat": {"uri": "https://example.org/oak"},
+        "offset": {"q": "0", "u": "mm"}, "width": {"q": "800", "u": "mm"}}}"#;
 
 /// `code path` of each error.
 fn found(errors: &LoadErrors) -> Vec<String> {
@@ -102,7 +106,7 @@ fn a_catalog_finds_the_rows_of_a_set_of_values() {
     let catalog = loaded.check(&shelf()).expect("a catalog package");
     assert_eq!(catalog.pin(), loaded.pin());
     assert_eq!(catalog.digest(), loaded.digest());
-    // A null or missing cell is the input's default, and `count` without one is unset. The
+    // `count` has no default, so a null or missing cell of it is unset. The
     // material is not compared, and -0 is 0.
     let defaults = r#"{"finish": "oak", "mat": {"ref": "m"}, "offset": 0, "width": 0.6}"#;
     assert_eq!(rows(&catalog, defaults), ["default", "same"]);
@@ -134,15 +138,34 @@ fn a_row_id_follows_the_id_grammar() {
     assert_eq!(found(&errors), expected);
 }
 
-/// As many rows as `limitTable` allows, all empty: each stands for the defaults.
+/// An input with a default needs a cell in every row (Annex C item 168): `null` and a cell left out
+/// are one error, whose message names the row, the column and what to do.
+#[test]
+fn an_empty_cell_of_an_input_with_a_default_does_not_check() {
+    let whole = r#""finish": {"enum": "Finish", "member": "oak"}, "width": {"q": "1", "u": "m"}"#;
+    let rows = format!(
+        r#"{{"a": {{{whole}, "mat": null}}, "b": {{{whole}, "mat": {{"uri": "https://example.org/oak"}},
+        "count": null, "offset": {{"q": "0", "u": "mm"}}}}}}"#
+    );
+    let loaded = Package::load(&package(COLUMNS, &rows)).expect("loads by itself");
+    let errors = loaded.check(&shelf()).expect_err("fails");
+    assert_eq!(found(&errors), ["load /rows/a/mat", "load /rows/a/offset"]);
+    let message = errors[1].to_string();
+    for part in [r#""a""#, r#""offset""#, "write the value"] {
+        assert!(message.contains(part), "{message}");
+    }
+}
+
+/// As many rows as `limitTable` allows, all empty.
 #[test]
 fn a_catalog_of_empty_rows_is_indexed() {
     let empty: Vec<String> = (0..10_000).map(|i| format!(r#""r{i}": {{}}"#)).collect();
-    let text = package(COLUMNS, &format!("{{{}}}", empty.join(", ")));
+    let columns = r#"{"count": {"role": "input"}}"#;
+    let text = package(columns, &format!("{{{}}}", empty.join(", ")));
     let catalog = Package::load(&text).expect("loads").check(&shelf());
     let catalog = catalog.expect("a catalog package");
-    let defaults = r#"{"finish": "oak", "offset": 0, "width": 0.6}"#;
-    assert_eq!(rows(&catalog, defaults).len(), 10_000);
+    assert_eq!(rows(&catalog, "{}").len(), 10_000);
+    assert!(rows(&catalog, r#"{"count": 1}"#).is_empty());
 }
 
 #[test]

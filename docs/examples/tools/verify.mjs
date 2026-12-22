@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
-  lower, propExpr, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
+  lower, isWritten, propExpr, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -74,7 +74,7 @@ export function verify(file) {
   // An evaluation error or a malformed node is a failed check, never a crash of the verifier.
   const attempt = (what, fn) => { try { fn(); } catch (e) { ok(false, `${what}: ${e.message}`); } };
   // Every property the definition computes, as stored on a node's attributes A.
-  const checkProps = (doc, A, ev, where) => { for (const [k, node] of Object.entries(doc.properties || {})) ok(Object.is(own(A, k), ev(propExpr(node))), `property ${k} ${where}`); };
+  const checkProps = (doc, A, ev, where) => { for (const [k, node] of Object.entries(doc.properties || {})) ok(Object.is(own(A, k), isWritten(node, ev) ? ev(propExpr(node)) : undefined), `property ${k} ${where}`); };
   ok(Array.isArray(file?.data) && file.data.every((n) => n && typeof n === 'object'), 'data is a list of nodes');
   const data = Array.isArray(file?.data) ? file.data.filter((n) => n && typeof n === 'object') : [];
   const nodes = new Map(data.map((n) => [n.path, n]));

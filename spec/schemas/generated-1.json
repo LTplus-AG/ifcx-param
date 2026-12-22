@@ -74,6 +74,12 @@
         "dataType": "Real"
       }
     },
+    "current": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Electric current"
+      }
+    },
     "integer": {
       "value": {
         "dataType": "Integer"

@@ -95,7 +95,7 @@ A port's `domain`, `flow` and `system` and a `repeat`'s `keyKind` each take a va
 the derived record's `ports` ([Closed sets of a port](../docs/spec-sketch.md#closed-sets-of-a-port), Annex C
 item 42). A port's `voltageType` has such a set too, `portVoltageType` (item 70). It is an expression, so
 in a definition the loader tests a literal and the evaluator a computed value, and the record schema
-takes the set. The record schema also takes no `size` or `height` of zero or below (item 143); in a definition
+takes the set. An input's `part` has the set `inputPart` (item 166). The record schema also takes no `size` or `height` of zero or below (item 143); in a definition
 the loader and the evaluator test them.
 
 ### Unknown members
@@ -151,7 +151,7 @@ expressions inside a structural `ops`, `body`, `profile` or `cases` follow the O
 table's `rows`) maps ids to parts, each as its row says. Map keys (input, derived, check, port,
 case, row and property ids) are names, never expressions. In canonical form an object is allowed
 in an expression position only where a row below gives its members (a frame, its `rotate`, a
-mirror plane); any other object there is a load error. Member lists are closed
+mirror plane, an optional port member, a property); any other object there is a load error. Member lists are closed
 ([Release](../docs/spec-sketch.md#definition-documents)). Every part a row below gives members
 for, other than a `use` op's `values`, `properties` and its values, a frame and a mirror plane,
 may also carry `label` and `description`, both literal-only; the rows do not repeat them. A
@@ -160,7 +160,7 @@ definition's members, `interface`'s included, are those of the layer table in
 
 | Part | Release | Expressions | Structural | Literal-only |
 |---|---|---|---|---|
-| Input | 1.0 | `ui.enabled`, `ui.visible` | `type`, `optional`, `scope`, `schedulable`, `uri`, `portCode`, `displayUnit` | `default`, `range`, `step`, `allowed`, `steps`, other `ui` members |
+| Input | 1.0 | `ui.enabled`, `ui.visible` | `type`, `optional`, `scope`, `schedulable`, `uri`, `portCode`, `part`, `displayUnit` | `default`, `range`, `step`, `allowed`, `steps`, other `ui` members |
 | Derived value | 1.0 | `expr` | `type` | |
 | Check | 1.0 | `expr` | `severity` | `message` |
 | Table, package | 1.0 | | `catalog`, `package`, `digest`, `mustMatchRow`, `keys`, `columns` | row cells, in `rows`, a map of row id to cells |
@@ -170,10 +170,10 @@ definition's members, `interface`'s included, are those of the layer table in
 | `element` op `representations` | 1.1 | a list of representation entries, each as its row | | |
 | Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression (1.2; a load error before, provisional, Annex C item 149) | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle`, or an expression | | |
 | `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, or an expression | 1.1 | that member | | |
-| Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `voltageType`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
+| Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `voltageType`, `phases`, `crossSection`, `when`; the `expr` and `when` of an optional one of them written `{expr, when}` | `domain`, `flow`, `system` | |
 | Envelope ([Envelopes](../docs/spec-sketch.md#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
 | Anchor | 1.0 | `point` | | |
-| `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` | the keys, a property's `displayUnit` | |
+| `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` and `when` | the keys, a property's `displayUnit` | |
 | Document | 1.0 | | identity members other than the literal-only ones; a package's `for` | `flex`, `migrations`, `disclaimer`, `manufacturer`, `classification`, a package's `accessories` |
 | Enum member | 1.0 | | | `id`, `code` |
 | Flex case ([Flex cases](../docs/spec-sketch.md#flex-cases)) | 1.0 | | | `values`, `expect`, `context`, which binds `handedness`, or a declared context (1.1) |
@@ -241,7 +241,7 @@ on the input's type, as [generated-1.json](schemas/generated-1.json) lists:
 
 | Input type | Descriptor `value` |
 |---|---|
-| `length`, `angle`, `area`, `volume`, `mass`, `power`, `temperatureDifference`, `pressure`, `time` | `{"dataType": "Real", "quantityKind": <kind>}`, kinds `Length`, `Plane angle`, `Area`, `Volume`, `Mass`, `Power`, `Thermodynamic temperature`, `Pressure`, `Time` |
+| `length`, `angle`, `area`, `volume`, `mass`, `power`, `temperatureDifference`, `pressure`, `time`, `current` | `{"dataType": "Real", "quantityKind": <kind>}`, kinds `Length`, `Plane angle`, `Area`, `Volume`, `Mass`, `Power`, `Thermodynamic temperature`, `Pressure`, `Time`, `Electric current` |
 | `dimensionless`, `volumetricFlow`, `voltage` | `{"dataType": "Real"}`: IFCX's `QuantityKind` has no kind for them |
 | `integer`, `boolean`, `string` | `{"dataType": "Integer"}`, `{"dataType": "Boolean"}`, `{"dataType": "String"}` |
 | `{"enum": <name>}` | `{"dataType": "String"}` |

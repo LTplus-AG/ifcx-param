@@ -209,7 +209,10 @@ const objectOr = (shape) => ({ object: shape });
 const FRAME = objectOr({ origin: 'E', axis: 'E', refDirection: 'E', rotate: objectOr({ axis: 'E', angle: 'E' }) });
 const MIRROR_PLANE = objectOr({ x: 'E', y: 'E', z: 'E' });
 const DATUM = { plane: 'S', offset: 'S', midpoint: 'S', mirror: 'S', about: 'S', in: 'S', frame: FRAME };
-const PORT = { frame: FRAME, domain: 'S', flow: 'S', system: 'S' };
+// A port's members that are expressions, written to the evaluated port record when declared. Each may
+// be {expr, when} and is left out where `when` is false (Annex C item 165).
+export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'height', 'voltage', 'voltageType', 'phases', 'crossSection'];
+const PORT = { frame: FRAME, domain: 'S', flow: 'S', system: 'S', ...Object.fromEntries(PORT_VALUES.map((k) => [k, 'guarded'])) };
 const OP = { id: 'S', op: 'S', class: 'S', style: 'S', emit: 'S', of: 'S', kind: 'S', shared: 'S', slot: 'S', ref: 'S',
   index: 'S', closed: 'S', keyKind: 'S', part: 'S', identifier: 'S', targetView: 'S', max: 'L',
   at: FRAME, plane: MIRROR_PLANE, values: 'ids', properties: 'props', ifc: {},
@@ -222,7 +225,7 @@ const ROOT = {
   ifc: { type: {}, occurrence: {} },
   interface: { envelopes: mapOf(OP), voids: 'opMap', anchors: mapOf({}), ports: mapOf(PORT), outputs: mapOf(ENTRY) },
 };
-const INPUT_STRUCTURAL = ['type', 'optional', 'scope', 'schedulable', 'uri', 'portCode', 'displayUnit'];
+const INPUT_STRUCTURAL = ['type', 'optional', 'scope', 'schedulable', 'uri', 'portCode', 'part', 'displayUnit'];
 const INPUT_LITERAL = ['default', 'range', 'step', ...TEXT_MEMBERS];
 const TABLE_STRUCTURAL = ['catalog', 'package', 'digest', 'mustMatchRow', 'keys', 'columns'];
 const TABLE_LITERAL = TEXT_MEMBERS;
@@ -248,8 +251,10 @@ function inputLiteral(t, b, enums) {
   return !t?.enum || (isTypedLiteral(b) && b.enum === t.enum && memberIds(enums[t.enum]).includes(b.member));
 }
 export const isMap = (x) => isPlainObject(x) && !isAstNode(x) && !isTypedLiteral(x);
-// A property's expression: the value itself, or the expr of {expr, displayUnit}.
+// The expression of a property or of an optional port member: the value itself, or the expr of an object.
 export const propExpr = (p) => (isMap(p) ? p.expr : p);
+// Whether it is written: the value of its `when`, by `ev`, or true for one that has none.
+export const isWritten = (p, ev) => !isMap(p) || !Object.hasOwn(p, 'when') || ev(p.when);
 export const isExpressionText = (x) => typeof x === 'string' && x.startsWith('=');
 
 // Shape rules for canonical AST nodes that the tools rely on: a ref names an input, derived
@@ -399,8 +404,6 @@ const HTTPS = /^https:\/\/[^\s/?#@\\"<>^`{|}]+([/?#][^\s\\]*)?$/;
 const parsesAsHttps = (u) => { try { return new URL(u).protocol === 'https:'; } catch { return false; } };
 const https = (u, where) => { if (typeof u !== 'string' || !HTTPS.test(u) || !parsesAsHttps(u)) throw new Error(`${where} is not an absolute https URI`); };
 const INPUT_MEMBERS = [...INPUT_STRUCTURAL, ...INPUT_LITERAL, 'ui'];
-// A port's members that are expressions, written to the evaluated port record when declared.
-export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'height', 'voltage', 'voltageType', 'phases', 'crossSection'];
 const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', ...PORT_VALUES, 'when', ...TEXT_MEMBERS];
 // The envelope kinds, each with the op it takes and that op's own members.
 const BLOCK_ENVELOPE = { op: 'block', members: ['x', 'y', 'z'] };
@@ -682,7 +685,8 @@ function loadChecks(d, checkNames) {
     for (const m of ['frame', 'domain', 'flow']) if (!Object.hasOwn(p, m)) throw new Error(`interface.ports.${id} needs ${m}`);
     if (!Object.hasOwn(p, 'size') && p.domain !== 'CABLE') throw new Error(`interface.ports.${id} needs size unless its domain is CABLE`);
     if (Object.hasOwn(p, 'height') && !Object.hasOwn(p, 'size')) throw new Error(`interface.ports.${id} has a height and no size`);
-    if (p.connectionTypes?.op === 'list') p.connectionTypes.args.forEach((a, i) => { if (isLitOf(a, (v) => typeof v === 'string')) https(a.args[0], `interface.ports.${id}.connectionTypes[${i}]`); });
+    const types = propExpr(p.connectionTypes);
+    if (types?.op === 'list') types.args.forEach((a, i) => { if (isLitOf(a, (v) => typeof v === 'string')) https(a.args[0], `interface.ports.${id}.connectionTypes[${i}]`); });
   }
   for (const { code, path, message } of portErrors(d)) throw Object.assign(new Error(`${path} ${message} (${code})`), { code });
   for (const [id, e] of Object.entries(d.interface?.envelopes || {})) {
@@ -837,18 +841,24 @@ export function lower(doc, { checkNames = true } = {}) {
     if (!isPlainObject(x)) throw new Error(`expected an object at ${where}`);
     return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, at(v, Object.hasOwn(shape, k) ? shape[k] : Object.hasOwn(TEXT, k) ? TEXT[k] : 'E', `${where}.${k}`)]));
   };
+  // An object that holds an expression as its `expr`, with each of `required`.
+  const guarded = (x, required, where) => {
+    for (const k of required) if (!Object.hasOwn(x, k)) throw new Error(`${where} needs ${k}`);
+    return shaped(x, { displayUnit: 'S' }, where);
+  };
   const at = (x, kind, where) => {
     if (kind === 'L') return checkLiteral(x, where);
     if (kind === 'S') return checkStructural(x, where);
     if (kind === 'E') return expr(x, where);
     // A use op's `values` and `properties` are id maps, never one expression for the whole map, so
     // keys `q` and `u`, or `enum` and `member`, are ids. A property is an expression, or
-    // {expr, displayUnit} when it states a display unit.
+    // {expr, displayUnit, when} when it states a display unit or a `when`.
     if (kind === 'ids' || kind === 'props') {
       if (!isPlainObject(x) || isAstNode(x)) throw new Error(`${where} is a map`);
-      const prop = (v, w) => (isMap(v) ? shaped(closed(v, ['expr', 'displayUnit'], w), { expr: 'E', displayUnit: 'S' }, w) : expr(v, w));
+      const prop = (v, w) => (isMap(v) ? guarded(closed(v, ['expr', 'displayUnit', 'when'], w), ['expr'], w) : expr(v, w));
       return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, (kind === 'props' ? prop : expr)(v, `${where}.${k}`)]));
     }
+    if (kind === 'guarded') return isMap(x) ? guarded(closed(x, ['expr', 'when'], where), ['expr', 'when'], where) : expr(x, where);
     if (kind.object) {
       if (!isMap(x)) return expr(x, where);
       // A frame, its `rotate` or a mirror plane written as an object, in every release: its listed

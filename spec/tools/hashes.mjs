@@ -348,6 +348,15 @@ const valueTypes = lower({
   representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: unit, y: unit, z: unit }] }],
 }).doc;
 
+// A port member and two properties that a `when` can leave out: only the `displayUnit` is metadata.
+const whens = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/whens', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: { stated: { type: 'boolean', default: true } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: unit, y: unit, z: unit }] }],
+  interface: { ports: { mains: { frame: {}, domain: 'CABLE', flow: 'SINK', phases: { expr: '= 3', when: '= stated' } } } },
+  properties: { 'a::P': { expr: '= 1 m', displayUnit: 'mm', when: '= stated' }, 'a::Q': { expr: '= 1 m', when: '= stated' }, 'a::R': { expr: '= 1 m', displayUnit: 'mm' } },
+}).doc;
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -387,6 +396,7 @@ const evaluation = [
   evalCase('handle pair, 1.0.0 and 1.0.1 at two sites', pairRepin),
   evalCase('an input of each value type of Annex C item 65', valueTypes),
   evalCase('a slot value in an input cell, its pin reduced to the id', slotCell),
+  evalCase('a port member and properties with a when (Annex C item 165)', whens),
 ];
 
 const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });
@@ -544,6 +554,7 @@ documents.push(
   docCase('holder', jcs(holder)),
   docCase('placed profiles', jcs(placedProfiles)),
   docCase('booleans', jcs(booleans)),
+  docCase('whens', jcs(whens)),
 );
 meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]), meshCase('a third supplied tetrahedron', extraMesh));
 // The documents by use site of `doc`, whose uses are direct ops with a `ref` in `docs`: those a

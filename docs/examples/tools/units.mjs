@@ -63,6 +63,7 @@ export const VALUE_TYPES = {
   power: quantityType({ kg: 1, m: 2, s: -3 }, 'Power'), temperatureDifference: quantityType({ K: 1 }, 'Thermodynamic temperature'),
   dimensionless: quantityType({}, undefined, ['1']), pressure: quantityType(PA, 'Pressure'), time: quantityType({ s: 1 }, 'Time'),
   volumetricFlow: quantityType({ m: 3, s: -1 }, undefined, ['m3/s', 'm3/h', 'l/s']), voltage: quantityType({ kg: 1, m: 2, s: -3, A: -1 }),
+  current: quantityType({ A: 1 }, 'Electric current'),
   integer: { dim: null, dataType: 'Integer' }, boolean: { dim: null, dataType: 'Boolean' }, string: { dim: null, dataType: 'String' },
 };
 // The fixed double used for degree literals: the binary64 nearest to pi/180.
