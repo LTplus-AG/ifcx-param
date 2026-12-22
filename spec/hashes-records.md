@@ -169,10 +169,10 @@ the marker and the check fails at that use. What a layer that removes an attribu
 `sha256-` prefix, so equal content gives one node. UUIDv5 and the identity namespace are those of
 [Generated identity](transforms-identity.md#generated-identity).
 
-Where a kernel call made a part of a baked mesh ([Geometry calls](ops.md#geometry-calls)), its
-`outputDigest` and node path depend on that kernel: another kernel, or another version of it, can give
-another digest for the same `sourceHash`. The derived record does not say which kernel ran.
-`evaluator` names the evaluator only.
+Where baking a part needed a kernel call ([Geometry calls](ops.md#geometry-calls)), its
+`outputDigest` and node path depend on that kernel, also when the call gave an empty result: another
+kernel, or another version of it, can give another digest for the same `sourceHash`. The derived
+record does not say which kernel ran. `evaluator` names the evaluator only.
 
 **Embedded documents.** An embedded canonical definition or data package is a child of the project
 named `definition:<hex>`, the 64 hex digits of its document digest without the prefix, at the path

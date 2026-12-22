@@ -1312,8 +1312,9 @@ fn a_parent_over_the_limit_comes_before_its_child() {
         .extend(pins.map(|(name, doc)| (format!("example.org/test/{name}@1.0.0"), doc)));
     let values = r#""values": {"s": {"op": "ref", "args": ["s"]}}"#;
     let shared = use_op("c", "cut", &cut, &[r#""shared": true"#, values]);
-    // One revolve has 1,024 points.
-    for (n, first) in [(976, "meshDifference"), (977, "limitOutput")] {
+    // One revolve has 1,024 points. 958 are the most whose bytes fit too, which a bake counts and the
+    // document API does not.
+    for (n, first) in [(958, "meshDifference"), (977, "limitOutput")] {
         let root = with_inputs("root", &inputs, &[revolves(n), shared.clone()]);
         let document = Document::load_with(&root, &b).expect("loads");
         let given = |mat: &str| {
