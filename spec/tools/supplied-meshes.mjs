@@ -33,7 +33,7 @@ function deeperThan(s, limit) {
 
 // The intake limit a `meshes` value exceeds, or null. A string is the bytes as they stand; any
 // other value stands for its RFC 8785 bytes, which JSON.stringify matches in length and nesting.
-function intakeError(value, embedded = LIMIT_EMBEDDED, depth = LIMIT_JSON_DEPTH) {
+export function intakeError(value, embedded = LIMIT_EMBEDDED, depth = LIMIT_JSON_DEPTH) {
   const bytes = typeof value === 'string' ? value : JSON.stringify(value);
   if (Buffer.byteLength(bytes, 'utf8') > embedded) return 'limitEmbedded';
   if (deeperThan(bytes, depth)) return 'limitJsonDepth';

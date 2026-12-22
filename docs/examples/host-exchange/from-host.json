@@ -1,0 +1,190 @@
+{
+  "format": "ifcx-param-host-exchange/0",
+  "definition": {
+    "form": "source",
+    "kind": "definition",
+    "id": "example.org/air/plenum-box",
+    "version": "0.1.0",
+    "language": "ifcx-param/1.0",
+    "class": "IfcAirTerminalBox",
+    "manufacturer": "Example Air Ltd",
+    "licence": "Apache-2.0",
+    "outputGrant": "ifcx-param-output-1.0",
+    "description": {
+      "en": "Synthetic. A plenum box as a host would send it: inputs, formulas and ports, and no ops, since the host locks its geometry to reference planes."
+    },
+    "inputs": {
+      "width": {
+        "type": "length",
+        "default": { "q": "300", "u": "mm" },
+        "range": [{ "q": "200", "u": "mm" }, { "q": "600", "u": "mm" }],
+        "displayUnit": "mm",
+        "label": { "en": "Width" }
+      },
+      "height": {
+        "type": "length",
+        "default": { "q": "250", "u": "mm" },
+        "range": [{ "q": "150", "u": "mm" }, { "q": "500", "u": "mm" }],
+        "displayUnit": "mm",
+        "label": { "en": "Height" }
+      },
+      "neck": {
+        "type": "length",
+        "default": { "q": "160", "u": "mm" },
+        "displayUnit": "mm",
+        "label": { "en": "Neck diameter" }
+      },
+      "insulated": { "type": "boolean", "default": false, "scope": "instance", "label": { "en": "Insulated" } }
+    },
+    "tables": {
+      "products": { "catalog": "example.org/air/plenum-box-range" },
+      "flows": {
+        "keys": ["neck"],
+        "columns": {
+          "neck": { "role": "lookup", "type": "length" },
+          "label": { "role": "lookup", "type": "string" }
+        },
+        "rows": {
+          "N125": { "neck": { "q": "125", "u": "mm" }, "label": "DN 125" },
+          "N160": { "neck": { "q": "160", "u": "mm" }, "label": "DN 160" }
+        }
+      }
+    },
+    "derived": {
+      "depth": { "type": "length", "expr": "= if(width > 300 mm, 300 mm, 200 mm)" },
+      "neckClear": { "type": "length", "expr": "= (height - neck) / 2" },
+      "neckLabel": { "type": "string", "expr": "= lookup(flows, [neck], \"label\", \"exact\")" }
+    },
+    "checks": {
+      "neckFits": {
+        "expr": "= neckClear >= 20 mm",
+        "severity": "error",
+        "message": { "en": "Neck too large for the height" }
+      }
+    },
+    "interface": {
+      "ports": {
+        "inlet": {
+          "frame": {
+            "origin": [{ "q": "0", "u": "mm" }, "= depth", "= height / 2"],
+            "axis": [0, 1, 0],
+            "refDirection": [1, 0, 0]
+          },
+          "domain": "DUCT",
+          "flow": "SINK",
+          "system": "VENTILATION",
+          "nominalSize": "= neckLabel",
+          "size": "= neck"
+        },
+        "outlet": {
+          "frame": {
+            "origin": [{ "q": "0", "u": "mm" }, { "q": "0", "u": "mm" }, "= height / 2"],
+            "axis": [0, -1, 0],
+            "refDirection": [1, 0, 0]
+          },
+          "domain": "DUCT",
+          "flow": "SOURCE",
+          "system": "VENTILATION",
+          "size": "= width",
+          "height": "= height"
+        }
+      }
+    },
+    "flex": [
+      {
+        "values": { "width": { "q": "400", "u": "mm" }, "height": { "q": "300", "u": "mm" } },
+        "expect": {
+          "derived": { "depth": { "q": "0.3", "u": "m" }, "neckLabel": "DN 160" },
+          "checks": { "neckFits": "pass" }
+        }
+      }
+    ]
+  },
+  "package": {
+    "form": "canonical",
+    "kind": "package",
+    "id": "example.org/air/plenum-box-range",
+    "version": "2026.1.0",
+    "for": "example.org/air/plenum-box",
+    "language": "ifcx-param/1.0",
+    "licence": "CC0-1.0",
+    "outputGrant": "ifcx-param-output-1.0",
+    "columns": {
+      "width": { "role": "input" },
+      "height": { "role": "input" },
+      "neck": { "role": "input" },
+      "articleNumber": { "role": "article" },
+      "name": { "role": "text" }
+    },
+    "rows": {
+      "P300": {
+        "width": { "q": "300", "u": "mm" },
+        "height": { "q": "250", "u": "mm" },
+        "neck": { "q": "125", "u": "mm" },
+        "articleNumber": "PB-300-125",
+        "name": { "en": "Plenum box 300 x 250" }
+      },
+      "P400": {
+        "width": { "q": "400", "u": "mm" },
+        "height": { "q": "300", "u": "mm" },
+        "neck": { "q": "160", "u": "mm" },
+        "articleNumber": "PB-400-160",
+        "name": { "en": "Plenum box 400 x 300" }
+      }
+    }
+  },
+  "meshes": {
+    "sha256-7cef7606f55cfe0933fcbde858dcc57ba79c38301227cd12cb52575bfc377fef": {
+      "points": [
+        [-0.15, 0, 0],
+        [0.15, 0, 0],
+        [0.15, 0.2, 0],
+        [-0.15, 0.2, 0],
+        [-0.15, 0, 0.25],
+        [0.15, 0, 0.25],
+        [0.15, 0.2, 0.25],
+        [-0.15, 0.2, 0.25]
+      ],
+      "faceVertexIndices": [
+        0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+        1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7
+      ]
+    },
+    "sha256-40988b69343681bcc6a473d67066c374e765a70cbf583833396826340e688342": {
+      "points": [
+        [-0.2, 0, 0],
+        [0.2, 0, 0],
+        [0.2, 0.3, 0],
+        [-0.2, 0.3, 0],
+        [-0.2, 0, 0.3],
+        [0.2, 0, 0.3],
+        [0.2, 0.3, 0.3],
+        [-0.2, 0.3, 0.3]
+      ],
+      "faceVertexIndices": [
+        0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+        1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7
+      ]
+    }
+  },
+  "types": {
+    "P300": "sha256-7cef7606f55cfe0933fcbde858dcc57ba79c38301227cd12cb52575bfc377fef",
+    "P400": "sha256-40988b69343681bcc6a473d67066c374e765a70cbf583833396826340e688342"
+  },
+  "losses": [
+    {
+      "subject": "constraint",
+      "message": "The box is locked to six reference planes. The planes and locks are not sent; the meshes show the result for each type."
+    },
+    { "subject": "representation", "message": "The plan symbol and the coarse detail level are not sent." },
+    {
+      "subject": "material",
+      "path": "#/meshes",
+      "message": "The casing and the lining have different materials in the host. Each mesh joins both."
+    },
+    {
+      "subject": "logic",
+      "message": "The host counts the stiffeners with a natural logarithm of the width, which the expression language does not have. The count is not sent."
+    }
+  ]
+}
