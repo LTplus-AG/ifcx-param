@@ -169,9 +169,8 @@ impl std::error::Error for InstanceFailure {}
 ///
 /// The per-file wall time is the host's, since this crate reads no clock. A host that runs out
 /// of time drops the iterator [`FileRun::evaluate`] returns, which leaves the instances it has not
-/// given pending. To stop within an instance, its [`Kernel`] returns
-/// [`KernelFailure::Pending`](crate::kernel::KernelFailure::Pending), which leaves that instance
-/// pending, and the host then drops the iterator.
+/// given pending. To stop within an instance, [`Resolve::exhausted`] returns true, which leaves
+/// that instance pending as it evaluates; `limitOutput` alone bounds its bake.
 #[derive(Debug)]
 pub struct FileRun {
     meter: FileMeter,
@@ -202,6 +201,8 @@ impl FileRun {
     /// being evaluated and every later one give [`InstanceFailure::Stopped`]. A file's paths are
     /// distinct, and this does not check it: instances with equal paths each evaluate and charge
     /// the file, in the order given.
+    ///
+    /// `kernel` is for boolean records, as [`Evaluation::bake`] takes it.
     ///
     /// The iterator borrows the run, but its items only the instances, so a host may keep them
     /// and use the run again.

@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The conformance runner: runs the vector files of `spec/vectors` against this crate. Also
-//! [`mesh_rules`], which wraps [`crate::kernel::spec_mesh`].
+//! The conformance runner: runs the vector files of `spec/vectors` against this crate.
 //!
 //! Unstable: behind the `conformance` feature, off by default, outside the API snapshot, and
 //! free to change in any release as the evaluator grows.
@@ -41,13 +40,20 @@ use crate::expr::{
     Val, Values,
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value, MAX_DOCUMENT_DEPTH};
-use crate::kernel::{Mesh, Outline};
+use crate::kernel::{Kernel, KernelFailure, Mesh};
 use crate::schema::pattern;
 
-/// [`crate::kernel::spec_mesh`] as an `Option`: None when a polygonal cap has no ear.
-#[deprecated(since = "0.2.1", note = "use kernel::spec_mesh, which is stable")]
-pub fn mesh_rules(outline: &Outline, levels: [f64; 2]) -> Option<Mesh> {
-    crate::kernel::spec_mesh(outline, levels).ok()
+/// The kernel of a runner whose vectors hold no boolean, whose mesh no vector fixes.
+struct NoBooleans;
+
+impl Kernel for NoBooleans {
+    fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        Err(KernelFailure::Rejected("no boolean kernel".into()))
+    }
+
+    fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        Err(KernelFailure::Rejected("no boolean kernel".into()))
+    }
 }
 
 /// The format of a vector file. Each file of `spec/vectors` is registered with one kind.
@@ -2454,7 +2460,6 @@ mod file_limits {
         Bake, BakeError, Context, Failure, FileLimit, FileLimits, FileRun, Given, Instance,
         InstanceFailure,
     };
-    use crate::kernel::{spec_mesh, Kernel, KernelFailure};
 
     const INSTANCE: Shape = Shape::Object(
         &[
@@ -2493,15 +2498,6 @@ mod file_limits {
         &["id", "instances", "expect"],
     );
 
-    /// The kernel of the rules.
-    struct Rules;
-
-    impl Kernel for Rules {
-        fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-            spec_mesh(outline, levels)
-        }
-    }
-
     pub(super) fn run(file: &Value, case: &Value) -> Result<Outcome, String> {
         check(case, CASE, "case")?;
         let mut limits = FileLimits::default();
@@ -2532,9 +2528,8 @@ mod file_limits {
             })
             .collect();
         let mut run = FileRun::new(limits);
-        let mut kernel = Rules;
         let results = run
-            .evaluate(instances, &[], &resolve, &mut kernel)
+            .evaluate(instances, &[], &resolve, &mut NoBooleans)
             .map(|(path, result)| {
                 let mut out = BTreeMap::from([("path".to_string(), Value::String(path.into()))]);
                 out.extend(status(result.map(|(_, bake)| bake))?);

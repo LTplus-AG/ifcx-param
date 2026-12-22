@@ -2,23 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The seam between evaluation and a mesher (`docs/implementation.md`, Kernel seam, proposed).
+//! The seam between evaluation and a boolean kernel (`docs/implementation.md`, Kernel seam), and
+//! the mesh rules bake applies itself.
 //!
-//! The crate turns records into kernel calls and keeps everything the spec fixes exactly: the
-//! outlines (`spec/ops.md`, Outlines, with the pinned `sin` and `cos`), the placement through
-//! the record's frames and the rounding of baked points. A [`Kernel`] builds the mesh of one
-//! solid in its local frame. For `block`, `extrude` and `revolve` that mesh is fixed too
-//! (`spec/ops.md`, Solids): the kernel must give exactly the rules' points and triangles, in
-//! their order, and the crate rejects any other mesh, since the outputDigest hashes both lists.
-//! Meshes decide no conformance pass (ADR 0013), so another kernel still passes the record
-//! suite.
-//!
-//! [`spec_mesh`] and [`spec_revolve`] give those meshes, so a kernel can return them in place of
-//! its own.
-//!
-//! Provisional: the trait has [`Kernel::extrude`] and [`Kernel::revolve`], the kernel ops the
-//! slice subset emits. `difference`, `union` and clip planes join them with the boolean records,
-//! with default bodies so an existing kernel keeps compiling, as `revolve` has.
+//! `spec/ops.md` (Solids) fixes the mesh of every `block`, `extrude` and `revolve`, points and
+//! triangles in order, so the crate makes those meshes and calls no kernel for them (ruled
+//! 2026-12-21, ADR 0005). A [`Kernel`] gives the mesh of a `difference` or a `union`, which no
+//! rule fixes. It decides no conformance pass (ADR 0013).
 
 use std::borrow::Cow;
 
@@ -50,8 +40,7 @@ impl Steps {
     }
 
     /// No watchdog, for the ears of a rectangle or ears clipped again at bake. Evaluation charges
-    /// a `polygon`'s clipping, and bake's repeat costs the same. A direct caller of
-    /// [`spec_mesh`] gets no watchdog.
+    /// a `polygon`'s clipping, and bake's repeat costs the same.
     pub(crate) const fn unmetered() -> Self {
         Self::new(u64::MAX)
     }
@@ -77,22 +66,15 @@ impl Steps {
 }
 
 /// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them, placed by
-/// the profile's own frame when it has one (Placed outlines): a kernel never sees that frame.
-///
-/// A [`Kernel`] that matches on this needs a wildcard arm, so a new variant does not stop it from
-/// compiling: if that arm rejects the outline, bake fails. One written before
-/// [`Outline::PlacedPolygon`] rejects every `rectangle` and `polygon` with its own `at` until it
-/// has an arm for it, or returns [`spec_mesh`] and [`spec_revolve`].
+/// the profile's own frame when it has one (Placed outlines).
 #[derive(Debug, Clone, PartialEq)]
-#[non_exhaustive]
-pub enum Outline {
+pub(crate) enum Outline {
     /// A polygonal outline without a hole, counter-clockwise: a `block`, or a `rectangle` or
     /// `polygon` without its own frame.
     Polygon(Vec<[f64; 2]>),
     /// A `rectangle` or `polygon` its own frame has placed, with the cap triangulated before the
-    /// frame did (Cap triangulation). A kernel takes `points` as the outer ring and `cap` as it
-    /// is, and never triangulates again: rounding in the placement can leave the placed points
-    /// with other ears, or none. It accepts an empty `cap` for a full turn.
+    /// frame did (Cap triangulation). The placed points are never triangulated again: rounding in
+    /// the placement can leave them with other ears, or none.
     PlacedPolygon {
         /// The placed outline, counter-clockwise.
         points: Vec<[f64; 2]>,
@@ -160,11 +142,6 @@ impl Outline {
     }
 }
 
-/// Why a polygonal outline gives no mesh with caps.
-const NO_CAP: &str =
-    "a cap with no ear, or a placed outline without the n - 2 triangles of its cap \
-     (spec/ops.md, Cap triangulation)";
-
 /// A triangle mesh: points and three point indices per triangle.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Mesh {
@@ -178,75 +155,56 @@ pub struct Mesh {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KernelFailure {
-    /// The kernel rejects the call: an evaluation error of the instance.
+    /// The kernel rejects the boolean, with its reason: `kernelBoolean`, an evaluation error of
+    /// the instance. A result the kernel knows to be degraded, such as a plain merge in place of
+    /// a union, and one that a failure left empty are rejections too (ADR 0004).
     Rejected(String),
-    /// A watchdog or work budget stopped the call: the instance stays pending and nothing is
-    /// baked (ADR 0017).
+    /// The kernel's work budget or a watchdog stopped the call: the instance stays pending and
+    /// nothing is baked (ADR 0017). A trip is never a rejection.
     Pending,
 }
 
-/// A mesher for the solids the records describe.
-pub trait Kernel {
-    /// The solid of `outline` swept along local z from `levels[0]` to `levels[1]`, in the
-    /// profile's local frame, the outline at (u, v, z). The crate places and rounds the points.
-    ///
-    /// `spec/ops.md` (Solids) fixes this mesh exactly: its points and its triangles, each list
-    /// in the order the rules give. The outputDigest and baked node path hash both lists, so
-    /// any other mesh, even one with the same surface, bakes differently. Before it calls the
-    /// kernel, the crate places the rules' mesh, reports a point that is not finite
-    /// (`nonFinite`) and counts the mesh against `limitOutput` and the per-file vertices, so
-    /// none of these depends on the kernel. Then it rejects any mesh but the rules' one
-    /// ([`BakeError`](crate::definition::BakeError) says which error it gives).
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
-
-    /// The solid of `outline` turned by `angle` radians about local y, by the right-hand rule,
-    /// in the profile's local frame: the outline point (u, v) at sweep angle t lies at
-    /// (u cos t, v, −u sin t) (`spec/ops.md`, Revolve orientation). The crate places and rounds
-    /// the points, as for [`Kernel::extrude`], and rejects any mesh but [`spec_revolve`]'s.
-    ///
-    /// The default body returns [`spec_revolve`], so a kernel written before `revolve` keeps
-    /// compiling.
-    fn revolve(&mut self, outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure> {
-        spec_revolve(outline, angle)
-    }
-}
-
-/// The mesh [`Kernel::extrude`] must return for `outline` and `levels`: the `block` and
-/// `extrude` mesh of `spec/ops.md` (Solids), in the profile's local frame, points and triangles
-/// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
-/// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel. The cap
-/// assumes an outline that passed its tests: a `polygon` those of O7, the extent bound among
-/// them, a `rectangle` or `block` a finite width and height. Past them an orientation can overflow
-/// and the cap is not the rules' one. An [`Outline::PlacedPolygon`] brings its cap, which is used
-/// as it is: only that it holds n - 2 triangles of its n points is checked, so a caller that makes
-/// its own answers for the rest.
+/// A kernel for the boolean ops, `difference` and `union` (`spec/ops.md`, Geometry calls).
 ///
-/// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
-/// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
+/// The operands are meshes in the object's frame, in metres, each already placed through its own
+/// op's frames, and the result is in that frame too: no other frame moves it. An operand may be
+/// empty, and so may a result, which is then a success. A result's triangles index its points and
+/// are counter-clockwise seen from outside. Its points and triangles, and their order, are the
+/// kernel's own. An informational note on a result the kernel keeps is not a failure.
+///
+/// No `boolean` record is evaluated yet, so nothing calls these methods. Whether an operand's
+/// points are rounded first is open (`docs/implementation.md`, Kernel seam).
 ///
 /// ```
-/// use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
+/// use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 ///
-/// struct Rules;
+/// /// For a host that has no boolean kernel.
+/// struct NoBooleans;
 ///
-/// impl Kernel for Rules {
-///     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-///         spec_mesh(outline, levels)
+/// impl Kernel for NoBooleans {
+///     fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+///         Err(KernelFailure::Rejected("no boolean kernel".into()))
+///     }
+///
+///     fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+///         Err(KernelFailure::Rejected("no boolean kernel".into()))
 ///     }
 /// }
-///
-/// let square = Outline::Polygon(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
-/// let mesh = Rules.extrude(&square, [0.0, 1.0]).unwrap();
-/// assert_eq!((mesh.points.len(), mesh.triangles.len()), (8, 12));
 /// ```
-pub fn spec_mesh(outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-    rules(outline, levels).ok_or_else(|| KernelFailure::Rejected(NO_CAP.into()))
+pub trait Kernel {
+    /// `first` minus each of `others`, in `of` order. It is empty when `first` is, and an empty
+    /// mesh among `others` changes nothing.
+    fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure>;
+
+    /// The union of `operands`, in `of` order without the supplied meshes, which the crate
+    /// appends to the result itself. The union of empty operands, or of none, is empty.
+    fn union(&mut self, operands: &[Mesh]) -> Result<Mesh, KernelFailure>;
 }
 
-/// The mesh `spec/ops.md` (Solids) gives for `extrude` and `block`, or None when a polygonal
-/// cap has no ear (Cap triangulation). Outline point counts are bounded far below u32::MAX
-/// (`limitPoints`, `spec/limits.md`).
-fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
+/// The mesh `spec/ops.md` (Solids) gives for `extrude` and `block`, in the profile's local frame,
+/// or None when the outline has no [`Outline::cap`], which evaluation reports before bake. Outline
+/// point counts are bounded far below u32::MAX (`limitPoints`, `spec/limits.md`).
+pub(crate) fn spec_mesh(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
     let mut m = Mesh::default();
     match outline {
         Outline::Polygon(o) | Outline::PlacedPolygon { points: o, .. } => {
@@ -299,30 +257,6 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
     Some(m)
 }
 
-/// The mesh [`Kernel::revolve`] must return for `outline` and `angle`: the `revolve` mesh of
-/// `spec/ops.md` (Solids), in the profile's local frame, with the sweep segments of
-/// Tessellation and the pinned `sin` and `cos`. An `angle` outside (0, 2π] and a partial
-/// turn's polygonal cap with no ear give [`KernelFailure::Rejected`]. A full turn builds no caps,
-/// so no cap is clipped or read (Cap triangulation, ruled 2026-12-11). An
-/// [`Outline::PlacedPolygon`] brings its cap, as for [`spec_mesh`]. Evaluation finds a bad angle, a
-/// `polygon` with no ear (O7), and, with `capTriangulation` at the profile, a partial turn's cap
-/// that has no ear or whose placed outline touches itself or has no positive area.
-///
-/// ```
-/// use ifcx_param::kernel::{spec_revolve, Outline};
-///
-/// let square = Outline::Polygon(vec![[1.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0]]);
-/// let quarter = spec_revolve(&square, std::f64::consts::FRAC_PI_2).unwrap();
-/// // 8 segments, so 9 rings of 4 points; 2 triangles per segment and edge, 2 per cap.
-/// assert_eq!((quarter.points.len(), quarter.triangles.len()), (36, 68));
-/// ```
-pub fn spec_revolve(outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure> {
-    let m = segments(angle).ok_or_else(|| {
-        KernelFailure::Rejected("a revolve angle outside (0, 360 deg] (spec/ops.md, Solids)".into())
-    })?;
-    revolve_rules(outline, angle, m).ok_or_else(|| KernelFailure::Rejected(NO_CAP.into()))
-}
-
 /// The points [`spec_mesh`] gives `outline`.
 pub(crate) fn spec_mesh_points(outline: &Outline) -> usize {
     match outline {
@@ -352,9 +286,12 @@ pub(crate) fn segments(angle: f64) -> Option<u32> {
     (angle > 0.0 && angle <= TAU).then(|| 8 * (angle / FRAC_PI_2).ceil() as u32)
 }
 
-/// The mesh `spec/ops.md` (Solids) gives for `revolve` with `m` sweep segments, or None when a
-/// polygonal cap has no ear.
-fn revolve_rules(outline: &Outline, angle: f64, m: u32) -> Option<Mesh> {
+/// The mesh `spec/ops.md` (Solids) gives for `revolve`, in the profile's local frame: the outline
+/// point (u, v) at sweep angle t lies at (u cos t, v, −u sin t). None for an `angle` outside
+/// (0, 2π] and, in a partial turn, as for [`spec_mesh`]; evaluation reports both before bake. A full
+/// turn builds no caps, so none is clipped or read (ruled 2026-12-11).
+pub(crate) fn spec_revolve(outline: &Outline, angle: f64) -> Option<Mesh> {
+    let m = segments(angle)?;
     let (outer, inner) = match outline {
         Outline::Polygon(o)
         | Outline::PlacedPolygon { points: o, .. }
@@ -469,6 +406,61 @@ mod tests {
                 let mesh = spec_revolve(o, angle).unwrap();
                 assert_eq!(spec_revolve_points(o, angle), mesh.points.len(), "{angle}");
             }
+        }
+    }
+
+    /// A 90 deg turn has 8 segments, so 9 rings of 4 points, 2 triangles per segment and edge and
+    /// 2 per cap; a full turn has 32 rings and no caps.
+    #[test]
+    fn a_revolve_has_the_rings_of_its_segments() {
+        use std::f64::consts::{FRAC_PI_2, TAU};
+        let square = Outline::Polygon(vec![[1.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0]]);
+        for (angle, points, triangles) in [(FRAC_PI_2, 36, 68), (TAU, 128, 256)] {
+            let mesh = spec_revolve(&square, angle).unwrap();
+            assert_eq!(
+                (mesh.points.len(), mesh.triangles.len()),
+                (points, triangles)
+            );
+        }
+        for angle in [0.0, -1.0, 6.283185307179587, f64::NAN] {
+            assert_eq!(spec_revolve(&square, angle), None, "{angle}");
+        }
+    }
+
+    /// An outline without its cap has no mesh, rather than an open one: one with no ear, and a
+    /// placed one that does not bring n - 2 triangles of its points. A full turn, which has no
+    /// caps, needs none.
+    #[test]
+    fn an_outline_needs_its_cap() {
+        let line = Outline::Polygon(vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]);
+        assert_eq!(spec_mesh(&line, [0.0, 1.0]), None);
+        let placed = |cap: &[[u32; 3]]| Outline::PlacedPolygon {
+            points: vec![[1.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0]],
+            cap: cap.to_vec(),
+        };
+        let whole = placed(&[[0, 1, 2], [0, 2, 3]]);
+        assert!(spec_mesh(&whole, [0.0, 1.0]).is_some() && spec_revolve(&whole, 1.0).is_some());
+        for cap in [&[][..], &[[0, 1, 2]], &[[0, 1, 2], [0, 2, 4]]] {
+            let outline = placed(cap);
+            assert_eq!(spec_mesh(&outline, [0.0, 1.0]), None, "{cap:?}");
+            assert_eq!(spec_revolve(&outline, 1.0), None, "{cap:?}");
+        }
+        assert!(spec_revolve(&placed(&[]), std::f64::consts::TAU).is_some());
+    }
+
+    /// Points rounded off a slanted line: turned over and clipped again, the outline would have no
+    /// ear, so a frame that turns it over must keep the cap found before
+    /// (`every_turn_of_a_section_meshes` in `tests/polygon.rs`).
+    #[test]
+    fn a_wedge_has_ears_only_as_given() {
+        for wedge in [
+            [[0.0, 0.0], [0.5, 0.3], [1.0, 0.6], [1.5, 0.9], [-0.4, 0.0]],
+            [[0.0, 0.0], [0.5, 0.6], [1.0, 1.2], [1.5, 1.8], [-0.3, 0.0]],
+        ] {
+            let mut reversed = wedge.map(|[u, v]| [u, -v]);
+            reversed[1..].reverse();
+            let cap = |o: [[f64; 2]; 5]| Outline::Polygon(o.to_vec()).cap().is_some();
+            assert!(cap(wedge) && !cap(reversed), "{wedge:?}");
         }
     }
 }

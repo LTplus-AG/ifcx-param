@@ -53,8 +53,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   reached, and `FileRun::flex` charges a flex case to the same budget. Once a limit of `FileLimits`
   is exceeded, the instance being evaluated and the rest give `InstanceFailure::Stopped`, and
   `FileRun::stopped` names the limit and the instance. The per-file wall time is the host's: it
-  drops the iterator between instances, and within one its kernel returns
-  `KernelFailure::Pending`.
+  drops the iterator between instances, and stops an evaluation through `Resolve::exhausted`.
+  `limitOutput` bounds a bake, which has no such stop.
   A private watchdog counts actual lookup scans across the evaluation, including scans
   for unread derived values and diagnostics. It allows 1,000,000,000 lookup units and
   returns `Pending` before a scan would exceed that total. Each top-level evaluation starts
@@ -75,11 +75,11 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `Failure` (`Failure::Unsupported` for a construct it does not evaluate yet, not a document
   failure; `Failure::Pending` when the kernel-steps watchdog trips).
   `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle
-  check and the record walk are iterative. `Evaluation::bake` meshes the records through a
-  `kernel::Kernel` into the baked children (`usd::usdgeom::mesh`, the marker, the material
-  edge, each child's outputDigest and node path); the crate computes the outlines, places the
-  points through the record frames and rounds them. A supplied mesh is placed and rounded the
-  same way with no kernel call. `Evaluation::derived` writes the derived
+  check and the record walk are iterative. `Evaluation::bake` meshes the records by the rules of
+  `spec/ops.md` (Solids) into the baked children (`usd::usdgeom::mesh`, the marker, the material
+  edge, each child's outputDigest and node path), places the points through the record frames and
+  rounds them. A supplied mesh is placed and rounded the same way. The `kernel::Kernel` it takes is
+  for booleans, which are not evaluated yet, so nothing calls it. `Evaluation::derived` writes the derived
   record, with the evaluated ports.
 - `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
   bindings and `@ifc-lite/wasm` both expose. `Document::load` takes a definition document as JSON
@@ -91,11 +91,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   defaults and gives the records and `sourceHash`, each derived value, every check's outcome
   and the diagnostics. Everything a caller reads is JSON (`jcs::Value`), so a binding passes it
   through as text. No kernel: flex gives records, not meshes.
-- `kernel`, the seam to a mesher (proposed): the `Kernel` trait, one method per kernel op
-  (`extrude`, and `revolve` with a default body), with `Outline`, `Mesh` and `KernelFailure`.
-  `spec/ops.md` fixes the `block`, `extrude` and `revolve` meshes, points and triangles in
-  order, so bake rejects any other. `kernel::spec_mesh` and `kernel::spec_revolve` give those
-  meshes, so a kernel can return them unchanged.
+- `kernel`, the seam to a boolean kernel (proposed): the `Kernel` trait with `difference` and
+  `union` on meshes in the object's frame, `Mesh` and `KernelFailure`. `spec/ops.md` fixes the
+  `block`, `extrude` and `revolve` meshes, points and triangles in order, so the crate makes them
+  itself.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
@@ -107,11 +106,10 @@ expression in `docs/examples` through the printer. `tests/eval.rs` checks which 
 wins when several could, and what a mismatch between `Values` and the types gives;
 `tests/definition.rs` checks the slice's load bounds and evaluation errors and pins record,
 partition and `sourceHash` digests the reference emitter computed, on every CI target;
-`tests/bake.rs` bakes the example carriers' handle and basin through a kernel that follows the
-mesh rules: the handle's mesh, outputDigest and derived record (but `sourceHash` and `context`)
-match the stored ones, the basin's envelopes, ports and dependencies match, and its `Body`
-digest, which predates the mesh rules, is pinned; it also checks kernel failures, limitOutput,
-rounding, ports and the kernel call order;
+`tests/bake.rs` bakes the example carriers' handle and basin: the handle's mesh, outputDigest and
+derived record (but `sourceHash` and `context`) match the stored ones, the basin's envelopes, ports
+and dependencies match, and its `Body` digest, which predates the mesh rules, is pinned; it also
+checks limitOutput, rounding, ports and the bake order;
 `tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind
 revolves closed and outward, in a frame of its own too, and pins the elbow's outputDigest under
 the pinned trig on every CI target;

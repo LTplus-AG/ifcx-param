@@ -27,7 +27,8 @@ module.
   │ resolve + typecheck + resource profile → evaluate│
   │ evaluate(def, values, context) → records,        │
   │   properties, outputs, diagnostics, hashes       │
-  │ bake(records, kernel) → meshes, outputDigest     │
+  │ bake(records, kernel) → meshes, outputDigest;    │
+  │   the kernel makes the booleans only             │
   └──────────────┬───────────────────────────────────┘
                  │ Kernel trait (seam)
   ═══════════════╪═══════════════ below: ifc-lite
@@ -49,8 +50,8 @@ module.
 
 | Module | Where | Interface | Owns | Status |
 |---|---|---|---|---|
-| `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the `Kernel` trait (0.2.0) | expressions: lowering, typing, evaluation (m0a to m0f) |
-| `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | exists (M0.5 b0-i): `extrude`, and the `write_slice` bake writer in its tests |
+| `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake; booleans through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the mesh rules, the `Kernel` trait | expressions: lowering, typing, evaluation (m0a to m0f) |
+| `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | exists (M0.5 b0-i) for `ifcx-param` before 0.5.0: `extrude`, and the `write_slice` bake writer in its tests; 0.5.0 needs `difference` and `union` instead |
 | [`rust/geometry`](https://github.com/LTplus-AG/ifc-lite/tree/main/rust/geometry) (`ifc-lite-geometry`) | ifc-lite | existing public decoder-free API | meshing | exists |
 | `packages/param-runtime` | ifc-lite | evaluate requests, preview, commit | binding graph, order, result cache, worker client, `src/ifcx-evaluator.ts` | exists (M0.5 d): worker client and `src/ifcx-evaluator.ts`; the rest proposed |
 | [`packages/ifcx`](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/ifcx) (IFCX adapter) | ifc-lite | `Evaluator` interface in parse options; key mapping | `ifcxparam::*` keys, `inputs-hash.ts`, baked-node verifier | extends existing |
@@ -64,7 +65,7 @@ What callers learn:
 - The IFCX adapter is the only place that knows IFCX keys. Unsettled IFCX alpha details
   (`null` versus `DELETE`, the post-alpha component form) stay there.
 - param-runtime is the only place that knows evaluation order, caching and the worker.
-- Proposed, under review: `ifcx-param` is the only place that turns records into `Kernel` calls,
+- Proposed, under review: `ifcx-param` is the only place that turns records into meshes and `Kernel` calls,
   and the ifc-lite adapter is the only place that calls `rust/geometry` ([Kernel
   seam](#kernel-seam-proposed)).
 
@@ -98,20 +99,39 @@ above.
 Proposed. Conformance is decided on canonical records
 ([ADR 0013](adr/0013-conformance-and-second-implementation.md#decision-outcome)): an evaluator
 passes on bit-identical records, and mesh comparison decides no pass. So the `ifcx-param` core
-needs no mesher and does not depend on ifc-lite. Amended 2026-12-07 (maintainer): meshes of representations without a
-boolean are conformance values too ([Annex C](spec-sketch.md#annex-c-open-items) item 96), so
-whether the core still needs no mesher is open. It evaluates to records and hashes; its bake step
-calls a `Kernel` trait with one method per kernel op (`extrude`, `difference`, clip planes,
-`union`), each returning the success and failure variants that M0 deliverable 8 fixes. What the
-spec fixes exactly stays in the core: a profile's own frame, which places the outline before the
-kernel gets it, so an outline may be turned and a `rectangle`'s sides need not be parallel to the
-axes ([Placed outlines](../spec/ops.md#placed-outlines)); the triangles of its cap, found before that
-frame applies and passed along ([Cap triangulation](../spec/ops.md#cap-triangulation)); `revolve` tessellation under the segment-count rule and the
-`mesh` op's transforms. ifc-lite implements `Kernel` in a new adapter crate, `ifc-lite-ifcx-kernel`
-in ifc-lite `rust/ifcx-kernel` (M0.5 b0-i), over the published `ifc-lite-geometry`. Callers of the
-trait learn records in, mesh or typed failure out; they never see `ClippingProcessor`, `GroupCut`
-or the kernel budget. Another implementation brings its own kernel and still passes the suite. The
-cost is a trait that must stay stable across `ifcx-param` minor versions.
+does not depend on ifc-lite. Amended 2026-12-07 (maintainer): meshes of representations without a
+boolean are conformance values too ([Annex C](spec-sketch.md#annex-c-open-items) item 96).
+
+Ruled 2026-12-21 (maintainer): `block`, `extrude` and `revolve` bake the crate's own mesh rules, and
+`Kernel` serves booleans only ([ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)). The spec
+fixes those meshes point by point ([Solids](../spec/ops.md#solids-1)), so a kernel could only repeat
+them. The core therefore makes every mesh a rule fixes: the outlines, placed by a profile's own
+frame ([Placed outlines](../spec/ops.md#placed-outlines)); the caps ([Cap
+triangulation](../spec/ops.md#cap-triangulation)); `revolve` tessellation under the segment-count
+rule; and the transforms of supplied meshes.
+
+The trait has one method per boolean, both on meshes in the object's frame:
+
+| Method | Result |
+|---|---|
+| `difference(first, others)` | the first operand less every other |
+| `union(operands)` | the union of the operands, without the supplied ones, which bake appends |
+
+Each returns a mesh, `Rejected` with a reason, or `Pending` when its work budget trips. An empty
+mesh is a valid result; one left by a failure is `Rejected`
+([Geometry calls](../spec/ops.md#geometry-calls)). There are no default bodies. Boolean records are
+not evaluated yet, so nothing calls the trait in 0.5.0; `Evaluation::bake` already takes the kernel,
+so its callers change once. Clip planes (v1.2) have no method yet.
+
+Open: whether bake rounds an operand's points to 10^-6 before the boolean. The spec rounds baked
+mesh points ([Numbers](../spec/ops.md#numbers)) and does not name the operands. Proposed: pass them
+placed and unrounded, and round the result once.
+
+ifc-lite implements `Kernel` in an adapter crate, `ifc-lite-ifcx-kernel` in ifc-lite
+`rust/ifcx-kernel` (M0.5 b0-i), over the published `ifc-lite-geometry`. Callers of the trait learn
+meshes in, mesh or typed failure out; they never see `ClippingProcessor`, `GroupCut` or the kernel
+budget. Another implementation brings its own kernel and still passes the suite. The cost is a trait
+that must stay stable across `ifcx-param` minor versions.
 
 ### Geometry through the public API
 
@@ -124,11 +144,10 @@ dependency:
 
 | Op | Call | Where | Failure |
 |---|---|---|---|
-| `extrude`, `block` | `extrude_profile(&Profile2D, depth, Option<Matrix4<f64>>) -> Result<Mesh>` | `rust/geometry/src/extrusion.rs`, re-exported from `lib.rs` | `Err` |
+| `block`, `extrude`, `revolve` | none; `ifcx-param` makes their meshes ([Kernel seam](#kernel-seam-proposed)) | `rust/param/src/kernel.rs` | |
 | `difference` | `ClippingProcessor::subtract_operand` (plain weld, boolean-operand path) | `csg/mod.rs` | some `GroupCut::Rejected` variants (`GroupReject` in `csg/group_cut.rs`), see below |
 | clip planes | `ClippingProcessor::clip_mesh(&Mesh, &Plane) -> Result<Mesh>`; keeps front triangles and splits straddlers, does not cap the cut | `csg/mod.rs` | `Err` |
 | `union` | `kernel::mesh_bridge::union` | `kernel/mesh_bridge.rs` | an unexpected empty mesh; a budget trip is pending, see below |
-| `revolve` | none; `ifcx-param` tessellates it under the [segment-count rule](spec-sketch.md#tessellation) | proposed | |
 | `mesh` | none; `ifcx-param` transforms the supplied points and appends them, with no boolean ([Supplied meshes](spec-sketch.md#supplied-meshes)) | proposed | |
 
 `subtract_mesh` (`csg/mod.rs`) applies the opening weld the void router needs; it serves host
@@ -452,11 +471,12 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 | 0.2.1 | `kernel::spec_mesh`, the `block` and `extrude` mesh bake checks, made stable for the adapter | ifc-lite PRs b0-i and b |
 | 0.3.0 | M1a: the wasm document API module (D16) with JavaScript bindings, the loader and `flex` (D1), compound units in expression text and the `unsupported` registry code (D15), and expression-text offsets through type checking and evaluation (D5) ([ADR 0020](adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17)) | An M1a ifc-lite integration PR |
 | 0.4.0 | M1a: the rest of its evaluator (`use`, slots, `group`, `switch`, `repeat`, `polygon`, `revolve`, `mesh`, lookup tables, shared children, value resolution, per-file limits), and the first release of the npm package, with the authoring tools, the MCP server and the agent skill | The M1a ifc-lite integration PRs |
+| 0.5.0 | M1b, breaking: the crate bakes `block`, `extrude` and `revolve` itself, and `Kernel` has `difference` and `union` only ([Kernel seam](#kernel-seam-proposed)) | The integration PR that moves the adapter to the new trait |
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 
 The npm package (0.x from M1a) and the Python wheel (M1d) are built from this repository and carry
-the kernel-free evaluator, and from M1d the suite. The wheel adds a baked layer writer, and a
-kernel returning `kernel::spec_mesh` while `Evaluation::bake` takes one
+the kernel-free evaluator, and from M1d the suite. The wheel adds a baked layer writer; the
+crate meshes everything but a boolean
 ([ADR 0022](adr/implementation/0022-python-exposure.md)). ifc-lite's wasm links `ifcx-param` from
 crates.io and the adapter from its own workspace. Its `packages/mcp` registers the tool functions
 of the npm package, which run on that package's own wasm, as the viewer's definition editor does
@@ -551,7 +571,7 @@ in ingest (M1c); `ifcxViewerPayload` converts meshes per occurrence today
 | Trig results differ across targets: pxfm's bits depend on FMA, platform `libm` differs between aarch64 and x86_64, and `libm`'s maintainers may change algorithms in a minor release ([research note 09](research/09-maths-library-experiment.md)). | Resolved by the M0 experiment: an fdlibm hand port with no FMA ([ADR 0004](adr/0004-numeric-determinism.md)); `param-ts` loads the Rust library as wasm, so one algorithm runs everywhere. |
 | Crate dependency weight: `ifc-lite-geometry` and `ifc-lite-core` pull in `jpeg-decoder` (ifc-lite `rust/geometry/Cargo.toml`) and `futures-util` (ifc-lite `rust/core/Cargo.toml`). | With the proposed Kernel seam only the ifc-lite adapter depends on them, and ifc-lite's wasm links them already; `ifcx-param`, its npm package and its wheel stay free of them. If the seam is rejected, measure in M0.5 and slim before the npm and wheel releases. |
 | The public geometry API does not cover an op, or differs between wasm32 and native. | M0 wasm32 check in ifc-lite, `union` included; uncovered ops move to the release that needs them; revolve tessellated in `ifcx-param`. |
-| `ifcx-param` and ifc-lite drift apart: a `Kernel` trait or API change breaks the adapter, or ifc-lite lags a release. | ifc-lite pins one `ifcx-param` minor version and takes each bump in one integration PR; the trait stays one method per kernel op. |
+| `ifcx-param` and ifc-lite drift apart: a `Kernel` trait or API change breaks the adapter, or ifc-lite lags a release. | ifc-lite pins one `ifcx-param` minor version and takes each bump in one integration PR; the trait stays one method per boolean. |
 | Every layer commit reloads the whole model. | Measured in M0; incremental recompose in M1c if needed. |
 | The baked-only [export mapping](export-ifc4.md) is a draft, run on one example as IFC4 and IFC4.3. | Expected export and IDS published in M1d; the export bar covers baked-only export. |
 | The declarative core cannot express real stairs or curtain walls. | M4 is the test and reports the cases the core cannot express; no Wasm profile is planned ([ADR 0002](adr/0002-declarative-core-and-datums.md)). |

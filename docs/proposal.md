@@ -51,8 +51,8 @@ Decisions are in the [decision records](adr/README.md), rules in the [spec sketc
   fdlibm port defines the maths functions, with a prose transcription pending
   ([ADR 0004](adr/0004-numeric-determinism.md)).
 - **Geometry.** Operations such as `extrude`, `revolve`, `difference` and nested `use` emit
-  procedural records in ifcx-param's own schema, which a kernel meshes; the `mesh` op places a
-  supplied mesh named by its digest ([ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
+  procedural records in ifcx-param's own schema. Fixed rules mesh all but the booleans, which take
+  a kernel; the `mesh` op places a supplied mesh named by its digest ([ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
 - **Carrier.** A type node holds a pin to the definition and one IFCX attribute per input value it
   sets, typed by a schema generated from the definition ([carrier](spec-sketch.md#ifcx-carrier)).
 - **Stored geometry.** The file stores the computed meshes with hashes, so a reader that cannot

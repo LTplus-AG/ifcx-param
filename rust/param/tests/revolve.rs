@@ -10,20 +10,10 @@ mod common;
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use common::{canon, closed, get, items, number, pair, text, volume};
+use common::{baked_mesh, canon, closed, get, items, number, pair, text, volume, NoKernel};
 
 use ifcx_param::definition::{Definition, Evaluation, Failure};
 use ifcx_param::jcs::{parse, Value};
-use ifcx_param::kernel::{spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline};
-
-/// A kernel written before `revolve`: it takes the trait's default `revolve`.
-struct Rules;
-
-impl Kernel for Rules {
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        spec_mesh(outline, levels)
-    }
-}
 
 /// A canonical definition with a material input `mat` and these ops in `Body`.
 fn definition(ops: &[String]) -> String {
@@ -254,43 +244,11 @@ fn an_unset_material_comes_before_the_angle() {
     );
 }
 
-/// `spec_revolve` itself gives the rings of the reference tool's segment counts and rejects its
-/// bad angles; the runner checks the count and the evaluation error.
-#[test]
-fn spec_revolve_follows_the_reference_segments() {
-    let vectors = parse(include_str!("../../../spec/vectors/meshes.json")).expect("parses");
-    let square = Outline::Polygon(vec![[1.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0]]);
-    for case in items(get(&vectors, "segments")) {
-        let angle = number(get(case, "angle").expect("angle"));
-        let m = number(get(case, "segments").expect("segments")) as usize;
-        let rings = if angle == TAU { m } else { m + 1 };
-        let mesh = spec_revolve(&square, angle).expect("revolves");
-        assert_eq!(mesh.points.len(), rings * 4, "{angle}");
-    }
-    for case in items(get(&vectors, "segmentErrors")) {
-        let angle = number(get(case, "angle").expect("angle"));
-        assert!(spec_revolve(&square, angle).is_err(), "{angle}");
-    }
-}
-
 /// The checks `tools/vectors.mjs` runs with V8's trig, here with the pinned trig: every profile
 /// kind, revolved by 30, 90, 200 and 360 deg, in no frame of its own, turned in its plane and
 /// turned over, gives a closed mesh with positive volume.
 #[test]
 fn every_profile_revolves_closed_and_outward() {
-    /// Checks each revolve mesh as bake asks for it.
-    struct Checked(String);
-    impl Kernel for Checked {
-        fn extrude(&mut self, _: &Outline, _: [f64; 2]) -> Result<Mesh, KernelFailure> {
-            unreachable!("only revolve records")
-        }
-        fn revolve(&mut self, outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure> {
-            let mesh = spec_revolve(outline, angle)?;
-            assert!(closed(&mesh), "{}: not closed", self.0);
-            assert!(volume(&mesh) > 0.0, "{}: not outward", self.0);
-            Ok(mesh)
-        }
-    }
     let profiles = [
         r#"{"op": "rectangle", "x": 2, "y": 1, "origin": [1, 0.5]}"#,
         r#"{"op": "rectangleHollow", "x": 2, "y": 1, "wall": 0.2, "origin": [1, 0.5]}"#,
@@ -318,34 +276,15 @@ fn every_profile_revolves_closed_and_outward() {
             if !at.is_empty() {
                 op = framed(&op, &format!("{origin}, {at}"));
             }
-            evaluate(&definition(&[revolve(angle, &op)]))
+            let bake = evaluate(&definition(&[revolve(angle, &op)]))
                 .expect("evaluates")
-                .bake(&mut Checked(name))
+                .bake(&mut NoKernel)
                 .expect("bakes");
+            let mesh = baked_mesh(&bake.children()["Body"]);
+            assert!(closed(&mesh), "{name}: not closed");
+            assert!(volume(&mesh) > 0.0, "{name}: not outward");
         }
     }
-}
-
-/// A kernel that returns another mesh is rejected, as for `extrude`.
-#[test]
-fn a_kernel_mesh_must_be_the_rules_one() {
-    struct Shuffled;
-    impl Kernel for Shuffled {
-        fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-            spec_mesh(outline, levels)
-        }
-        fn revolve(&mut self, outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure> {
-            let mut mesh = spec_revolve(outline, angle)?;
-            mesh.triangles.reverse();
-            Ok(mesh)
-        }
-    }
-    let doc = definition(&[revolve(FRAC_PI_2, &profile(&circle(0.1, 0.05), None))]);
-    let err = evaluate(&doc)
-        .expect("evaluates")
-        .bake(&mut Shuffled)
-        .expect_err("rejected");
-    assert!(err.to_string().contains("not the mesh"), "{err}");
 }
 
 /// The elbow of the examples, DN 25 at 90 deg in its frame, baked with the pinned trig: its
@@ -363,13 +302,12 @@ fn the_elbow_digest_is_pinned() {
     let op = placed(FRAC_PI_2, &profile(&p, None), Some(&at));
     let bake = evaluate(&definition(&[op]))
         .expect("evaluates")
-        .bake(&mut Rules)
+        .bake(&mut NoKernel)
         .expect("bakes");
     let body = &bake.children()["Body"];
-    let mesh = &body.attributes["usd::usdgeom::mesh"];
+    let mesh = baked_mesh(body);
     // 9 rings of 16 points on each surface; 8 × 16 × 4 side triangles and 16 × 4 cap ones.
-    assert_eq!(items(get(mesh, "points")).len(), 288);
-    assert_eq!(items(get(mesh, "faceVertexIndices")).len(), 3 * (512 + 64));
+    assert_eq!((mesh.points.len(), mesh.triangles.len()), (288, 512 + 64));
     assert_eq!(
         body.output_digest,
         "sha256-c1cdaeb0bee128f2912a520b0f64e9e5053bcb85b76dffc470579a7e8a93e703"
@@ -382,7 +320,7 @@ fn the_elbow_digest_is_pinned() {
 fn a_full_turn_clips_no_cap() {
     let flat = json(r#"{"op": "rectangle", "x": 1, "y": 1, "origin": [1e17, 0]}"#);
     let full = evaluate(&definition(&[revolve(TAU, &profile(&flat, None))])).expect("evaluates");
-    full.bake(&mut Rules).expect("a full turn bakes");
+    full.bake(&mut NoKernel).expect("a full turn bakes");
     let partial = evaluate(&definition(&[revolve(FRAC_PI_2, &profile(&flat, None))]));
     assert_eq!(
         failure(partial),
@@ -398,7 +336,7 @@ fn a_full_turn_clips_no_placed_cap() {
     let square = profile(&json(r#"{"op": "rectangle", "x": 1, "y": 1}"#), None);
     let flat = square.strip_suffix('}').expect("an object").to_string() + &at;
     let full = evaluate(&definition(&[revolve(TAU, &flat)])).expect("evaluates");
-    full.bake(&mut Rules).expect("a full turn bakes");
+    full.bake(&mut NoKernel).expect("a full turn bakes");
     let partial = evaluate(&definition(&[revolve(FRAC_PI_2, &flat)]));
     assert_eq!(
         failure(partial),

@@ -15,7 +15,7 @@ use ifcx_param::identity::{global_id, GeneratedChild, IdentityError, Step};
 use ifcx_param::jcs::{parse, Value};
 
 mod common;
-use common::{canon, load, load_counting, on_a_small_stack};
+use common::{canon, load, load_counting, on_a_small_stack, NoKernel};
 
 const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -1137,25 +1137,12 @@ fn an_unresolved_ref_to_the_roots_id_closes_no_cycle() {
     );
 }
 
-/// The conforming kernel: the spec's mesh rules.
-struct Rules;
-
-impl ifcx_param::kernel::Kernel for Rules {
-    fn extrude(
-        &mut self,
-        outline: &ifcx_param::kernel::Outline,
-        levels: [f64; 2],
-    ) -> Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure> {
-        ifcx_param::kernel::spec_mesh(outline, levels)
-    }
-}
-
 /// `sourceHash` `uses` maps each site to the evaluation digest of the definition there, and
 /// the derived record's `dependencies.uses` to its document digest.
 #[test]
 fn uses_enter_source_hash_and_dependencies() {
     let derived = |eval: &Evaluation| {
-        let bake = eval.bake(&mut Rules).expect("bakes");
+        let bake = eval.bake(&mut NoKernel).expect("bakes");
         let stamp = ifcx_param::definition::Stamp {
             inputs_hash: "sha256-0",
             evaluator: "test@1.0.0",
@@ -1450,38 +1437,41 @@ fn a_use_that_mixes_a_partition_is_mixed_partition() {
     assert_eq!(body(&eval).len(), 2);
 }
 
+/// The parent bakes first, then its shared children by use site in the order their sites were
+/// evaluated: with every solid from the `n`th on not finite once scaled for rounding, the `n`th
+/// fails.
 #[test]
 fn shared_mesh_failures_follow_parent_then_use_site_order() {
     use ifcx_param::definition::BakeError;
-    use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
-    struct Stop(usize);
-    impl Kernel for Stop {
-        fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-            if self.0 == 0 {
-                return Err(KernelFailure::Pending);
+    let eval = |far_from: usize| {
+        let shared = |n: usize, id| {
+            let far = if n >= far_from {
+                r#", "values": {"w": "= w"}"#
+            } else {
+                ""
+            };
+            use_op(id, "leaf", &format!(r#", "shared": true{far}"#))
+        };
+        let own = if far_from == 0 { "w" } else { "1 m" };
+        let own = BLOCK.replace("[0 m, w]", &format!("[0 m, {own}]"));
+        let own = &own[1..own.len() - 1];
+        let ops = format!("[{}, {}, {own}]", shared(1, "z"), shared(2, "a"));
+        let doc = load(&definition("root", &ops), &[leaf()]).expect("loads");
+        let mat = parse(r#"{"ref": "steel"}"#).unwrap();
+        let far = Value::Number(1e303);
+        let given = BTreeMap::from([("mat".to_string(), mat), ("w".to_string(), far)]);
+        doc.definition().evaluate(&given, &[]).expect("evaluates")
+    };
+    for (n, prefix) in ["#", "z#", "a#"].iter().enumerate() {
+        match eval(n).bake(&mut NoKernel) {
+            Err(BakeError::Evaluation { code, path }) => {
+                assert_eq!(code, "nonFinite");
+                assert!(path.starts_with(prefix), "{path}");
             }
-            self.0 -= 1;
-            Rules.extrude(outline, levels)
+            other => panic!("expected nonFinite, got {other:?}"),
         }
     }
-    let shared = |id| use_op(id, "leaf", r#", "shared": true"#);
-    let root = definition(
-        "root",
-        &format!(
-            "[{}, {}, {}]",
-            shared("z"),
-            shared("a"),
-            &BLOCK[1..BLOCK.len() - 1]
-        ),
-    );
-    let eval = evaluate(&root, &[leaf()]).unwrap();
-    for (n, prefix) in ["#", "z#", "a#"].iter().enumerate() {
-        let Err(BakeError::Pending { path }) = eval.bake(&mut Stop(n)) else {
-            panic!("expected pending")
-        };
-        assert!(path.starts_with(prefix), "{path}");
-    }
-    let bake = eval.bake(&mut Rules).unwrap();
+    let bake = eval(3).bake(&mut NoKernel).unwrap();
     assert_eq!(bake.children().len(), 1);
     assert_eq!(bake.shared_children().len(), 2);
     assert_eq!(bake.shared_children()["z"].children().len(), 1);

@@ -44,6 +44,12 @@ Chosen option: "this repository's wheel only", for v1.0.
   example; M1d moves one into this repository, new M1d scope.
 * The two wheels do not meet. `ifclite_geom` reads STEP only and cannot read a baked IFCX file;
   that file is shown in ifc-lite's viewer, or exported to IFC4 (M1d).
+* **Amended 2026-12-21 (maintainer).** `block`, `extrude` and `revolve` bake the crate's own mesh
+  rules, and `Kernel` has `difference` and `union` only
+  ([0005](../0005-geometry-ops-emit-procedural-tier.md)). `kernel::spec_mesh` is no longer public,
+  the wheel needs no kernel for these ops, and the boolean methods have no default bodies: the
+  wheel's kernel rejects them itself. This replaces the two points above where they differ. The
+  condition of the next point is met, and the M1d exit record checks it as planned.
 * Revisit when the `Kernel` trait gains boolean methods; no build breaks then, so the M1d exit
   record checks it. The third option then applies: the ifc-lite adapter's kernel is offered to
   this repository's wheel, which keeps the only Python API. How a kernel crosses between two
