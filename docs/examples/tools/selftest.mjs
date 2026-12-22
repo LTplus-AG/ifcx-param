@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, portsPreimage, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
 import { ifcErrors } from './types.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
@@ -165,6 +165,12 @@ const cases = [
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
   ['bake profile without Clearance while envelopes stay baked', 'caught', (f) => {
     f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'] = { representations: ['Body'] }; }],
+  ['a port size changed in a record, its digest left as it was', 'caught', (f) => {
+    node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived'].ports.waste.size = 0.04; }, /portDigest at \/portsDigest/],
+  ['a port system outside its set in a record, its digest refreshed', 'caught', (f) => {
+    const r = node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived']; r.ports.waste.system = ''; r.portsDigest = digestOf(portsPreimage(r.ports)); }, /portShape at \/ports\/waste\/system/],
+  ['a record with ports and no portsDigest, as 0.4.0 wrote it', 'caught', (f) => {
+    delete node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived'].portsDigest; }, /portDigest at \/portsDigest/],
   ['derived record removed from Basin_2, baked children kept', 'caught', (f) => { delete node(f, occurrence(f, 'Basin_2')).attributes[P + 'derived']; }],
   ['every derived record removed', 'caught', (f) => { for (const n of f.data) delete n.attributes?.[P + 'derived']; }],
   ['baked node that no record lists added to the file: a note, not a failure', 'ignored', (f) => {
@@ -296,6 +302,8 @@ const cases = [
     node(f, windowOcc(f).children['handle:sash1']).attributes[P + 'derived'].language = 'ifcx-param/1.1'; }],
   ['casement: empty ports in a handle record, whose definition declares none', 'caught', (f) => {
     node(f, windowOcc(f).children['handle:sash1']).attributes[P + 'derived'].ports = {}; }],
+  ['casement: a portsDigest in a handle record, whose definition declares no ports', 'caught', (f) => {
+    node(f, windowOcc(f).children['handle:sash1']).attributes[P + 'derived'].portsDigest = digestOf(portsPreimage({})); }, /portDigest at \/portsDigest/],
   ['casement: outputs in the record of the v1.0 handle', 'caught', (f) => {
     node(f, windowOcc(f).children['handle:sash1']).attributes[P + 'derived'].outputs = {}; }],
   ['casement: cuts and baseKnown in the record of the v1.0 handle', 'caught', (f) => {
@@ -380,6 +388,11 @@ const direct = [
     const code = (f) => { try { f(); } catch (e) { return e.code; } };
     return cable(3).phases === 3 && code(() => cable(4)) === 'portPhases' && code(() => cable(0)) === 'portPhases';
   }],
+  ['a voltageType is AC, DC or ACDC: a literal outside is a load error, a computed one portVoltageType', () => {
+    const p = (voltageType) => ({ interface: { ports: { p: { domain: 'CABLE', flow: 'SINK', frame: {}, voltageType } } } });
+    const evaluated = (v) => { try { return evalPort(lowered(p(v)).interface.ports.p, evaluator(basin, {}).ev).voltageType; } catch (e) { return e.code; } };
+    return ['AC', 'DC', 'ACDC', '= if(true, "AC", "DC")'].map(evaluated).join() === 'AC,DC,ACDC,AC'
+      && ['AC/DC', 'ac', ''].every((v) => rejects(p(v), /is not AC, DC or ACDC/) && evaluated(`= if(true, "${v}", "AC")`) === 'portVoltageType'); }],
   ['a port size or height of zero or below is portSize, a literal one when the port is lowered', () => {
     const p = (m) => ({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: {}, size: '= 400 mm', height: '= 200 mm', ...m } } } });
     const code = (f) => { try { f(); } catch (e) { return e.code; } };

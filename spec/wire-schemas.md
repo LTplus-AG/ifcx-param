@@ -93,7 +93,9 @@ items 4, 37, 39).
 A port's `domain`, `flow` and `system` and a `repeat`'s `keyKind` each take a value of a closed set, an
 `enum` of `common-1.schema.json` (`portDomain`, `portFlow`, `portSystem`, `keyKind`), in a definition and in
 the derived record's `ports` ([Closed sets of a port](../docs/spec-sketch.md#closed-sets-of-a-port), Annex C
-item 42). The record schema also takes no `size` or `height` of zero or below (item 143); in a definition
+item 42). A port's `voltageType` has such a set too, `portVoltageType` (item 70). It is an expression, so
+in a definition the loader tests a literal and the evaluator a computed value, and the record schema
+takes the set. The record schema also takes no `size` or `height` of zero or below (item 143); in a definition
 the loader and the evaluator test them.
 
 ### Unknown members
@@ -168,7 +170,7 @@ definition's members, `interface`'s included, are those of the layer table in
 | `element` op `representations` | 1.1 | a list of representation entries, each as its row | | |
 | Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle`, or an expression | | |
 | `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, or an expression | 1.1 | that member | | |
-| Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
+| Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `voltageType`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
 | Envelope ([Envelopes](../docs/spec-sketch.md#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
 | Anchor | 1.0 | `point` | | |
 | `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` | the keys, a property's `displayUnit` | |
@@ -225,7 +227,9 @@ differs from the regenerated one. This settles Annex C item 36.
 The descriptors check types only. `derived` is one Object descriptor for every role that requires
 only `sourceHash`, `outputDigest` and `evaluator`; which members a role requires is the
 [role table](hashes-records.md#derived-record), checked by ifcx-param validation, not by the
-descriptor. Integers, array bounds, enum membership and references are extension checks
+descriptor. It has two optional strings that came after 0.4.0: `portsDigest` ([Port
+digest](hashes-records.md#port-digest)) and `bakeProfileDigest`, which no record holds before M1c defines
+it (Annex C item 71). Integers, array bounds, enum membership and references are extension checks
 ([ADR 0001](../docs/adr/0001-ifcx-extension-namespace.md)).
 
 ## Generated schema
@@ -305,7 +309,8 @@ value kind and bound of each `ifc` value; cell values
 against their column types, an `input` column's against its input's type,
 [units](types-numerics.md#units-of-an-inputs-literals) and value test (the localised-text key pattern also admits objects such as
 `{"uri": ...}` in a numeric column); a `successor` naming an existing row; single-valued column roles and `property` targets used twice; unique key tuples
-within a table; a `key` on a `repeat` that holds a `use` or `element`; and every resource limit,
+within a table; a `key` on a `repeat` that holds a `use` or `element`; whether a record's `portsDigest` is
+the digest of its `ports` ([Port digest](hashes-records.md#port-digest)); and every resource limit,
 [`limitName`](limits.md#names) included, which a loader counts after NFC.
 
 ## Checking

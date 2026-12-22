@@ -130,6 +130,8 @@
             "context": {"dataType": "Object", "optional": true},
             "outputs": {"dataType": "Object", "optional": true},
             "ports": {"dataType": "Object", "optional": true},
+            "portsDigest": {"dataType": "String", "optional": true},
+            "bakeProfileDigest": {"dataType": "String", "optional": true},
             "cuts": {
               "dataType": "Array",
               "arrayRestrictions": {
@@ -507,6 +509,7 @@
               "size": 0.015
             }
           },
+          "portsDigest": "sha256-55870559aa3eff751924739071bc60c97716dde5e1f8d57bb86f8a5ea333a436",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -559,6 +562,7 @@
               "size": 0.015
             }
           },
+          "portsDigest": "sha256-55870559aa3eff751924739071bc60c97716dde5e1f8d57bb86f8a5ea333a436",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -611,6 +615,7 @@
               "size": 0.015
             }
           },
+          "portsDigest": "sha256-7a6e10012366be1ec02779f37b4be365c5d1c0f72602da87a3fe5802d645a9e2",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -659,6 +664,7 @@
               "size": 0.025
             }
           },
+          "portsDigest": "sha256-8d647f324a51336e5d61eec4075177efa66353b81a913151aee04eb332413ec0",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }

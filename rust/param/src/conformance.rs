@@ -366,6 +366,7 @@ fn layout(kind: Kind) -> Layout {
         "inputsHash",
         "sourceHash",
         "outputDigest",
+        "portsDigest",
         "bodyKey",
         "dependencies",
         "scenarios",
@@ -1512,7 +1513,8 @@ mod hashes {
     //! the SHA-256 of the case's `bytes`, or of its `text`. An `evaluation` or `packages` case's
     //! `document` must project to its `preimage`; a `meshes` case's names and path must follow
     //! from its digest; an `outputDigest` case's `layers` must compose to its `preimage`, with
-    //! its names, path and markers following. An `inputsHash` case's type and occurrence
+    //! its names, path and markers following. A `portsDigest` case's `record` must give the
+    //! `expect` issue, or without one pass and hash to the case's digest. An `inputsHash` case's type and occurrence
     //! attributes must compose to its digest for its definition; a `sourceHash` case's definition
     //! evaluated with its `given` values must give its preimage, unless the definition or the
     //! preimage needs more than the slice subset. Either waits when the definition is not among
@@ -1523,9 +1525,10 @@ mod hashes {
     //! for what they wait for.
 
     use super::*;
+    use crate::definition::check_ports;
     use crate::hash::{
         baked_node_path, digest, evaluation_projection, identity_uuid, output_preimage,
-        package_evaluation_projection, value_digest,
+        package_evaluation_projection, ports_preimage, value_digest,
     };
 
     /// Every member a hash case may have; the ones the checks read are typed.
@@ -1559,6 +1562,14 @@ mod hashes {
             ("layers", Shape::List(&Shape::Map(&Shape::Any))),
             ("inherits", Shape::Any),
             ("marker", Shape::Str),
+            ("record", Shape::Any),
+            (
+                "expect",
+                Shape::Object(
+                    &[("code", Shape::Str), ("pointer", Shape::Str)],
+                    &["code", "pointer"],
+                ),
+            ),
             ("filePath", Shape::Str),
             ("representation", Shape::Any),
             ("dependencies", Shape::Any),
@@ -1590,6 +1601,9 @@ mod hashes {
         }
         let stated = check(case)?;
         let hashed = check_digest(case)?;
+        if list == "portsDigest" {
+            return ports(case).map(|()| Outcome::Pass);
+        }
         match list {
             "evaluation" => projects(case, evaluation_projection)?,
             "packages" => projects(case, package_evaluation_projection)?,
@@ -1701,6 +1715,26 @@ mod hashes {
         )?;
         same("pathName", &path_name, text(case, "pathName")?)?;
         same("path", &identity_uuid(&path_name), text(case, "path")?)
+    }
+
+    /// The check of a record's ports gives what the case expects. One that passes has the preimage
+    /// and the digest the case states.
+    fn ports(case: &Value) -> Result<(), String> {
+        let record = member(case, "record")?;
+        match (check_ports(record), get(case, "expect")) {
+            (Ok(()), None) => {
+                let preimage = canon(&ports_preimage(member(record, "ports")?));
+                same("the preimage", &preimage, &canon(member(case, "preimage")?))?;
+                let stored = text(record, "portsDigest")?;
+                same("the record's portsDigest", stored, text(case, "digest")?)
+            }
+            (Err(issue), Some(want)) => {
+                same("the code", issue.code, text(want, "code")?)?;
+                same("the pointer", &issue.pointer, text(want, "pointer")?)
+            }
+            (Ok(()), Some(_)) => Err("the record passes".into()),
+            (Err(issue), None) => Err(issue.to_string()),
+        }
     }
 
     fn output(case: &Value) -> Result<(), String> {

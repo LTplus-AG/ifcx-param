@@ -2416,6 +2416,9 @@
         "voltage": {
           "$ref": "#/$defs/expr"
         },
+        "voltageType": {
+          "$ref": "#/$defs/expr"
+        },
         "phases": {
           "$ref": "#/$defs/expr"
         },
@@ -2453,6 +2456,11 @@
             {
               "required": [
                 "voltage"
+              ]
+            },
+            {
+              "required": [
+                "voltageType"
               ]
             },
             {

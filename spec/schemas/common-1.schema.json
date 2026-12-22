@@ -49,6 +49,10 @@
       "description": "The closed set of a port's flow (Annex C item 42).",
       "enum": ["SINK", "SOURCE", "SOURCEANDSINK"]
     },
+    "portVoltageType": {
+      "description": "The closed set of a CABLE port's voltageType (Annex C item 70); ACDC is a port that takes both.",
+      "enum": ["AC", "ACDC", "DC"]
+    },
     "portSystem": {
       "description": "The closed set of a port's system (Annex C item 42).",
       "enum": [

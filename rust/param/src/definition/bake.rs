@@ -12,7 +12,7 @@ use super::eval::Evaluation;
 use super::expand::nested;
 use super::file::{self, FileLimit, FileMeter};
 use super::{utf16_order, Member};
-use crate::hash::{baked_node_path, output_digest_of};
+use crate::hash::{baked_node_path, output_digest_of, ports_digest};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::polygon::Cap;
 use crate::kernel::{
@@ -455,7 +455,10 @@ impl Evaluation {
             ("language".into(), string(&self.language)),
         ]);
         if let Some(ports) = &self.ports {
+            // Every number of an evaluated port is finite.
+            let digest = ports_digest(ports).expect("evaluated ports have a digest");
             record.insert("ports".into(), ports.clone());
+            record.insert("portsDigest".into(), string(&digest));
         }
         if let Some(context) = self.source_preimage().get_member("context") {
             if members(Some(context)).next().is_some() {

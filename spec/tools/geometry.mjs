@@ -9,22 +9,16 @@
 
 import { uuidv5, ID_NS, globalId } from '../../docs/examples/tools/canon.mjs';
 import { r6 as round6 } from '../../docs/examples/tools/mesh.mjs';
+import { AXIS_BOUND, dot, length, normalAxis, orthogonal } from '../../docs/examples/tools/frames.mjs';
 
-export { round6 };
+export { AXIS_BOUND, dot, length, normalAxis, orthogonal, round6 };
 
 export class GeometryError extends Error {}
 const fail = (m) => { throw new GeometryError(m); };
 
 // ---- Frames (transforms-identity.md, Frames) ----
 
-// Validity: the sum of squares is a normal finite binary64, and |a · r| is at most 2^-44 × (|a| × |r|).
-const squares = (a) => a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
-export const length = (a) => Math.sqrt(squares(a));
-export const dot = (a, r) => a[0] * r[0] + a[1] * r[1] + a[2] * r[2];
-// 256 ulps of 1: Annex C item 35.
-export const AXIS_BOUND = 2 ** -44;
-export const normalAxis = (a) => { const q = squares(a); return q >= 2.2250738585072014e-308 && q < Infinity; };
-export const orthogonal = (a, r) => Math.abs(dot(a, r)) <= AXIS_BOUND * (length(a) * length(r));
+// The validity tests, normalAxis and orthogonal, and their bound are in docs/examples/tools/frames.mjs.
 const norm = (a) => {
   if (!normalAxis(a)) fail('length not normal');
   const l = length(a);

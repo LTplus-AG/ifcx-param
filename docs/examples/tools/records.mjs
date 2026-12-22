@@ -35,6 +35,7 @@ export const CORE_SCHEMAS = {
   [PARAM + 'derived']: { value: obj({
     inputsHash: opt(str), sourceHash: str, dependencies: opt({ dataType: 'Object' }), outputDigest: { dataType: 'Object' },
     context: opt({ dataType: 'Object' }), outputs: opt({ dataType: 'Object' }), ports: opt({ dataType: 'Object' }),
+    portsDigest: opt(str), bakeProfileDigest: opt(str),
     cuts: cutsSchema, baseKnown: opt({ dataType: 'Boolean' }), evaluator: str, language: opt(str),
   }) },
   [PARAM + 'baked']: { value: obj({ outputDigest: str }) },

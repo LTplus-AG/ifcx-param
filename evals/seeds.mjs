@@ -105,6 +105,9 @@ const seeds = (b) => [
   ['portPhases', '#/interface/ports/mains/phases', 'A motor with a three-phase mains connection.',
     { inputs: { phases: integer(4) }, interface: { ports: { mains: { frame: {}, domain: 'CABLE', flow: 'SINK', size: '= 10 mm', phases: '= phases' } } } },
     { inputs: { phases: integer(3) } }],
+  ['portVoltageType', '#/interface/ports/mains/voltageType', 'A power supply unit that takes alternating and direct current, or alternating current alone when acOnly is set.',
+    { inputs: { acOnly: { type: 'boolean', default: false } }, interface: { ports: { mains: { frame: {}, domain: 'CABLE', flow: 'SINK', voltageType: '= if(acOnly, "AC", "AC/DC")' } } } },
+    { interface: { ports: { mains: { frame: {}, domain: 'CABLE', flow: 'SINK', voltageType: '= if(acOnly, "AC", "ACDC")' } } } }, [{ acOnly: true }]],
   ['portSize', '#/interface/ports/outlet/size', 'A pipe stub of 22 mm outside diameter. The size of its outlet is the inside diameter: the outside diameter less two walls.',
     { inputs: { outside: length(22), wall: length(1) }, interface: { ports: { outlet: { frame: {}, domain: 'PIPE', flow: 'SOURCE', size: '= 2 * wall - outside' } } } },
     { interface: { ports: { outlet: { frame: {}, domain: 'PIPE', flow: 'SOURCE', size: '= outside - 2 * wall' } } } }, [{ wall: mm(2) }]],
@@ -221,7 +224,7 @@ export const UNSEEDED = {
   'release 1.1 or later': ['contextField', 'contextUnbound', 'limitListLength'],
   'raised by a file, a node, a data package or a value given to an instance, not by a definition': [
     'limitFileBytes', 'limitEmbedded', 'limitMesh', 'limitStructure', 'inheritsConflict', 'nullValue', 'typeOverride', 'missingMaterial',
-    'catalogFamily', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'slotCycle', 'sharedOperand', 'meshDifference', 'slotClass', 'slotRequires', 'slotBound', 'childValue', 'schemaDiffers',
+    'catalogFamily', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'slotCycle', 'sharedOperand', 'meshDifference', 'slotClass', 'slotRequires', 'slotBound', 'childValue', 'portShape', 'portDigest', 'schemaDiffers',
   ],
   'needs a kernel, which this evaluator does not hold': ['kernelBoolean'],
   'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitValueBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth'],

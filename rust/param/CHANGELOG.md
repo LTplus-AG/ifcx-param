@@ -17,6 +17,11 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   `size` or `height` of zero or below, no longer loads or evaluates, and a stored record with such a port
   is invalid. Correct the definition or the input value, repin the definition if it changed, and evaluate
   again.
+- A derived record with `ports` needs a `portsDigest`, which 0.4.0 did not write. Evaluate such objects
+  again and write their records anew.
+- The `ifcxparam::derived` schema descriptor has two new members. The one that 0.4.0 wrote is
+  `schemaDiffers` in every file that holds it, with ports or without. Replace it with that of the new
+  `core-1.ifcx`.
 
 - **Breaking:** `document`, `schema`: a flex case's `expect.derived` and `expect.properties` take a
   quantity as `{q, u}` only (Annex C item 55). Refused from now on:
@@ -50,6 +55,15 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   other than `ordinal` was `LoadError::Unsupported`.
 - **Breaking:** `definition`: a port `size` or `height` of zero or below is `portSize`, a new code: a load
   error for a literal, an evaluation error for a computed value (provisional, Annex C item 143).
+- `definition`: a `CABLE` port may state `voltageType`, a string expression that gives `AC`, `DC` or
+  `ACDC` (provisional, Annex C item 70). A literal outside the set is the load error `load`, a computed
+  value the evaluation error `portVoltageType`, a new code. The derived record stores it.
+- **Breaking:** `definition`: a derived record with `ports` also has `portsDigest`, the digest of the ports as
+  stored (`spec/hashes-records.md`, Port digest; provisional, Annex C item 146). `hash::ports_digest` and
+  `hash::ports_preimage` give it. The `ifcxparam::derived` descriptor of the core schema gains the optional
+  `portsDigest` and `bakeProfileDigest`; no record holds the second yet (item 71).
+- `definition`: add `check_ports` and `PortIssue`. They check the ports of a derived record and their
+  digest without the definition, for a reader that has no evaluator. New codes `portShape` and `portDigest`.
 - `definition`: load data packages. `Package::load` loads one by itself, `Package::check` checks it as
   a catalog package of a definition version, and `Definition::catalog` resolves the one a type node
   pins and does both (`spec/evaluation.md`, Data packages). They give a `Catalog`, whose rows are

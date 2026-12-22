@@ -103,8 +103,10 @@ stale.
 composed bake profile MUST rebake, or mark stale with the marker reason `stale` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 41), every object in a layer it has write authority
 over whose effective profile changes. The stamp records the digest of the effective bake profile, and a reader compares it on read, so
 a reader without an evaluator detects a profile change that arrives in another layer, and objects
-in layers the writer cannot write are flagged when read (Annex C item 71). The member and its
-preimage are added to the stamp in M1c.
+in layers the writer cannot write are flagged when read (Annex C item 71). The member is
+`bakeProfileDigest`, a string, and the core schema's `derived` descriptor has it already, so that the
+descriptor does not change again before v1.0. M1c defines its preimage and adds the member to the role
+table. Until then no record has it.
 
 ### sourceHash
 
@@ -232,7 +234,7 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 
 | Role | Release | Required | Optional |
 |---|---|---|---|
-| Occurrence, generated child | 1.0 | `inputsHash`, `sourceHash`, `dependencies`, `outputDigest`, `evaluator`, `language`; `ports` exactly when the definition declares `interface.ports` | `context` (1.0), `outputs` (1.1) |
+| Occurrence, generated child | 1.0 | `inputsHash`, `sourceHash`, `dependencies`, `outputDigest`, `evaluator`, `language`; `ports` and `portsDigest`, both exactly when the definition declares `interface.ports` | `context` (1.0), `outputs` (1.1) |
 | Cut host ([Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting)) | 1.1 | as an occurrence, plus `cuts`, `baseKnown` | as an occurrence |
 | Plain host | 1.1 | `sourceHash`, `outputDigest`, `cuts`, `baseKnown`, `evaluator` | none |
 
@@ -243,9 +245,39 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `outputDigest` | each stored child name to its outputDigest |
 | `evaluator` | `<name>@<semver>`, as `ifcx-param@0.2.0`, naming the evaluator and its version; informational, in no hash (Annex C item 21) |
 | `language` | the pinned definition's `language`; [Release](../docs/spec-sketch.md#definition-documents) gives the rule for later members and keys |
-| `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; `domain`, `flow` and `system` in their [closed sets](../docs/spec-sketch.md#closed-sets-of-a-port), `size` and `height` above zero; a record with a port value outside these is invalid; an optional field the definition omits is absent |
+| `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; `domain`, `flow` and `system` in their [closed sets](../docs/spec-sketch.md#closed-sets-of-a-port), `voltageType` one of `AC`, `DC` and `ACDC`, `size` and `height` above zero; a record with a port value outside these is invalid; an optional field the definition omits is absent |
+| `portsDigest` | the digest of `ports` ([Port digest](#port-digest)) |
 | `context` | the `sourceHash` `context` object, present exactly when it is not empty |
 | `outputs` (1.1), `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
+
+### Port digest
+
+Provisional ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 146). `portsDigest` is the digest
+of `{"v": "ifcx-param-ports/1", "ports": <the record's ports>}`, the ports as the record stores them.
+`ports` is `{}` when the definition declares ports and every one is absent, and has a digest then too. A
+writer writes both members together. No other digest covers `portsDigest`: `sourceHash` hashes what the
+ports are evaluated from, not the ports.
+
+A reader that has no evaluator, or cannot resolve the definition, connects objects by the stored ports.
+Before it uses them it checks the record alone, and the first of these to fail is a validation error of
+the node, with `attribute` `ifcxparam::derived` and `pointer` within the record:
+
+1. `portShape`: `ports` is an object, and each port, in id order, an object with `domain`, `flow`,
+   `frame` and, on a port that is not `CABLE` or that has a `height`, `size`. The frame has `origin`,
+   `axis` and `refDirection`, each three finite numbers, and the two directions pass the evaluator's
+   test [`frameAxis`](transforms-identity.md#frames): each has a length, and they are at right angles within its bound. Every other member has the type and the values
+   the row `ports` above and the record schema give, `phases` is 1 to 3, and the cable fields stand only
+   on a `CABLE` port. A member no port has is an error. `pointer` names the first member at fault in name
+   order, by UTF-16 code units, a missing one in its place, as `/ports/waste/size`, and nothing within
+   that member. It names the port when the port is no object, and `/ports` when that is none.
+2. `portDigest`: `portsDigest` is absent, is not the digest of the ports, or stands in a record without
+   `ports`. `pointer` is `/portsDigest`.
+
+Both codes concern the stored ports only and never keep an instance from being evaluated. A record with
+neither member passes. A reader does not use the ports of a record that fails. It still
+shows the object, and it reports the error. The digest finds an edit made by accident or by a tool that
+does not know ifcx-param. It does not show who wrote the record, since whoever edits a port can also
+write its digest, nor that the ports are those of the definition, which only an evaluation finds.
 
 ## Procedural records
 
@@ -414,6 +446,7 @@ vector of the stored node, not a claim about the mesh.
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
 | `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, supplied meshes that are hidden, behind a false `when` and in a hidden shared child, supplied meshes of a definition with two entries under a shared and a non-shared `use`, drawn and hidden, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not. `bakeProfile`, where a case has it, is the project's: the preimage states the effective profile of the root definition only, and a definition below it may declare more. The case is evaluated under it, and without it under the profile its preimage states |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
+| `portsDigest` | a derived record's ports with their preimage and digest; and records that fail the check of the [port digest](#port-digest), each with the `expect`ed `code` and `pointer` |
 | `bodyKey` | the given values, representation and restricted preimage; a slot read through `slot` with `slots` for it and a slot nested in its value ([H6](#decisions)); values that only a profile's own frame reads |
 | `dependencies` | the record member for each kind of read, and the supplied meshes step 6 resolves where some are hidden, one is not reached, and some belong to a shared child or to an entry that is not read. A `sourceHash` case may select a document by `documentDigest` when several documents have the same pin. Supplied mesh bytes and their pins come from the `meshes` cases. Each dependency case names, in `source`, the `sourceHash` case whose evaluation read those documents (added 2026-12-11) |
 | `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root, of a nested definition and of a nested slot candidate, nested versions per use site, a metadata-only package release, a nested slot value with no `values` against one with `{}`, bake profiles, inherited values, the body key, and a nested slot candidate in an untaken branch, which changes the body key and not `sourceHash` |

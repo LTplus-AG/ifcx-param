@@ -251,6 +251,21 @@ pub fn inputs_hash(
     value_digest(&preimage).map_err(|_| InputsHashError::NotFinite)
 }
 
+/// The portsDigest of a derived record: the digest of `{"v": "ifcx-param-ports/1", "ports": ports}`,
+/// `ports` being the record's ports as stored, `{}` when every port is absent. No other digest covers
+/// it (provisional, Annex C item 146).
+pub fn ports_digest(ports: &Value) -> Result<String, JcsError> {
+    value_digest(&ports_preimage(ports))
+}
+
+/// The preimage of [`ports_digest`].
+pub fn ports_preimage(ports: &Value) -> Value {
+    Value::Object(BTreeMap::from([
+        ("v".to_string(), Value::String("ifcx-param-ports/1".into())),
+        ("ports".to_string(), ports.clone()),
+    ]))
+}
+
 /// The baked node path of an outputDigest: UUIDv5(identity namespace, `baked/` + the digest).
 pub fn baked_node_path(output_digest: &str) -> String {
     identity_uuid(&format!("baked/{output_digest}"))

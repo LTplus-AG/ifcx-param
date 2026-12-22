@@ -200,7 +200,7 @@ free text and is not compared.
 | `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; provisional, Annex C item 135) | the node's path and the key |
-| `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
+| `pointer` | a diagnostic on a member of a slot value's `values`; `portShape` and `portDigest` (provisional, Annex C item 146) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitValueBytes`, `limitOutput`)
 carries `kind` and `code`. On a type node only `limitLookup` and `limitListBytes` meter, over the
@@ -422,6 +422,7 @@ ways, so a schema validator's choice of failures does not enter a case:
 - a row id is outside the id grammar, which the case expects at that row;
 - a port `domain`, `flow` or `system` or a `keyKind` is outside its [closed set](../docs/spec-sketch.md#closed-sets-of-a-port),
   which the case expects at that member;
+- a port of another domain than `CABLE` has a cable field, which the case expects at that field;
 - a value in a flex case's `expect.derived` or `expect.properties` is a bare number that is no safe
   integer, an AST node, `null` or a list, which the case expects at that value;
 - such a value is a `{q, u}` with one member missing, unknown or malformed, which the case expects at
@@ -434,6 +435,7 @@ that a case expects `notPinned` exactly at each literal digest off `pins` of a `
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):
 `load` at an attribute that is not settable, whose literal is not a member of its enumeration or
 whose value is not of its kind, and `ifcBound` at a literal outside its IFC bound and nowhere
-else, every error of a closed set and every literal `portSize`, every error at the `of` of a `difference` or `union`, and every error of a data package or
+else, every error of a closed set and every literal `portSize`, every cable field on a port that is not `CABLE` or of another
+type than the field's, every error at the `of` of a `difference` or `union`, and every error of a data package or
 below `/tables`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
 outcome.
