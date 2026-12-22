@@ -12,7 +12,7 @@ import { bounds } from './bounds.js';
 import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObject, own, parse, problem, refuse, reported, stringify, token, tokens, withDocument, withParsed } from './document.js';
 import { fragmentsFor, hintFor } from './hints.js';
 import { MAX_OPS, patch } from './patch.js';
-import { bareNumbers, rejectedValues } from './values.js';
+import { bareExpected, bareNumbers, rejectedValues } from './values.js';
 
 export { MAX_BUNDLE, MAX_DOCUMENT, MAX_RESULT } from './document.js';
 
@@ -247,7 +247,8 @@ function cases(env, { doc }) {
       }
       const { unsupported, diagnostics, ...result } = loaded.runCase(i, { maxBytes: MAX_CASE_PART });
       if (unsupported.length) return { ok: false, diagnostics: [], unsupported: hinted(unsupported.map((e) => ({ ...e, case: i }))) };
-      note({ ...result, ...(diagnostics.length && { diagnostics: hinted(diagnostics) }) });
+      const warnings = bareExpected(result);
+      note({ ...result, ...(diagnostics.length && { diagnostics: hinted(diagnostics) }), ...(warnings.length && { warnings }) });
     }
     return {
       ok: summary.passed === summary.cases, summary, cases: results,

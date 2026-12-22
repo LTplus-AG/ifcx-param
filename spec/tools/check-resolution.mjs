@@ -27,7 +27,7 @@ import * as trig from './trig.mjs';
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, jcs, sha } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotValueErrors, jcs, sha } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -642,12 +642,7 @@ function refusals(doc, inp, lit) {
   if (storedError(doc, inp, lit)) return [{ code: 'valueType' }];
   const nd = defOf(lit.definition);
   if (nd.class !== inp.type.slot.class) unsupported('a flex slot value of another class');
-  return Object.entries(lit.values || {}).flatMap(([k, v]) => {
-    const t = own(nd.inputs, k)?.type;
-    // A slot value's `values` are scalar literals (common-1.schema.json, slotLiteral).
-    const bad = t === undefined ? 'undeclaredKey' : t === 'material' || t.slot ? 'valueType' : literalError(nd, t, v);
-    return bad ? [{ code: bad, pointer: `/values/${k}` }] : [];
-  });
+  return slotValueErrors(nd, lit.values);
 }
 // A flex case: no carrier; values over defaults, each tested whatever its scope. No node holds a
 // value, so a diagnostic names its input id as `attribute` alone.

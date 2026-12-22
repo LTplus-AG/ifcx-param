@@ -234,10 +234,13 @@ export const isAstNode = (x) => x && typeof x === 'object' && !Array.isArray(x) 
 const isTypedLiteral = (x) => x && typeof x === 'object' && !Array.isArray(x)
   && (Object.keys(x).sort().join() === 'q,u' || Object.keys(x).sort().join() === 'enum,member');
 export const isPlainObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+// Whether the quantity literal `b` converts to a finite double. One past a limit throws, since that
+// load error has a code of its own.
+const converts = (b) => { try { quantity(b); return true; } catch (e) { if (e.code) throw e; return false; } };
 // Whether `b` is a literal of input type `t`, in a unit the type lists (types-numerics.md, Units of an
 // input's literals). A material, slot or later-release type is not judged.
 function inputLiteral(t, b, enums) {
-  if (typeof t === 'string' && VALUE_TYPES[t]?.dim) return isTypedLiteral(b) && 'q' in b && VALUE_TYPES[t].units.includes(b.u);
+  if (typeof t === 'string' && VALUE_TYPES[t]?.dim) return isTypedLiteral(b) && 'q' in b && VALUE_TYPES[t].units.includes(b.u) && converts(b);
   if (t === 'integer') return Number.isSafeInteger(b);
   if (t === 'boolean' || t === 'string') return typeof b === t;
   return !t?.enum || (isTypedLiteral(b) && b.enum === t.enum && memberIds(enums[t.enum]).includes(b.member));

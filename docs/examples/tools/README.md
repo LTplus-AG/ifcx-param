@@ -143,7 +143,8 @@ and no tool writes them into `ifcxparam::catalog`.
 Lowering does not check: whether an accessory's `input` names a boolean, type-scoped input of the
 package's `for` definition (`verify.mjs` checks it, and the package's `input` cells, per package and definition pair a type node
 pins); a missing `form`, `kind`, `id` or `version`, since the self-test lowers document
-fragments; a package without `columns` or `rows`; the shape of a non-null `default` of a
+fragments; a package without `columns` or `rows`; the values a flex case expects, so a bare fraction for a
+quantity and an `expect.properties` that is not a map load, and `runFlex` fails the case; the shape of a non-null `default` of a
 material, slot or later-release input; the member list and `role` of a table or package column, or that
 `rows` and `columns` are maps; that a
 derived value, check or interface output has `expr`, an anchor `point`, or a datum one of its
@@ -167,7 +168,7 @@ absent or empty map for `ports` or `properties` then fails, and none is compared
 `derived`, `checks` or `properties` that is not a map fails the case once, and its keys are not
 read. Anything else
 thrown while running a case (a builtin the example evaluator lacks, a malformed expected value or
-document) is a tool error: the case then reports only its tool errors, each with the check, port,
+document, an expected property whose type the tools cannot work out, reported as not judged) is a tool error: the case then reports only its tool errors, each with the check, port,
 property or derived value where it happened, or `case` when it is none of these, and compares
 nothing else.
 
@@ -178,7 +179,9 @@ recomputes, with the preimages in [Hashes and records](../../../spec/hashes-reco
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded
-definition, with the context each case states; every baked node's `outputDigest`, content path and
+definition, with the context each case states, and the `values` of its slot defaults against the
+inputs of a candidate the file embeds (names, types and units; not `slotBound`, `slotClass` or
+`slotRequires`); every baked node's `outputDigest`, content path and
 non-empty mesh; baked child edges against each record's `outputDigest` map, in both directions;
 baked child names within the effective bake profile (`Void` allowed); a
 derived record on every pinned node except type nodes (a `*Type` edge target, or marked by a
@@ -231,7 +234,7 @@ A malformed file gives failed checks and exit 1, not a crash.
 - That an instance whose first evaluation failed carries the `failed` marker.
 - Strings: encoding for export or display, lone surrogates outside embedded documents, bidi
   controls. Two project nodes, two documents with one `id@version`, and the content of
-  `ifcxparam::stale` and of slot `values`.
+  `ifcxparam::stale` and of stored slot `values`.
 - Nested use sites: it does not expand a non-shared `use`. A child named through one (`~` in
   the name) fails with "cannot resolve nested child name", and a non-shared `use` whose
   definition is not embedded or generates children fails with "cannot check generated

@@ -65,7 +65,8 @@ of a flex case, `param_flex` and `param_preview`.
 - **`expect` holds only** `derived`, `properties`, `ports`, `checks`, `error` and `geometry`. `geometry` is only
   ever `"none"`: leave it out when the case gives solids. Bounds belong in `param_preview`.
 - **An expected quantity** in a flex case is the evaluated double in SI. Work out the value by hand,
-  run the case, and copy the digits of `actual` only when they agree with yours.
+  run the case, and copy the digits of `actual` only when they agree with yours. Give it as
+  `{q, u}`, a dimensionless one as `{"q": "0.35", "u": "1"}`: a bare number is an integer.
 - **Paths move.** `/representations/0/ops/3` counts positions, so read the paths again after you
   insert or remove an op. The operations of one `param_edit` apply in order.
 - **A path with text before `#`**, such as `handle#/inputs/projection`, names a member of the used

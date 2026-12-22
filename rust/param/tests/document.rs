@@ -531,6 +531,70 @@ fn a_flex_case_passes_only_bit_for_bit() {
     assert_eq!(get(&fail, "mismatches"), Some(&Value::Array(at)));
 }
 
+/// A bare number is an integer, never a quantity (`spec/types-numerics.md`, Units of an input's
+/// literals).
+#[test]
+fn a_flex_case_expects_a_quantity_as_a_literal_with_its_unit() {
+    let text = |expect: &str| {
+        source(&format!(
+            r#""derived": {{"r": {{"type": "dimensionless", "expr": "= 0.35"}},
+                "one": {{"type": "dimensionless", "expr": "= 1.0"}},
+                "l": {{"type": "length", "expr": "= 2 m"}}, "n": {{"type": "integer", "expr": "= 1"}}}},
+            "properties": {{"org.example::prop::R": "= r", "org.example::prop::One": "= one",
+                "org.example::prop::L": "= l", "org.example::prop::N": "= n"}},
+            "representations": [], "flex": [{{"values": {{}}, "expect": {expect}}}]"#
+        ))
+    };
+    let mismatches = |expect: &str| {
+        let r = load(&text(expect)).run_case(0, &nowhere, usize::MAX);
+        let r = r.unwrap();
+        let Some(Value::Array(at)) = get(&r, "mismatches") else {
+            panic!("{expect}: {r:?}")
+        };
+        assert_eq!(
+            get(&r, "pass"),
+            Some(&Value::Bool(at.is_empty())),
+            "{expect}"
+        );
+        at.clone()
+    };
+    for right in [
+        r#"{"derived": {"r": {"q": "0.35", "u": "1"}, "one": {"q": "1", "u": "1"},
+            "l": {"q": "2000", "u": "mm"}, "n": 1}}"#,
+        r#"{"properties": {"org.example::prop::R": {"q": "0.35", "u": "1"},
+            "org.example::prop::One": {"q": "1", "u": "1"},
+            "org.example::prop::L": {"q": "2", "u": "m"}, "org.example::prop::N": 1}}"#,
+        // An expected quantity takes every unit of its dimension, compounds included.
+        r#"{"derived": {"r": {"q": "0.35", "u": "m/m"}}}"#,
+    ] {
+        assert_eq!(mismatches(right), [], "{right}");
+    }
+    for (member, id, wrong) in [
+        ("derived", "one", "1"),
+        ("derived", "l", "2"),
+        ("derived", "n", r#"{"q": "1", "u": "1"}"#),
+        ("properties", "org.example::prop::One", "1"),
+        ("properties", "org.example::prop::L", "2"),
+    ] {
+        let expect = format!(r#"{{"{member}": {{"{id}": {wrong}}}}}"#);
+        let at = Value::String(format!("/{member}/{id}"));
+        assert_eq!(mismatches(&expect), [at], "{expect}");
+    }
+    // A bare fraction and an AST node are literals of no type, so the document does not load.
+    for (member, id) in [("derived", "r"), ("properties", "org.example::prop::R")] {
+        for wrong in ["0.35", r#"{"op": "lit", "args": [0.35, {}]}"#] {
+            let d = errors(&text(&format!(r#"{{"{member}": {{"{id}": {wrong}}}}}"#)));
+            assert_eq!(
+                (d.len(), d[0].code),
+                (1, Some("load")),
+                "{member} {wrong}: {d:?}"
+            );
+            let at = format!("#/flex/0/expect/{member}/{id}");
+            assert_eq!(d[0].path.as_deref(), Some(&*at), "{wrong}");
+        }
+    }
+}
+
 #[test]
 fn a_flex_case_that_fails_a_check_has_no_geometry() {
     let values = r#""values": {"w": {"q": "3", "u": "m"}}"#;

@@ -10,6 +10,7 @@
 const ID = 'An id is a letter, then letters, digits or _ (`frameWidth`, not `frame-width`), and not `true` or `false`.';
 const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text. A dimensionless one has the unit 1: {"q": "0.35", "u": "1"}.';
 const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
+const EXPECTED = 'An expected value is a typed literal such as {"q": "0.76", "u": "m"} (or 3, true, "text", {"enum": "E", "member": "m"}): a quantity as the decimal of the evaluated double in SI, a dimensionless one with the unit 1, {"q": "0.35", "u": "1"}. A bare number is an integer.';
 const PIN = 'Compute the digest with param_pin and put the pinned document in the bundle.';
 
 /** The hint for the code `load` at a location pattern, `*` standing for one token and a last
@@ -32,7 +33,8 @@ const LOAD_AT = [
   ['/interface/*/**', `Only the members of its kind are allowed here. ${EXPRESSION}`],
   ['/properties/**', EXPRESSION],
   ['/ifc/**', 'Only the settable attributes of the definition\'s class are allowed here, each a value or expression of the attribute\'s type.'],
-  ['/flex/*/expect/derived/**', 'An expected value is a typed literal such as {"q": "0.76", "u": "m"} (or 3, true, "text", {"enum": "E", "member": "m"}): a quantity as the decimal of the evaluated double in SI.'],
+  ['/flex/*/expect/derived/**', EXPECTED],
+  ['/flex/*/expect/properties/**', EXPECTED],
   ['/flex/*/expect/checks/*', 'An expected check is "pass" or "fail".'],
   ['/flex/*/expect/**', 'The members of expect are derived, properties, ports, checks, error and geometry. geometry is only ever "none": leave it out when the case gives solids. Bounds are no member: compare them with param_preview.'],
   ['/flex/*/**', 'A flex case is {"values", "expect"}. An expected quantity is the decimal of the evaluated double in SI.'],

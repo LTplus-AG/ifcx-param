@@ -94,7 +94,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 | `param_check` | `diagnostics`, `summary`; `warnings` when it ran out of time |
 | `param_edit` | `doc` in the type it was given, `applied`, `check`. `ok` says the patch applied, `check.ok` that the edited document is clean |
 | `param_flex` | `derived`, `checks`, `properties`, `ports`, `outputs`, `diagnostics`, `sourceHash`; `warnings` when there are any |
-| `param_cases` | `summary`: the number of `cases`, `passed`, `failed` and `pending`; `cases`: `index`, `pass`, `expected`, `actual`, `mismatches` |
+| `param_cases` | `summary`: the number of `cases`, `passed`, `failed` and `pending`; `cases`: `index`, `pass`, `expected`, `actual`, `mismatches`, and `warnings` for a quantity expected as a bare number |
 | `param_preview` | `representations`: `ops`, `records`, `bounds`, `partition`; `envelopes`, `sharedChildren`; `warnings` when there are any |
 | `param_explain` | `kind`, `condition`, `spec`, `hint`, `failing`, `fixed` |
 | `param_print` | `doc` as text; `digest` for the canonical form |

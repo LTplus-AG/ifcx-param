@@ -623,11 +623,12 @@ impl Definition {
     }
 
     /// The stored form of `v`, a typed literal a flex case expects of a value of type `ty`, or
-    /// `None` when it is no such literal. A quantity may have a compound unit.
+    /// `None` when it is no such literal. A quantity may have a compound unit, and a bare number is
+    /// an integer, never a quantity (`spec/types-numerics.md`, Units of an input's literals).
     pub(crate) fn expected_literal(&self, v: &Value, ty: &Type) -> Option<Value> {
         let scope = self.enum_scope();
         let lit = match (ty, v) {
-            (Type::Quantity(_), Value::Number(_) | Value::Object(_)) => {
+            (Type::Quantity(_), Value::Object(_)) => {
                 let node = lower(v, &scope).ok()?;
                 let fits = typecheck(&node, &self.env).ok()??.ty.fits(ty);
                 match node.kind {

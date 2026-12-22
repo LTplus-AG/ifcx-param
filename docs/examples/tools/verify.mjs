@@ -10,7 +10,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { inputCellErrors,
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, effectiveProfile, evaluator, checkValues, runFlex, evalPorts, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
+  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotValueErrors, evalPorts, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
   lower, propExpr, releaseAllows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
@@ -123,6 +123,15 @@ export function verify(file) {
     attempt(`flex ${doc.id}`, () => {
       for (const r of runFlex(doc, resolvePackages(doc, '').packages)) ok(!r.problems.length, `flex ${doc.id} #${r.index} ${r.problems.join('; ')}`);
     });
+    // The `values` of a slot default are literals of the inputs of its candidate, where that is embedded.
+    for (const [id, { type, default: value }] of Object.entries(doc.inputs || {})) {
+      const candidate = type?.slot && docs.get(value?.digest);
+      if (candidate?.kind !== 'definition') continue;
+      attempt(`slot default ${id} of ${doc.id}`, () => {
+        const wrong = slotValueErrors(candidate, value.values).map(({ code, pointer }) => `${pointer} ${code}`);
+        ok(!wrong.length, `slot default ${id} of ${doc.id} holds literals of the inputs of ${candidate.id}: ${wrong.join(', ')}`);
+      });
+    }
   }
 
   // ifcx-param keys: only the core keys and the input prefixes; catalog fields a closed list.
