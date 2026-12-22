@@ -774,6 +774,39 @@ test('param_pin computes the digest of a package, a definition and a mesh from t
   assert.equal(t.param_check({ doc }).ok, false, 'a mesh outside the bundle is not found');
 });
 
+test('a supplied mesh that is not closed is a warning', () => {
+  const { points, faceVertexIndices } = JSON.parse(MESH);
+  const mesh = (corners) => {
+    const text = JSON.stringify({ points, faceVertexIndices: corners });
+    return { text, digest: evaluator.digest(text).digest };
+  };
+  const [closed, open, turned] = [faceVertexIndices, faceVertexIndices.slice(3), [0, 1, 2, ...faceVertexIndices.slice(3)]].map(mesh);
+  // Each triangle with corners of its own.
+  const text = JSON.stringify({ points: faceVertexIndices.map((i) => points[i]), faceVertexIndices: faceVertexIndices.map((_, i) => i) });
+  const apart = { text, digest: evaluator.digest(text).digest };
+  const own = toolsOver([closed, open, turned, apart].map((m) => m.text));
+  const warned = (r) => (ok(r).warnings ?? []).map((w) => [w.path, /: (\d+) of its edges/.exec(w.message)[1]]);
+  for (const { digest } of [closed, apart]) {
+    const doc = source(body({ op: 'mesh', digest }));
+    assert.deepEqual([warned(own.param_check({ doc })), warned(own.param_preview({ doc }))], [[], []]);
+  }
+  const doc = source(body({ op: 'mesh', digest: open.digest }, { op: 'mesh', digest: open.digest }, { op: 'mesh', digest: turned.digest }));
+  const at = (i, member = '') => `#/representations/0/ops/${i}${member}`;
+  assert.deepEqual(warned(own.param_check({ doc })), [[at(0, '/digest'), '3'], [at(2, '/digest'), '3']]);
+  assert.deepEqual(warned(own.param_preview({ doc })), [[at(0), '3'], [at(2), '3']]);
+
+  // One of another shape is the evaluator's to refuse.
+  const shapeless = mesh([0, 1, 9]);
+  assert.equal(toolsOver([shapeless.text]).param_check({ doc: source(body({ op: 'mesh', digest: shapeless.digest })) }).warnings, undefined);
+
+  // One that a value brings, in a union: the check names the literal, the preview the op that places it.
+  const chosen = { ...source(body({ op: 'union', id: 'all', of: ['m', 'b'] }, { op: 'mesh', id: 'm', digest: '= d' }, block({ id: 'b' }))),
+    inputs: { d: { type: 'string', default: open.digest } } };
+  assert.deepEqual(warned(own.param_check({ doc: chosen })), [['#/inputs/d/default', '3']]);
+  assert.equal(warned(own.param_preview({ doc: chosen })).length, 1);
+  assert.deepEqual(warned(own.param_preview({ doc: chosen, values: { d: closed.digest } })), []);
+});
+
 test('param_pin never guesses', () => {
   const other = JSON.parse(read('pipe-elbow-dims.json'));
   other.licence = 'MIT';

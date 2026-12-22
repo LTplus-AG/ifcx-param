@@ -148,6 +148,11 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   unbounded, so an origin beside a face but in its plane passes. After a `difference` there is a
   warning only when the origin lies outside the bounds on every axis, because the cut solid may have
   a boundary plane inside them.
+- `param_check` and `param_preview` warn of a supplied mesh that is not closed: an edge that does not lie
+  between two triangles which face the same way. That is allowed, and the mesh is placed as it is.
+  `param_check` looks at each mesh of the bundle whose digest the document or data package itself holds,
+  `param_preview` at those the instance places. Points at one place count as one. Each mesh is named
+  once, and at most 16 are listed.
 - `warnings` is a list of `{ path, message }` that leaves `ok` as it is. `param_flex` and
   `param_preview` warn of a bare number, other than 0, for a length or another quantity in `values`:
   it is read in SI, so `700` is 700 m. Write the unit, `{"q": "700", "u": "m"}` or

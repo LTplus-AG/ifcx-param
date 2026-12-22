@@ -71,6 +71,8 @@
   item 156). A stored string value, or one in a slot value's `values`, is that validation error, where it gave
   `rowNoMatch`, `lookupMiss` or nothing; a string or member name of a canonical document or a data package is that
   load error, where it gave `load`. Write text in NFC, and evaluate the objects of a corrected file again.
+- npm: `param_check` and `param_preview` warn of a supplied mesh that is not closed. Such a mesh is allowed (Annex C
+  item 51).
 
 ## 0.5.0 (2026-12-22)
 
