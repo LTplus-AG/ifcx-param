@@ -36,7 +36,8 @@ previews, tables of contents and papers only.
   trigonometry was not pinned ([what was run](review-log.md)).
 - Both IFCX files load in the IFC5 reference validator with 0 errors; it checks attribute values
   against schemas only.
-- No conforming evaluator, no conformance suite, no adopter, no outside review. The scripts'
+- One evaluator runs the [conformance suite](../npm/README.md#conformance-suite), the reference evaluator
+  [`rust/param`](../rust/param/README.md). No second one, no adopter, no outside review. The scripts'
   example evaluator covers a subset and does not conform.
 
 ## What I ask

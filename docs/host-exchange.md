@@ -247,6 +247,8 @@ The message to the host has no `losses`; the adapter reports these to its user.
 
 ## Limits of the draft
 
+* The page has no rule yet for a mesh that nothing in the message names, for triangles without area, or
+  for a mesh in millimetres sent as metres; all three are open until M5.
 * How closely a type's mesh must agree with the definition's own geometry, when it has some, is open
   until M5.
 * A mesh digest that a formula puts together, as with `concat`, is not found by the rule for `meshes`

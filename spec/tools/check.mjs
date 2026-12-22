@@ -6,6 +6,7 @@
 // 1. The canonical definition schema is current with the source one.
 // 2. Every document in <examples dir>/*.json validates, and so does every one in the other dirs. Every importer
 //    profile in <dir>/profiles validates against the draft schema in its folder `schema`.
+//    No file read here holds a member name twice in one object.
 // 3. Every source definition there, lowered by the example tool, validates as canonical.
 // 4. The example tools' core schema and projection equal the newest published ones, every key and type,
 //    their unit table agrees with the schema's unit pattern and per-type unit lists, and their closed
@@ -41,7 +42,12 @@ let checks = 0; let failures = 0;
 const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAIL ' + what); } };
 const errors = (v = validate, n = 4) => (v.errors || []).slice(0, n).map((e) => `${e.instancePath || '/'} ${e.message}`).join('; ');
 const valid = (doc, what) => { const v = validate(doc); ok(v, `${what}: ${errors()}`); return v; };
-const read = (f) => JSON.parse(readFileSync(resolve(EX, f), 'utf8'));
+// JSON.parse keeps the last of two members of one name, so each file is searched for such a name first.
+const read = (f) => {
+  const text = readFileSync(resolve(EX, f), 'utf8'); const twice = duplicateKey(text);
+  ok(twice === null, `${f} holds the member name ${twice} twice in one object`);
+  return JSON.parse(text);
+};
 
 ok(canonicalCurrent, 'definition-canonical-1.schema.json is stale: run node tools/schemas.mjs');
 ok(isDeepStrictEqual([common.portDomain, common.portFlow, common.portSystem, common.keyKind, common.portVoltageType, common.inputPart].map((d) => d.enum), [PORT_SETS.domain, PORT_SETS.flow, PORT_SETS.system, KEY_KINDS, VOLTAGE_TYPES, INPUT_PARTS]),
