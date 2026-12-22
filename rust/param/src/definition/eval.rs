@@ -335,6 +335,9 @@ pub struct Evaluation {
     pub(super) collision: Option<String>,
     /// Each supplied mesh step 6 resolved, by its digest, whether or not a record places it.
     pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
+    /// The field path of each op whose records an `of` takes as their union, a boolean record at
+    /// that path.
+    pub(super) composed: BTreeSet<String>,
 }
 
 impl Evaluation {
@@ -799,6 +802,7 @@ impl Definition {
             fate: Fate::Drawn,
             unplaced: false,
             meshes: BTreeMap::new(),
+            composed: BTreeSet::new(),
         };
         self.finish(&mut run, trace, context)
     }
@@ -979,6 +983,7 @@ impl Definition {
             entries,
             collision,
             meshes: std::mem::take(&mut run.meshes),
+            composed: std::mem::take(&mut run.composed),
         })
     }
 
@@ -1339,6 +1344,8 @@ pub(super) struct Run<'d> {
     /// Each supplied mesh resolved so far, by its digest, over every non-shared use the instance
     /// expands, whether or not a record in the record set places it.
     pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
+    /// As [`Evaluation`]'s, so far.
+    pub(super) composed: BTreeSet<String>,
 }
 
 impl Run<'_> {

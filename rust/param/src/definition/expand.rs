@@ -300,6 +300,7 @@ impl<'d> Run<'d> {
                 if records.len() < 2 {
                     records.pop()
                 } else {
+                    self.composed.insert(def.graph[slot].path.clone());
                     let text = |s: &str| Value::String(s.into());
                     Some(Value::Object(BTreeMap::from([
                         ("record".into(), text("boolean")),
@@ -745,6 +746,7 @@ impl<'d> Run<'d> {
                 fate: Fate::Drawn,
                 unplaced: false,
                 meshes: BTreeMap::new(),
+                composed: BTreeSet::new(),
             };
             let child_context = super::context::Context {
                 handedness: self.handedness,
@@ -804,6 +806,7 @@ impl<'d> Run<'d> {
             fate,
             unplaced: false,
             meshes: std::mem::take(&mut self.meshes),
+            composed: BTreeSet::new(),
         };
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
@@ -859,6 +862,10 @@ impl<'d> Run<'d> {
                 }
             }
             out.push(record);
+        }
+        for path in nested.composed {
+            meter.exhausted(|| op.path.clone())?;
+            self.composed.insert(under(&site, &path));
         }
         for s in nested.child_order {
             self.child_order.push(rooted(&s)?);

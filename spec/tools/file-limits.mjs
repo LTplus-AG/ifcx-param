@@ -391,6 +391,8 @@ function* expand(d, values, out, placed) {
   const run = function* (op, nodes, around) {
     if (op.when !== undefined && !(yield* read(op.when))) return;
     const node = { op, named: consumed.has(op.id), kids: [] };
+    // Hidden where no `of` names it: neither drawn nor counted (limits.md, Counting records).
+    if (op.emit === false && !node.named) unknown('a hidden op');
     node.held = node.named || !!around?.held;
     nodes.set(op.id, node);
     around?.kids.push(node);

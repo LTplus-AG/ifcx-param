@@ -470,7 +470,7 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, baked: { children: [] } };
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, baked: { children: op.shared === true ? [] : ctx.baked.children } };
   if (op.shared === true && ctx.fate === 'drawn') ctx.baked.children.push(sub.baked);
   const { failure } = runChecks(sub);
   if (failure) throw failure;

@@ -122,14 +122,16 @@ mesh is a valid result; one left by a failure is `Rejected`
 ([Geometry calls](../spec/ops.md#geometry-calls)). There are no default bodies. Clip planes
 (v1.2) have no method yet.
 
-`Evaluation::bake` makes one call for each boolean record, an inner one first. The operands are placed
-and not rounded, an inner result is passed on as it came, and the outermost result is rounded once
-([Numbers](../spec/ops.md#numbers)). No operand is empty or a supplied mesh, and `others` is empty
-when only the first is left. All this is provisional, as is what counts against `limitOutput`
+`Evaluation::bake` makes one call for each boolean record with two or more operands left, an inner one
+first. No operand is empty or a supplied mesh. A boolean with one operand left is that operand, with
+no call. The operands are placed and not rounded, an inner result is passed on as it came, and the
+outermost result is rounded once ([Numbers](../spec/ops.md#numbers)). All this is provisional, as is what counts against `limitOutput`
 ([Annex C](spec-sketch.md#annex-c-open-items) items 132 to 134). The core checks the mesh it gets
 back: an index outside its points or a point that is not finite is `kernelBoolean`. It cannot tell an
 empty mesh that a failure left from a valid one, or a plain merge from a union, so the kernel has to
-reject those. A host without a kernel implements both methods with `Rejected`.
+reject those. It does not test whether a result is closed, wound right or free of triangles without
+area. A host without a kernel implements both methods with `Rejected`, and bakes every boolean with
+one operand left.
 
 ifc-lite implements `Kernel` in an adapter crate, `ifc-lite-ifcx-kernel` in ifc-lite
 `rust/ifcx-kernel` (M0.5 b0-i), over the published `ifc-lite-geometry`. Callers of the trait learn

@@ -40,7 +40,8 @@ impl Steps {
     }
 
     /// No watchdog, for the ears of a rectangle or ears clipped again at bake. Evaluation charges
-    /// a `polygon`'s clipping, and bake's repeat costs the same.
+    /// a `polygon`'s clipping once. Bake clips its record and every copy a boolean holds, each for
+    /// what evaluation charged, and `limitOutput` bounds the copies by the points of their meshes.
     pub(crate) const fn unmetered() -> Self {
         Self::new(u64::MAX)
     }
@@ -166,19 +167,29 @@ pub enum KernelFailure {
 
 /// A kernel for the boolean ops, `difference` and `union` (`spec/ops.md`, Geometry calls).
 ///
-/// Bake makes one call for each boolean, an inner one before the one that holds it. The operands are
-/// meshes in the object's frame, in metres, each already placed through its own op's frames, and the
-/// result is in that frame too: no other frame moves it. Their points are finite and not rounded. The
-/// result of an inner boolean is an operand of the outer one as the kernel gave it, and only the
-/// outermost result is rounded, to 10^-6 (provisional, Annex C item 132). Bake passes no empty
-/// operand, and no supplied mesh of a `mesh` op, whose triangles need not enclose anything.
+/// Bake makes one call for each boolean, an inner one before the one that holds it. It makes none for
+/// a `difference` whose first operand is empty or where at most one operand is left. The operands are meshes in the object's frame, in
+/// metres, each already placed through its own op's frames, and the result is in that frame too: no
+/// other frame moves it. Their points are finite and not rounded. The result of an inner boolean is
+/// an operand of the outer one as the kernel gave it, and only the outermost result is rounded, to
+/// 10^-6 (provisional, Annex C item 132). Bake passes no empty operand, and no supplied mesh of a
+/// `mesh` op, whose triangles need not enclose anything.
+///
+/// An operand from a `block`, `extrude` or `revolve` is a closed mesh by the rules of `spec/ops.md`
+/// (Solids), its triangles counter-clockwise seen from outside. Its points are not merged: several can
+/// be at one place, so the mesh is closed by position and not always by index. A `revolve` whose
+/// outline touches the axis repeats the axis point in every ring, and the triangles there have no
+/// area. Placing can make other triangles lose their area or turn over, where the coordinates cannot
+/// hold it. A kernel must take such operands. One from an inner boolean is as the kernel made it.
 ///
 /// A result may be empty, which is a success. Its triangles index its points and are
-/// counter-clockwise seen from outside. Its points and triangles, and their order, are the kernel's
-/// own. Bake does not trust it: an index past the points or a point that is not finite is
-/// `kernelBoolean`, and its points and triangles count against `limitOutput`. Bake cannot see that a
-/// failure left a result empty or that it is a plain merge, so the kernel has to reject those itself.
-/// An informational note on a result the kernel keeps is not a failure.
+/// counter-clockwise seen from outside. It should be closed. Its points and triangles, and their
+/// order, are the kernel's own. Bake does not trust it: an index past the points or a point that is
+/// not finite is `kernelBoolean`, and its points and triangles count against `limitOutput`. Bake tests
+/// nothing else. It bakes an open mesh, one wound the wrong way and triangles without area as they
+/// are, and it cannot see that a failure left a result empty or that it is a plain merge. The kernel
+/// has to reject what it knows to be degraded itself. An informational note on a result it keeps is
+/// not a failure.
 ///
 /// ```
 /// use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
@@ -197,11 +208,10 @@ pub enum KernelFailure {
 /// }
 /// ```
 pub trait Kernel {
-    /// `first` minus each of `others`, in `of` order. `others` is empty when every other operand
-    /// is; the result is then `first`.
+    /// `first` minus each of `others`, at least one, in `of` order.
     fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure>;
 
-    /// The union of `operands`, at least one, in `of` order without the supplied meshes, which the
+    /// The union of `operands`, at least two, in `of` order without the supplied meshes, which the
     /// crate appends to the result of the outermost boolean itself.
     fn union(&mut self, operands: &[Mesh]) -> Result<Mesh, KernelFailure>;
 }

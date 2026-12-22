@@ -207,7 +207,9 @@ result, count as in 1 when the mesh is made, at the op it comes from. Their byte
 no baked node stores them. Instead the triangles of every result the kernel returns, an inner one or
 not, count at 6 bytes each, the least that three indices take, and those of an instance must fit the
 bytes of `limitOutput`. This test follows the count of the result's points. A supplied mesh in a
-`union` is counted once, as any placed one, when it is appended.
+`union` is counted once, as any placed one, when it is appended. The one operand left of a boolean that
+needs no kernel call ([Geometry calls](ops.md#geometry-calls)) is its result, and its points count
+once.
 
 ## The static recurrence
 

@@ -23,7 +23,7 @@ use ifcx_param::definition::{
 use ifcx_param::document::Document;
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::{parse, Value};
-use ifcx_param::kernel::{KernelFailure, Mesh};
+use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 
 fn bake(eval: &Evaluation) -> Result<Bake, BakeError> {
     eval.bake(&mut NoKernel)
@@ -585,13 +585,13 @@ fn a_boolean_calls_the_kernel_once() {
     // Two booleans may name one op: each has its own copy and its own call.
     let (mesh, calls) = baked(&[
         boolean("difference", "d", "a b", &[]),
-        boolean("union", "u", "b", &[]),
+        boolean("union", "u", "b a", &[]),
         sized("a", 2.0, &[]),
         block("b", &[]),
     ]);
     let names: Vec<_> = calls.iter().map(|(name, m)| (*name, m.len())).collect();
-    assert_eq!(names, [("difference", 2), ("union", 1)]);
-    assert_eq!(volume(&mesh), 6.0 * 8.0);
+    assert_eq!(names, [("difference", 2), ("union", 2)]);
+    assert_eq!(volume(&mesh), 6.0 * 15.0);
 }
 
 /// The solids of a part follow in record order with a boolean among them. The frames of a `use`
@@ -641,9 +641,10 @@ fn only_the_result_is_rounded() {
     let third = 1.0 / 3.0;
     let (mesh, calls) = baked(&[
         boolean("union", "u", "i b", &[]),
-        boolean("union", "i", "a", &[]),
+        boolean("union", "i", "a c", &[]),
         block("a", &[&at([third, 0.0, 0.0])]),
         block("b", &[&at([third, 0.0, 1.0])]),
+        block("c", &[&at([third, 1.0, 0.0])]),
     ]);
     for (_, operands) in &calls {
         for operand in operands {
@@ -656,7 +657,7 @@ fn only_the_result_is_rounded() {
 
 /// Empty operands (O6): a `difference` whose first operand is empty is empty and an empty one after
 /// it changes nothing; a `union` drops them and is empty with no other. The kernel gets no empty
-/// mesh, and no call where the empty operands decide the result.
+/// mesh, and no call where the empty operands decide the result or leave one operand.
 #[test]
 fn empty_operands() {
     // The kernel finds `none` empty; load and evaluation do not.
@@ -667,14 +668,9 @@ fn empty_operands() {
     ];
     for (name, of, calls, size) in [
         ("difference", "none a", vec!["difference"], 0.0),
-        (
-            "difference",
-            "a none",
-            vec!["difference", "difference"],
-            1.0,
-        ),
+        ("difference", "a none", vec!["difference"], 1.0),
         ("union", "none", vec!["difference"], 0.0),
-        ("union", "none a", vec!["difference", "union"], 1.0),
+        ("union", "none a", vec!["difference"], 1.0),
     ] {
         let mut ops = vec![boolean(name, "u", of, &[])];
         ops.extend(none.clone());
@@ -749,7 +745,7 @@ fn hidden_and_absent_operands() {
     assert_eq!(calls.len(), 1);
     assert_eq!(with(&[HIDDEN]).0, drawn);
     let (whole, calls) = with(&[NO]);
-    assert_eq!((volume(&whole), calls[0].1.len()), (6.0 * 8.0, 1));
+    assert_eq!((volume(&whole), calls.len()), (6.0 * 8.0, 0));
 
     // No operand that is left, or a hidden boolean: no record, so no call.
     for ops in [
@@ -815,9 +811,10 @@ fn tetrahedron(n: usize) -> Mesh {
 fn a_kernel_failure_bakes_nothing() {
     let ops = [
         block("before", &[]),
-        boolean("union", "o", "i", &[]),
-        boolean("difference", "i", "a", &[]),
+        boolean("union", "o", "i b", &[]),
+        boolean("difference", "i", "a b", &[]),
         block("a", &[]),
+        block("b", &[]),
     ];
     let leaf = definition("leaf", &ops);
     let shared = use_op("s", "leaf", &leaf, &[r#""shared": true"#]);
@@ -848,15 +845,154 @@ fn a_kernel_failure_bakes_nothing() {
     }
 }
 
+/// The `union` of the records of an op that an `of` names has no `of`, so a rejection of it is at the
+/// op itself, also in a definition a non-shared `use` expands (provisional, Annex C item 132). One of
+/// the boolean around it is at that one's `of`.
+#[test]
+fn a_rejected_operand_union_is_at_its_op() {
+    let pair = definition("pair", &blocks(2));
+    let cut = |operand: String| {
+        [
+            boolean("difference", "d", "a g", &[]),
+            block("a", &[]),
+            operand,
+        ]
+    };
+    let grouped = cut(group("g", &blocks(2), &[]));
+    let used = cut(use_op("g", "pair", &pair, &[]));
+    let repeated = cut(revolves(2).replace(r#""id": "r""#, r#""id": "g""#));
+    let leaf = definition("leaf", &grouped);
+    let inside = [use_op("s", "leaf", &leaf, &[])];
+    for (ops, site) in [
+        (&grouped[..], ""),
+        (&used, ""),
+        (&repeated, ""),
+        (&inside, "s"),
+    ] {
+        let nested = [("pair", pair.as_str()), ("leaf", &leaf)];
+        let def = load(&definition("root", ops), &nested).expect("loads");
+        let eval = evaluate(&def).expect("evaluates");
+        let failure = |before: usize, failure| {
+            let results = vec![Ok(tetrahedron(4)); before];
+            let mut kernel = Scripted::new(results.into_iter().chain([Err(failure)]));
+            eval.bake(&mut kernel).expect_err("a failure")
+        };
+        let rejected = |path: String| BakeError::Rejected {
+            path,
+            reason: "no".into(),
+        };
+        let no = || KernelFailure::Rejected("no".into());
+        let path = |rest: &str| format!("{site}#/representations/0/ops/{rest}");
+        assert_eq!(failure(0, no()), rejected(path("2")));
+        assert_eq!(failure(1, no()), rejected(path("0/of")));
+        let pending = BakeError::Pending { path: path("2") };
+        assert_eq!(failure(0, KernelFailure::Pending), pending);
+    }
+}
+
+/// For a host that has no boolean kernel.
+struct Rejecting;
+
+impl Kernel for Rejecting {
+    fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        Err(KernelFailure::Rejected("no boolean kernel".into()))
+    }
+
+    fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        Err(KernelFailure::Rejected("no boolean kernel".into()))
+    }
+}
+
+/// A boolean with one operand left bakes without a kernel to what the operand gives when it is drawn
+/// in its place: the same baked child, digest and path included, when the solid has the boolean's
+/// material (provisional, Annex C item 132). The records differ, so the `sourceHash` does.
+#[test]
+fn one_operand_left_needs_no_kernel() {
+    let third = 1.0 / 3.0;
+    let place = at([third, 0.0, 2.0 * third]);
+    let solid = |members: &[&str]| sized("a", 2.0, &[&[place.as_str()], members].concat());
+    let hole = block("hole", &[NO]);
+    let around = at([0.0, third, 0.0]);
+    let bake = |ops: &[String]| {
+        let eval = evaluated(ops);
+        let bake = eval.bake(&mut Rejecting).expect("bakes");
+        (bake, eval.source_hash().to_string())
+    };
+    let drawn = [solid(&[MATERIAL])];
+    let moved = [group("g", &drawn, &[&around])];
+    for (ops, plain) in [
+        (
+            // The only hole is switched off. The operand's own frame places it, not the boolean's.
+            vec![
+                boolean("difference", "d", "a hole", &[MATERIAL, &at([9.0; 3])]),
+                solid(&[]),
+                hole.clone(),
+            ],
+            &drawn,
+        ),
+        (
+            vec![boolean("union", "u", "a", &[MATERIAL]), solid(&[])],
+            &drawn,
+        ),
+        (
+            vec![
+                boolean("union", "o", "hole i", &[MATERIAL]),
+                boolean("difference", "i", "u hole", &[]),
+                boolean("union", "u", "a", &[]),
+                solid(&[]),
+                hole.clone(),
+            ],
+            &drawn,
+        ),
+        (
+            vec![
+                boolean("difference", "d", "g hole", &[MATERIAL]),
+                group("g", &[solid(&[])], &[&around]),
+                hole.clone(),
+            ],
+            &moved,
+        ),
+    ] {
+        let [(baked, hash), (alone, plain_hash)] = [bake(&ops), bake(plain)];
+        assert_eq!(baked.children().len(), 1);
+        assert_eq!(baked.children(), alone.children(), "{ops:?}");
+        assert_ne!(hash, plain_hash);
+    }
+
+    // The part has the material of the boolean: without one the digest differs from the solid's.
+    let (bare, _) = bake(&[boolean("union", "u", "a", &[]), solid(&[MATERIAL])]);
+    let (alone, _) = bake(&drawn);
+    let child = |bake: &Bake| bake.children()["Body"].clone();
+    assert_eq!(child(&bare).mesh, child(&alone).mesh);
+    assert_ne!(child(&bare).output_digest, child(&alone).output_digest);
+
+    // An empty first operand is no hole: the `difference` stays empty whatever is left.
+    let (empty, _) = bake(&[
+        boolean("difference", "d", "hole a", &[]),
+        hole.clone(),
+        solid(&[]),
+    ]);
+    assert!(empty.children().is_empty());
+    // With two left the kernel decides.
+    let two = evaluated(&[
+        boolean("union", "u", "a b", &[]),
+        solid(&[]),
+        block("b", &[]),
+    ]);
+    let error = two.bake(&mut Rejecting).expect_err("a rejection");
+    assert!(matches!(error, BakeError::Rejected { .. }), "{error:?}");
+}
+
 /// What the kernel returns is untrusted, an inner result too: an index past its points and a point
 /// that is not finite are rejections, and a finite one that the scaling for rounding takes past
 /// the range is `nonFinite` where it is baked.
 #[test]
 fn a_kernel_mesh_is_checked() {
     let eval = evaluated(&[
-        boolean("union", "o", "i", &[]),
-        boolean("union", "i", "a", &[]),
+        boolean("union", "o", "i b", &[]),
+        boolean("union", "i", "a b", &[]),
         block("a", &[]),
+        block("b", &[]),
     ]);
     let with = |edit: &dyn Fn(&mut Mesh)| {
         let mut mesh = tetrahedron(4);
@@ -890,10 +1026,11 @@ fn a_kernel_mesh_is_checked() {
 }
 
 /// A placed operand point that is not finite is `nonFinite` at the operand, before the call. One
-/// that is finite goes to the kernel however far it is, since it is not rounded.
+/// that is finite goes to the kernel however far it is, since it is not rounded. The one operand left
+/// is rounded, and is `nonFinite` at its own op as when it is drawn.
 #[test]
 fn an_operand_point_past_the_range() {
-    let at_z = |z: f64| {
+    let at_z = |z: f64, other: &[&str]| {
         let side = |end: f64| {
             let ends = [metres(0.0), metres(end)].join(", ");
             format!(r#"{{"op": "list", "args": [{ends}]}}"#)
@@ -901,14 +1038,17 @@ fn an_operand_point_past_the_range() {
         let [unit, far] = [side(1.0), side(1e308)];
         let axes = format!(r#""x": {unit}, "y": {unit}, "z": {far}"#);
         evaluated(&[
-            boolean("union", "u", "a", &[]),
+            boolean("union", "u", "a b", &[]),
             op("block", "a", &[&axes, &at([0.0, 0.0, z])]),
+            block("b", other),
         ])
     };
-    let error = at_z(1e308).bake(&mut NoKernel).expect_err("not finite");
-    assert_eq!(error, evaluation("nonFinite", "#/representations/0/ops/1"));
+    for eval in [at_z(1e308, &[]), at_z(1e308, &[NO]), at_z(0.0, &[NO])] {
+        let error = eval.bake(&mut NoKernel).expect_err("not finite");
+        assert_eq!(error, evaluation("nonFinite", "#/representations/0/ops/1"));
+    }
     let mut kernel = Scripted::new([Ok(tetrahedron(4))]);
-    assert!(at_z(0.0).bake(&mut kernel).is_ok());
+    assert!(at_z(0.0, &[]).bake(&mut kernel).is_ok());
 }
 
 /// `n` revolves of 1,024 points each, as one operand: a `circleHollow` in full turns.
@@ -931,16 +1071,23 @@ fn revolves(n: usize) -> String {
 /// when they are made (provisional, Annex C item 133).
 #[test]
 fn operands_and_results_count() {
-    let union = |n: usize| evaluated(&[boolean("union", "u", "r", &[]), revolves(n)]);
+    let union = |n: usize| {
+        evaluated(&[
+            boolean("union", "u", "r b", &[]),
+            revolves(n),
+            block("b", &[]),
+        ])
+    };
     // The first is stopped before the kernel is called.
     let over = union(977);
     assert!(over.exceeds_output_vertices());
     assert_eq!(over.bake(&mut NoKernel), Err(BakeError::LimitOutput));
-    // 976 leave 576 points for the union the `repeat` stands for and the one that names it.
+    // 976 and the block leave 568 points for the union the `repeat` stands for and the one that
+    // names it.
     let eval = union(976);
     assert!(!eval.exceeds_output_vertices());
     let results = |inner, outer| Scripted::new([Ok(tetrahedron(inner)), Ok(tetrahedron(outer))]);
-    let bake = eval.bake(&mut results(500, 76)).expect("bakes");
+    let bake = eval.bake(&mut results(500, 68)).expect("bakes");
     let points = |bake: &Bake| {
         bake.children()
             .values()
@@ -950,8 +1097,8 @@ fn operands_and_results_count() {
             .points
             .len()
     };
-    assert_eq!(points(&bake), 76);
-    for (inner, outer) in [(500, 77), (577, 4)] {
+    assert_eq!(points(&bake), 68);
+    for (inner, outer) in [(500, 69), (569, 4)] {
         let error = eval.bake(&mut results(inner, outer));
         assert_eq!(error, Err(BakeError::LimitOutput), "{inner} {outer}");
     }
@@ -962,9 +1109,10 @@ fn operands_and_results_count() {
 #[test]
 fn the_triangles_of_results_count() {
     let eval = evaluated(&[
-        boolean("union", "o", "i", &[]),
-        boolean("union", "i", "a", &[]),
+        boolean("union", "o", "i b", &[]),
+        boolean("union", "i", "a b", &[]),
         block("a", &[]),
+        block("b", &[]),
     ]);
     let many = |n: usize| {
         let mut mesh = tetrahedron(4);
@@ -981,18 +1129,28 @@ fn the_triangles_of_results_count() {
     assert_eq!(eval.bake(&mut kernel), Err(BakeError::LimitOutput));
 }
 
-/// Operands and results count against the vertices of the file too, which stops there.
+/// Operands and results count against the vertices of the file too, which stops there. The one
+/// operand left is the result and counts once.
 #[test]
 fn the_file_counts_operands_and_results() {
-    let ops = [
-        boolean("union", "u", "a b", &[]),
-        block("a", &[]),
-        block("b", &[]),
-    ];
-    let document = Document::load(&definition("d", &ops)).expect("loads");
+    let union = |other: &[&str]| {
+        let ops = [
+            boolean("union", "u", "a b", &[]),
+            block("a", &[]),
+            block("b", other),
+        ];
+        Document::load(&definition("d", &ops)).expect("loads")
+    };
+    let [both, one] = [union(&[]), union(&[NO])];
     let values = common::object(r#"{"mat": {"ref": "steel"}}"#);
     let context = Context::default();
-    for (vertices, stopped) in [(24, false), (23, true), (15, true)] {
+    for (document, vertices, stopped, calls) in [
+        (&both, 24, false, 1),
+        (&both, 23, true, 1),
+        (&both, 15, true, 0),
+        (&one, 8, false, 0),
+        (&one, 7, true, 0),
+    ] {
         let mut run = FileRun::new(FileLimits {
             vertices,
             ..FileLimits::default()
@@ -1016,13 +1174,13 @@ fn the_file_counts_operands_and_results() {
         assert_eq!(results, [expected], "{vertices}");
         let limit = run.stopped().map(|stop| stop.limit);
         assert_eq!(limit, stopped.then_some(FileLimit::Vertices));
-        assert_eq!(kernel.calls.len(), usize::from(vertices > 15));
+        assert_eq!(kernel.calls.len(), calls, "{vertices}");
     }
 }
 
 /// A supplied mesh in a `union` never reaches the kernel, at any depth: it follows the result of the
 /// outermost boolean, in `of` order, placed and rounded once (provisional, Annex C item 134). A
-/// `union` of nothing else makes no call.
+/// `union` of nothing else, or of one solid beside it, makes no call.
 #[test]
 fn supplied_meshes_follow_the_result() {
     let place = |id: &str, x: f64| triangle(id, &[&at([x, 0.0, 0.0])]);
@@ -1036,7 +1194,7 @@ fn supplied_meshes_follow_the_result() {
         block("a", &[]),
     ]);
     let sizes: Vec<_> = calls.iter().map(|(name, m)| (*name, m.len())).collect();
-    assert_eq!(sizes, [("union", 1), ("union", 1), ("union", 2)]);
+    assert_eq!(sizes, [("union", 2)]);
     let mut own = mesh.points.iter().skip(8).map(|p| p[0]);
     assert_eq!(mesh.points.len(), 8 + 9);
     for x in [5.333333, 6.0, 7.0] {
@@ -1065,7 +1223,7 @@ fn a_slot_value_brings_a_mesh_into_a_difference() {
         r#"{MAT}, "s": {{"type": {{"slot": {{"class": "IfcBuildingElementProxy", "requires": {{}}}}}}, "optional": true}}"#
     );
     let slot = op("use", "o", &[r#""slot": "s""#]);
-    let first = [boolean("union", "k", "x", &[]), block("x", &[])];
+    let first = [boolean("union", "k", "x a", &[]), block("x", &[])];
     let direct = [boolean("difference", "d", "a o", &[]), slot.clone()];
     let nested = [
         boolean("difference", "e", "d", &[]),
@@ -1095,7 +1253,7 @@ fn a_slot_value_brings_a_mesh_into_a_difference() {
     let sharing = with_inputs(
         "sharing",
         &inputs,
-        &[first[0].clone(), first[1].clone(), shared],
+        &[first[0].clone(), first[1].clone(), shared, block("a", &[])],
     );
     let union = with(&in_union);
     let nested = with(&nested);
@@ -1104,7 +1262,7 @@ fn a_slot_value_brings_a_mesh_into_a_difference() {
         (&nested, Some("#/representations/0/ops/3/of"), 0),
         // The parent's kernel work comes before its child's.
         (&sharing, Some("c#/representations/0/ops/2/of"), 1),
-        (&union, None, 2),
+        (&union, None, 0),
     ] {
         let document = Document::load_with(root, &b).expect("loads");
         for (name, at) in [("basin", at), ("leaf", None)] {
@@ -1133,11 +1291,62 @@ fn a_slot_value_brings_a_mesh_into_a_difference() {
     }
 }
 
-/// 256 nested booleans bake on a 1 MB stack, one call each.
+/// A parent whose own meshes pass `limitOutput` fails before a `meshDifference` in its shared child,
+/// so the document API does not give that one, and `geometry_json` finds the limit.
+#[test]
+fn a_parent_over_the_limit_comes_before_its_child() {
+    let inputs = format!(
+        r#"{MAT}, "s": {{"type": {{"slot": {{"class": "IfcBuildingElementProxy", "requires": {{}}}}}}, "optional": true}}"#
+    );
+    let d = digest(TRIANGLE.as_bytes());
+    let mut b = bundle(&[&d], &[(&d, TRIANGLE)]);
+    let ops = [
+        boolean("difference", "d", "a o", &[]),
+        block("a", &[]),
+        op("use", "o", &[r#""slot": "s""#]),
+    ];
+    let cut = with_inputs("cut", &inputs, &ops);
+    let basin = definition("basin", &[triangle("m", &[])]);
+    let pins = [("cut", cut.clone()), ("basin", basin)];
+    b.definitions
+        .extend(pins.map(|(name, doc)| (format!("example.org/test/{name}@1.0.0"), doc)));
+    let values = r#""values": {"s": {"op": "ref", "args": ["s"]}}"#;
+    let shared = use_op("c", "cut", &cut, &[r#""shared": true"#, values]);
+    // One revolve has 1,024 points.
+    for (n, first) in [(976, "meshDifference"), (977, "limitOutput")] {
+        let root = with_inputs("root", &inputs, &[revolves(n), shared.clone()]);
+        let document = Document::load_with(&root, &b).expect("loads");
+        let given = |mat: &str| {
+            let slot = slot_value("basin", "");
+            common::object(&format!(r#"{{"mat": {mat}, "s": {slot}}}"#))
+        };
+        let node = given(r#"{"ref": "steel"}"#);
+        let eval = document.definition().evaluate_with(&node, &[], &b);
+        let error = eval.expect("evaluates").bake(&mut NoKernel);
+        let expected = match first {
+            "limitOutput" => BakeError::LimitOutput,
+            code => evaluation(code, "c#/representations/0/ops/0/of"),
+        };
+        assert_eq!(error, Err(expected));
+        let flex = document.flex_with(&given(r#""https://example.org/m""#), &[], &b);
+        let report = canon(&flex.geometry_json(1 << 20));
+        assert!(report.contains(first), "{first}: {report}");
+        assert_eq!(flex.diagnostics().is_empty(), first == "limitOutput");
+    }
+}
+
+/// 256 nested booleans bake on a 1 MB stack, one call each, or none when each has one operand.
 #[test]
 fn deep_booleans_bake() {
     on_a_small_stack(|| {
-        let (mesh, calls) = baked(&chain(256));
+        let bake = evaluated(&chain(256)).bake(&mut NoKernel).expect("bakes");
+        assert_eq!(volume(&bake.children()["Body"].mesh), 6.0);
+        let mut ops: Vec<String> = chain(256)
+            .iter()
+            .map(|op| op.replace("\"]", "\", \"b\"]"))
+            .collect();
+        ops.push(block("b", &[]));
+        let (mesh, calls) = baked(&ops);
         assert_eq!(calls.len(), 256);
         assert_eq!(volume(&mesh), 6.0);
     });

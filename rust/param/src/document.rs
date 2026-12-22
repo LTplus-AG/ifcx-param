@@ -203,6 +203,10 @@ impl Document {
     /// as `{"uri": "https://..."}`, and a material input left out takes its `default` URI (`spec/value-resolution.md`, V5), or is
     /// unset without one.
     ///
+    /// No geometry is baked. Of the errors of a bake only `meshDifference` is found here, unless the
+    /// meshes before it hold more points than `limitOutput` allows. Another error of the bake, such
+    /// as a kernel's, can come before it, and [`Evaluation::bake`] decides which is first.
+    ///
     /// A slot candidate resolves nowhere: [`Document::flex_with`] resolves it.
     pub fn flex(&self, values: &BTreeMap<String, Value>, representations: &[String]) -> Flex {
         self.flex_with(values, representations, &|_: &str, _: &str| None)

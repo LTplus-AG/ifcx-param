@@ -4,7 +4,7 @@
 
 //! Baking an evaluation by the mesh rules of `spec/ops.md` and writing its derived record.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -178,11 +178,16 @@ impl Evaluation {
     ///
     /// `kernel` is called once for each boolean record, an inner boolean before the one that holds
     /// it, with the operands that are not empty as [`Kernel`] describes them. It is not called for a
-    /// `difference` whose first operand is empty, nor for a `union` of nothing but empty operands and
-    /// supplied meshes. A supplied mesh in a `union`, at any depth, is not passed to it: its triangles
-    /// follow the result. What it returns is checked, counted against the output limits and, once,
-    /// rounded. Each record is meshed once and its mesh passed to one call, so the operands of all
-    /// the calls hold no more points than `limitOutput` allows.
+    /// `difference` whose first operand is empty, nor for another boolean with at most one operand
+    /// left: that operand is the result, as if drawn in the boolean's place (provisional, Annex C item 132). A supplied
+    /// mesh in a `union`, at any depth, is not passed to it: its triangles follow the result. What it
+    /// returns is checked, counted against the output limits and, once, rounded. Each record is meshed
+    /// once and its mesh passed to at most one call, so the operands of all the calls hold no more
+    /// points than `limitOutput` allows.
+    ///
+    /// The meshes alive at once can take about three times what the limit counts: the kernel's result,
+    /// the baked mesh it is copied to and, while that grows, its old buffer. The kernel's own memory
+    /// comes on top.
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
         self.bake_in(kernel, None)
     }
@@ -247,6 +252,7 @@ impl Evaluation {
         }
         let mut solids = Solids {
             supplied: &self.meshes,
+            composed: &self.composed,
             kernel: &mut *kernel,
             budget: &mut *budget,
         };
@@ -327,15 +333,35 @@ impl Evaluation {
         self.drawn().find_map(|record| holds_mesh(record).err())
     }
 
-    /// The field path of the first `meshDifference` of this instance or of a shared child, which
-    /// needs no kernel to find.
+    /// The field path of the `meshDifference` that [`Evaluation::bake`] gives when no kernel failure,
+    /// `nonFinite` or byte count comes before it: the first of this instance or of a shared child,
+    /// unless the meshes before it pass the vertices of `limitOutput`. It needs no kernel to find.
     pub(crate) fn mesh_difference(&self) -> Option<String> {
-        self.own_mesh_difference().or_else(|| {
-            self.child_order.iter().find_map(|site| {
-                let path = self.shared_children()[site].1.mesh_difference()?;
-                Some(super::eval::under(site, &path))
-            })
-        })
+        match self.resolved_a_mesh() {
+            true => self.up_to_mesh_difference(0).err().flatten(),
+            false => None,
+        }
+    }
+
+    fn resolved_a_mesh(&self) -> bool {
+        let mut children = self.shared_children().values();
+        !self.meshes.is_empty() || children.any(|(_, child)| child.resolved_a_mesh())
+    }
+
+    /// `total` and the points of this instance's meshes, or what stops the count: the path of a
+    /// `meshDifference`, or None past the limit.
+    fn up_to_mesh_difference(&self, total: usize) -> Result<usize, Option<String>> {
+        if let Some(path) = self.own_mesh_difference() {
+            return Err(Some(path));
+        }
+        let mut total = self.own_vertices(total).ok_or(None)?;
+        for site in &self.child_order {
+            let child = &self.shared_children()[site].1;
+            total = child
+                .up_to_mesh_difference(total)
+                .map_err(|path| path.map(|path| super::eval::under(site, &path)))?;
+        }
+        Ok(total)
     }
 
     /// Whether [`Evaluation::bake`] would make more points than `limitOutput` allows, placed
@@ -347,8 +373,16 @@ impl Evaluation {
         self.vertices(0).is_none()
     }
 
+    /// `total` and the points of this instance's meshes and its shared children's, or None past the
+    /// limit.
+    fn vertices(&self, total: usize) -> Option<usize> {
+        let total = self.own_vertices(total)?;
+        let mut children = self.shared_children().values();
+        children.try_fold(total, |total, (_, child)| child.vertices(total))
+    }
+
     /// `total` and the points of this instance's meshes, or None past the limit.
-    fn vertices(&self, mut total: usize) -> Option<usize> {
+    fn own_vertices(&self, mut total: usize) -> Option<usize> {
         for record in self.drawn().flat_map(nested) {
             total += match text(record.get_member("record")) {
                 "mesh" => self
@@ -365,8 +399,7 @@ impl Evaluation {
                 return None;
             }
         }
-        let mut children = self.shared_children().values();
-        children.try_fold(total, |total, (_, child)| child.vertices(total))
+        Some(total)
     }
 
     /// The documents this evaluation read, the derived record's `dependencies`
@@ -496,7 +529,7 @@ fn is_difference(boolean: &Value) -> bool {
     text(boolean.get_member("operation")) == "difference"
 }
 
-/// The field path of the `of` of the op a boolean record stands for.
+/// The field path of the `of` of the op that gave a boolean record.
 fn of(boolean: &Value) -> String {
     format!("{}/of", text(boolean.get_member("path")))
 }
@@ -506,13 +539,15 @@ fn of(boolean: &Value) -> String {
 struct Solids<'a, 'k, 'f> {
     /// The supplied meshes by digest.
     supplied: &'a BTreeMap<String, Arc<Mesh>>,
+    /// The paths of the ops whose union an `of` names, which have no `of` of their own.
+    composed: &'a BTreeSet<String>,
     kernel: &'a mut (dyn Kernel + 'k),
     budget: &'a mut Budget<'f>,
 }
 
 impl<'a> Solids<'a, '_, '_> {
     /// Appends one record's solid to `mesh`: the mesh `spec/ops.md` (Solids) fixes, a supplied mesh,
-    /// or the kernel's result of a boolean and then the supplied meshes in it.
+    /// or the result of a boolean and then the supplied meshes in it.
     fn add(&mut self, record: &Value, mesh: &mut Mesh) -> Result<(), BakeError> {
         let path = text(record.get_member("path"));
         match text(record.get_member("record")) {
@@ -522,9 +557,10 @@ impl<'a> Solids<'a, '_, '_> {
             }
             "boolean" => {
                 let mut apart = Vec::new();
-                let result = self.boolean(record, &mut apart)?;
+                let (result, from) = self.boolean(record, &mut apart)?;
                 if !result.triangles.is_empty() {
                     // It is in the object's frame, and its points are counted.
+                    let path = text(from.get_member("path"));
                     append(&result, &[], path, mesh, self.budget)?;
                 }
                 // Its memory is free before the supplied meshes grow `mesh`.
@@ -543,36 +579,42 @@ impl<'a> Solids<'a, '_, '_> {
             .ok_or_else(|| bug(record, "a mesh not placed"))
     }
 
-    /// The kernel's result of a boolean record, checked and counted. Every operand is meshed in `of`
-    /// order first, whatever becomes of the ones before it, and the empty ones are left out. The
-    /// record of a supplied mesh goes to `apart` instead, which keeps the kernel from it. This is
-    /// the one function that recurses, so the rest is out of its frame.
+    /// The result of a boolean record, not rounded but checked and counted, and the record that made
+    /// it: the boolean's own by a kernel call, or the one operand left, for which there is no call.
+    /// Every operand is meshed in `of` order first, whatever becomes of the ones before it, and the
+    /// empty ones are left out. The record of a supplied mesh goes to `apart` instead, which keeps
+    /// the kernel from it. This is the one function that recurses, so the rest is out of its frame.
     fn boolean<'r>(
         &mut self,
         record: &'r Value,
         apart: &mut Vec<&'r Value>,
-    ) -> Result<Mesh, BakeError> {
+    ) -> Result<(Mesh, &'r Value), BakeError> {
         let mut meshes = Vec::new();
+        let mut last = record;
         let mut first_empty = false;
         for (i, operand) in items(record.get_member("operands")).iter().enumerate() {
-            let mesh = match text(operand.get_member("record")) {
+            let (mesh, from) = match text(operand.get_member("record")) {
                 "boolean" => self.boolean(operand, apart)?,
                 "mesh" => {
                     apart.push(operand);
                     continue;
                 }
-                _ => self.operand(operand)?,
+                _ => (self.operand(operand)?, operand),
             };
             if !mesh.triangles.is_empty() {
                 meshes.push(mesh);
+                last = from;
             } else if i == 0 {
                 first_empty = true;
             }
         }
         if meshes.is_empty() || first_empty && is_difference(record) {
-            return Ok(Mesh::default());
+            return Ok((Mesh::default(), record));
         }
-        self.call(record, &meshes)
+        if meshes.len() == 1 {
+            return Ok((meshes.remove(0), last));
+        }
+        Ok((self.call(record, &meshes)?, record))
     }
 
     /// The mesh of an operand that is a `block`, `extrude` or `revolve`, in the object's frame, its
@@ -592,7 +634,7 @@ impl<'a> Solids<'a, '_, '_> {
         Ok(mesh)
     }
 
-    /// The kernel call of a boolean record on `meshes`, at least one, none of them empty.
+    /// The kernel call of a boolean record on `meshes`, at least two, none of them empty.
     #[inline(never)]
     fn call(&mut self, record: &Value, meshes: &[Mesh]) -> Result<Mesh, BakeError> {
         let result = match meshes {
@@ -602,7 +644,10 @@ impl<'a> Solids<'a, '_, '_> {
         let path = text(record.get_member("path"));
         let mesh = result.and_then(checked).map_err(|e| match e {
             KernelFailure::Rejected(reason) => BakeError::Rejected {
-                path: of(record),
+                path: match self.composed.contains(path) {
+                    true => path.into(),
+                    false => of(record),
+                },
                 reason,
             },
             KernelFailure::Pending => BakeError::Pending { path: path.into() },

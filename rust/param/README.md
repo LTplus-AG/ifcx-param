@@ -84,7 +84,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   memory. A supplied mesh is placed and rounded the same way. A `difference` or `union` loads and
   evaluates to its record, which holds the records of its operands; baking it
   calls the host's `kernel::Kernel` once for each boolean, with the operands placed and unrounded, and
-  checks and rounds what it returns. A rejection is `BakeError::Rejected` (`kernelBoolean`) and a spent
+  checks and rounds what it returns. A boolean with one operand left, such as a `difference` whose only
+  cutter is switched off, is that operand and needs no kernel. A rejection is `BakeError::Rejected` (`kernelBoolean`) and a spent
   work budget `BakeError::Pending`. A supplied mesh in a `union` never reaches the kernel, and one that a
   slot value brings into a `difference` is `meshDifference`. An operand that is a
   `group`, `switch`, `repeat` or non-shared `use` enters as the `union` of its records, or as the

@@ -72,8 +72,8 @@ boolean's. Ruled 2026-12-21 (maintainer): the evaluator makes those meshes itsel
 `extrude` and `revolve` bake the crate's own mesh rules, and a kernel serves booleans only. Before
 0.5.0 a kernel also returned the meshes of these three ops, and bake rejected any that differed from
 the rules. Bake passes the operands
-placed and unrounded and rounds the result once (provisional,
-[Annex C](../spec-sketch.md#annex-c-open-items) item 132). A boolean the kernel rejects is an evaluation
+placed and unrounded and rounds the result once, and a boolean with one operand left is that operand,
+without a kernel call (both provisional, [Annex C](../spec-sketch.md#annex-c-open-items) item 132). A boolean the kernel rejects is an evaluation
 error; a boolean cancelled by a work budget leaves the instance pending
 ([0017](0017-resource-limits.md)). Which boolean outcomes count as rejection is in
 [0004](0004-numeric-determinism.md#decision-outcome). For ifc-lite, the per-op mapping onto the

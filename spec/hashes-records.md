@@ -169,6 +169,11 @@ the marker and the check fails at that use. What a layer that removes an attribu
 `sha256-` prefix, so equal content gives one node. UUIDv5 and the identity namespace are those of
 [Generated identity](transforms-identity.md#generated-identity).
 
+Where a kernel call made a part of a baked mesh ([Geometry calls](ops.md#geometry-calls)), its
+`outputDigest` and node path depend on that kernel: another kernel, or another version of it, can give
+another digest for the same `sourceHash`. The derived record does not say which kernel ran.
+`evaluator` names the evaluator only.
+
 **Embedded documents.** An embedded canonical definition or data package is a child of the project
 named `definition:<hex>`, the 64 hex digits of its document digest without the prefix, at the path
 UUIDv5(identity namespace, `"definition/" + document digest`), the digest with its prefix. An
@@ -386,7 +391,7 @@ the numbers are strings in JavaScript's `String(number)` form, the shortest that
 ([Types and numerics](types-numerics.md#elementary-functions)) bit for bit, so the elbow records
 are exact under the pinned functions as well. The elbow's port `p2`, which reads `sin` and `cos`, is
 in the derived record, not in a record set. No mesh is a vector in these files. Meshes of
-representations without a boolean are conformance values ([O4](ops.md#decisions), Annex C item 96);
+representations without a kernel call are conformance values ([O4](ops.md#decisions), Annex C items 96 and 132);
 their vectors are in [meshes.json](vectors/meshes.json). The basin `Body` mesh in the carrier predates the mesh rules
 ([Status of the meshes](ops.md#status-of-the-meshes)); its `outputDigest` in `hashes.json` is a byte
 vector of the stored node, not a claim about the mesh.

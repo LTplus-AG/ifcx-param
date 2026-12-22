@@ -41,7 +41,8 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `definition`: `emit: false` on a shared `use` hides its child, which is still evaluated.
   `dependencies.meshes` of the parent lists the supplied meshes that child resolves.
 - `definition`: `Evaluation::bake` and `FileRun::evaluate` bake a `difference` or `union` through the
-  `Kernel`, one call for each, with the operands placed and unrounded, and round the result once. A
+  `Kernel`, one call for each, with the operands placed and unrounded, and round the result once. One
+  with a single operand left is that operand, without a call. A
   mesh the kernel returns with an index past its points or a point that is not finite is
   `kernelBoolean`. A supplied mesh in a `union` is appended to the result. One that a slot value brings
   into a `difference` is `meshDifference`, which `Document::flex` and `Document::run_case` report too.

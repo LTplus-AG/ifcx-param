@@ -133,7 +133,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 - `param_preview` bounds are those of the exact solids, in mm; `upperBound` marks them where a
   `difference` removes material. No kernel runs: a `difference` or `union` gives its record, and
   whether a kernel rejects it (`kernelBoolean`), runs out of its work budget or finds it empty shows
-  only in a bake. A flex case that expects `kernelBoolean` therefore fails in `param_cases`. A supplied
+  only in a bake. A bake calls no kernel for a boolean with one operand left. A flex case that expects `kernelBoolean` therefore fails in `param_cases`. A supplied
   mesh that a slot value brings into a `difference` needs no kernel to find and gives `meshDifference`.
   An instance whose meshes would hold more than 1,000,000 points, placed supplied meshes and
   the operands of booleans included, gives `limitOutput`. The limit's bytes are not counted, since no mesh is built.

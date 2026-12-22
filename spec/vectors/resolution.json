@@ -3989,6 +3989,46 @@
           ]
         }
       ]
+    },
+    "example.org/test/counter-room@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/counter-room",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "bowl": {
+          "type": {
+            "slot": {
+              "class": "IfcSanitaryTerminal",
+              "requires": {}
+            }
+          },
+          "default": {
+            "definition": "example.org/test/tray@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "merged",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/counter-host@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "bowl": "= bowl"
+              }
+            }
+          ]
+        }
+      ]
     }
   },
   "pins": [
@@ -4292,6 +4332,7 @@
     {"id":"promoted-integer-bound","section":"types-numerics.md#promotion-and-unification","note":"a derived dimensionless value takes the integer 2^53 - 1 as a binary64, so d + 1 is 2^53 and no integerOverflow","definition":"example.org/test/promoted@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"n":9007199254740991},"checks":{"next":"pass"}}},
     {"id":"slot-solid-in-difference","section":"../docs/spec-sketch.md#supplied-meshes","note":"a slot value may bring a solid into an operand of a difference","definition":"example.org/test/counter@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"bowl":{"definition":"example.org/test/tray","values":{}}},"uses":{"basin":{}}}},
     {"id":"slot-mesh-in-difference","section":"../docs/spec-sketch.md#supplied-meshes","note":"a supplied mesh that only a slot value brings into an operand of a difference, here through a union, is the step 7 error at the of of the difference","definition":"example.org/test/counter@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"#/representations/0/ops/0/of"}}},
-    {"id":"slot-mesh-in-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in a generated child, at its use site","definition":"example.org/test/counter-host@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"counter#/representations/0/ops/0/of"}}}
+    {"id":"slot-mesh-in-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in a generated child, at its use site","definition":"example.org/test/counter-host@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"counter#/representations/0/ops/0/of"}}},
+    {"id":"slot-mesh-in-merged-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in the generated child of a definition that a non-shared use expands: the parent bakes that child too","definition":"example.org/test/counter-room@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"merged/counter#/representations/0/ops/0/of"}}}
   ]
 }
