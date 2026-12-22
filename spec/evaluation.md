@@ -65,8 +65,10 @@ in parallel. Three rules fix what it observes:
 1. **Step 4, resolution.** The validation errors of [Value resolution](value-resolution.md#stored-values),
    all of them; with any, the instance is not evaluable and nothing below runs. Then the value
    tests of the occurrence's own keys, in input id order. Then `slotCycle`, then the per-instance
-   charges in this order: `limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth`
-   ([registry](error-codes.md#resource-limits)).
+   charges in this order: `limitUseDepth`, `limitUseCount`, `limitSlotBytes`, `limitCost`,
+   `limitBooleanDepth` ([registry](error-codes.md#resource-limits)). An instance whose slot values give
+   more [nodes](limits.md#nodes-in-step-4) than `limitUseCount`, or nodes that hold more than
+   `limitNodeOps`, fails with that code before all of these (provisional, Annex C item 141).
 2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
    fails when its expression is false or raises an error; an error gives it severity `error`. The
    first check in id order that fails with severity `error` is the failure; a `limitLookup` or
@@ -215,6 +217,11 @@ one. A per-instance charge or `slotCycle` of a slot value carries `node` and `at
 key that selects the candidate, where one slot key does. For a charge, that is the one slot key of
 the instance such that, with that slot's uses counted as at load, a charge with that code would
 pass. A later charge may still fail then, and names its own key where exactly one qualifies for it.
+A charge names no key when the instance gives more than 64 slot values, which bounds the work of
+finding the key. Each slot value of a slot key counts, and each slot value nested in the
+`values` of one, at any depth; a `default` does not. The diagnostic then carries `kind` and `code`
+alone, as where no key or several qualify (provisional, Annex C item 141). `slotCycle` keeps its key,
+which the cycle itself gives.
 
 ### Load report
 
@@ -223,8 +230,8 @@ A loader finds every load error of a document ([E2](#decisions)) and reports at 
 
 * **Order.** Errors are sorted by field path, by the UTF-16 code units of the pointer as reported,
   as ids and keys are ordered, so `/representations/10` comes before `/representations/2`. Errors at
-  one path are sorted by code: `limitUseDepth`, `limitUseCount`, `limitCost` and
-  `limitBooleanDepth` first, in that order, then the other codes by their code units. Two errors with one whole path and one code are
+  one path are sorted by code: `limitUseDepth`, `limitUseCount`, `limitSlotBytes`,
+  `limitCost` and `limitBooleanDepth` first, in that order, then the other codes by their code units. Two errors with one whole path and one code are
   one error; members whose paths differ only past the cut are reported alike and each counts.
 * **Total.** A report that leaves errors out says how many the load found. Up to 1,000 errors the
   list itself gives the number. A loader need not remember the errors it leaves out, so one it finds

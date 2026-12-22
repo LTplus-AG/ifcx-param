@@ -214,7 +214,8 @@ candidate reads and the slot value sets is keyed by its nested path, as `frame.b
 the use site that expands the candidate (ruled 2026-12-11). The path
 of a candidate's slot that the slot value does not set is open
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 120). Members are sorted by code units, as every preimage object
-is ([Preimages](#preimages)). `slots` is absent when the representation reads no slot through `slot`,
+is ([Preimages](#preimages)). `limitSlotBytes` bounds the bytes of `slots` over
+the keys of an instance ([SlotBytes(d)](limits.md#the-static-recurrence); provisional, Annex C item 141). `slots` is absent when the representation reads no slot through `slot`,
 so the bytes of a key without one are unchanged. The key then changes with the slot, and two
 versions of one candidate that evaluate differently get different keys ([H6](#decisions)).
 Repinning a nested slot from `bracket@1` to `bracket@2` changes `slots` even when the slot sits in

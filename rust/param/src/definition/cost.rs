@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use super::body_key::Slots;
 use super::{LoadError, Op, OpKind, Solid, Target};
 use crate::expr::{Lit, Node, NodeKind};
 
@@ -32,14 +33,36 @@ pub(super) fn nodes(node: &Node) -> u64 {
     }
 }
 
-/// Uses(d), Cost(d) and Booleans(d) of one definition; Depth(d) is read off its pins
-/// ([`super::nest`]).
+/// Uses(d), Cost(d), Slots(d, R), Placed(d) and Booleans(d) of one definition; Depth(d) is read off
+/// its pins ([`super::nest`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Bounds {
     pub(super) uses: u64,
     pub(super) cost: u64,
+    /// Slots(d, R) for each identifier R, from [`super::body_key::paths`]; [`bounds`] leaves it at 0.
+    pub(super) slots: Slots,
+    /// Placed(d): the bytes of the slots by path in the body keys of the shared children it places,
+    /// at any depth.
+    pub(super) placed: u64,
     /// Set where a definition loads, from [`super::boolean::depth`]; [`bounds`] leaves it at 0.
     pub(super) booleans: u32,
+}
+
+impl Bounds {
+    /// SlotBytes(d), which `limitSlotBytes` bounds: the greatest over the identifiers, and Placed(d).
+    pub(super) fn slot_bytes(&self) -> u64 {
+        let own = self.slots.iter().map(|s| s.bytes).max();
+        own.unwrap_or(0).saturating_add(self.placed)
+    }
+}
+
+/// The slots of the ops that `op` holds: a group's, those of every case, a repeat's body.
+pub(super) fn held(op: &Op) -> Box<dyn Iterator<Item = &usize> + '_> {
+    match &op.kind {
+        OpKind::Group(ops) | OpKind::Repeat { body: ops, .. } => Box::new(ops.iter()),
+        OpKind::Switch { cases, .. } => Box::new(cases.values().flatten()),
+        _ => Box::new(std::iter::empty()),
+    }
 }
 
 /// A use that failed to load: an empty slot that still adds one use and the bounds of its
@@ -62,28 +85,27 @@ pub(super) fn counted(graph: &[Option<Op>], entries: &[usize]) -> Vec<bool> {
         let Some(op) = op.as_ref().filter(|_| counted[slot]) else {
             continue;
         };
-        let held: &mut dyn Iterator<Item = &usize> = match &op.kind {
-            OpKind::Group(ops) => &mut ops.iter(),
-            OpKind::Switch { cases, .. } => &mut cases.values().flatten(),
-            OpKind::Repeat { max, body, .. } if *max > 0 => &mut body.iter(),
-            _ => continue,
-        };
-        for &child in held {
+        if matches!(op.kind, OpKind::Repeat { max: 0, .. }) {
+            continue;
+        }
+        for &child in held(op) {
             counted[child] = true;
         }
     }
     counted
 }
 
-/// What Uses(d) and Cost(d) count, kept so that step 4 can count them again with the slot
-/// candidates in effect: each graph slot's own weight, the weight of every expression, and the
-/// slots of the envelopes and of the entries' ops.
+/// What the recurrence counts, kept so that step 4 can count it again with the slot candidates in
+/// effect: each graph slot's own weight, the weight of every expression, the slots of the
+/// envelopes and of the entries' ops, and the representation of each slot
+/// ([`super::body_key::reps`]).
 #[derive(Debug, Clone, Default)]
 pub(super) struct Recurrence {
     pub(super) own: BTreeMap<usize, u64>,
     pub(super) weight: u64,
     pub(super) envelopes: Vec<usize>,
     pub(super) entries: Vec<usize>,
+    pub(super) reps: Vec<Option<usize>>,
 }
 
 /// A slot of an op graph: an op, or while loading, an op or the gap an error left.
@@ -110,6 +132,8 @@ pub(super) fn at_load(target: &Target) -> Bounds {
         Target::Ref(d) => Bounds {
             uses: d.uses.saturating_add(1),
             cost: d.cost,
+            slots: d.slots,
+            placed: d.placed,
             booleans: d.boolean_depth,
         },
         // Counted as its own nodes until step 4 knows its candidate (`spec/limits.md`).
@@ -122,7 +146,8 @@ pub(super) fn at_load(target: &Target) -> Bounds {
 /// ops, and what the `use` in each slot reaches. A slot an error left empty weighs one op and
 /// none of its nodes, which may be a key a `max` of 0 never charges, and reaches no use, so
 /// each bound is a lower bound that can be reported next to that error; an empty slot in `past`
-/// adds its bounds. Saturates rather than overflow.
+/// adds its bounds. A shared `use` places a child with body keys of its own. Saturates rather than
+/// overflow.
 pub(super) fn bounds(
     graph: &[impl GraphSlot],
     own: &BTreeMap<usize, u64>,
@@ -133,6 +158,7 @@ pub(super) fn bounds(
 ) -> Bounds {
     let mut cost = vec![0u64; graph.len()];
     let mut uses = vec![0u64; graph.len()];
+    let mut placed = vec![0u64; graph.len()];
     let sum = |of: &[u64], ops: &[usize]| ops.iter().fold(0u64, |s, &i| s.saturating_add(of[i]));
     let most = |of: &[u64], cases: &BTreeMap<String, Vec<usize>>| {
         cases.values().map(|c| sum(of, c)).max().unwrap_or(0)
@@ -140,33 +166,47 @@ pub(super) fn bounds(
     // An op's children sit in later slots than the op, so one pass from the end sees them first.
     for (slot, op) in graph.iter().enumerate().rev() {
         let n = own.get(&slot).copied().unwrap_or_default();
-        let (n, inner, reached) = match op.op().map(|op| &op.kind) {
-            None => past.get(&slot).map_or((0, 0, 0), |p| {
-                (0, p.bounds.cost, p.bounds.uses.saturating_add(1))
+        let (n, inner, reached, below) = match op.op().map(|op| &op.kind) {
+            None => past.get(&slot).map_or((0, 0, 0, 0), |p| {
+                let b = &p.bounds;
+                (0, b.cost, b.uses.saturating_add(1), b.placed)
             }),
             // An `extrude` or `revolve` adds its profile op's weight.
             Some(OpKind::Solid {
                 solid: Solid::Extrude { .. } | Solid::Revolve { .. },
                 ..
-            }) => (n, WEIGHT, 0),
-            Some(OpKind::Solid { .. }) => (n, 0, 0),
-            Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops)),
-            Some(OpKind::Switch { cases, .. }) => (n, most(&cost, cases), most(&uses, cases)),
-            // The key is counted once per iteration, apart from the op's own nodes.
-            Some(OpKind::Repeat { max, key, body, .. }) => {
-                let max = *max as u64;
-                let key = key.as_ref().map_or(0, nodes);
-                let each = key.saturating_add(sum(&cost, body));
-                let reached = max.saturating_mul(sum(&uses, body));
-                (n.saturating_sub(key), max.saturating_mul(each), reached)
+            }) => (n, WEIGHT, 0, 0),
+            Some(OpKind::Solid { .. }) => (n, 0, 0, 0),
+            Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops), sum(&placed, ops)),
+            Some(OpKind::Switch { cases, .. }) => {
+                let [cost, uses, placed] = [&cost, &uses, &placed].map(|of| most(of, cases));
+                (n, cost, uses, placed)
             }
-            Some(OpKind::Use { target, .. }) => {
+            // The key is counted once per iteration, apart from the op's own nodes.
+            Some(OpKind::Repeat {
+                max,
+                key_nodes,
+                body,
+                ..
+            }) => {
+                let (max, key) = (*max as u64, *key_nodes);
+                let each = key.saturating_add(sum(&cost, body));
+                let [reached, below] = [&uses, &placed].map(|of| max.saturating_mul(sum(of, body)));
+                let n = n.saturating_sub(key);
+                (n, max.saturating_mul(each), reached, below)
+            }
+            Some(OpKind::Use { target, shared, .. }) => {
                 let b = reach(slot, target);
-                (n, b.cost, b.uses)
+                let below = match shared {
+                    true => b.slot_bytes(),
+                    false => b.placed,
+                };
+                (n, b.cost, b.uses, below)
             }
         };
         cost[slot] = WEIGHT.saturating_add(n).saturating_add(inner);
         uses[slot] = reached;
+        placed[slot] = below;
     }
     // The nodes outside the ops (derived values, checks, entries' `when`, ...) count once.
     let outside = weight - own.values().sum::<u64>();
@@ -175,6 +215,8 @@ pub(super) fn bounds(
         cost: sum(&cost, envelopes)
             .saturating_add(sum(&cost, entries))
             .saturating_add(outside),
+        slots: Slots::default(),
+        placed: sum(&placed, entries),
         booleans: 0,
     }
 }

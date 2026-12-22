@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::cost::Bounds;
+use super::slot::Facts;
 use super::{normalise_source, Definition, LoadError, Member, Meshes};
 use crate::jcs::{parse_document, Value};
 
@@ -56,6 +57,12 @@ pub(super) const MAX_USE_DEPTH: u32 = 8;
 /// `limitUseCount`: the use occurrences a definition's expansion can reach.
 pub(super) const MAX_USE_COUNT: u64 = 4096;
 
+/// `limitNodeOps`: what the walks of step 4 go over on the nodes of an instance.
+pub(super) const MAX_NODE_OPS: u64 = 1_000_000;
+
+/// `limitSlotBytes`: the bytes of the slots by path that the body keys of an instance can hold.
+pub(super) const MAX_SLOT_BYTES: u64 = 16_777_216;
+
 /// What a pin resolved to.
 #[derive(Debug, Clone)]
 pub(super) enum Nested {
@@ -85,9 +92,9 @@ pub(super) struct Prepared {
     pub(super) packages: BTreeMap<String, Result<Arc<Value>, LoadError>>,
     pub(super) uses: BTreeMap<Pin, Nested>,
     pub(super) depth: u32,
-    /// The candidate document each slot `default` pins, parsed and not loaded, or None when it
-    /// does not resolve to the definition pinned. The load checks of a slot default read it.
-    pub(super) candidates: BTreeMap<Pin, Option<Arc<Value>>>,
+    /// The facts of the candidate document each slot `default` pins, read without loading it, or None
+    /// when it does not resolve to the definition pinned. The load checks of a slot default read them.
+    pub(super) candidates: BTreeMap<Pin, Option<Arc<Facts>>>,
     /// The resolver's supplied meshes.
     pub(super) meshes: Meshes,
 }
@@ -100,8 +107,14 @@ pub(crate) struct Nest<'r> {
     depths: BTreeMap<Pin, u32>,
     /// The root's `<id>@<version>`, once its load prepares.
     root: Option<String>,
-    /// Each slot default's candidate read so far.
-    candidates: BTreeMap<Pin, Option<Arc<Value>>>,
+    /// The facts of each slot default's candidate read so far.
+    candidates: BTreeMap<Pin, Option<Arc<Facts>>>,
+    /// The pins each definition loaded names.
+    refs: BTreeMap<Pin, Vec<Pin>>,
+    /// A digest read under each `<id>@<version>`.
+    digests: BTreeMap<String, String>,
+    /// Whether one `<id>@<version>` was read under two digests.
+    twins: bool,
     meshes: Meshes,
 }
 
@@ -113,6 +126,9 @@ impl<'r> Nest<'r> {
             depths: BTreeMap::new(),
             root: None,
             candidates: BTreeMap::new(),
+            refs: BTreeMap::new(),
+            digests: BTreeMap::new(),
+            twins: false,
             meshes: resolver.meshes().cloned().unwrap_or_default(),
         }
     }
@@ -136,8 +152,8 @@ impl<'r> Nest<'r> {
         let candidates = default_pins(doc)
             .into_iter()
             .map(|pin| {
-                let doc = self.candidate(&pin);
-                (pin, doc)
+                let facts = self.candidate(&pin);
+                (pin, facts)
             })
             .collect();
         let mut packages = BTreeMap::new();
@@ -252,6 +268,7 @@ impl<'r> Nest<'r> {
                         let depth = self.depth(&refs);
                         self.depths.insert(pin.clone(), depth);
                         let nested = self.load(doc);
+                        self.refs.insert(pin.clone(), refs);
                         self.loaded.insert(pin, nested);
                     }
                 }
@@ -270,7 +287,11 @@ impl<'r> Nest<'r> {
                     Nested::Failed(BTreeSet::from([code]), Bounds::default())
                 }
                 Ok(doc) => match pin_of(&doc) {
-                    Some(found) if found == pin.0 => return Some(doc),
+                    Some(found) if found == pin.0 => {
+                        let digest = self.digests.entry(found).or_insert_with(|| pin.1.clone());
+                        self.twins |= *digest != pin.1;
+                        return Some(doc);
+                    }
                     found => Nested::PinMismatch(found.unwrap_or_default()),
                 },
             },
@@ -279,22 +300,23 @@ impl<'r> Nest<'r> {
         None
     }
 
-    /// The candidate document `pin` resolves to, parsed and in NFC as it would load, when it is
-    /// the definition pinned. Read once per root load. A candidate is not loaded here, so a
-    /// cycle through a slot default never recurses; step 4 finds it (`slotCycle`).
-    fn candidate(&mut self, pin: &Pin) -> Option<Arc<Value>> {
-        if let Some(doc) = self.candidates.get(pin) {
-            return doc.clone();
+    /// The facts of the candidate document `pin` resolves to, parsed and in NFC as it would load,
+    /// when it is the definition pinned. Read once per root load.
+    /// A candidate is not loaded here, so a cycle through a slot default never recurses; step 4
+    /// finds it (`slotCycle`).
+    fn candidate(&mut self, pin: &Pin) -> Option<Arc<Facts>> {
+        if let Some(facts) = self.candidates.get(pin) {
+            return facts.clone();
         }
-        let doc = (!self.resolver.exhausted())
+        let facts = (!self.resolver.exhausted())
             .then(|| self.resolver.resolve(&pin.0, &pin.1))
             .flatten()
             .and_then(|text| parse_document(&text).ok())
             .map(source_normalised)
             .filter(|doc| pin_of(doc).as_deref() == Some(&*pin.0))
-            .map(Arc::new);
-        self.candidates.insert(pin.clone(), doc.clone());
-        doc
+            .map(|doc| Arc::new(Facts::of_document(&doc)));
+        self.candidates.insert(pin.clone(), facts.clone());
+        facts
     }
 
     /// Loads a nested document in either form, as [`crate::document::Document::load`] does,
@@ -303,7 +325,7 @@ impl<'r> Nest<'r> {
         match Definition::load_any(doc, self) {
             Ok((def, ..)) => Nested::Loaded(Arc::new(def)),
             Err(f) if matches!(f.errors[0], LoadError::Pending { .. }) => Nested::Pending,
-            Err(f) => Nested::Failed(f.errors.codes().clone(), f.bounds),
+            Err(f) => Nested::Failed(f.errors.codes().clone(), *f.bounds),
         }
     }
 }
@@ -321,40 +343,97 @@ pub(super) enum NotLoaded {
     Pending,
 }
 
-/// The slot candidate `pin` names, resolved and loaded on its own, in either form, with the pins
-/// it names resolved through `resolver` and the supplied meshes `meshes`, the root's, so one
-/// instance sees one pin list; or why it does not load.
-pub(super) fn load_candidate(
-    resolver: &dyn Resolve,
-    meshes: &Meshes,
-    pin: &Pin,
-) -> Result<Arc<Definition>, NotLoaded> {
-    let mut nest = Nest::new(resolver);
-    nest.meshes = meshes.clone();
-    let Some(doc) = nest.read(pin) else {
-        return Err(NotLoaded::Code(match nest.loaded.get(pin) {
-            Some(Nested::PinMismatch(_)) => "pinMismatch",
-            Some(Nested::Failed(codes, _)) => codes.first().copied().unwrap_or("load"),
-            _ => "unresolved",
-        }));
-    };
-    let errors = match Definition::load_any(doc, &mut nest) {
-        Ok((def, ..)) => return Ok(Arc::new(def)),
-        Err(f) => f.errors,
-    };
-    // A load error makes it not evaluable, whatever else it uses.
-    let first = errors
-        .iter()
-        .find(|e| matches!(e, LoadError::Invalid { .. }))
-        .or(errors.first());
-    Err(match first {
-        Some(LoadError::Unsupported { path, what }) => NotLoaded::Unsupported {
-            path: path.clone(),
-            what: what.clone(),
-        },
-        Some(LoadError::Pending { .. }) => NotLoaded::Pending,
-        e => NotLoaded::Code(e.map_or("load", LoadError::registry_code)),
-    })
+/// The slot candidates of one instance. One [`Nest`] loads them all, so each definition loads once.
+pub(super) struct Candidates<'r> {
+    nest: Nest<'r>,
+}
+
+impl<'r> Candidates<'r> {
+    /// Candidates resolved through `resolver`, with the supplied meshes `meshes`, the root's, so
+    /// one instance sees one pin list.
+    pub(super) fn new(resolver: &'r dyn Resolve, meshes: &Meshes) -> Self {
+        let mut nest = Nest::new(resolver);
+        nest.meshes = meshes.clone();
+        Self { nest }
+    }
+
+    /// The candidate `pin` names, resolved and loaded as a document on its own is, in either form;
+    /// or why it does not load, which ends the evaluation. So every definition kept from the
+    /// candidates before it loaded, and so did all it reaches. Whether a definition is on a cycle
+    /// can still depend on the candidate that reaches it, but only where one `<id>@<version>` has
+    /// two digests: then a candidate that fails or reaches a cycle loads again with nothing kept.
+    pub(super) fn load(&mut self, pin: &Pin) -> Result<Arc<Definition>, NotLoaded> {
+        if let Some(Nested::Loaded(def)) = self.nest.loaded.get(pin) {
+            if !self.nest.twins {
+                return Ok(Arc::clone(def));
+            }
+        }
+        let loaded = self.nest.load_root(pin);
+        if self.nest.twins && (loaded.is_err() || self.nest.reaches_cycle(pin)) {
+            let mut alone = Self::new(self.nest.resolver, &self.nest.meshes);
+            return alone.nest.load_root(pin);
+        }
+        loaded
+    }
+}
+
+impl Nest<'_> {
+    /// The definition `pin` names, loaded as the root, or as it loaded before.
+    fn load_root(&mut self, pin: &Pin) -> Result<Arc<Definition>, NotLoaded> {
+        if let Some(Nested::Loaded(def)) = self.loaded.get(pin) {
+            return Ok(Arc::clone(def));
+        }
+        let Some(doc) = self.read(pin) else {
+            return Err(NotLoaded::Code(match self.loaded.get(pin) {
+                Some(Nested::PinMismatch(_)) => "pinMismatch",
+                Some(Nested::Failed(codes, _)) => codes.first().copied().unwrap_or("load"),
+                _ => "unresolved",
+            }));
+        };
+        self.root = Some(pin.0.clone());
+        let refs = ref_pins(&doc);
+        let errors = match Definition::load_any(doc, self) {
+            Ok((def, ..)) => {
+                let def = Arc::new(def);
+                self.depths.insert(pin.clone(), self.depth(&refs));
+                self.refs.insert(pin.clone(), refs);
+                self.loaded
+                    .insert(pin.clone(), Nested::Loaded(Arc::clone(&def)));
+                return Ok(def);
+            }
+            Err(f) => f.errors,
+        };
+        // A load error makes it not evaluable, whatever else it uses.
+        let first = errors
+            .iter()
+            .find(|e| matches!(e, LoadError::Invalid { .. }))
+            .or(errors.first());
+        Err(match first {
+            Some(LoadError::Unsupported { path, what }) => NotLoaded::Unsupported {
+                path: path.clone(),
+                what: what.clone(),
+            },
+            Some(LoadError::Pending { .. }) => NotLoaded::Pending,
+            e => NotLoaded::Code(e.map_or("load", LoadError::registry_code)),
+        })
+    }
+
+    /// Whether `pin`, loaded, reaches a cycle over `<id>@<version>`, whatever the digests.
+    fn reaches_cycle(&self, pin: &Pin) -> bool {
+        let mut ids: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        let mut seen = BTreeSet::from([pin]);
+        let mut todo = vec![pin];
+        while let Some(pin) = todo.pop() {
+            let to = ids.entry(&pin.0).or_default();
+            for child in self.refs.get(pin).into_iter().flatten() {
+                to.insert(&child.0);
+                if seen.insert(child) {
+                    todo.push(child);
+                }
+            }
+        }
+        !cyclic(&ids).is_empty()
+    }
 }
 
 /// A source document as it loads, every string in NFC, so its pins are those its load reads;
@@ -451,9 +530,10 @@ fn default_pins(doc: &Value) -> Vec<Pin> {
 }
 
 /// The pins of every `use` op in `doc`'s representations that has a well-formed `ref` and no
-/// `slot`, in document order. Iterative, since ops nest as deep as the document does.
+/// `slot`, each once, in document order. Iterative, since ops nest as deep as the document does.
 fn ref_pins(doc: &Value) -> Vec<Pin> {
     let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
     let mut todo: Vec<&Value> = doc.get_member("representations").into_iter().collect();
     while let Some(v) = todo.pop() {
         match v {
@@ -463,7 +543,8 @@ fn ref_pins(doc: &Value) -> Vec<Pin> {
                 if v.get_member("op") == Some(&Value::String("use".into()))
                     && !m.contains_key("slot")
                 {
-                    out.extend(m.get("ref").and_then(pin));
+                    let pin = m.get("ref").and_then(pin);
+                    out.extend(pin.filter(|pin| seen.insert(pin.clone())));
                 }
                 todo.extend(m.values().rev());
             }

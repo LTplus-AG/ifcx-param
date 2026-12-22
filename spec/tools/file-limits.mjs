@@ -31,6 +31,9 @@ const PER_INSTANCE = {
   bytes: ['limitOutput', column('| Baked output |', 4)[1]],
   depth: ['limitUseDepth', column('| `use` depth |', 4)[0]],
   uses: ['limitUseCount', column('| `use` occurrences |', 4)[0]],
+  nodes: ['limitUseCount', column('| `use` occurrences |', 4)[0]],
+  ops: ['limitNodeOps', column('| Ops in step 4 |', 4)[0]],
+  slots: ['limitSlotBytes', column('| Slots by path |', 4)[0]],
   cost: ['limitCost', column('| Weighted cost |', 4)[0]],
   lookup: ['limitLookup', column('| `lookup` units |', 4)[0]],
   listBytes: ['limitListBytes', column('| List bytes |', 4)[0]],
@@ -151,6 +154,62 @@ const costing = (n) => {
   const b = Math.floor((n - 3 - cost(1)) / each) + 1;
   filled(b, n - cost(b));
 };
+// Uses that pass slot `s` down to `reader`, in a repeat of no iteration, by 64 × 64 = 4,096 paths:
+// `spread` itself, and `twice-spread` in two shared children. Each also reads slot `t`. A slot by path
+// takes its path and 77 bytes: `u00/u00/s` 86. The slot values that `s` and `t` take fill up the rest:
+// those of `deep` make each path 4,095 bytes, and those of `sockets` add the 4,096 left with `t`. One
+// more socket has an id one byte longer than the last.
+const SLOT = definitions[pin('host')].inputs.s;
+const MEMBER = 77;
+// Ids of slots whose paths, `before` bytes and the id, take `bytes` bytes in all.
+const fill = (bytes, before) => {
+  const n = Math.ceil(bytes / (MEMBER + before + 240));
+  const each = Math.floor(bytes / n);
+  return Array.from({ length: n }, (_, i) => `s${i}_`.padEnd(each - MEMBER - before + (i < bytes - n * each ? 1 : 0), 'x'));
+};
+const none = (body) => ({ op: 'repeat', id: 'r', index: 'i', count: 0, max: 0, key: '= format(i, "0")', keyKind: 'ordinal', body });
+const passing = (k, name) => Array.from({ length: k }, (_, i) => ({ ...unshared(`u${String(i).padStart(2, '0')}`, name), values: { s: '= s' } }));
+const last = { op: 'use', id: 'v', slot: 't' };
+define('reader', [{ op: 'use', id: 'a', slot: 's' }], { inputs: { s: SLOT } });
+define('passer', [none(passing(64, 'reader'))], { inputs: { s: SLOT } });
+define('spread', [none([...passing(64, 'passer'), last])], { inputs: { s: SLOT, t: SLOT } });
+define('half-passer', [none(passing(32, 'reader'))], { inputs: { s: SLOT } });
+define('half-spread', [none(passing(64, 'half-passer'))], { inputs: { s: SLOT } });
+define('twice-spread', [...['a', 'b'].map((id) => shared(id, 'half-spread', { values: { s: '= s' } })), none(last)], { inputs: { s: SLOT, t: SLOT } });
+const DEEP = fill(PER_INSTANCE.slots[1] / 64 ** 2 - 1 - 86, 'u00/u00/s.'.length);
+const SOCKETS = fill(64 ** 2 - 78, 't.'.length);
+const holding = (ids) => ({ inputs: Object.fromEntries(ids.map((id) => [id, SLOT])) });
+define('deep', [], holding(DEEP));
+define('sockets', [], holding([...SOCKETS, `${SOCKETS.at(-1)}x`]));
+// 46 uses of `fan`, each passing it one of 46 slot values, which it passes on with one of its own 88: 46
+// nodes of `fan`, 46 × 88 of `pair-of-slots`, and one for each of the two candidates the defaults name,
+// 4,096 below the root. Slot `t` adds one more.
+const preset = (k, name, values) => Object.fromEntries(Array.from({ length: k }, (_, i) => [`c${i}`, {
+  type: SLOT.type, default: { ...ref(name), ...(values && { values: values(i) }) } }]));
+const fanned = (k, name, values) => none(Array.from({ length: k }, (_, i) => ({ ...unshared(`u${i}`, name), values: values(i) })));
+define('pair-of-slots', [], { inputs: { p: SLOT, q: SLOT } });
+define('fan', [fanned(88, 'pair-of-slots', (i) => ({ p: '= p', q: `= c${i}` }))], { inputs: { ...preset(88, 'reads', (i) => ({ s: `${i}` })), p: SLOT } });
+define('fans', [fanned(46, 'fan', (i) => ({ p: `= c${i}` }))], { inputs: { ...preset(46, 'one'), t: SLOT } });
+// Two candidates and the root that use one definition, `trunk`, whose nodes they share: `trunk`, 45 nodes
+// of `fan`, 45 × 88 + 87 of `pair-of-slots` and one of `reads`, and the two that use it, 4,096.
+define('trunk', [
+  fanned(45, 'fan', (i) => ({ p: `= c${i}` })),
+  { ...none(Array.from({ length: 87 }, (_, i) => ({ ...unshared(`v${i}`, 'pair-of-slots'), values: { [i < 45 ? 'p' : 'q']: `= c${i % 45}` } }))), id: 's' },
+], { inputs: preset(45, 'reads', (i) => ({ s: `${i}` })) });
+for (const name of ['branch-a', 'branch-b']) define(name, [none(unshared('x', 'trunk'))]);
+const branch = (name) => ({ type: SLOT.type, default: ref(name) });
+define('branches', [none([{ op: 'use', id: 'a', slot: 'a' }, { op: 'use', id: 'b', slot: 'b' }, unshared('x', 'trunk')])],
+  { inputs: { a: branch('branch-a'), b: branch('branch-b'), t: SLOT } });
+// As `fans`, with 46 × 45 nodes of 474 empty groups. What `limitNodeOps` counts of each definition is its
+// ops, the entries of `values` in its uses, its inputs, and the entries of `values` in the slot values in
+// effect: 47 + 46 + 47 + 0 for the root and 2,025 groups, 46 + 90 + 46 + 45 for each of 46 nodes of
+// `heavy-fan`, 474 + 0 + 2 + 1 for each of 2,070 of `groups`, and 1 and 2 for the two candidates,
+// 1,000,000. Slot `t` adds the one op of its candidate.
+const empty = (k) => Array.from({ length: k }, (_, i) => ({ op: 'group', id: `g${i}`, ops: [] }));
+define('groups', empty(474), { inputs: { p: SLOT, q: SLOT } });
+define('heavy-fan', [fanned(45, 'groups', (i) => ({ p: '= p', q: `= c${i}` }))], { inputs: { ...preset(45, 'reads', (i) => ({ s: `${i}` })), p: SLOT } });
+define('heavy-fans', [fanned(46, 'heavy-fan', (i) => ({ p: `= c${i}` })), ...empty(2025)], { inputs: { ...preset(46, 'one'), t: SLOT } });
+define('keyed', [{ op: 'use', id: 'a', slot: 'c0' }], { inputs: { ...Object.fromEntries(Array.from({ length: 62 }, (_, i) => [`c${i}`, SLOT])), t: SLOT } });
 // n iterations that hold 10 records each and draw none: three blocks, the union that stands for their
 // group, a union that takes it, a second that takes a copy of its 4, and no record for the empty
 // difference that names both. Then m blocks.
@@ -172,7 +231,7 @@ define('checked', [block('a')], {
 
 const at = (path, name, values) => ({ path, definition: pin(name), ...(values && { values }) });
 const ok = (path, n) => ({ path, status: 'evaluated', vertices: n });
-const failed = (path, code) => ({ path, status: 'failed', ...(code && { code }) });
+const failed = (path, code, slot) => ({ path, status: 'failed', ...(code && { code }), ...(slot && { slot }) });
 const pending = (path) => ({ path, status: 'pending' });
 const cases = [];
 const add = (id, limits, list, expected, stopped) => cases.push({
@@ -221,7 +280,7 @@ add('bytes-instance-limit-alone', { vertices: 8 * FAR }, [at('a', 'far')], [fail
 add('bytes-both-limits', { vertices: 8 * FAR - 1 }, [at('a', 'far')], [pending('a')], stop('vertices', 'a'));
 // The same for limitCost, which a slot value makes an evaluation error.
 const costBoth = [at('a', 'host', { s: ref('heavy') }), at('b', 'one')];
-add('cost-instance-limit-alone', { cost: 10_000_016 }, costBoth, [failed('a', 'limitCost'), ok('b', 8)]);
+add('cost-instance-limit-alone', { cost: 10_000_016 }, costBoth, [failed('a', 'limitCost', 's'), ok('b', 8)]);
 add('cost-both-limits', { cost: 10_000_005 }, costBoth, [pending('a'), pending('b')], stop('cost', 'a'));
 // A failed check is the instance's failure: the lookup of the check after it charges nothing.
 const checks = [at('a', 'checked'), at('b', 'one')];
@@ -231,13 +290,13 @@ add('lookup-before-failed-check', { lookup: 9_999 }, checks, [pending('a'), pend
 // past a limit trips it at its last charge, by the least a charge can add: 8 bytes of a list, one of
 // anything else. It alone fails. `COUNTS` holds what the instance of each case must count.
 const COUNTS = {};
-const boundary = (id, name, within, past, code, n = 0) => {
+const boundary = (id, name, within, past, code, n = 0, slot) => {
   add(`${id}-at-instance-limit`, null, [at('a', name, within)], [ok('a', n)]);
-  add(`${id}-past-instance-limit`, null, [at('a', name, past), at('b', 'one')], [failed('a', code), ok('b', 8)]);
+  add(`${id}-past-instance-limit`, null, [at('a', name, past), at('b', 'one')], [failed('a', code, slot), ok('b', 8)]);
 };
-const metered = (limit, least, id, name, within, past, n) => {
+const metered = (limit, least, id, name, within, past, n, slot) => {
   const [code, max] = PER_INSTANCE[limit];
-  boundary(id, name, within, past, code, n);
+  boundary(id, name, within, past, code, n, slot);
   COUNTS[`${id}-at-instance-limit`] = [limit, max];
   COUNTS[`${id}-past-instance-limit`] = [limit, max + least];
 };
@@ -251,11 +310,27 @@ metered('vertices', 1, 'vertices', 'hollows', { n: 10 }, { n: 9, m: 6248, odd: t
 // use makes the difference.
 const [DEPTH, USES, COST] = ['depth', 'uses', 'cost'].map((k) => PER_INSTANCE[k][1]);
 for (const n of [USES - 1, USES]) many(n);
-metered('depth', 1, 'slot-use-depth', 'holder', { s: ref(`chain-${DEPTH - 1}`) }, { s: ref(`chain-${DEPTH}`) }, 8);
-metered('uses', 1, 'slot-use-count', 'holder', { s: ref(`uses-${USES - 1}`) }, { s: ref(`uses-${USES}`) }, 8);
+metered('depth', 1, 'slot-use-depth', 'holder', { s: ref(`chain-${DEPTH - 1}`) }, { s: ref(`chain-${DEPTH}`) }, 8, 's');
+metered('uses', 1, 'slot-use-count', 'holder', { s: ref(`uses-${USES - 1}`) }, { s: ref(`uses-${USES}`) }, 8, 's');
+// The candidates and definitions that the slot values lead to, counted before any other charge.
+metered('nodes', 1, 'slot-nodes', 'fans', undefined, { t: ref('one') });
+metered('nodes', 1, 'slot-nodes-shared', 'branches', undefined, { t: ref('one') });
+metered('ops', 1, 'slot-node-ops', 'heavy-fans', undefined, { t: ref('one') });
+const setting = (name, ids) => ({ ...ref(name), values: Object.fromEntries(ids.map((id) => [id, ref('one')])) });
+const spread = (more) => ({ s: setting('deep', DEEP), t: setting('sockets', SOCKETS.with(-1, SOCKETS.at(-1) + more)) });
+metered('slots', 1, 'slot-bytes', 'spread', spread(''), spread('x'));
+metered('slots', 1, 'slot-bytes-shared', 'twice-spread', spread(''), spread('x'));
 const left = COST - costOfDefinition(docs[pin('holder')], {});
 for (const n of [left, left + 1]) costing(n);
-metered('cost', 1, 'slot-cost', 'holder', { s: ref(`cost-${left}`) }, { s: ref(`cost-${left + 1}`) });
+metered('cost', 1, 'slot-cost', 'holder', { s: ref(`cost-${left}`) }, { s: ref(`cost-${left + 1}`) }, 0, 's');
+// The slot key a failed charge names, with 64 slot values given and with 65: 62 of them in `c0` to `c61`,
+// of which the first is too deep, one in `t`, and one or two nested in that.
+const keys = (nested) => ({
+  ...Object.fromEntries(Array.from({ length: 62 }, (_, i) => [`c${i}`, ref(i ? 'one' : `chain-${DEPTH}`)])),
+  t: setting('pair-of-slots', nested),
+});
+add('slot-key-at-64', null, [at('a', 'keyed', keys(['p']))], [failed('a', 'limitUseDepth', 'c0')]);
+add('slot-key-past-64', null, [at('a', 'keyed', keys(['p', 'q']))], [failed('a', 'limitUseDepth')]);
 // limitString on a string an expression reads from a slot value, which starts with a character
 // outside the BMP: the length is in code points.
 const held = (n) => ({ s: { ...ref('reads'), values: { s: '\u{1f600}' + 'a'.repeat(n - 1) } } });
@@ -320,6 +395,77 @@ const depthOf = (op, slots) => {
   return Math.max(0, ...[...(op.ops ?? []), ...[].concat(op.body ?? [])].map((o) => depthOf(o, slots)));
 };
 const depthOfDefinition = (d, slots) => Math.max(0, ...d.representations[0].ops.map((o) => depthOf(o, slots)));
+// The slot values among `values` that a definition's slot inputs take.
+const taken = (definition, values) => {
+  const { inputs } = docs[definition];
+  return Object.entries(values ?? {}).filter(([k]) => inputs?.[k]?.type.slot);
+};
+// The slot values a use by `ref` passes on: a bare reference each.
+const passed = (op, slots) => Object.fromEntries(taken(op.ref.definition, op.values).map(([k, n]) => [k, slots[n.args[0]]]));
+// SlotBytes(d): the bytes of its slot paths, written out, each with 77 for its digest and quoting, and
+// those of each shared child it places. `slots` maps a
+// slot input to its slot value; an unset one has a path too.
+const slotBytesOf = (d, slots) => {
+  const paths = new Set(); let placed = 0;
+  const add = (path, value) => { paths.add(path); if (value) for (const [k, v] of taken(value.definition, value.values)) add(`${path}.${k}`, v); };
+  const follow = (d, slots, prefix, times) => {
+    const each = (o, times) => {
+      if (o.op !== 'use') { [].concat(o.ops ?? [], o.body ?? []).forEach((x) => each(x, times * (o.max ?? 1))); return; }
+      const value = o.slot ? slots[o.slot] : o.ref;
+      const below = () => (o.slot ? Object.fromEntries(taken(value.definition, value.values)) : passed(o, slots));
+      if (o.slot && !o.shared) add(prefix + o.slot, value);
+      if (o.ref && !o.shared) follow(docs[value.definition], below(), `${prefix}${o.id}/`, times);
+      else if (value) {
+        const child = slotBytesOf(docs[value.definition], below());
+        placed += times * (child.placed + (o.shared ? child.own : 0));
+      }
+    };
+    d.representations[0].ops.forEach((o) => each(o, times));
+  };
+  follow(d, slots, '', 1);
+  return { own: [...paths].reduce((n, path) => n + Buffer.byteLength(path) + MEMBER, 0), placed };
+};
+// Whether a definition, or one it uses by `ref` at any depth, has a slot input: step 4 walks no other.
+const opsOf = (ops) => ops.flatMap((o) => [o, ...opsOf([].concat(o.ops ?? [], o.body ?? [], ...Object.values(o.cases ?? {})))]);
+const reaches = (d) => Object.values(d.inputs ?? {}).some((i) => i.type.slot)
+  || opsOf(d.representations[0].ops).some((o) => o.ref && reaches(docs[o.ref.definition]));
+const size = (o) => Object.keys(o ?? {}).length;
+const sum = (list, f) => list.reduce((n, v) => n + f(v), 0);
+// What `limitNodeOps` counts of a definition whatever its slot values (limits.md, Nodes in step 4): its
+// ops, a profile being part of its solid, each with its cases, its operands and the `values` a `use`
+// sets, and its inputs, each with what a slot requires.
+const sizeOf = (d) => sum([...opsOf(d.representations.flatMap((r) => r.ops)), ...Object.values(d.interface?.envelopes ?? {})], (o) => 1 + size(o.cases) + size(o.of) + size(o.values))
+  + sum(Object.values(d.inputs ?? {}), (i) => 1 + size(i.type.slot?.requires.inputs) + size(i.type.slot?.requires.ports));
+// The nodes step 4 reaches below the root, and what `limitNodeOps` counts on them and on the root.
+const nodesOf = (d, values) => {
+  if (!reaches(d)) return { nodes: 0, ops: 0 };
+  let ops = 0;
+  const seen = new Set(), queue = [];
+  // An absent `values` counts as `{}`.
+  const node = (definition, by, given) => {
+    const id = jcs([definition, by ?? null, Object.fromEntries(Object.entries(given).map(([k, g]) => [k, g ? [{ values: {}, ...g.value }, g.holder ?? null] : null]))]);
+    if (!seen.has(id)) { seen.add(id); queue.push([docs[definition], given]); }
+  };
+  const visit = (d, given, root) => {
+    const slots = {};
+    const defaults = Object.entries(d.inputs ?? {}).filter(([, i]) => i.type.slot);
+    for (const [k, input] of defaults) {
+      const holder = root ? [k, 'default'] : undefined;
+      const slot = k in given ? given[k] : input.default && { value: input.default, holder };
+      if (!slot) continue;
+      slots[k] = slot;
+      const { definition, values } = slot.value;
+      const inner = taken(definition, values).map(([m, value]) => [m, { value, by: slot.by, holder: slot.holder && [...slot.holder, m] }]);
+      node(definition, slot.by, Object.fromEntries(inner));
+    }
+    const all = opsOf(d.representations[0].ops);
+    ops += sizeOf(d) + sum(Object.values(slots), (slot) => size(slot.value.values));
+    for (const o of all) if (o.ref) node(o.ref.definition, null, passed(o, slots));
+  };
+  visit(d, Object.fromEntries(taken(`${d.id}@${d.version}`, values).map(([k, value]) => [k, { value, by: k, holder: [k] }])), true);
+  while (queue.length) visit(...queue.pop(), false);
+  return { nodes: seen.size, ops };
+};
 
 // The charges of evaluating an expression: 8 bytes for each element of a list, and the units of each
 // lookup, R × (K + L).
@@ -436,13 +582,35 @@ function* bake(out) {
   }
   for (const c of out.children) yield* bake(c);
 }
+// The charges of step 4 that can name a slot key, by limit.
+const STEP4 = {
+  depth: depthOfDefinition,
+  uses: usesOfDefinition,
+  slots: (d, values) => { const { own, placed } = slotBytesOf(d, values); return own + placed; },
+  cost: costOfDefinition,
+};
+// The slot values an instance gives, those nested in them included.
+const givenBy = (definition, values) => sum(taken(definition, values), ([, v]) => 1 + givenBy(v.definition, v.values));
+// The one slot key such that the charge would pass with that slot unset, which counts its uses as at load
+// (evaluation.md, Diagnostics); none past 64 slot values.
+const keyOf = (limit, { definition, values = {} }) => {
+  if (!STEP4[limit] || givenBy(definition, values) > 64) return undefined;
+  const d = docs[definition];
+  const passes = taken(definition, values).map(([k]) => k).filter((k) => {
+    const { default: _, ...input } = d.inputs[k];
+    const { [k]: __, ...rest } = values;
+    return STEP4[limit]({ ...d, inputs: { ...d.inputs, [k]: input } }, rest) <= PER_INSTANCE[limit][1];
+  });
+  return passes.length === 1 ? passes[0] : undefined;
+};
 function* charges({ definition, values = {} }, placed) {
   const d = docs[definition];
   const out = { solids: [], children: [] };
   yield ['instances', 1];
-  yield ['depth', depthOfDefinition(d, values)];
-  yield ['uses', usesOfDefinition(d, values)];
-  yield ['cost', costOfDefinition(d, values)];
+  const { nodes, ops } = nodesOf(d, values);
+  yield ['nodes', nodes];
+  yield ['ops', ops];
+  for (const [limit, count] of Object.entries(STEP4)) yield [limit, count(d, values)];
   yield* expand(d, values, out, placed);
   yield* bake(out);
 }
@@ -466,7 +634,7 @@ function outcome({ limits, instances: list }, reuse) {
         if (!(limit in own)) continue;
         own[limit] += units;
         const [code, max] = PER_INSTANCE[limit];
-        if (own[limit] > max) return failed(path, code);
+        if (own[limit] > max) return failed(path, code, keyOf(limit, instance));
       }
     } catch (e) {
       if (!(e instanceof EvaluationError)) throw e;

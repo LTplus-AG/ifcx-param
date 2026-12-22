@@ -115,10 +115,12 @@ export function firstNaming(doc, id) {
 }
 
 /** Booleans(doc) of spec/limits.md, The static recurrence, for a document without a cycle: the most
- * booleans one record nests. `nested(pin)` gives the document a `ref` pins. */
-export function booleanDepth(doc, nested = () => undefined) {
+ * booleans one record nests. `nested(pin)` gives the document a `ref` pins, and `done` holds each
+ * document counted so far, so one is counted once. */
+export function booleanDepth(doc, nested = () => undefined, done = new Map()) {
+  if (done.has(doc)) return done.get(doc);
   const most = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x)), 0);
-  return most(doc.representations ?? [], (entry) => {
+  const depth = most(doc.representations ?? [], (entry) => {
     const names = new Map();
     for (const { ids, booleans } of scopes(listed(entry.ops).map((op) => [op, '']))) {
       for (const [op] of booleans) names.set(op, listed(op.of).filter((id) => ids.has(id)).map((id) => ids.get(id)));
@@ -129,12 +131,14 @@ export function booleanDepth(doc, nested = () => undefined) {
       let n = most(held(op, '').flatMap((h) => h.ops), ([o]) => of(o));
       if (isBoolean(op)) n = 1 + most(names.get(op), (o) => of(o) + (['group', 'switch', 'repeat', 'use'].includes(o.op) ? 1 : 0));
       const d = op.op === 'use' && op.ref ? nested(op.ref.definition) : undefined;
-      if (d) n = booleanDepth(d, nested);
+      if (d) n = booleanDepth(d, nested, done);
       known.set(op, n);
       return n;
     };
     return most(listed(entry.ops), of);
   });
+  done.set(doc, depth);
+  return depth;
 }
 
 /** The ids every `of` of a `difference` or `union` in `x` names: the ops consumed. */

@@ -90,7 +90,9 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitMesh` | validation of the file | points of a baked mesh or curve, or of an embedded supplied mesh, per node or in one file |
 | `limitStructure` | validation of the file | `data` entries, attributes or JSON nesting depth of the IFCX file |
 | `limitUseDepth` | load; evaluation, step 4, through a slot value | `use` nesting depth |
-| `limitUseCount` | load; evaluation, step 4, through a slot value | expanded `use` occurrences |
+| `limitUseCount` | load; evaluation, step 4, through a slot value | expanded `use` occurrences, or in step 4 the nodes that slot values lead to |
+| `limitNodeOps` | evaluation, step 4 | ops, inputs and values that step 4 goes over, on every [node](limits.md#nodes-in-step-4) that slot values lead to |
+| `limitSlotBytes` | load; evaluation, step 4, through a slot value | bytes of the slots by path in the body keys of an instance |
 | `limitJsonDepth` | load | JSON nesting depth of a document |
 | `limitName` | load | characters of a [name](limits.md#names) in a document |
 | `limitAstDepth` | load | AST depth |
@@ -150,7 +152,7 @@ The codes below leave the instance [not evaluable](../docs/spec-sketch.md#instan
 also checks when it computes a mesh digest. A slot candidate that resolves but
 fails to load reports its own load error's code, of kind `load` too. The members that locate
 both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
-(`limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth`) and `slotCycle` stay evaluation errors
+(`limitUseDepth`, `limitUseCount`, `limitSlotBytes`, `limitCost`, `limitBooleanDepth`) and `slotCycle` stay evaluation errors
 ([Steps](../docs/spec-sketch.md#steps) step 4); a candidate whose own bound exceeds one fails to load (E2).
 
 | Code | Condition | Defined at |

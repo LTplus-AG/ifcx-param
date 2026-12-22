@@ -22,7 +22,7 @@ for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8'
   TABLE.set(code, { checked: cells[2], numbers });
 }
 // The error kind of each Checked cell, as the registry's Kind column writes it.
-const KIND = { intake: 'validation of the file', load: 'load', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value' };
+const KIND = { intake: 'validation of the file', load: 'load', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
 
 // ---- Building blocks ----
 
@@ -211,6 +211,57 @@ pair('limitUseCount', (n) => {
     op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: useOf(leaf),
   })), bundle: { [key(leaf)]: leaf } }]];
 });
+// Slots by path, all unset: 64 uses of a definition with 64 uses of one whose slots take EACH bytes at
+// each path, and slots in the root for the rest. The root's uses sit in a repeat whose max is 0.
+{
+  const slot = { type: { slot: { class: 'IfcBuildingElementProxy', requires: {} } }, optional: true };
+  const MEMBER = 77, USES = 64;
+  // Ids of slots whose paths, `before` bytes and the id, take `bytes` bytes in all.
+  const fill = (bytes, before) => {
+    const n = Math.ceil(bytes / (MEMBER + before + 240));
+    const each = Math.floor(bytes / n);
+    return list(n, (i) => `s${i}_`.padEnd(each - MEMBER - before + (i < bytes - n * each ? 1 : 0), 'x'));
+  };
+  const reading = (ids) => ({ inputs: Object.fromEntries(ids.map((id) => [id, slot])) });
+  const slots = (ids) => ids.map((id, i) => ({ op: 'use', id: `v${i}`, slot: id }));
+  const two = (i) => String(i).padStart(2, '0');
+  const uses = (d, n = USES) => list(n, (i) => ({ ...useOf(d), id: `u${two(i)}` }));
+  const none = (ops) => ({ op: 'repeat', id: 'r', index: 'i', count: 0, max: 0, key: '= format(i, "0")', keyKind: 'ordinal', body: ops });
+  // Op ids are unique in a definition, so those of a second entry start with `c`.
+  const apart = (o) => ({ ...o, id: `c${o.id.slice(o.op === 'use' && o.ref ? 1 : 0)}`, ...(o.ops && { ops: o.ops.map(apart) }), ...(o.body && { body: o.body.map(apart) }) });
+  const entries = (identifiers, ops) => ({ representations: identifiers.map((identifier, i) => ({ identifier, ops: i ? ops(identifier).map(apart) : ops(identifier) })) });
+  const bundle = (...docs) => Object.fromEntries(docs.map((d) => [key(d), d]));
+  const most = limitOf('limitSlotBytes');
+  const EACH = most / USES ** 2 - 1;
+  // The two definitions below the root, `n` uses in the first.
+  const below = (name, n, identifiers = ['Body']) => {
+    const ids = fill(EACH, 'u00/u00/'.length);
+    const leaf = doc(`${name}-leaf`, { ...reading(ids), ...entries(identifiers, () => slots(ids)) });
+    return [doc(`${name}-mid`, entries(identifiers, () => [{ op: 'group', id: 'g', when: '= false', ops: uses(leaf, n) }])), leaf];
+  };
+  const rest = (n) => fill(n - USES ** 2 * EACH, 0);
+  pair('limitSlotBytes', (n) => {
+    const name = `slot-bytes-${n}`;
+    const [mid, leaf] = below(name, USES);
+    return [['slot-bytes', { document: doc(name, { ...reading(rest(n)), ...body(none([...uses(mid), ...slots(rest(n))])) }), bundle: bundle(leaf, mid) }]];
+  });
+  // Two shared children with half the paths each, which their own body keys hold.
+  pair('limitSlotBytes', (n) => {
+    const name = `slot-bytes-shared-${n}`;
+    const [mid, leaf] = below(name, USES / 2);
+    const half = doc(`${name}-half`, body(none(uses(mid))));
+    const shared = uses(half, 2).map((u) => ({ ...u, shared: true }));
+    return [['slot-bytes-shared', { document: doc(name, { ...reading(rest(n)), ...body(...shared, ...slots(rest(n))) }), bundle: bundle(leaf, mid, half) }]];
+  });
+  // As many bytes for each of two identifiers: the greater counts, not their sum.
+  pair('limitSlotBytes', (n) => {
+    const name = `slot-bytes-identifiers-${n}`;
+    const both = ['Body', 'Clearance'];
+    const [mid, leaf] = below(name, USES, both);
+    const ops = (identifier) => [none([...uses(mid), ...slots(rest(identifier === 'Body' ? most : n))])];
+    return [['slot-bytes-identifiers', { document: doc(name, { ...reading([...new Set([...rest(most), ...rest(n)])]), ...entries(both, ops) }), bundle: bundle(leaf, mid) }]];
+  });
+}
 // String length: concat of two halves, and a format pattern of n zeros.
 pair('limitString', (n) => [
   ['string-concat', { text: `= concat("${'a'.repeat(n >> 1)}", "${'a'.repeat(n - (n >> 1))}")` }],
@@ -324,7 +375,26 @@ const recount = {
   },
   limitTable: (c) => { const { rows, columns } = c.document.tables?.t ?? c.document; return Object.keys(rows).length * (c.part === 'cells' ? Object.keys(columns).length : 1); },
   // Uses: max × (1 + Uses of the leaf, which holds no use).
-  limitUseCount: (c) => c.document.representations[0].ops[0].max * (c.document.representations[0].ops[0].body.op === 'use' ? 1 : 0),
+  limitUseCount: (c) => c.document.representations[0].ops[0].max,
+  // Every slot path written out, for each identifier, and those of the shared children: a path's
+  // bytes, and `"":"",` around it and a digest of 71.
+  limitSlotBytes: (c) => {
+    const count = (d) => {
+      const paths = {}; let shared = 0;
+      const follow = (d, identifier, prefix) => {
+        const each = (o) => {
+          if (o.slot) (paths[identifier] ??= new Set()).add(prefix + o.slot);
+          else if (o.shared) shared += count(c.bundle[o.ref.definition]);
+          else if (o.op === 'use') follow(c.bundle[o.ref.definition], identifier, `${prefix}${o.id}/`);
+          else [].concat(o.ops ?? [], o.body ?? []).forEach(each);
+        };
+        for (const r of d.representations) if (r.identifier === identifier) r.ops.forEach(each);
+      };
+      for (const { identifier } of d.representations) follow(d, identifier, '');
+      return maxOf(Object.values(paths), (p) => [...p].reduce((n, path) => n + Buffer.byteLength(path) + 6 + 71, 0)) + shared;
+    };
+    return count(c.document);
+  },
   // The max call, its arguments, and the derived literal, read from the text so the recount does
   // not depend on the lowering it checks; it holds for this one shape.
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,

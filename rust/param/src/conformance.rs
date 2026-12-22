@@ -2499,6 +2499,7 @@ mod file_limits {
             ("path", Shape::Str),
             ("status", Shape::Str),
             ("code", Shape::Str),
+            ("slot", Shape::Str),
             ("vertices", Shape::Any),
         ],
         &["path", "status"],
@@ -2596,9 +2597,16 @@ mod file_limits {
         Ok(())
     }
 
-    /// An instance's `status`, with its `vertices` or `code`.
+    /// An instance's `status`, with its `vertices`, or its `code` and the `slot` a charge names.
     fn status(result: Result<Bake, InstanceFailure>) -> Result<Vec<(String, Value)>, String> {
         let text = |s: &str| Value::String(s.into());
+        let slot = match &result {
+            Err(InstanceFailure::Evaluation(NodeFailure::Evaluation(Failure::Charge {
+                key: Some(key),
+                ..
+            }))) => Some(("slot", text(key))),
+            _ => None,
+        };
         let (status, member) = match result {
             Ok(bake) => {
                 let n = Value::Number(vertices(&bake) as f64);
@@ -2618,7 +2626,7 @@ mod file_limits {
             }
             Err(e) => return Err(format!("an instance gives {e}")),
         };
-        let members = [Some(("status", text(status))), member];
+        let members = [Some(("status", text(status))), member, slot];
         let members = members.into_iter().flatten();
         Ok(members.map(|(k, v)| (k.to_string(), v)).collect())
     }
