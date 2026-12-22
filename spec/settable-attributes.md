@@ -31,7 +31,7 @@ capitals. The points the sketch left to this file are recorded under [Decisions]
 | Schema | `FILE_SCHEMA` | Source read |
 |---|---|---|
 | IFC4 ADD2 TC1 (ISO 16739-1:2018) | `IFC4` | buildingSMART's `IFC4_ADD2_TC1.exp`, as published in the `reference_schemas` folder of buildingSMART/IFC4.3.x-development |
-| IFC4.3 ADD2 (ISO 16739-1:2024) | `IFC4X3_ADD2` | a copy of the `IFC4X3_ADD2` EXPRESS in ThatOpen/engine_web-ifc, used as downloaded (it has no buildingSMART header comment); it gives the same rows and enumerations as the schema compiled into IfcOpenShell 0.8.2; unconfirmed against the published file until the check before M1d ([decision 1](#decisions)) |
+| IFC4.3 ADD2 (ISO 16739-1:2024) | `IFC4X3_ADD2` | `IFC4X3_ADD2.exp` as buildingSMART publishes it with the IFC4.3 documentation ([decision 1](#decisions)) |
 
 [Regenerating](#regenerating) pins both files by URL and SHA-256. Attribute names, the entity that
 declares them, their types and the enumeration members are as written in those schemas.
@@ -228,7 +228,7 @@ mkdir -p "$EXT/express"
 curl -fsSL -o "$EXT/express/IFC4_ADD2_TC1.exp" \
   https://raw.githubusercontent.com/buildingSMART/IFC4.3.x-development/119bf71c8049cd0683df0109844605e975025db2/reference_schemas/IFC4_ADD2_TC1.exp
 curl -fsSL -o "$EXT/express/IFC4X3_ADD2.exp" \
-  https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/dd0461bb5a533337195e6998839f561f3d1e429a/src/schema-generator/IFC4X3.exp
+  https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/IFC4X3_ADD2.exp
 # Expected SHA-256:
 #   IFC4_ADD2_TC1.exp a2704ba20a1b3d0b7d9b61d6fd37d0baa3b4996ba3e90d968a1d2ca2819d1046
 #   IFC4X3_ADD2.exp   f67c8762b13a099c28082061e6f16b9ef1284ceec34069792afc702725675860
@@ -278,8 +278,9 @@ evaluate expressions, so it does not see those.
   inherited, wrong-kind, wrong-dimension, out-of-bound, non-member and malformed values that must
   fail): 0 disagreements.
 
-The published IFC4.3 ADD2 EXPRESS and HTML documentation on standards.buildingsmart.org refused
-scripted downloads (HTTP 403) when this was written.
+On 2026-12-22 the published IFC4.3 ADD2 file was downloaded from standards.buildingsmart.org. It is the
+copy this list was made from, byte for byte, and the check above passes on it. The published IFC4
+ADD2 TC1 file differs from the pinned one in its line ends only.
 
 ## Decisions
 
@@ -290,7 +291,8 @@ The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07 and ruled on item 4
    agree with IfcOpenShell 0.8.2's compiled schema and the `IFC4X3_DEV_923b0514` snapshot; none is
    the published ADD2 file. Decided: before M1d, a scripted diff with
    `spec/tools/settable-attributes.mjs` checks the rows against the published buildingSMART file;
-   the rows stand until then.
+   the rows stand until then. Done 2026-12-22: the published file has the SHA-256 of the copy, so no
+   row changes, and [Regenerating](#regenerating) now names the published file.
 2. **Wrong value kind.** An expression whose type is not the attribute's value kind is a load
    error, like other type errors ([Types and numerics](types-numerics.md#promotion-and-unification)).
 3. **Positive measures.** An `IfcPositiveLengthMeasure` value of zero or below is an evaluation

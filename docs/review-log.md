@@ -23,8 +23,13 @@ The code and outputs of these runs are not published, and none is an outside rev
   specification or suite exists to conform to.
 - **IFC export.** A script following the [export mapping](export-ifc4.md) exported the catalog
   example as IFC4 and IFC4X3_ADD2; IfcOpenShell 0.8.2 validation reported 0 issues for both. The
-  run covers one file, excludes the cases the export mapping lists, predates rows added since,
-  and follows rows most of which are still draft.
+  run covers one file and predates the check of the mapping.
+- **Check of the export mapping, 2026-12-22.** Every v1.0 row was read against the published EXPRESS files and
+  documentation of IFC4 ADD2 TC1 and IFC4.3 ADD2 and against `ifc-gherkin-rules` at commit `981a2066`. A new
+  exporter that follows the corrected rows wrote the catalog example in both schemas. The checks of
+  the validation service, run locally, gave no error: schema and EXPRESS rules, header policy, and the rules
+  with IfcOpenShell 0.8.6 (build `8b5b400`, the one the service uses). The rules gave 3 warnings in IFC4 and 7 in
+  IFC4.3, all expected. The elbow and the reference definitions were not exported.
 - **ifc-lite parser.** Beyond the `check-ifclite.mjs` run in
   [examples/README.md](examples/README.md), a further run of ifc-lite's IFCX parser read both
   files with no warnings and gave the same result with the two files loaded in either order.
@@ -40,4 +45,4 @@ The code and outputs of these runs are not published, and none is an outside rev
   geometry calls ran on fixed cases in
   [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003).
 - The casement example has not been exported to IFC.
-- The buildingSMART validation service has not been run on any export.
+- The buildingSMART validation service itself, the website, has not been run on any export: only its checks were, locally.

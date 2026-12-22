@@ -59,6 +59,11 @@ IFC4.3 rows are diffed against the published ADD2 file, and every IFC4.3 export 
 against ADD2, before or at the start of M1d; an IFC4.3 export declares the IFC4.3 Reference View
 ([export mapping](../export-ifc4.md)).
 
+Amended 2026-12-22: the IFC4.3 rows are compared with the published ADD2 file, which is the pinned copy
+byte for byte, and every row of the export mapping for v1.0 is checked
+([what the check changed](../export-ifc4.md#what-the-check-changed)). The Reference View stays the declared view.
+The validation service refuses the Design Transfer View, so the view of a file with openings is open until M2.
+
 Library reference attribute names are those of `IfcLibraryReference` and its supertype
 `IfcExternalReference` in the published EXPRESS schemas IFC2X3 TC1, IFC4 ADD2 TC1 and
 IFC4X3 ADD2; that does not establish exchange semantics or import behaviour.
