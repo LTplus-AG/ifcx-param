@@ -538,9 +538,10 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
   const roles = new Map([[project.anchor, 'project']]);
   // The project holds the documents and the materials; below another node one says something that IFC has no place for.
   const held = (node, name, path) => { if (node !== project.node) lose(node.path, `its child ${name}, ${path}, is not written: it is a document or a material`); };
-  // `steps` are the names of the nodes that are not written, between a spatial node and the one above it that is.
-  const walk = (node, spatial, parent, above, steps = []) => {
-    for (const [name, path] of Object.entries(node.children)) {
+  // By name, so that the first place of a node and the first storey do not depend on the order in the file. UTF-8 is in code point order.
+  const byName = ([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+  const walk = (node, spatial, parent, above) => {
+    for (const [name, path] of Object.entries(node.children).sort(byName)) {
       const child = nodes.get(path); const cls = classOf(child); const a = child?.attributes; const onElement = parent?.node === node;
       if (!child) { if (!onElement || !Object.hasOwn(node.attributes[`${PARAM}derived`]?.outputDigest ?? {}, name)) lose(node.path, `the file does not hold its child ${name}, ${path}`); continue; }
       if (cls === undefined && (a[`${PARAM}definition`] ?? a[`${PARAM}mesh`]) !== undefined) { roles.set(path, 'document'); held(node, name, path); continue; }
@@ -549,13 +550,13 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
       if (roles.has(path)) { lose(node.path, `its child ${name}, ${path}, is written once, at its first place`); continue; }
       if (SPATIAL[cls]) {
         if (parent || !SPATIAL[cls].includes(spatial.cls)) throw new Error(`${name}: ${cls} below ${parent ? 'an element' : spatial.cls}`);
-        const place = { node: child, name, cls, anchor: path, above, steps: [...steps, name], spatial: [], elements: [] }; roles.set(path, 'place'); spatial.spatial.push(place); walk(child, place);
+        const place = { node: child, name, cls, anchor: path, above, spatial: [], elements: [] }; roles.set(path, 'place'); spatial.spatial.push(place); walk(child, place);
       } else if (isElement(cls)) {
         const o = { node: child, name, cls, parent, spatial, above, children: [] }; o.generated = Boolean(parent) && generated(parent, name);
         roles.set(path, 'occurrence'); occurrences.push(o); parent?.children.push(o); walk(child, spatial, o);
       } else {
         lose(path, `${cls ?? 'a node with no class'} is not written, only what is below it`); roles.set(path, 'passed');
-        walk(child, spatial, parent, transformOf(child, above), [...steps, name]);
+        walk(child, spatial, parent, transformOf(child, above));
       }
     }
   };
@@ -577,15 +578,12 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
     place.spatial.forEach(complete);
   };
   complete(project);
-  // First is by the tree, the children of a node by name and those that are made last. The bytes of UTF-8 are in code point order.
-  const byName = (a, b) => { const i = a.steps.findIndex((s, k) => s !== b.steps[k]); return Buffer.compare(Buffer.from(a.steps[i] ?? ''), Buffer.from(b.steps[i] ?? '')); };
-  const inOrder = (place) => [...place.spatial.filter((p) => p.node).sort(byName), ...place.spatial.filter((p) => !p.node)];
-  const all = (place, cls) => [...(place.cls === cls ? [place] : []), ...inOrder(place).flatMap((p) => all(p, cls))];
+  const all = (place, cls) => [...(place.cls === cls ? [place] : []), ...place.spatial.flatMap((p) => all(p, cls))];
   const storeyOf = (place) => {
     if (place.cls === 'IfcBuildingStorey') return place;
     const buildings = place.cls === 'IfcBuilding' ? [place] : all(project, 'IfcBuilding');
     const building = buildings[0] ?? made(all(project, 'IfcSite')[0] ?? made(project));
-    return inOrder(building).find((p) => p.cls === 'IfcBuildingStorey') ?? made(building);
+    return building.spatial.find((p) => p.cls === 'IfcBuildingStorey') ?? made(building);
   };
   for (const o of occurrences) o.storey = o.generated ? undefined : storeyOf(o.spatial);
   for (const b of all(project, 'IfcBuilding')) if (!b.spatial.some((p) => p.cls === 'IfcBuildingStorey')) made(b);

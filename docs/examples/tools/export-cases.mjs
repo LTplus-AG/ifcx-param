@@ -146,6 +146,12 @@ export const CASES = [
     const building = add(project, 'Building_1', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcBuilding')); add(building, 'B', '0f0f0f0f-0000-5000-8000-000000000002', place('IfcBuildingStorey'));
     add(add(building, 'A', '0f0f0f0f-0000-5000-8000-000000000003', {}), 'Z', '0f0f0f0f-0000-5000-8000-000000000004', place('IfcBuildingStorey')); move('Basin_2', building);
   } },
+  // Basin_1 is also in the group A, which is named last: its first place is there, with that name and the place of the group.
+  { name: 'first place by name', losses: ['a node with no class is not written', 'its child Basin_1, ', 'is written once, at its first place'], has: ["'Twin'"], without: ["'Basin_1'"], edit({ storey, add, at }) {
+    add(storey, 'A', '0f0f0f0f-0000-5000-8000-000000000001', { 'usd::xformop': at(2, 0, 0) }).children = { Twin: storey.children.Basin_1 };
+  } },
+  // A storey that names the project as its child: the project stays where it is.
+  { name: 'project as a child', same: true, losses: ['its child Home, ', 'is written once, at its first place'], edit({ project, storey }) { storey.children.Home = project.path; } },
   { name: 'every level with a placement', edit({ project, storey, add, place, at }) {
     delete project.children.Level_1; storey.attributes['usd::xformop'] = at(0, 0, 3.2);
     const site = add(project, 'Site_1', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcSite'));
