@@ -1,0 +1,121 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// The rules of the frame convention lint, on evaluation results written by hand.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { frameWarnings } from '../tools/lint.js';
+
+const ETIM = { frameConvention: 'etim-mc' };
+const port = (origin, axis) => ({ frame: { origin, ...(axis && { axis, refDirection: [1, 0, 0] }) } });
+const box = (lo, hi, more = {}) => ({ record: 'extrude', frames: [], block: { x: [lo[0], hi[0]], y: [lo[1], hi[1]], z: [lo[2], hi[2]] }, ...more });
+/** Off the origin in every axis, so L2 warns of it. */
+const AWAY = box([1, 1, 1], [2, 2, 2]);
+const instance = (Body, more = {}) => ({ sourceHash: 'x', records: { representations: { Body } }, ...more });
+const lint = (ports, geometry, { doc = ETIM, values = {}, mesh } = {}) => {
+  const parts = { values: { sourceHash: 'x', ports: Object.fromEntries(ports.map((p, i) => [`p${i}`, p])), ...values }, geometry };
+  return frameWarnings(doc, (part) => parts[part], mesh);
+};
+const says = (found, message) => {
+  assert.deepEqual(found.map((w) => w.path), ['#/frameConvention']);
+  assert.match(found[0].message, message);
+};
+const MEET = /centrelines of the \d ports meet at/;
+const PLANE = /on no boundary plane of the Body/;
+
+test('without the convention, or when the defaults do not evaluate, there is no lint', () => {
+  assert.deepEqual(lint([], instance([AWAY]), { doc: {} }), []);
+  assert.deepEqual(lint([], instance([AWAY]), { values: { sourceHash: undefined } }), []);
+  assert.deepEqual(lint([], { diagnostics: [] }), []);
+  assert.deepEqual(lint([], instance([])), []);
+});
+
+test('centrelines that meet in one point want the origin there', () => {
+  const elbow = (x, z) => [port([x, -0.1, z], [0, -1, 0]), port([x + 0.1, 0, z], [1, 0, 0])];
+  assert.deepEqual(lint(elbow(0, 0), instance([AWAY])), []);
+  says(lint(elbow(0.02, 0.03), instance([box([0, 0, 0], [1, 1, 1])])), /meet at \[20, 0, 30\] mm/);
+  // Three, the third of which runs along the first.
+  says(lint([...elbow(0.02, 0), port([0.02, 0.1, 0], [0, 1, 0])], instance([AWAY])), /3 ports meet at \[20, 0, 0\] mm/);
+  // An axis of any length, and the default one, local z.
+  says(lint([port([0.05, 0, 9]), port([9, 0, 0.01], [-7, 0, 0])], instance([AWAY])), /meet at \[50, 0, 10\] mm/);
+});
+
+test('an offset is rounding up to half a millimetre', () => {
+  const crossing = (gap, x) => [port([x, 0, 0], [0, 0, 1]), port([0, gap, 0], [1, 0, 0])];
+  assert.deepEqual(lint(crossing(0, 0.0004), instance([AWAY])), []);
+  says(lint(crossing(0, 0.0006), instance([AWAY])), MEET);
+  // Lines 0.8 mm apart meet halfway; lines 2 mm apart do not.
+  says(lint(crossing(0.0008, 0.1), instance([AWAY])), MEET);
+  says(lint(crossing(0.002, 0.1), instance([AWAY])), PLANE);
+  assert.deepEqual(lint([], instance([box([1, 1, 0.0004], [2, 2, 2])])), []);
+  says(lint([], instance([box([1, 1, 0.0006], [2, 2, 2])])), PLANE);
+});
+
+test('at a shallow bend the origin is near the centrelines and not their crossing', () => {
+  // The second line passes `gap` beside the origin, at `deg` to the first, which passes through it.
+  const bend = (deg, gap) => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    return [port([0, 0, -0.1], [0, 0, -1]), port([gap * c + 0.1 * s, 0, -gap * s + 0.1 * c], [s, 0, c])];
+  };
+  for (const deg of [90, 45, 15, 5, 1]) {
+    assert.deepEqual(lint(bend(deg, 0.0004), instance([AWAY])), [], `${deg} deg`);
+    says(lint(bend(deg, 0.0006), instance([AWAY])), MEET);
+  }
+  // Both lines off the origin.
+  assert.deepEqual(lint([port([0.0004, 0, 0], [0, 0, 1]), port([0, 0, 0.0004], [1, 0, 0])], instance([AWAY])), []);
+});
+
+test('ports that share one centreline want the origin on it, or on the Body', () => {
+  const straight = (y) => [port([0, y, -0.1], [0, 0, -1]), port([0, y, 0.1], [0, 0, 1])];
+  assert.deepEqual(lint(straight(0), instance([AWAY])), []);
+  says(lint(straight(0.05), instance([AWAY])), PLANE);
+  assert.deepEqual(lint(straight(0.05), instance([box([1, 0, 1], [2, 1, 2])])), []);
+  // Within 0.1 deg of parallel, whose crossing far away is no point to put an origin at.
+  assert.deepEqual(lint([port([0, 0, 0], [0, 0, 1]), port([0, 0.0001, 0], [0.001, 0, 1])], instance([AWAY])), []);
+});
+
+test('otherwise the origin is on a boundary plane of the Body', () => {
+  // One port, two that are parallel, and three of which two meet.
+  const parallel = [port([0.1, 0.1, 0]), port([0.2, 0.1, 0])];
+  for (const ports of [[], [port([1, 1, 1])], parallel, [...parallel, port([0, 0.1, 0.3], [1, 0, 0])]]) {
+    assert.deepEqual(lint(ports, instance([box([-1, -1, 0], [1, 1, 1])])), []);
+    assert.deepEqual(lint(ports, instance([box([-1, -1, -1], [1, 0, 1])])), []);
+    says(lint(ports, instance([box([-1, -1, -1], [1, 1, 1])])), /bounds are \[-1000, -1000, -1000\] to \[1000, 1000, 1000\] mm/);
+    says(lint(ports, instance([AWAY])), PLANE);
+  }
+  // The planes are unbounded: an origin beside a face but in its plane passes.
+  assert.deepEqual(lint([], instance([box([5, 5, 0], [6, 6, 1])])), []);
+  // The bounds are those of every record together, so a face between two of them is none.
+  says(lint([], instance([box([-1, -1, 0], [1, 1, 1]), box([-1, -1, -1], [1, 1, 0])])), PLANE);
+});
+
+test('the Body is its entries of every view and its shared children, and no other representation', () => {
+  const inside = box([-1, -1, -1], [1, 1, 1]);
+  const set = (representations) => ({ sourceHash: 'x', records: { representations } });
+  assert.deepEqual(lint([], set({ 'Body@PLAN_VIEW': [box([0, 1, 1], [1, 2, 2])] })), []);
+  assert.deepEqual(lint([], set({ FootPrint: [inside] })), []);
+  const child = (z) => ({ ...set({ Body: [box([-1, -1, 0], [1, 1, 1])] }), frames: [{ origin: [0, 0, z] }] });
+  assert.deepEqual(lint([], { ...set({}), sharedChildren: { u: child(0) } }), []);
+  says(lint([], { ...set({}), sharedChildren: { u: child(-0.5) } }), PLANE);
+  // A shared child in a shared child, each moved.
+  assert.deepEqual(lint([], { ...set({}), sharedChildren: { u: { ...set({}), frames: [{ origin: [0, 0, 1] }], sharedChildren: { v: child(-1) } } } }), []);
+  const mesh = { points: [[1, 1, 0], [2, 1, 0], [1, 2, 3]] };
+  assert.deepEqual(lint([], set({ Body: [{ record: 'mesh', digest: 'd', frames: [] }] }), { mesh: (d) => d === 'd' && mesh }), []);
+});
+
+test('bounds that may be larger than the solid warn only of an origin outside them on every axis', () => {
+  const cut = (operand) => instance([{ record: 'boolean', operation: 'difference', frames: [], operands: [operand, AWAY] }]);
+  assert.deepEqual(lint([], cut(box([-1, -1, -1], [1, 1, 1]))), []);
+  // Outside on one axis: the solid may have a boundary plane at x = 0 or y = 0.
+  assert.deepEqual(lint([], cut(box([-1, -1, 9], [1, 1, 10]))), []);
+  says(lint([], instance([box([-1, -1, 9], [1, 1, 10])])), PLANE);
+  says(lint([], cut(AWAY)), PLANE);
+});
+
+test('a result the evaluator cut gives no lint', () => {
+  assert.deepEqual(lint([], instance([AWAY]), { values: { truncated: { '/ports': 9 } } }), []);
+  assert.deepEqual(lint([], instance([AWAY], { truncated: { '/sharedChildren': 9 } })), []);
+  says(lint([], instance([AWAY]), { values: { truncated: { '/properties': 9 } } }), PLANE);
+});

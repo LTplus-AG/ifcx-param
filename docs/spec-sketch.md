@@ -453,6 +453,25 @@ connectors at the intersection of their centrelines. Evaluated defaults that do 
 lint warning. `etim-mc` is the only value in v1.0; any other value is a load error
 ([Annex C](#annex-c-open-items) item 44).
 
+The lint evaluates the definition at its defaults and gives at most one warning; it gives none when
+the defaults do not evaluate (provisional, [Annex C](#annex-c-open-items) item 140):
+
+* L1: when the centrelines of all ports, two or more, meet in one point, the origin should be that
+  point. A centreline is the line through the origin of a port's `frame` along its `axis`.
+* An origin within the tolerance of every one of them passes, so when they are one line, as in a
+  straight coupling, it may be anywhere on it.
+* L2: otherwise the origin should lie on a boundary plane of the bounds of the `Body`, shared
+  children included. After a `difference`, whose bounds may be larger than the solid, there is a
+  warning only when the origin lies outside them on every axis, since the cut solid may have a
+  boundary plane inside them.
+
+Lengths compare within 0.5 mm: catalogues round them to whole millimetres, so a smaller offset is
+rounding in the data. Directions within 0.1 deg are parallel, since where such lines cross says
+nothing. The lint cannot see which side is the front, so a definition with its front at the back
+passes, nor the directions of the axes, whether the plane it finds is the mounting surface, or any
+size but the default one. The planes are unbounded, so an origin beside a face but in its plane
+passes.
+
 ## Geometry
 
 ### Representations
@@ -618,7 +637,9 @@ product needs in the surface it is mounted in, such as a downlight in a ceiling:
 whose `profile` is a `circle`, extruded along local z. Any other op, profile or kind is a load
 error. Besides `kind` and the op's own members (a block's `x`, `y` and `z`; an extrude's `profile`
 and `depth`), an envelope takes the common op members `id`, `when`, `at`, `label` and
-`description`, and no other. Each is baked as `Clearance.<id>` ([Bake profile](#ifcx-carrier)).
+`description`, and no other. Each is baked as `Clearance.<id>` ([Bake profile](#ifcx-carrier)) by the
+[mesh rules](../spec/ops.md#solids-1) of its op, invisible and without a kernel; no envelope is
+subtracted from anything.
 v1.0 cuts no host: a `cutOut` is stored and exported like the other envelopes, and the host is
 unchanged. From v1.1 a void cuts the host ([Hosts and cutting](#hosts-and-cutting)), and a v1.1
 definition declares a void instead of a `cutOut` envelope, not beside it
@@ -1338,7 +1359,7 @@ Each item names the section it belongs to.
 
 1. Status: the M0 deliverables not yet under [spec/](../spec/README.md) are open and not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
 2. Settled by [Hashes and records](../spec/hashes-records.md) and [record-1.schema.json](../spec/schemas/record-1.schema.json): the procedural record schema, the derived record by role and the hash preimages; the choices that were open are items 106 to 110, 116 and 117, all decided ([Glossary](#glossary), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
-3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
+3. The npm tool `param_check` has the frame convention lint, as warnings only ([Frame convention](#frame-convention)). Which ports it reads and its tolerances are item 140.
 4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). **Decided 2026-12-07 (maintainer).** An op named in a `difference`, `union`, `place` or `mirror` `of` is consumed: it is not drawn on its own; `emit: false` hides only ops that no `of` names, and an `emit: false` operand still takes part (M1a). What `place`, `mirror` and `element` produce is specified in M2 from [Transforms and generated identity](../spec/transforms-identity.md), reusing its reflection and winding rules, with the generated-identity path rule for an `element` child ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; item 100 records the decision.
 6. **Decided 2026-12-07 (maintainer).** The signatures of `switch`, `len`, `at`, `sum` and `flatten` are specified in M2; the branches of `switch` unify as those of `if` do. An empty list takes its element type from its declaration (an input, derived value or property); `sum` of an empty list with no declared element type is a type error, a load error. No input, derived value or property can declare a list type before the release that adds declared `list` types (item 37), so until then `sum` of an empty list is always that type error, checked once M2 specifies the signatures. T2 (item 101) now carries this rule: a list literal alone has no element type, and the declaration supplies one ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#decisions) T2).
@@ -1474,3 +1495,5 @@ Each item names the section it belongs to.
 136. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A data package loads in two steps: by itself, then, a catalog package, against a definition version. In the second its id is the family's or starts with the family's id and a `/`, else the load error `catalogFamily`, which a definition without a catalog table gives for every package; its `language` is no later than the definition's, which holds for a pinned lookup package too, at the table that pins it; and each cell of an `input` column, as in an inline table, passes its input's range, step, `allowed` or `steps`, so a publisher finds a size the definition refuses before release ([Data packages](../spec/evaluation.md#data-packages), item 9).
 137. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A definition has at most one catalog table, since a type node pins one package, and a table at most one column of each of the roles `article`, `gtin`, `gln`, `status`, `successor`, `validFrom`, `validTo` and `text`, inline or in a package; the columns of an accessory will count on their own (item 69). A second of either is a load error, for a catalog table at each after the first in name order, for a column at the `role` of each later one. Two `property` columns of a table do not name one target property: a load error at the `property` of each later one, since both would set one property of the type node ([Tables and data packages](#tables-and-data-packages)).
 138. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A cell of an `input` column may hold a slot value, a typed literal as a slot `default` is. It and a material's `{"uri"}` give the type node its value and are not compared with it ([Rows](../spec/value-resolution.md#rows)). The load checks the form of a slot cell only: its candidate is read by the carrier checks of the type node that takes the value. In the evaluation digest of a definition or package its pin reduces to the id, as every pin does ([Evaluation digest](../spec/hashes-records.md#document-digests)). A row id follows the id grammar of item 46, inline and in a package.
+139. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A `cutOut` envelope bakes as the `extrude` of a `circle` it is, 34 points and 64 triangles, closed, with the circle's 16-point ring that every other circle has. The polygon lies inside the circle, so the drawn opening is up to 2% of the radius smaller than the declared one. It counts against the limits as any other mesh ([Envelopes](#envelopes), [Counting a mesh](../spec/limits.md#counting-a-mesh)).
+140. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The frame convention lint reads L1 only when the centrelines of all ports meet in one point, not when some of them do, since two lines of a larger object can cross by chance. Ports that share one centreline have no such point, and an origin on that line passes. Lengths compare within 0.5 mm and directions within 0.1 deg. A vessel whose ports all meet inside it and whose origin is on the floor gets a warning, which its author may ignore ([Frame convention](#frame-convention)).

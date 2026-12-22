@@ -11,6 +11,7 @@ import { bounded, size } from './bounded.js';
 import { bounds } from './bounds.js';
 import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObject, own, parse, problem, refuse, reported, stringify, token, tokens, withDocument, withParsed } from './document.js';
 import { fragmentsFor, hintFor } from './hints.js';
+import { frameWarnings } from './lint.js';
 import { MAX_OPS, patch } from './patch.js';
 import { bareExpected, bareNumbers, rejectedValues } from './values.js';
 
@@ -53,14 +54,19 @@ function summary(doc) {
   return { inputs: count(own(doc, 'inputs')), derived: count(own(doc, 'derived')), ops, cases: count(own(doc, 'flex')) };
 }
 
-/** The check of a document that loads: the values of its flex cases. The document is valid with a
- * case that fails, but no writer means a value its input refuses. */
-function checkValues(loaded, json) {
+/** The check of a document that loads: the values of its flex cases, and its frame convention. The
+ * document is valid with a case that fails, but no writer means a value its input refuses. */
+function checkLoaded(env, loaded, json) {
   const { diagnostics, total, left } = rejectedValues(loaded, json, Date.now() + CASES_MS, MAX_CASE);
   const message = `the values of this case and those after it are not checked: the cases before took ${CASES_MS / 1000} s`;
+  const atDefaults = (part) => loaded.flex({}, { part, maxBytes: MAX_RESULT });
+  const warnings = [
+    ...(left === undefined ? [] : [{ path: `#/flex/${left}`, message }]),
+    ...frameWarnings(json, atDefaults, (digest) => env.bundle().entries.get(digest).json),
+  ];
   return {
     ok: !total, diagnostics,
-    ...(left !== undefined && { warnings: [{ path: `#/flex/${left}`, message }] }),
+    ...(warnings.length && { warnings }),
     ...(total > diagnostics.length && { truncated: { '/diagnostics': total } }),
   };
 }
@@ -68,7 +74,7 @@ function checkValues(loaded, json) {
 function check(env, { doc }) {
   const parsed = parse(env.evaluator, doc);
   if (parsed.failure) return parsed.failure;
-  const result = withParsed(env, parsed, checkValues);
+  const result = withParsed(env, parsed, (loaded, json) => checkLoaded(env, loaded, json));
   // `unsupported` stands in place of the result.
   return result.unsupported ? result : { ...result, summary: summary(parsed.json) };
 }
@@ -411,7 +417,7 @@ const TOOLS = [
     query: { type: 'string', description: 'Words that each listed example must contain.' },
     id: { type: 'string', description: 'The id of one example, to get its document.' },
   }],
-  ['param_check', 'validate', check, 'Check a definition and return every diagnostic: its registry code, field path, offsets in UTF-16 code units for an error inside expression text (start and end in the string at pointer), and a repair hint. This includes the values of flex cases that an input refuses, unless the case expects that evaluation error. Cases not checked within 120 s are named in `warnings`, which does not change `ok`.', { doc: DOC }, ['doc']],
+  ['param_check', 'validate', check, 'Check a definition and return every diagnostic: its registry code, field path, offsets in UTF-16 code units for an error inside expression text (start and end in the string at pointer), and a repair hint. This includes the values of flex cases that an input refuses, unless the case expects that evaluation error. `warnings`, which does not change `ok`, names cases not checked within 120 s and an origin that does not fit the `frameConvention`.', { doc: DOC }, ['doc']],
   ['param_edit', 'read', edit, 'Apply a JSON Patch (RFC 6902) to a definition and return the edited document, checked. The operations apply in order, all or none. A patch pointer is a field path without its leading "#". Nothing is saved.', {
     doc: DOC,
     ops: { type: 'array', items: { type: 'object' }, maxItems: MAX_OPS, description: 'The operations: add, remove, replace, move, copy, test.' },

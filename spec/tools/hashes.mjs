@@ -221,6 +221,24 @@ const placedProfiles = lower({
   ] }],
 }).doc;
 
+// Envelopes of kind `cutOut`: `ceiling` in no frame of its own, `wall` turned by its `at`, beside a
+// block of another kind. The Body holds none of them.
+const downlight = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/downlight', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: {
+    hole: { type: 'length', default: { q: '68', u: 'mm' } }, depth: { type: 'length', default: { q: '100', u: 'mm' } },
+  },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'trim', op: 'extrude', depth: '= 5 mm', profile: { op: 'circle', radius: '= hole / 2 + 6 mm' }, at: { origin: ['= 0 m', '= 0 m', '= -5 mm'] } },
+  ] }],
+  interface: { envelopes: {
+    ceiling: { kind: 'cutOut', op: 'extrude', profile: { op: 'circle', radius: '= hole / 2' }, depth: '= depth' },
+    wall: { kind: 'cutOut', op: 'extrude', profile: { op: 'circle', radius: '= hole / 2' }, depth: '= depth',
+      at: { origin: ['= 50 mm', '= 0 m', '= 1.2 m'], axis: [0, 1, 0], refDirection: [1, 0, 0] } },
+    works: { kind: 'installation', op: 'block', x: ['= -hole', '= hole'], y: ['= -hole', '= hole'], z: ['= 0 m', '= depth'] },
+  } },
+}).doc;
+
 // Booleans (Annex C item 4, H2, O2, O6). `cut` names ops before and after it, in `of` order rather
 // than list order, one of them another boolean and one that is never drawn whatever its `emit`;
 // `far` stands in a frame that encloses none of its operands; `spare` is hidden; `never` is empty,
@@ -679,6 +697,7 @@ try {
     recordExample('composed operands, two or more records each', booleanComposed, STEEL, profile),
     recordExample('composed operands, one record each', booleanComposed, { ...STEEL, n: 1, end: 'plain' }, profile),
     recordExample('composed operands, no records', booleanComposed, { ...STEEL, n: 0, end: 'bare' }, profile),
+    recordExample('cutOut envelopes', downlight, {}, profile),
   ];
 } finally { Object.assign(Math, realTrig); }
 const records = {
@@ -686,7 +705,7 @@ const records = {
   // The definitions of the examples that no example carrier embeds.
   documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
     docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
-    docCase('composed operands', jcs(booleanComposed))],
+    docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight))],
   trig: [...trigUsed.values()],
   examples,
 };

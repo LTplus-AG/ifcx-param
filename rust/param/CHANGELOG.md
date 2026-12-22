@@ -86,6 +86,9 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   mesh the kernel returns with an index past its points or a point that is not finite is
   `kernelBoolean`. A supplied mesh in a `union` is appended to the result. One that a slot value brings
   into a `difference` is `meshDifference`, which `Document::flex` and `Document::run_case` report too.
+- `definition`: a `cutOut` envelope loads and bakes as `Clearance.<id>`, an `extrude` of a `circle`
+  meshed without a kernel. It was `LoadError::Unsupported`.
+- `conformance`: a mesh case may have an `envelope`. `meshes.json` is at 113 and `records.json` at 20.
 - `definition`: the operands of booleans and all the kernel returns count against `limitOutput`, and
   `Evaluation::exceeds_output_vertices` counts the operands.
 - `expr`, `definition`: five more value types for inputs, derived values and table columns:

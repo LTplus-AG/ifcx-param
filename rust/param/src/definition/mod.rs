@@ -15,7 +15,7 @@
 //! `repeat`, `difference` and `union`, whose records hold those of the ops their `of` names,
 //! `emit: false`, `when` on every op and profile, `use` by `ref`, slot inputs, whose
 //! candidates evaluation resolves and checks in step 4, and `use` by `slot`, which
-//! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
+//! expands the candidate in effect at its use site, and envelopes, a `block` or a cutOut's `extrude`. The ops load into an
 //! op graph and evaluation expands it into flat records in the canonical order
 //! (`spec/evaluation.md`), each record carrying the frames of the ops that enclose it.
 //! `properties` and `ifc` are
@@ -2430,7 +2430,8 @@ impl Loader<'_> {
         }
     }
 
-    /// A solid op, or with `envelope` an envelope's `block`; any other op name is reported.
+    /// A solid op, or with `envelope` an envelope's `block` or a cutOut's `extrude`, which
+    /// [`Self::envelope`] has matched to its kind; any other op name is reported.
     fn solid(
         &mut self,
         name: &str,
@@ -2454,14 +2455,22 @@ impl Loader<'_> {
                 };
                 (solid, members)
             }
-            "extrude" if !envelope => {
-                let profile = self.profile(m.get("profile"), &p("profile"));
+            "extrude" => {
+                let mut profile = self.profile(m.get("profile"), &p("profile"));
+                if envelope && profile.as_ref().is_some_and(|c| c.op != "circle") {
+                    self.report(invalid(&p("profile/op"), "a cutOut profile not a circle"));
+                    profile = None;
+                }
                 let depth = self.expr(m.get("depth"), &p("depth"), &length());
                 let solid = match (profile, depth) {
                     (Some(profile), Some(depth)) => Some(Solid::Extrude { profile, depth }),
                     _ => None,
                 };
-                (solid, &["profile", "depth", "clips"])
+                let members: &[&str] = match envelope {
+                    true => &["profile", "depth"],
+                    false => &["profile", "depth", "clips"],
+                };
+                (solid, members)
             }
             "revolve" if !envelope => {
                 let profile = self.profile(m.get("profile"), &p("profile"));
@@ -2471,13 +2480,6 @@ impl Loader<'_> {
                     _ => None,
                 };
                 (solid, &["profile", "angle", "clips"])
-            }
-            "extrude" => {
-                self.report(invalid(
-                    &p("op"),
-                    "an envelope extrude that is not a cutOut",
-                ));
-                return None;
             }
             "mesh" if !envelope => (self.mesh_digest(m, &p("digest")), &["digest"]),
             "difference" | "union" if !envelope => {
@@ -2840,13 +2842,19 @@ impl Loader<'_> {
         };
         match (kind, e.get("op")) {
             ("cutOut", Some(Value::String(op))) if op == "extrude" => {
-                self.report(unsupported(path, "a cutOut envelope"));
-                None
+                self.solid(op, e, path, inputs, true)
             }
             ("cutOut", _) => {
                 self.report(invalid(
                     &format!("{path}/op"),
                     "a cutOut that is not an extrude",
+                ));
+                None
+            }
+            (_, Some(Value::String(op))) if op == "extrude" => {
+                self.report(invalid(
+                    &format!("{path}/op"),
+                    "an envelope extrude that is not a cutOut",
                 ));
                 None
             }

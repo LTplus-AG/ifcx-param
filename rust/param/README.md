@@ -39,7 +39,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance
   entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among them, each profile with a
   frame of its own in its plane if it has an `at`, composed through `group`, `switch` and
-  `repeat`, `difference` and `union` of these solids, block envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
+  `repeat`, `difference` and `union` of these solids, envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
   packages. Inline tables, whose columns may mix every role, and pinned lookup packages share a
   per-instance lookup budget. `Package::load` loads a data package by itself, `Package::check`
   checks it as a catalog package of a definition version, and `Definition::catalog` does both for
