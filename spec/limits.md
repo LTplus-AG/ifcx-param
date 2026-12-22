@@ -197,7 +197,10 @@ node's other attributes do not count. The first test that fails decides. A mesh 
 the per-file vertices and `limitOutput`, in vertices or in bytes, stops the evaluation of the file
 and leaves its instance pending. One that exceeds `limitOutput` alone fails its instance, whose later
 meshes are not counted. A mesh whose points [Solids](ops.md#solids-1) fixes needs no kernel, so no
-kernel failure changes its count. The mesh of a boolean is counted when the kernel returns it, and an
+kernel failure changes its count. An envelope counts as the solid its op is: a `cutOut` adds the 34
+points and 64 triangles of an `extrude` of a `circle`, a `block` its 8 points and 12 triangles, to
+the same totals as the `Body`, and each is one record for `limitRecords`. Under a profile without
+`Clearance` it is neither evaluated nor counted, while Cost, below, always counts its op. The mesh of a boolean is counted when the kernel returns it, and an
 empty one counts nothing.
 
 Provisional, until the maintainer rules (Annex C item 133): what a boolean makes on the way to its

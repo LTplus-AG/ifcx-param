@@ -142,6 +142,7 @@ const handle = docs['lever-handle.json'];
 const pkg = docs['wall-basin-catalog.json'];
 const door = docs['interior-door.json'];
 const op0 = (d) => d.representations[0].ops[0];
+const cutOut = () => ({ kind: 'cutOut', op: 'extrude', profile: { op: 'circle', radius: '= 34 mm' }, depth: '= 100 mm' });
 const cases = [
   ['a form outside source and canonical', basin, (d) => { d.form = 'draft'; }],
   ['a kind outside definition and package', basin, (d) => { d.kind = 'product'; }],
@@ -232,6 +233,10 @@ const cases = [
   ['a frame whose rotate has an unknown member', basin, (d) => { d.interface.ports.waste.frame.rotate = { axis: '= [0, 0, 1]', angle: '= 10 deg', spin: 1 }; }],
   ['an envelope of an unknown kind', basin, (d) => { d.interface.envelopes.functional.kind = 'access'; }],
   ['a cutOut envelope that is a block', basin, (d) => { d.interface.envelopes.functional.kind = 'cutOut'; }],
+  ['a cutOut envelope', basin, (d) => { d.interface.envelopes.hole = cutOut(); }, true],
+  ['a cutOut envelope of a rectangle', basin, (d) => { d.interface.envelopes.hole = { ...cutOut(), profile: { op: 'rectangle', x: '= 1 m', y: '= 1 m' } }; }],
+  ['a cutOut envelope with clips', basin, (d) => { d.interface.envelopes.hole = { ...cutOut(), clips: [] }; }],
+  ['an extrude envelope of another kind', basin, (d) => { d.interface.envelopes.hole = { ...cutOut(), kind: 'installation' }; }],
   ['an envelope with emit', basin, (d) => { d.interface.envelopes.functional.emit = false; }],
   ['a table with both catalog and rows', basin, (d) => { d.tables.sizes.rows = {}; d.tables.sizes.columns = { w: { role: 'article' } }; }],
   ['a lookup column without type', basin, (d) => { d.tables.inline = { columns: { k: { role: 'lookup' } }, rows: {} }; }],

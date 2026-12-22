@@ -5,7 +5,7 @@
 // Reference computation for spec/hashes-records.md: the procedural records of one evaluation,
 // the material partition into baked children, and the body key preimage. It covers the ops the
 // worked examples use (block, extrude, revolve, difference, union, group, switch, repeat, the
-// profiles, block envelopes) and throws on any other, so a vector can never rest on a rule this file does not implement.
+// profiles, envelopes) and throws on any other, so a vector can never rest on a rule this file does not implement.
 
 import { isDeepStrictEqual } from 'node:util';
 import { evaluator, consumedIds, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
@@ -147,7 +147,8 @@ export function emitRecords(doc, values, profile, packages = {}) {
     const envelopes = {};
     for (const [id, e] of Object.entries(doc.interface?.envelopes || {})) {
       if (e.when !== undefined && ev(e.when) !== true) continue;
-      if (e.op !== 'block') throw new Error('the reference emitter reads only block envelopes');
+      const cutOut = e.op === 'extrude' && e.profile.op === 'circle';
+      if (e.kind === 'cutOut' ? !cutOut : e.op !== 'block') throw new Error('a cutOut envelope is an extrude of a circle, any other a block');
       envelopes[id] = solidRecord(e, `#/interface/envelopes/${pointer(id)}`, [], ev, values, doc);
     }
     if (Object.keys(envelopes).length) set.envelopes = envelopes;

@@ -30,6 +30,12 @@
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"enums\":{\"End\":[{\"id\":\"bare\"},{\"id\":\"plain\"},{\"id\":\"double\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/boolean-composed\",\"inputs\":{\"end\":{\"default\":{\"enum\":\"End\",\"member\":\"double\"},\"type\":{\"enum\":\"End\"}},\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"n\":{\"default\":3,\"type\":\"integer\"},\"w\":{\"default\":{\"q\":\"2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"cut\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"legs\",\"tools\"],\"op\":\"difference\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[5,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"frame\",\"op\":\"group\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"body\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"leg\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"count\":{\"args\":[\"n\"],\"op\":\"ref\"},\"id\":\"legs\",\"index\":\"i\",\"max\":3,\"op\":\"repeat\"}]},{\"id\":\"tools\",\"op\":\"group\",\"ops\":[{\"id\":\"drill\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"emit\":false,\"id\":\"blank\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"inner\",\"op\":\"group\",\"ops\":[{\"id\":\"pair\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"ends\",\"post\"],\"op\":\"union\"}]}]},{\"at\":{\"origin\":{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"cases\":{\"bare\":[],\"double\":[{\"id\":\"lid\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"cap\",\"vent\"],\"op\":\"difference\"},{\"id\":\"cap\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"vent\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[21,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[21,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"rim\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[22,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[22,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"plain\":[{\"id\":\"plug\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[20,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},\"id\":\"ends\",\"on\":{\"args\":[\"end\"],\"op\":\"ref\"},\"op\":\"switch\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"post\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"trim\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"ends\",\"post\",\"kit\"],\"op\":\"union\"},{\"emit\":false,\"id\":\"kit\",\"op\":\"group\",\"ops\":[{\"id\":\"saw\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"file\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"emit\":false,\"id\":\"store\",\"op\":\"group\",\"ops\":[{\"id\":\"pin\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"nail\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},{\"id\":\"far\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"pin\"],\"op\":\"union\"},{\"cases\":{\"bare\":[{\"id\":\"dust\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[10,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[10,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"double\":[{\"id\":\"trunk\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[11,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[11,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"plain\":[]},\"emit\":false,\"id\":\"attic\",\"on\":{\"args\":[\"end\"],\"op\":\"ref\"},\"op\":\"switch\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
       "digest": "sha256-9c1652cef5aa8867f56c6caae373a386e64ecf0a1f8e2111f2a5397adc2bc11d"
+    },
+    {
+      "name": "downlight",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/downlight\",\"inputs\":{\"depth\":{\"default\":{\"q\":\"100\",\"u\":\"mm\"},\"type\":\"length\"},\"hole\":{\"default\":{\"q\":\"68\",\"u\":\"mm\"},\"type\":\"length\"}},\"interface\":{\"envelopes\":{\"ceiling\":{\"depth\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"kind\":\"cutOut\",\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}}},\"wall\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0.05,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1.2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"kind\":\"cutOut\",\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}}},\"works\":{\"kind\":\"installation\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[\"hole\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[\"hole\"],\"op\":\"ref\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[-0.005,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[0.005,{\"m\":1}],\"op\":\"lit\"},\"id\":\"trim\",\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[{\"args\":[{\"args\":[\"hole\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[0.006,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"+\"}}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-1ee5e0403e141681eddad942407164ae2c39ac4fadede2ffb1880e12ee1377b9"
     }
   ],
   "trig": [
@@ -2077,6 +2083,95 @@
           "inherits": {
             "material": "steel"
           }
+        }
+      }
+    },
+    {
+      "name": "cutOut envelopes",
+      "definition": "example.org/test/downlight@1.0.0",
+      "digest": "sha256-1ee5e0403e141681eddad942407164ae2c39ac4fadede2ffb1880e12ee1377b9",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [
+                {
+                  "origin": [0, 0, -0.005]
+                }
+              ],
+              "profile": {
+                "profile": "circle",
+                "origin": [0, 0],
+                "radius": 0.04
+              },
+              "depth": 0.005
+            }
+          ]
+        },
+        "envelopes": {
+          "ceiling": {
+            "record": "extrude",
+            "path": "#/interface/envelopes/ceiling",
+            "frames": [],
+            "profile": {
+              "profile": "circle",
+              "origin": [0, 0],
+              "radius": 0.034
+            },
+            "depth": 0.1
+          },
+          "wall": {
+            "record": "extrude",
+            "path": "#/interface/envelopes/wall",
+            "frames": [
+              {
+                "origin": [0.05, 0, 1.2],
+                "axis": [0, 1, 0],
+                "refDirection": [1, 0, 0]
+              }
+            ],
+            "profile": {
+              "profile": "circle",
+              "origin": [0, 0],
+              "radius": 0.034
+            },
+            "depth": 0.1
+          },
+          "works": {
+            "record": "extrude",
+            "path": "#/interface/envelopes/works",
+            "frames": [],
+            "block": {
+              "x": [-0.068, 0.068],
+              "y": [-0.068, 0.068],
+              "z": [0, 0.1]
+            }
+          }
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "records": [0],
+          "inherits": {}
+        },
+        "Clearance.ceiling": {
+          "envelope": "ceiling",
+          "inherits": {}
+        },
+        "Clearance.wall": {
+          "envelope": "wall",
+          "inherits": {}
+        },
+        "Clearance.works": {
+          "envelope": "works",
+          "inherits": {}
         }
       }
     }

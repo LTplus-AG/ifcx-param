@@ -118,9 +118,10 @@ const transforms = {
 
 // ---- meshes.json ----
 
-const mCase = (name, op, frames = []) => {
-  const baked = G.bake(solid(op), frames.map(G.frame));
-  return { name, op: strOp(op), frames: frames.map(strFrame), points: S(baked.points), faceVertexIndices: baked.faceVertexIndices };
+// With `envelope`, a kind, the op is an envelope of it, whose one frame is its `at`.
+const mCase = (name, op, frames = [], envelope) => {
+  const baked = G.bake(envelope ? G.envelope(envelope, op, pinned) : solid(op), frames.map(G.frame));
+  return { name, ...(envelope && { envelope }), op: strOp(op), frames: frames.map(strFrame), points: S(baked.points), faceVertexIndices: baked.faceVertexIndices };
 };
 // The largest extent e with 2 × (e × e) finite, and the next double (O7, ruled 2026-12-11).
 const EXTENT = 9.480751908109176e153; const EXTENT_OVER = 9.480751908109177e153;
@@ -163,6 +164,8 @@ const oneWayEars = [
 const NEAR_TOUCH = [[2.7, 2.5], [2.3, 1.9], [0.4, 0.8], [2.34, 1.96], [0, 1.6]];
 // Three points on a slanted line, off it by rounding alone.
 const SLANTED = [[0, 0], [0.1, 0.3], [0.2, 0.6], [0.3, 0.9], [-0.4, 0.9]];
+// The hole of an envelope of kind `cutOut`: one extrude of a circle.
+const CUT_OUT = { op: 'extrude', depth: 0.1, profile: { op: 'circle', radius: 0.034 } };
 const meshes = {
   spec: 'spec/ops.md#meshes',
   round6: [0, -0, 1.5e-6, 2.5e-6, -2.5e-6, 5e-7, -5e-7, -3.5e-6, 1.0000005, -1.0000005, 0.1 + 0.2, 1e-7, -4e-7]
@@ -243,6 +246,9 @@ const meshes = {
       { op: 'extrude', depth: 1, profile: { op: 'polygon', at: turnedBy(turned, 0, 38), points: SLANTED } }),
     mCase('extrude of a polygon whose points nearly touch its edges, turned over exactly: the touch test reads the placed points in the order given',
       { op: 'extrude', depth: 1, profile: { op: 'polygon', at: over([0, 0, 0], [1, 0, 0]), points: NEAR_TOUCH } }),
+    mCase('cutOut envelope, upright: a bore of 68 mm along the op\'s local z', CUT_OUT, [], 'cutOut'),
+    mCase('cutOut envelope in a frame whose local z leans in the y-z plane', CUT_OUT,
+      [{ origin: [0.05, 0, 1.2], axis: [0, 4, 3], refDirection: [1, 0, 0] }], 'cutOut'),
   ],
   errors: [
     ['block interval not increasing', { op: 'block', x: [0, 0], y: [0, 1], z: [0, 1] }],
@@ -381,6 +387,7 @@ function closedAndOutward() {
     if (!(stats(usdMesh(m)).volume > 0)) throw new Error(`${name}: not outward`);
   };
   for (const [name, op] of [...placedSections, ...oneWayEars]) check(name, solid(op));
+  check('cutOut envelope', G.envelope('cutOut', CUT_OUT, pinned));
   // Each in no frame of its own, one turned about z and one turned over, all at x > 0.
   for (const [how, at] of [['', undefined], [' turned', turned([5, 0, 0], [3, 4, 0])], [' turned over', over([5, 0, 0], [3, 4, 0])]]) {
     for (const profile of profiles.map((p) => ({ ...p, at }))) {

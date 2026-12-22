@@ -257,6 +257,31 @@ test('param_check stops its cases at the time param_cases has', (c) => {
   assert.match(r.warnings[0].message, /not checked/);
 });
 
+test('param_check warns of an origin that does not fit the frame convention', () => {
+  const zero = mm(0);
+  const port = (origin, axis) => ({ frame: { origin, axis, refDirection: [0, 0, 1] }, domain: 'PIPE', flow: 'SOURCEANDSINK', size: mm(15) });
+  // Two ports whose centrelines cross at x = `shift`, on a block with no face through the origin.
+  const inputs = { shift: { type: 'length', default: mm(30) } };
+  const interface_ = { ports: { a: port(['= shift', mm(-50), zero], [0, -1, 0]), b: port([mm(80), zero, zero], [1, 0, 0]) } };
+  const off = body(block({ x: [mm(-50), mm(50)], y: [mm(-50), mm(50)], z: [mm(-50), mm(50)] }));
+  const check = (members) => ok(t.param_check({ doc: source({ frameConvention: 'etim-mc', ...off, ...members }) })).warnings;
+  const [met, ...others] = check({ inputs, interface: interface_ });
+  assert.deepEqual([met.path, others], ['#/frameConvention', []]);
+  assert.match(met.message, /2 ports meet at \[30, 0, 0\] mm/);
+  assert.equal(check({ inputs: { shift: { type: 'length', default: zero } }, interface: interface_ }), undefined);
+  // One port, so the Body decides.
+  const one = { interface: { ports: { b: interface_.ports.b } } };
+  assert.match(check(one)[0].message, /bounds are \[-50, -50, -50\] to \[50, 50, 50\] mm/);
+  assert.equal(check({ ...one, ...body(block()) }), undefined);
+  assert.equal(check({ ...one, frameConvention: undefined }), undefined);
+  // A default the depth refuses: nothing to lint, and the check itself is not about it.
+  const fails = body(block({ z: ['= 0 mm', '= shift - 30 mm'] }));
+  assert.equal(check({ inputs, ...fails, ...one }), undefined);
+  // param_edit returns the same check.
+  const edited = ok(t.param_edit({ doc: source({ ...off, ...one }), ops: [{ op: 'add', path: '/frameConvention', value: 'etim-mc' }] }));
+  assert.deepEqual(edited.check.warnings.map((w) => w.path), ['#/frameConvention']);
+});
+
 test('a document past the limits or malformed is refused before it is read', () => {
   assert.deepEqual(codes(t.param_check({ doc: `"${'x'.repeat(MAX_DOCUMENT)}"` })), ['limitEmbedded']);
   assert.deepEqual(codes(t.param_check({ doc: '[' .repeat(700) + ']'.repeat(700) })), ['limitJsonDepth']);

@@ -98,6 +98,7 @@ pub(super) fn meshes(_: &Ctx, list: &str, case: &Value) -> Outcome {
                 &[
                     ("name", Shape::Str),
                     ("op", OP),
+                    ("envelope", Shape::Str),
                     ("frames", FRAMES),
                     ("points", Shape::List(&NUMBERS)),
                     ("faceVertexIndices", Shape::List(&Shape::Any)),
@@ -202,7 +203,11 @@ fn segment_error(case: &Value) -> Result<(), String> {
 }
 
 fn mesh(case: &Value) -> Result<(), String> {
-    let child = bake(solid(member(case, "op")?)?, &frames(case)?).map_err(|e| e.to_string())?;
+    let (op, frames) = (solid(member(case, "op")?)?, frames(case)?);
+    let child = match get(case, "envelope") {
+        None => bake(op, &frames).map_err(|e| e.to_string())?,
+        Some(kind) => envelope(kind, op, &frames)?,
+    };
     same(
         member(&child, "points")?,
         &numbers(member(case, "points")?)?,
@@ -480,16 +485,48 @@ impl fmt::Display for Raised {
 
 /// The baked `Body` mesh of `op` in `frames`.
 fn bake(op: Value, frames: &[Value]) -> Result<Value, Raised> {
-    let bake = evaluate(op, frames)?
-        .bake(&mut NoBooleans)
-        .map_err(|e| match e {
-            BakeError::Evaluation { code, path } => Raised::evaluation(code, path),
-            e => Raised::other(e),
-        })?;
+    child(&evaluate(op, frames)?, "Body")
+}
+
+/// The baked mesh of the child `name`.
+fn child(eval: &Evaluation, name: &str) -> Result<Value, Raised> {
+    let bake = eval.bake(&mut NoBooleans).map_err(|e| match e {
+        BakeError::Evaluation { code, path } => Raised::evaluation(code, path),
+        e => Raised::other(e),
+    })?;
     bake.children()
-        .get("Body")
+        .get(name)
         .and_then(|c| c.to_attributes().remove("usd::usdgeom::mesh"))
-        .ok_or_else(|| Raised::other("no Body mesh"))
+        .ok_or_else(|| Raised::other(format!("no {name} mesh")))
+}
+
+/// The baked mesh of `op` as an envelope of `kind`, which has no frame but its own `at`. The
+/// `Body` beside it, a cube, must be the cube's mesh: an envelope is subtracted from nothing.
+fn envelope(kind: &Value, op: Value, frames: &[Value]) -> Result<Value, String> {
+    let Value::Object(mut op) = op else {
+        return Err("op is not an object".into());
+    };
+    op.insert("kind".into(), kind.clone());
+    match frames {
+        [] => {}
+        [frame] => {
+            op.insert("at".into(), at(frame));
+        }
+        _ => return Err("an envelope in more than one frame".into()),
+    }
+    let interface = object([("envelopes", object([("e", Value::Object(op))]))]);
+    let run = || {
+        let text = document("case", cube(), Some(interface))?;
+        let def = Definition::load(&text).map_err(Raised::other)?;
+        let eval = def
+            .evaluate(&BTreeMap::new(), &["Clearance".into()])
+            .map_err(Raised::other)?;
+        Ok((child(&eval, "Clearance.e")?, child(&eval, "Body")?))
+    };
+    let (mesh, body) = run().map_err(|e: Raised| e.to_string())?;
+    let alone = bake(cube(), &[]).map_err(|e| e.to_string())?;
+    same(&body, &alone, "the Body beside it")?;
+    Ok(mesh)
 }
 
 /// `op`, the only op of a definition, evaluated with `frames` around it, innermost first: the
@@ -528,20 +565,28 @@ fn evaluate(op: Value, frames: &[Value]) -> Result<Evaluation, Raised> {
 
 /// The canonical definition `example.org/test/<name>@1.0.0` with `op` as its `Body`.
 fn definition(name: &str, op: Value) -> Result<String, Raised> {
+    document(name, op, None)
+}
+
+/// As [`definition`], with an `interface`.
+fn document(name: &str, op: Value, interface: Option<Value>) -> Result<String, Raised> {
     let text = |s: &str| Value::String(s.into());
     let body = object([
         ("identifier", text("Body")),
         ("ops", Value::Array(vec![op])),
     ]);
-    canonical_string(&object([
+    let mut doc = object([
         ("form", text("canonical")),
         ("kind", text("definition")),
         ("id", text(&format!("example.org/test/{name}"))),
         ("version", text("1.0.0")),
         ("language", text("ifcx-param/1.0")),
         ("representations", Value::Array(vec![body])),
-    ]))
-    .map_err(Raised::other)
+    ]);
+    if let (Value::Object(m), Some(interface)) = (&mut doc, interface) {
+        m.insert("interface".into(), interface);
+    }
+    canonical_string(&doc).map_err(Raised::other)
 }
 
 /// A case's op as a canonical op: its numbers as literals, in metres or, an `angle`, radians.

@@ -35,7 +35,7 @@ Chosen option: "a declared interface". A definition's `interface` declares:
   ports in SI, so readers connect objects without an evaluator.
 * **envelopes**: boxes of kind `installation`, `operation`, `maintenance` or `functional`, and
   round `cutOut` cylinders for the opening a recessed product needs, which v1.0 stores but does not
-  cut into a host; all baked as invisible `Clearance.<id>` children when the bake profile includes `Clearance`,
+  cut into a host, meshed without a kernel; all baked as invisible `Clearance.<id>` children when the bake profile includes `Clearance`,
   and exported where the target schema has that identifier. The kinds are mapped
   to the ISO 16757-2 space types as in [Envelopes](../spec-sketch.md#envelopes), where `cutOut` has
   none; M0 confirms the mapping.
@@ -45,7 +45,8 @@ Chosen option: "a declared interface". A definition's `interface` declares:
 A definition with `frameConvention: "etim-mc"` follows the ETIM MC origin and axis rules
 (X right, Y away from the viewer, Z up; origin at wall contact for surface-mounted objects,
 at the intersection of connector centrelines for objects with several connectors). A lint
-checks what it can, such as ports lying on the declared axes. Validating ports of a
+checks the origin at the defaults, against the centrelines of the ports or the bounds of the `Body`,
+and only warns ([Frame convention](../spec-sketch.md#frame-convention)). Validating ports of a
 baked-only instance against its definition is an M1b specification item.
 
 Amended 2026-12-07 (maintainer), all specified in M1b unless noted
