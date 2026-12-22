@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { definitionKey, digestOf, globalId, ID_NS, own, sha, uuidv5 } from './canon.mjs';
 import { propExpr } from './lower.mjs';
 import { recordError } from './ports.mjs';
-import { inputsHash, knowsRelease, outputPreimage } from './records.mjs';
+import { bakeProfileDigest, inputsHash, knowsRelease, outputPreimage } from './records.mjs';
 import { typeOf } from './types.mjs';
 import { si, VALUE_TYPES } from './units.mjs';
 
@@ -144,6 +144,7 @@ export function exportFacts(file, schema, left = []) {
       if (!record) return 'it has no derived record';
       if (/^(stale|failed)$/.test(a[`${P}stale`]?.status ?? a[`${P}stale`])) return 'it is marked as stale';
       if (doc && knowsRelease(record.language) && record.inputsHash !== inputsHash(keysOf(o.node), doc)) return 'its values are not those of its derived record';
+      if (doc && knowsRelease(record.language) && record.bakeProfileDigest !== bakeProfileDigest(doc, project.attributes[`${P}bakeProfile`])) return 'the bake profile is not that of its derived record';
       if (doc && o.type && Object.keys(a).some((key) => key.startsWith(P) && scopeOf(doc, key) === 'type')) return 'it has a value of its type';
       if (o.type && !equal([o.node.all[`${P}ref`], o.type.all[`${P}ref`]])) return 'it pins another definition than its type';
     }

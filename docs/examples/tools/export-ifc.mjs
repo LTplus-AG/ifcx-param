@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { definitionKey, digestOf, globalId, ID_NS, own, sha, uuidv5 } from './canon.mjs';
 import { propExpr } from './lower.mjs';
 import { recordError } from './ports.mjs';
-import { inputsHash, knowsRelease, outputPreimage, PARAM } from './records.mjs';
+import { bakeProfileDigest, inputsHash, knowsRelease, outputPreimage, PARAM } from './records.mjs';
 import { DERIVED, enumeration, int, StepFile, typed } from './step.mjs';
 import { typeOf } from './types.mjs';
 import { si, VALUE_TYPES } from './units.mjs';
@@ -637,6 +637,7 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
         lose(node.path, `its shape and its ports are not written: its derived record is of ${record.language}, which this exporter does not know`);
         o.unknown = true;
       } else if (o.doc && inputsHash(readBy(node), o.doc) !== record.inputsHash) throw new ExportError(node.path, 'the values do not match the derived record');
+      else if (o.doc && bakeProfileDigest(o.doc, project.node.attributes[`${PARAM}bakeProfile`]) !== record.bakeProfileDigest) throw new ExportError(node.path, 'the instance was baked under another bake profile');
       const override = o.type && Object.keys(node.attributes).find((key) => inputOf(o.doc, key) && inputOf(o.doc, key).scope !== 'instance');
       if (override) throw new ExportError(node.path, `${override} is a value of the type and stands on the occurrence (typeOverride)`);
       if (o.type && !same([pinOf(node), pinOf(o.type.node)])) throw new ExportError(node.path, 'its ifcxparam::ref is not that of its type (typeOverride)');

@@ -274,6 +274,15 @@ export const CASES = [
       node(occurrence('Elbow_1').children.Body).attributes['usd::usdgeom::mesh'].points[0][0] += 0.001;
       record(occurrence('Elbow_1')).outputDigest['Clearance.functional'] = `sha256-${'0'.repeat(64)}`;
     } },
+  // The elbow has no envelopes, so its effective profile is the same with and without `Clearance`.
+  { name: 'profile changed after baking', errors: ['the instance was baked under another bake profile'], has: ["'Basin_2'", "'Elbow_1'"], without: ["'Basin_1'"], edit({ project, occurrence, keepStamp }) {
+    project.attributes[`${PARAM}bakeProfile`] = { representations: ['Body'] };
+    keepStamp(occurrence('Basin_1')); keepStamp(occurrence('Elbow_1'));
+  } },
+  { name: 'profile with a representation that no definition has', same: true, edit({ file, project, keepStamp }) {
+    project.attributes[`${PARAM}bakeProfile`].representations = ['Body', 'Clearance', 'FootPrint'];
+    for (const n of file.data) if (n.attributes?.[`${PARAM}derived`]) keepStamp(n);
+  } },
   { name: 'type that cannot be written', errors: ['an attribute string is over 255', 'its type is not written'], edit({ occurrence, typeOf }) {
     typeOf(occurrence('Basin_1')).attributes[`${PARAM}classification`][0].code = LONG;
   } },
