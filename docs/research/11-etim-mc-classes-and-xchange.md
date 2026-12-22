@@ -189,10 +189,12 @@ What an importer must handle:
   from the classification. Imperial values use separate `EFI` codes, sent beside the `EF` ones.
 - `ProductStatus` has five values (`PRE-LAUNCH`, `ACTIVE`, `ON HOLD`, `PLANNED WITHDRAWAL`,
   `OBSOLETE`); our `status` has two. A mapping rule is needed.
-- An optional MC feature may be "left undefined or set to zero" (Guidelines 5.7.2). Zero must then
-  become unset, but only for optional features. The Guidelines mark those by parentheses on the
-  drawing code; the three first-choice drawings show none, and bSDD calls every feature required.
-  Which of their features are optional is **unconfirmed**.
+- An optional MC feature may be "left undefined or set to zero" (Guidelines 5.7.2). So a zero may
+  mean that the product lacks the feature, but it does not prove it: a position or an offset can be
+  zero. How an importer tells the two apart is **unresolved**; it must not turn every zero into
+  unset. The Guidelines mark optional features by parentheses on the drawing code; the three
+  first-choice drawings show none, and bSDD calls every feature required. Which of their features
+  are optional is **unconfirmed**.
 - MC features have no member for the reason a value is missing. The product class features have
   `ReasonNoValue`; the V2.0 guideline says it "is not yet defined for modelling classes". An importer
   cannot tell "not applicable" from "missing", so it reports the feature as absent and no more.
@@ -237,9 +239,11 @@ Questions for a lawyer:
    produced work, or neither? Which notice does each need: a definition, the npm package, the
    published standard?
 2. Where does the notice go, and does it sit well with our own licences and with output files that
-   carry ETIM URIs? Ours are CC BY 4.0 for the specification text and MPL-2.0 for the code and
-   example tools; only the example definitions declare Apache-2.0
-   ([overview](../README.md#licence), [ADR 0018](../adr/0018-licence-and-output-grant.md)).
+   carry ETIM URIs? Ours are CC BY 4.0 for the specification text and, subject to dependency review,
+   MPL-2.0 for the code and example tools; only the example definitions declare Apache-2.0
+   ([overview](../README.md#licence), [ADR 0018](../adr/0018-licence-and-output-grant.md)). The
+   rights to redistribute the examples and the inlined copies of the stock schemas are still open
+   (ADR 0018).
 3. Is a reference definition for an MC class a "derivative" in the licence's sense, or in the sense
    of ETIM's page?
 4. The drawings carry ETIM's logo. Does ODC-By cover them, and may a definition's geometry follow
@@ -258,10 +262,11 @@ three first choices builds with v1.0 operators and length, angle, integer, boole
 
 | Need | Classes | Today | Recommendation |
 |---|---|---|---|
-| Pressure (bar) | EC010958 EF020016 Pre-pressure, EF020449 Max. operating pressure | No declarable type; planned (item 65) | Item 65 is enough |
-| Voltage (V) | EC002883, EC000125 | A port takes a voltage literal; no voltage input or column until item 65 | Item 65 is enough |
-| Pascal, volume flow, dimensionless | EC011281 EF022436 Overpressure (Pa); fans (m³/h) | Item 65 | Item 65 is enough |
-| Current (A), frequency, °C, %, dB | EC000125 EF000001 (A); EC010958 EF023182 (°C), EF015709 (%) | Not in item 65; `K` is a difference only | Leave out of the reference definitions, or add as text properties; ask before adding types |
+| Pressure (bar) | EC010958 EF020016 Pre-pressure, EF020449 Max. operating pressure | Value type `pressure`; an input's literals take `bar` and `Pa` (item 65) | None needed |
+| Voltage (V) | EC002883, EC000125 | Value type `voltage` for inputs and columns; a port's `voltage` can read such an input (item 65) | None needed |
+| Pascal, volume flow, dimensionless | EC011281 EF022436 Overpressure (Pa); fans (m³/h) | Value types `pressure`, `volumetricFlow` and `dimensionless` (item 65) | None needed |
+| Percentage (%) | EC010958 EF015709 | Value type `dimensionless`; `%` is not a unit, 35 % is written 0.35 | None needed; the importer divides by 100 |
+| Current (A), frequency, °C, dB | EC000125 EF000001 (A); EC010958 EF023182 (°C) | Not in item 65; `K` is a difference only | Leave out of the reference definitions, or add as text properties; ask before adding types |
 | AC, DC **or both** | EC002883 EF002991 has AC, DC and AC/DC | Item 70 adds a field for "AC or DC" | Give the field a third value for AC/DC before it is fixed |
 | Voltage and cross-section as ranges | EC002883 EF003840, EF008200 | Port fields hold one value; no range input | Two inputs per range; the definition picks the port value |
 | Phases | EC002883 has no phase count, only EF025053 | `phases` is an integer 1 to 3 (item 70) | Map the enum in the definition; leave `phases` out for "Other" |

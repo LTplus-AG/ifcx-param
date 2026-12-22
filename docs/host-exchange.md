@@ -197,11 +197,12 @@ left out (`port`).
 
 ### Archicad (GDL)
 
-Fits: Length, Angle, Integer, Boolean and String parameters (list unverified) become inputs; a
-closed `RANGE` on a length, angle or integer becomes `range` and `step`; `VALUES{2}` becomes an
-enum with `code` and `label`; a Material parameter becomes a `material` input when the adapter has a
-dictionary URI for it. The note describes no table of types for a library part, so the
-adapter chooses which parameter sets to send as rows. It describes no connectors either.
+Fits: Length, Angle, Real, Integer, Boolean and String parameters (list unverified) become inputs, a
+Real a `dimensionless` one; a closed `RANGE` on a length, angle, real or integer becomes `range` and
+`step`; `VALUES{2}` becomes an enum with `code` and `label`; a Material parameter becomes a
+`material` input when the adapter has a dictionary URI for it. The note describes no table of types
+for a library part, so the adapter chooses which parameter sets to send as rows. It describes no
+connectors either.
 
 | Not carried | Note | `subject` |
 |---|---|---|

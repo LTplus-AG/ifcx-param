@@ -42,7 +42,7 @@ macro_rules! vectors {
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 108, 108),
     ("file-limits.json", FileLimits, 58, 58),
-    ("hashes.json", Hashes, 118, 118),
+    ("hashes.json", Hashes, 131, 131),
     ("identity.json", Identity, 23, 23),
     ("limits.json", Limits, 89, 89),
     ("load.json", Load, 96, 96),
@@ -1154,7 +1154,7 @@ fn dependencies_are_computed_not_read() {
         .filter(|(_, o)| *o == Pass)
         .map(|(id, _)| id)
         .collect();
-    assert_eq!(passed.len(), 7, "{passed:?}");
+    assert_eq!(passed.len(), 11, "{passed:?}");
     for name in [
         "elbow (catalog-products.ifcx)",
         "elbow nested at a use site",
@@ -1163,6 +1163,10 @@ fn dependencies_are_computed_not_read() {
         "handle pair, 1.0.0 and 1.0.1 at two sites",
         "two supplied meshes, one placed twice",
         "supplied meshes hidden, not reached and in a hidden shared child",
+        "supplied meshes of a drawn shared child",
+        "supplied meshes of a non-shared use, of its entry only",
+        "supplied meshes of a shared child in a hidden use, both entries",
+        "supplied meshes of a shared child in a hidden one, Body only",
     ] {
         assert!(
             passed.contains(&format!("dependencies/{name}")),
@@ -1209,14 +1213,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`118/118`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`131/131`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 118);
+    assert_eq!(base_report.cases.len(), 131);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",

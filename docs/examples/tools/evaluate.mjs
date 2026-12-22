@@ -329,6 +329,26 @@ export const slotValueErrors = (candidate, values) => Object.entries(values || {
   const code = t === undefined ? 'undeclaredKey' : t === 'material' || t.slot ? 'valueType' : literalError(candidate, t, v);
   return code ? [{ code, pointer: `/values/${k}` }] : [];
 });
+// The carrier checks of the default `value` of the slot input `id` of `doc` against its `candidate`
+// (value-resolution.md, Slots and nested values): at most one of `slotClass` and `slotRequires`, then
+// at most one code for each member of `values`, in name order, `slotBound` alone where it applies. A
+// list of {code, pointer?}.
+export function slotDefaultErrors(doc, id, candidate, value) {
+  const { class: cls, requires = {} } = doc.inputs[id].type.slot;
+  const lacks = Object.entries(requires.inputs ?? {}).some(([k, t]) => jcs(own(candidate.inputs, k)?.type ?? null) !== jcs(t))
+    || (requires.ports ?? []).some((k) => own(candidate.interface?.ports, k) === undefined);
+  const whole = candidate.class !== cls ? [{ code: 'slotClass' }] : lacks ? [{ code: 'slotRequires' }] : [];
+  // The inputs that any `use` of this slot binds, whatever branch holds it.
+  const bound = new Set();
+  const visit = (x) => {
+    if (x === null || typeof x !== 'object') return;
+    if (x.op === 'use' && x.slot === id) Object.keys(x.values ?? {}).forEach((k) => bound.add(k));
+    Object.values(x).forEach(visit);
+  };
+  visit(doc.representations);
+  const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+  return [...whole, ...members.flatMap(([k, v]) => (bound.has(k) ? [{ code: 'slotBound', pointer: `/values/${k}` }] : slotValueErrors(candidate, { [k]: v })))];
+}
 // The type a literal has by its form, as `typeOf` writes it: a JSON number is an integer, never a
 // quantity, and a quantity may have a compound unit. Undefined for what is no literal.
 const literalType = (lit) => {

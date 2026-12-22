@@ -18,6 +18,7 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 | `lower.mjs` | Tokenizer and parser, lowering by position, the load rules below. |
 | `booleans.mjs` | The load rules on the `of` of a `difference` or `union`, and the ids of the ops consumed. `lower.mjs` has no nested definitions, so it does not look into a `use`. |
 | `ports.mjs` | The closed sets of a port's `domain`, `flow` and `system` and of `keyKind`, a copy that `spec/tools/check.mjs` keeps equal to the wire schema's, and `portPhases` and `portSize`. |
+| `packages.mjs` | The load rules of tables and data packages that the wire schemas do not state: those of a definition's tables, of a package by itself and of a package against its definition ([Data packages](../../../spec/evaluation.md#data-packages)). |
 | `records.mjs` | Evaluation projections, hash preimages, baked nodes, the ifcx-param key table. |
 | `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports, `ifc` attributes. Its evaluation errors carry their code from the [registry](../../../spec/error-codes.md); its flex runner still reports an error reaching a port, a property or an `ifc.occurrence` attribute as `evaluation`. `/` evaluates its left operand before its divisor, as AST order requires ([Evaluation order](../../../spec/evaluation.md#evaluation-order)), so of a failing dividend and a zero divisor the dividend's error is the one raised. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
 | `mesh.mjs` | Illustrative mesh helpers and envelope boxes. The elbow and the basin bowl follow the [mesh rules](../../../spec/ops.md#meshes); the basin's tail predates them ([status](../../../spec/ops.md#status-of-the-meshes)). |
@@ -116,8 +117,11 @@ literal in an expression position of a document whose `form` is `canonical`, and
 table or a package, two rows with one key tuple (rows with a `null` key cell take no part), a
 `lookup` of a column that is not a `lookup` column, a key list whose length differs from `keys`,
 and `nearest` or `range` without one numeric key column, or a key column that is not a `lookup`
-column. It also rejects a `form` other than `source` and `canonical`, a `kind` other than
-`definition` and `package`, a package in source form or without `for`, a `null` `licence` or
+column. There it also rejects, as `packages.mjs` finds them, more rows or cells than `limitTable`, a
+row id outside the id grammar, a cell of no column, a second column of one metadata role or of one
+property, and an `article`, `gtin`, `gln`, `text`, `status`, `validFrom`, `validTo` or `successor`
+cell of another form; a `successor` without a `#` names a row of the same table. It
+also rejects a `form` other than `source` and `canonical`, a `kind` other than `definition` and `package`, a package in source form or without `for`, a `null` `licence` or
 `outputGrant`, a `repeat` index that is not a name (`true` and `false` included), a `lit` holding
 `null` or a dimension with a zero exponent, and a `lit` holding `{q, u}` in a canonical document. Lowering writes every enum member as an object and rejects one without an `id`. It rejects a
 frame with a member other than `origin`, `axis`, `refDirection` and `rotate`, a `rotate` with a
@@ -155,8 +159,8 @@ defining pairs; a missing `language`; that a document declares no later release 
 implements (the tools implement 1.3); typing: dimensions, operand and argument types, unified `if` branches,
 boolean checks, `when`, `ui.enabled` and `ui.visible`, and the dimensions and lengths of frame and
 profile lists, in untaken branches too; cycles through `use` value bindings or
-across documents; a `switch` case key that is not a member of the enum it switches on; `status`,
-`validFrom`, `validTo` and `successor` cells; that a data package has `licence` and
+across documents; a `switch` case key that is not a member of the enum it switches on; whether the
+row a `successor` names in another package exists; that a data package has `licence` and
 `outputGrant`; the cap of 100,000 AST nodes per definition; the lookup rules on a table held in a package the definition
 pins; byte rules, which belong to intake before `lower()` sees a parsed value: duplicate member
 names (see `verify.mjs`), canonical bytes and the document digest; that a `use` op's `values` or
@@ -182,9 +186,10 @@ recomputes, with the preimages in [Hashes and records](../../../spec/hashes-reco
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded
-definition, with the context each case states, and the `values` of its slot defaults against the
-inputs of a candidate the file embeds (names, types and units; not `slotBound`, `slotClass` or
-`slotRequires`); every baked node's `outputDigest`, content path and
+definition, with the context each case states, and its slot defaults against a candidate the file
+embeds: its class, the inputs and ports the slot requires, and the `values` (names, types, units, and
+no input that a `use` of the slot binds), with the [codes](../../../spec/value-resolution.md#slots-and-nested-values)
+`slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType` and `enumMember`; every baked node's `outputDigest`, content path and
 non-empty mesh; baked child edges against each record's `outputDigest` map, in both directions;
 baked child names within the effective bake profile (`Void` allowed); a
 derived record on every pinned node except type nodes (a `*Type` edge target, or marked by a
@@ -250,8 +255,10 @@ A malformed file gives failed checks and exit 1, not a crash.
 - `Clearance` visibility, part material edges, and that generated children carry every
   resolved input.
 - Catalog field rules: a type node from a definition that lacks `manufacturer` or `uri` fails,
-  as the spec sketch requires, and both must equal the definition's; `status` values and
-  `successor` rows are not checked.
+  as the spec sketch requires, and both must equal the definition's. The row a `successor` names in
+  another package is not looked up.
+- A slot default whose candidate the file does not embed, and one that a `use` by `ref` passes on
+  against the nested slot input.
 
 ### Reference validator
 
