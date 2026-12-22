@@ -147,6 +147,19 @@ impl Type {
         }
     }
 
+    /// The reverse of [`Type::declared`]. `None` for a list, a slot, and a quantity whose dimension is
+    /// that of no declared type.
+    pub(crate) fn declaration(&self) -> Option<Value> {
+        match self {
+            Type::Enum(name) => Some(Value::Object(BTreeMap::from([(
+                "enum".to_string(),
+                Value::String(name.clone()),
+            )]))),
+            Type::Slot => None,
+            ty => ty.projected().map(|name| Value::String(name.into())),
+        }
+    }
+
     /// The row of the generated-schema projection (`spec/schemas/generated-1.json`) a declared type
     /// takes: its name, `enum` for any enum, or `slot`. `None` for a type no input declares.
     pub(crate) fn projected(&self) -> Option<&'static str> {

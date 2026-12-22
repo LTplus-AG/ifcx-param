@@ -105,6 +105,24 @@ def test_flex_gives_values_and_geometry() -> None:
     assert "sourceHash" not in outside
 
 
+def test_flex_gives_the_state_of_the_inputs_and_the_ifc_attributes() -> None:
+    size = {"type": "length", "default": {"q": "1", "u": "m"}, "range": [{"q": "0.1", "u": "m"}, {"q": "5", "u": "m"}]}
+    grooved = {"type": "boolean", "default": False, "ui": {"enabled": "= size > 2 m"}}
+    document = loaded(
+        definition(
+            [cube("a", "size")],
+            inputs={"size": size, "grooved": grooved},
+            ifc={"occurrence": {"Tag": "= concat(\"P\", \"1\")"}},
+            properties={"org.example::prop::Size": "= size"},
+        )
+    )
+    result = document.flex(part="values")
+    assert result["ui"] == {"grooved": {"enabled": False}}
+    assert result["ifc"] == {"occurrence": {"Tag": "P1"}}
+    assert "ui" not in document.flex({"size": True})
+    assert document.describe()["properties"] == {"org.example::prop::Size": {"type": "length"}}
+
+
 def test_bake_meshes_the_records() -> None:
     result = loaded(CUBE).bake({"size": {"q": "2", "u": "m"}})
     assert result["ok"], result

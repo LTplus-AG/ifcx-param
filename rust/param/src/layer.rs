@@ -1174,8 +1174,7 @@ impl<'w> Writer<'w> {
             own.filter(|(key, _)| !on_type.contains(key.as_str()))
                 .map(|(key, v)| (key.clone(), v.clone())),
         );
-        let ifc = declared(&json, "occurrence", evaluation.ifc("occurrence"));
-        attributes.extend(ifc.map(|ifc| (IFC.to_string(), Value::Object([ifc].into()))));
+        attributes.extend(evaluation.ifc().map(|ifc| (IFC.to_string(), ifc)));
         let composed = composition.occurrence.attrs.iter();
         let composed = composed
             .filter(|(key, _)| key.starts_with("ifcxparam::"))
@@ -1271,12 +1270,7 @@ impl<'w> Writer<'w> {
             let slot = row_of(&json, &id) == Some("slot");
             attributes.insert(input_key(&key, &id, slot), v);
         }
-        let ifc: Attributes = (["type", "occurrence"].into_iter())
-            .filter_map(|member| declared(&json, member, evaluation.ifc(member)))
-            .collect();
-        if !ifc.is_empty() {
-            attributes.insert(IFC.to_string(), Value::Object(ifc));
-        }
+        attributes.extend(evaluation.ifc().map(|ifc| (IFC.to_string(), ifc)));
         let derived = record(&at.path, &json, &attributes, evaluation, bake)?;
         attributes.insert(DERIVED.to_string(), derived);
         let children = self.outputs(&at.path, evaluation, bake)?;

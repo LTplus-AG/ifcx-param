@@ -96,6 +96,7 @@ pub struct Diagnostic {
 pub struct Flex {
     pub(crate) derived: BTreeMap<String, Value>,
     pub(crate) checks: BTreeMap<String, bool>,
+    pub(crate) ui: Option<BTreeMap<String, Value>>,
     pub(crate) result: Result<Evaluation, Failure>,
 }
 
@@ -154,6 +155,8 @@ impl Document {
     /// `version`, `language` and `class`; `inputs`, each declaration without `ui` (type,
     /// default, `range`, `step`, `allowed`, `steps`, `displayUnit`, `ifcProperty`, `scope`,
     /// `optional`, labels); `derived`, each without its `expr`; `checks`, each without its `expr`;
+    /// `properties`, each with the `type` of its expression as a derived value declares one, with its
+    /// `displayUnit` and `ifcProperty`, and without its `expr` and `when`;
     /// `representations`, the identifier of each entry in order; and `envelopes`, their ids.
     pub fn describe(&self) -> Value {
         let doc = &self.document;
@@ -182,6 +185,18 @@ impl Document {
             };
             out.insert(section.into(), Value::Object(declared));
         }
+        let written = doc.get_member("properties");
+        let properties = self.definition.property_types().map(|(key, ty)| {
+            let mut property = match written.and_then(|all| all.get_member(key)) {
+                Some(Value::Object(m)) if !is_expr(m) => m.clone(),
+                _ => BTreeMap::new(),
+            };
+            property.remove("expr");
+            property.remove("when");
+            property.extend(ty.declaration().map(|ty| ("type".to_string(), ty)));
+            (key.to_string(), Value::Object(property))
+        });
+        out.insert("properties".into(), Value::Object(properties.collect()));
         let identifiers = match doc.get_member("representations") {
             Some(Value::Array(entries)) => entries
                 .iter()
@@ -329,6 +344,14 @@ impl Flex {
         &self.checks
     }
 
+    /// What each input's `ui.enabled` and `ui.visible` come to, `{"enabled"?, "visible"?}` by input id,
+    /// also when a check failed or the instance did not evaluate. An input that declares neither is left out,
+    /// and so is a member that an error keeps from a value: an editor then shows the input. `None` when
+    /// the values were rejected, so that nothing was evaluated.
+    pub fn ui(&self) -> Option<&BTreeMap<String, Value>> {
+        self.ui.as_ref()
+    }
+
     /// Why the instance did not evaluate: the failure, the construct not implemented yet, or
     /// the member whose work tripped a watchdog ([`Diagnostic::pending`]).
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
@@ -338,10 +361,10 @@ impl Flex {
         }
     }
 
-    /// `{"derived", "checks", "diagnostics", "unsupported"}`, with `sourceHash` and `records`
-    /// (the record set, `spec/hashes-records.md`), its material `partition`, the `properties`
-    /// and, when the definition declares any, the `ports` when the instance evaluated. Each
-    /// check is `"pass"` or `"fail"`, as a flex case expects them.
+    /// `{"derived", "checks", "diagnostics", "unsupported"}`, with [`Flex::ui`] as `ui`, and with `sourceHash` and
+    /// `records` (the record set, `spec/hashes-records.md`), its material `partition`, the `properties`
+    /// and, when the definition declares any, the `ports` and `ifc` ([`Evaluation::ifc`]) when the
+    /// instance evaluated. Each check is `"pass"` or `"fail"`, as a flex case expects them.
     pub fn to_json(&self) -> Value {
         let mut out = match report(&self.diagnostics()) {
             Value::Object(m) => m,
@@ -349,6 +372,9 @@ impl Flex {
         };
         out.insert("derived".into(), Value::Object(self.derived.clone()));
         out.insert("checks".into(), checks_json(&self.checks));
+        if let Some(ui) = &self.ui {
+            out.insert("ui".into(), Value::Object(ui.clone()));
+        }
         if let Ok(e) = &self.result {
             evaluation_fields(&mut out, e, true);
         }
@@ -366,12 +392,27 @@ impl Flex {
         out.insert("derived".into(), cut.map("/derived", &self.derived));
         let checks = checks_json(&self.checks);
         out.insert("checks".into(), cut.value("/checks", &checks));
+        if let Some(ui) = &self.ui {
+            // One that hides or disables an input goes last, since an editor shows what is not here.
+            let steers = |id: &str| match &ui[id] {
+                Value::Object(members) => members.values().any(|v| *v == Value::Bool(false)),
+                _ => false,
+            };
+            let ui = cut.entries("/ui", ui.iter().collect(), steers);
+            out.insert("ui".into(), ui);
+        }
         if let Ok(e) = &self.result {
             out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
             let properties = cut.map("/properties", e.properties());
             out.insert("properties".into(), properties);
             if let Some(ports) = e.ports() {
                 out.insert("ports".into(), cut.value("/ports", ports));
+            }
+            if let Some(Value::Object(mut ifc)) = e.ifc() {
+                for (member, attributes) in &mut ifc {
+                    *attributes = cut.value(&format!("/ifc/{member}"), attributes);
+                }
+                out.insert("ifc".into(), Value::Object(ifc));
             }
         }
         cut.finish(out)
@@ -400,7 +441,7 @@ impl Flex {
 }
 
 /// A shared child owns its record set. The instance walk already bounded nesting by limitUseDepth.
-/// `values` adds the properties and the ports.
+/// `values` adds the properties, the ports and the IFC attributes.
 fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: bool) {
     out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
     out.insert("records".into(), e.records());
@@ -409,6 +450,9 @@ fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: 
         out.insert("properties".into(), Value::Object(e.properties().clone()));
         if let Some(ports) = e.ports() {
             out.insert("ports".into(), ports.clone());
+        }
+        if let Some(ifc) = e.ifc() {
+            out.insert("ifc".into(), ifc);
         }
     }
     if !e.shared_children().is_empty() {

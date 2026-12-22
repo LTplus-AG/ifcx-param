@@ -65,6 +65,30 @@ test('describe lists inputs with their types and ranges', () => {
   assert.deepEqual(d.derived.wasteY, { type: 'length' });
   assert.equal(d.checks.wasteFits.severity, 'error');
   assert.deepEqual(d.representations, ['Body']);
+  assert.deepEqual(d.properties, { 'bsi::ifc::prop::Depth': { type: 'length' }, 'bsi::ifc::prop::Width': { type: 'length' } });
+});
+
+test('flex says which inputs to show, and gives the attributes of ifc.occurrence', () => {
+  const doc = loaded(source({
+    class: 'IfcMechanicalFastener',
+    inputs: {
+      l: { type: 'length', default: { q: '100', u: 'mm' } },
+      washer: { type: 'boolean', default: false, ui: { enabled: '=l > 50 mm' } },
+      thickness: { type: 'length', default: { q: '2', u: 'mm' }, ui: { visible: '=washer' } },
+    },
+    ifc: { occurrence: { NominalLength: '=l' } },
+    representations: [],
+  }));
+  const r = doc.flex();
+  assert.deepEqual(r.diagnostics, []);
+  assert.deepEqual(r.ui, { thickness: { visible: false }, washer: { enabled: true } });
+  assert.deepEqual(r.ifc, { occurrence: { NominalLength: 0.1 } });
+  const values = doc.flex({ washer: true }, { part: 'values' });
+  assert.deepEqual([values.ui.thickness, values.ifc], [{ visible: true }, r.ifc]);
+  const geometry = doc.flex({}, { part: 'geometry' });
+  assert.deepEqual([geometry.ui, geometry.ifc], [undefined, undefined]);
+  assert.equal(doc.flex({ washer: 1 }).ui, undefined);
+  doc.free();
 });
 
 test("flex passes the basin's own flex cases", () => {

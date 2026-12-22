@@ -36,12 +36,17 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   `unresolved`. `meshes` holds the supplied meshes a `mesh` op may place, as JSON strings. Malformed JSON in the optional array throws a `TypeError`. It returns `{ ok: true, document }`, or `{ ok: false, diagnostics, unsupported }` with
   every diagnostic.
 - `document.describe()` gives the inputs with their types, defaults, ranges and steps, the
-  derived values and checks without their expressions, and the representation identifiers.
+  derived values and checks without their expressions, each property with the type of its value, and the
+  representation identifiers.
 - `document.flex(values, { representations, handedness })` evaluates with values over the defaults, as a
   flex case writes them: `{ q, u }` quantities, integers, booleans, strings, `{ enum, member }`,
   a material's URI, bare or as `{ uri }`. It returns each derived value (a quantity in SI), each check as `pass` or
   `fail`, and, when the instance evaluated, `sourceHash`, the record set with its
-  material partition, the properties and the ports.
+  material partition, the properties, the ports and, as `ifc`, the attributes of `ifc.occurrence`.
+- `ui` in the result of `flex` says which inputs a panel shows and which it lets a user change:
+  `{ hinge: { enabled: false, visible: true } }`. It lists the inputs that declare `ui.enabled` or `ui.visible`.
+  Take a missing member as `true`. `ui` is there when a check failed too, and absent when the values were
+  rejected: keep what you showed last.
 - `flex` with `part: 'values'` or `part: 'geometry'` returns that part only, and `maxBytes` there, in
   `runCase` and in `load` cuts each list and map at about that many bytes, with `truncated` as the
   [tools](#tools) give it.

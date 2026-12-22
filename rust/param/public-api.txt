@@ -399,6 +399,7 @@ pub fn ifcx_param::definition::Evaluation::body_key(&self, representation: &str)
 pub fn ifcx_param::definition::Evaluation::body_key_preimage(&self, representation: &str) -> core::option::Option<&ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::frame_count(&self) -> usize
 pub fn ifcx_param::definition::Evaluation::generated_children(&self, parent_path: &str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::identity::GeneratedChild>
+pub fn ifcx_param::definition::Evaluation::ifc(&self) -> core::option::Option<ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::other_row(&self) -> core::option::Option<&ifcx_param::definition::OtherRow>
 pub fn ifcx_param::definition::Evaluation::partition(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::ports(&self) -> core::option::Option<&ifcx_param::jcs::Value>
@@ -686,6 +687,7 @@ pub fn ifcx_param::document::Flex::diagnostics(&self) -> alloc::vec::Vec<ifcx_pa
 pub fn ifcx_param::document::Flex::evaluation(&self) -> core::option::Option<&ifcx_param::definition::Evaluation>
 pub fn ifcx_param::document::Flex::geometry_json(&self, max: usize) -> ifcx_param::jcs::Value
 pub fn ifcx_param::document::Flex::to_json(&self) -> ifcx_param::jcs::Value
+pub fn ifcx_param::document::Flex::ui(&self) -> core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>>
 pub fn ifcx_param::document::Flex::values_json(&self, max: usize) -> ifcx_param::jcs::Value
 impl core::clone::Clone for ifcx_param::document::Flex
 pub fn ifcx_param::document::Flex::clone(&self) -> ifcx_param::document::Flex

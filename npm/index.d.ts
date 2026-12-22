@@ -97,6 +97,9 @@ export interface Description {
   derived: Record<string, Record<string, unknown>>;
   /** Each check's declaration without `expr`. */
   checks: Record<string, Record<string, unknown>>;
+  /** Each property's `displayUnit` and `ifcProperty`, and the `type` of its value as an input declares one, such
+   * as `'length'` or `{ enum: 'Hand' }`. No `type` for a dimension that no declared type has. */
+  properties: Record<string, Record<string, unknown>>;
   /** The identifier of each representation entry, in order. */
   representations: string[];
   /** The envelope ids. */
@@ -109,6 +112,11 @@ export interface Flex extends Report {
   derived: Record<string, unknown>;
   /** Each root check evaluated. */
   checks: Record<string, 'pass' | 'fail'>;
+  /** What `ui.enabled` and `ui.visible` of each input come to, also when a check failed or the instance did not
+   * evaluate. An input that declares neither is not listed. A member is absent when its expression ends in an
+   * error; take it as `true`, so that the input stays in reach. Absent when the values were rejected, since
+   * then nothing is evaluated: keep what was shown last. */
+  ui?: Record<string, { enabled?: boolean; visible?: boolean }>;
   /** Present when the instance evaluated. */
   sourceHash?: string;
   /** The record set, present when the instance evaluated. */
@@ -119,6 +127,9 @@ export interface Flex extends Report {
   properties?: Record<string, unknown>;
   /** Each port's evaluated form, present when the instance evaluated and declares ports. */
   ports?: Record<string, unknown>;
+  /** The IFC attributes of the instance as `ifcxparam::ifc` stores them, present when it evaluated and declares
+   * `ifc.occurrence`. Those of `ifc.type` belong on the type node. */
+  ifc?: { occurrence: Record<string, unknown> };
   sharedChildren?: Record<string, SharedChild>;
 }
 
@@ -128,8 +139,8 @@ export interface FlexOptions {
   maxBytes?: number;
 }
 export type FlexValues = Omit<Flex, 'records' | 'partition' | 'sharedChildren'>;
-export type FlexGeometry = Omit<Flex, 'derived' | 'checks' | 'properties' | 'ports' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
-export type SharedGeometry = Omit<SharedChild, 'properties' | 'ports' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
+export type FlexGeometry = Omit<Flex, 'derived' | 'checks' | 'ui' | 'properties' | 'ports' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
+export type SharedGeometry = Omit<SharedChild, 'properties' | 'ports' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
 
 export interface SharedChild {
   frames: unknown[];
@@ -137,6 +148,8 @@ export interface SharedChild {
   partition: Record<string, unknown>;
   properties: Record<string, unknown>;
   ports?: Record<string, unknown>;
+  /** The IFC attributes that the child declares. It has no type node, so it carries those of `type` too. */
+  ifc?: { type?: Record<string, unknown>; occurrence?: Record<string, unknown> };
   sourceHash: string;
   sharedChildren?: Record<string, SharedChild>;
 }
@@ -194,7 +207,7 @@ export class Document {
   describe(): Description;
   /** Values a definition rejects come back as diagnostics; throws an Error only when `values`
    * is not a JSON object. With `part`, only the values (no records, partition or shared
-   * children) or only the geometry (no derived values, checks, properties or ports), where an
+   * children) or only the geometry (no derived values, checks, `ui`, properties, ports or `ifc`), where an
    * instance whose meshes would pass the vertices of `limitOutput` has that diagnostic.
    * `maxBytes` applies with `part`: about the most bytes of JSON each list and map takes,
    * records and partition aside. */

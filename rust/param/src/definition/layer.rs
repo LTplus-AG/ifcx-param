@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What [`crate::layer`] reads of a definition and an evaluation beside the public API: the outputs of
-//! a type node and the `ifc` attributes.
+//! a type node.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -182,15 +182,6 @@ impl Evaluation {
     /// The digest of the document evaluated.
     pub(crate) fn document_digest(&self) -> &str {
         &self.document_digest
-    }
-
-    /// The attributes evaluated of `ifc.type` or `ifc.occurrence`, `member`, by name.
-    pub(crate) fn ifc(&self, member: &str) -> BTreeMap<String, Value> {
-        let prefix = format!("/ifc/{member}/");
-        let attributes = self.ifc.iter();
-        attributes
-            .filter_map(|(at, v)| Some((at.strip_prefix(&prefix)?.to_string(), v.clone())))
-            .collect()
     }
 
     /// Adds to `into` every supplied mesh this evaluation and its shared children resolved, by digest.
