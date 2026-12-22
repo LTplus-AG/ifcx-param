@@ -13,8 +13,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 
 use cap::Cap;
+use ifcx_param::carrier::Node;
 use ifcx_param::definition::{Catalogs, Context, Evaluation, Handedness, Meshes, Resolve};
-use ifcx_param::document::{report, report_within, Document, Form};
+use ifcx_param::document::{report, report_within, Diagnostic, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
 
@@ -179,14 +180,8 @@ impl ParamDocument {
         part: Option<String>,
         max_bytes: Option<usize>,
     ) -> Result<String, String> {
-        let values = object(values)?;
-        let context = Context {
-            handedness: match handedness.as_deref() {
-                None => Handedness::Normal,
-                Some(s) => Handedness::parse(s).ok_or("handedness: not normal or mirrored")?,
-            },
-            ..Context::default()
-        };
+        let values = object("values", values)?;
+        let context = context(handedness)?;
         let max = max_bytes.unwrap_or(usize::MAX);
         let before = LIVE.allocated();
         let flex = (self.0).flex_in(&values, &representations, &context, self.1.start());
@@ -207,6 +202,36 @@ impl ParamDocument {
         json(&result)
     }
 
+    /// Checks the generated children that `nodes` holds of the instance at `path`, as
+    /// `Evaluation::check_children` does, where the instance is evaluated as [`ParamDocument::flex`]
+    /// does with its `values` in stored form. `nodes` is a JSON object of node paths to
+    /// `{"attributes"?, "inherits"?}`. Gives the report `{"diagnostics", "unsupported"}` as JSON text, each list of it
+    /// at about `max_bytes` at most: the errors found, or why the instance has no result. Throws, as a string, when
+    /// `values` or `nodes` is not such an object.
+    pub fn check_children(
+        &self,
+        path: &str,
+        nodes: &str,
+        values: &str,
+        representations: Vec<String>,
+        handedness: Option<String>,
+        max_bytes: Option<usize>,
+    ) -> Result<String, String> {
+        let values = object("values", values)?;
+        let context = context(handedness)?;
+        let nodes: BTreeMap<String, Node> = (object("nodes", nodes)?.into_iter())
+            .map(|(path, v)| Ok((path, node(v).ok_or("nodes: not a node")?)))
+            .collect::<Result<_, String>>()?;
+        let max = max_bytes.unwrap_or(usize::MAX);
+        let flex = (self.0).flex_in(&values, &representations, &context, self.1.start());
+        let Some(evaluation) = flex.evaluation() else {
+            return json(&report_within(&flex.diagnostics(), max));
+        };
+        let errors = evaluation.check_children(path, &nodes);
+        let errors: Vec<Diagnostic> = errors.iter().map(Diagnostic::from).collect();
+        json(&report_within(&errors, max))
+    }
+
     /// The type node a writer writes from the row `row`, as `Document::type_nodes` gives it, with
     /// `values` as [`ParamDocument::flex`] takes them given beside it: `{"attributes", "values",
     /// "unchecked"}` as JSON text, or the report `{"diagnostics", "unsupported"}` without one, each list of it at about
@@ -223,7 +248,7 @@ impl ParamDocument {
         part: Option<String>,
         max_bytes: Option<usize>,
     ) -> Result<String, String> {
-        let values = object(values)?;
+        let values = object("values", values)?;
         let whole = match part.as_deref() {
             None => true,
             Some("values") => false,
@@ -309,13 +334,48 @@ fn unchecked(tables: BTreeMap<String, Vec<String>>) -> BTreeMap<String, Value> {
     tables.into_iter().map(|(t, open)| (t, ids(open))).collect()
 }
 
-/// `values`, the JSON text of an object.
-fn object(values: &str) -> Result<BTreeMap<String, Value>, String> {
-    match parse(values) {
+/// `text`, the JSON text of an object that the caller names `name`.
+fn object(name: &str, text: &str) -> Result<BTreeMap<String, Value>, String> {
+    match parse(text) {
         Ok(Value::Object(m)) => Ok(m),
-        Ok(_) => Err("values: not a JSON object".into()),
-        Err(e) => Err(format!("values: {e}")),
+        Ok(_) => Err(format!("{name}: not a JSON object")),
+        Err(e) => Err(format!("{name}: {e}")),
     }
+}
+
+/// The context of an evaluation with this `handedness`, `normal` when absent.
+fn context(handedness: Option<String>) -> Result<Context, String> {
+    Ok(Context {
+        handedness: match handedness.as_deref() {
+            None => Handedness::Normal,
+            Some(s) => Handedness::parse(s).ok_or("handedness: not normal or mirrored")?,
+        },
+        ..Context::default()
+    })
+}
+
+/// A node, `{"attributes"?, "inherits"?}`; its other members, such as `children`, are not read.
+fn node(v: Value) -> Option<Node> {
+    let member = |name| match &v {
+        Value::Object(m) => match m.get(name) {
+            None => Some(BTreeMap::new()),
+            Some(Value::Object(x)) => Some(x.clone()),
+            Some(_) => None,
+        },
+        _ => None,
+    };
+    let (attributes, edges) = (member("attributes")?, member("inherits")?);
+    let mut inherits = BTreeMap::new();
+    for (edge, target) in edges {
+        let Value::String(target) = target else {
+            return None;
+        };
+        inherits.insert(edge, target);
+    }
+    Some(Node {
+        attributes,
+        inherits,
+    })
 }
 
 /// The document digest of canonical JSON text in any bytes. Throws, as a string, the JSON

@@ -77,6 +77,22 @@ occurrence supplies is not a source, though it still conflicts with the type nod
 from several levels up is held by the node that has it as an own attribute; every diagnostic on it
 names that node.
 
+Composition follows `inherits` edges at most 8 deep, counted from the occurrence. Three faults of the edges
+leave nothing to resolve (provisional, Annex C item 188):
+
+| Code | The edges | Reported on |
+|---|---|---|
+| `limitInherits` | go more than 8 deep, on any path from the occurrence; a cycle always does | the occurrence |
+| `inheritsMissing` | name a node that is not there | each node in the composition with such an edge, once |
+| `typeAmbiguous` | of the occurrence have two or more names that end in `Type`, whether or not they name one node | the occurrence |
+
+Each is a validation error with `node` and no `attribute`, and the instance is not evaluable. A tool SHOULD name the
+edge in its message. `limitInherits` stands alone, since the rest of the composition is not known. The other two
+are reported together, and with either value resolution stops: it reports nothing else.
+A missing node may be the one with the `ref`. So with `limitInherits` or `inheritsMissing`, value resolution
+applies to the object when a node at most 8 edges from it, itself included, holds an `ifcxparam::` key. Any other
+object is outside value resolution, whatever its edges name.
+
 A writer MUST NOT let two `inherits` edges of one node supply the same attribute
 ([Layering](../docs/spec-sketch.md#ifcx-carrier)). When two edges of a node in the occurrence's
 composition, the occurrence or any node it inherits from, supply the same resolved key, equal
@@ -90,7 +106,7 @@ type node, or from the type node's composed node. Without a well-formed composed
 resolution stops with the `ref` conflicts,
 plus `valueType` on the node that holds the `ref` when there is one and no `ref` conflict names it.
 Otherwise conflicts are reported with the other diagnostics.
-Value resolution applies to an occurrence when any node in its composition holds `ifcxparam::ref`,
+But for those faults, value resolution applies to an occurrence when any node in its composition holds `ifcxparam::ref`,
 a conflict having removed it or not; this is wider than the sketch's pinned node, which needs the
 composed attributes to hold it. Any other occurrence is outside value resolution. An own
 attribute replaces an inherited one whole; a later layer replaces an attribute whole, never merging
@@ -346,10 +362,27 @@ A generated child carries output, not overrides
 ([`use` and slots](../docs/spec-sketch.md#use-and-slots)). Value resolution never reads the value or
 slot keys stored on a generated child: the child's values are those its use site resolves. A child
 whose stored keys differ from the values its use site resolves breaks the writer's MUST, a
-validation error `childValue` of the child, which only an evaluating validator finds (a
-material whose resolved value is a default URI compares that URI with the URI of the material node
-the child stores: [V5](#decisions)). An evaluating
+validation error `childValue` of the child, which only an evaluating validator finds. An evaluating
 writer rewrites them with the child's other outputs ([no partial writes](evaluation.md#no-partial-writes)).
+
+A validator that evaluates the instance checks each child in the file, at its
+[generated path](transforms-identity.md#generated-identity), and the children of that child in turn
+(provisional, Annex C item 187):
+
+1. **The definition.** The child's own `ifcxparam::ref` is the pin of the definition that the use places. When
+   it is missing or another, `childValue` is on that key, and the value and slot keys of this child are not compared.
+2. **The values.** The child holds one key for each input that has a value at the use site, one at its default
+   included, and none for an unset input. `childValue` is on each value or slot key of the definition's
+   `definitionKey` that is missing, extra or different; a `null`, an id that is no input and a key of the wrong
+   family are extra. Numbers compare as doubles, and `-0`, which canonical JSON writes as `0`, equals `0`.
+3. **A material** compares by the path in `ref`. One whose resolved value is a default URI is stored as a node whose own
+   `bsi::ifc::material` has that `uri`, whichever node that is ([V5](#decisions)).
+4. **A slot value** compares whole: `definition`, `digest` and `values`, which may be left out when there are none,
+   here and in a slot value within `values`.
+
+Other attributes, the keys of another `definitionKey` among them, are not compared here. A child that the file lacks is not
+`childValue`, and its own children are then not checked. A hidden use has no child, so a node at its path is not looked at.
+The error is one of the child. It never keeps the instance from being evaluated, and its stored body is still shown.
 
 ## Migrations
 
@@ -380,7 +413,7 @@ The maintainer decided each item on 2026-12-07. Each is in
 | V2 | 89 | The order in which an upgrade applies migrations (format: item 18) | the definition and a data package are versioned apart, so their migrations form two chains: first the definition's input migrations, version by version from the old pin to the new in ascending SemVer order, then the package's row migrations, version by version from its old pin to its new in the same order; each version's list in its order; then the new layer resolves as this file says |
 | V3 | 90 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
 | V4 | 90 | An occurrence whose own `ifcxparam::ref` differs from its type node's: a re-pin, an error or allowed | `typeOverride` on the occurrence's `ifcxparam::ref`; an equal own `ref` is not an override |
-| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares that URI, or one a binding passes on, with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI, or unset when it has none (an optional one; clarified 2026-12-11, as a flex case has no `missingMaterial`); a vector's `values` and `uses` write it, and any such URI a binding passes on, as the URI string, the one place a URI stands for a material; `childValue` compares that URI with the URI of the material node the generated child stores; vectors for that comparison follow before v1.0, with the validator that evaluates |
+| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares that URI, or one a binding passes on, with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI, or unset when it has none (an optional one; clarified 2026-12-11, as a flex case has no `missingMaterial`); a vector's `values` and `uses` write it, and any such URI a binding passes on, as the URI string, the one place a URI stands for a material; `childValue` compares that URI with the URI of the material node the generated child stores ([Generated children](#generated-children)) |
 
 ## Vectors
 

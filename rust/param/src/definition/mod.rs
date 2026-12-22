@@ -56,6 +56,7 @@
 mod bake;
 mod body_key;
 mod boolean;
+mod child;
 mod compose;
 mod context;
 mod cost;
@@ -92,6 +93,8 @@ pub(crate) use bake::write_geometry;
 #[cfg(feature = "conformance")]
 pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
+#[cfg(feature = "layer")]
+pub(crate) use child::input_key;
 pub use context::{Context, Cut, Handedness};
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
@@ -100,8 +103,6 @@ pub use file::{
     check_schemas, FileLimit, FileLimits, FileRun, FileStop, Given, Instance, InstanceFailure,
     SchemaIssue,
 };
-#[cfg(feature = "layer")]
-pub(crate) use layer::input_key;
 pub use mesh::Meshes;
 pub(crate) use nest::Host;
 pub(crate) use nest::Nest;

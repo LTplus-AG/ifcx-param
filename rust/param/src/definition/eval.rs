@@ -370,8 +370,14 @@ pub struct Evaluation {
     /// that path.
     pub(super) composed: BTreeSet<String>,
     pub(super) other_row: Option<OtherRow>,
+    /// Its definition's `<id>@<version>` and `definitionKey`, by which a node stores a generated child.
+    pub(super) pin: String,
+    pub(super) key: String,
+    /// The materials and slot values of a generated child, as a node stores them, by input id.
+    pub(super) carried: BTreeMap<String, Value>,
+    /// Each `ifc` attribute evaluated, by its pointer, `/ifc/type/PredefinedType`.
     #[cfg(feature = "layer")]
-    pub(super) carried: super::layer::Carried,
+    pub(super) ifc: BTreeMap<String, Value>,
 }
 
 /// The row of a table that an occurrence's values match, when its type node names another
@@ -968,14 +974,18 @@ impl Definition {
             }
         }
         let mut properties = BTreeMap::new();
+        let carried = match context.generated {
+            true => super::child::carried(run),
+            false => BTreeMap::new(),
+        };
         #[cfg(feature = "layer")]
-        let mut carried = super::layer::Carried::of(run);
+        let mut ifc = BTreeMap::new();
         for out in &self.outputs {
             if context.generated || !out.pointer.starts_with("/ifc/type/") {
                 let Some(v) = run.output(out)? else { continue };
                 #[cfg(feature = "layer")]
                 if out.property.is_none() {
-                    carried.ifc.insert(out.pointer.clone(), v.clone());
+                    ifc.insert(out.pointer.clone(), v.clone());
                 }
                 if let Some(key) = &out.property {
                     properties.insert(key.clone(), v);
@@ -1070,8 +1080,11 @@ impl Definition {
             meshes: std::mem::take(&mut run.meshes),
             composed: std::mem::take(&mut run.composed),
             other_row: None,
-            #[cfg(feature = "layer")]
+            pin: self.pin.clone(),
+            key: self.key.clone(),
             carried,
+            #[cfg(feature = "layer")]
+            ifc,
         })
     }
 

@@ -60,7 +60,10 @@ export interface Diagnostic {
   at?: string;
   /** For a failed check, its field path. */
   check?: string;
-  /** For a rejected flex value, or a slot value that fails, the input's key. */
+  /** For an error on a node of a file, the node's path. */
+  node?: string;
+  /** For a rejected flex value, or a slot value that fails, the input's key; for an error on a node,
+   * the attribute. */
   attribute?: string;
   /** For a member of a slot value's `values`, its JSON Pointer within the key's value,
    * `/values/bracket`. */
@@ -124,6 +127,12 @@ export interface SharedChild {
   sharedChildren?: Record<string, SharedChild>;
 }
 
+/** A node of a file, its layers composed. Other members, such as `children`, are not read. */
+export interface FileNode {
+  attributes?: Record<string, unknown>;
+  inherits?: Record<string, string>;
+}
+
 /** What `Document.checkPackage` returns. `catalog` is false for a lookup package. */
 export type PackageResult = { ok: true; catalog: boolean } | ({ ok: false } & Report);
 
@@ -178,6 +187,12 @@ export class Document {
   flex(values?: Record<string, FlexValue>, options?: { representations?: string[]; handedness?: 'normal' | 'mirrored' }): Flex;
   flex(values: Record<string, FlexValue>, options: FlexOptions & { part: 'values' }): FlexValues;
   flex(values: Record<string, FlexValue>, options: FlexOptions & { part: 'geometry' }): FlexGeometry;
+  /** Checks that the generated children of an instance store the values its use sites give. `path` is
+   * the instance's node, `nodes` the nodes of the file by path, and `values` the values the instance
+   * resolves to, in stored form; the profile is the one it was baked with. Each value or slot key of a child that is missing, extra
+   * or different is `childValue`, and so is its `ifcxparam::ref`, alone. A child that is not in `nodes` is not
+   * checked. An instance that does not evaluate gives its own diagnostics. */
+  checkChildren(path: string, nodes: Record<string, FileNode>, values?: Record<string, FlexValue>, options?: FlexOptions): { ok: boolean } & Report;
   /** The type node a writer writes from a row of the definition's tables, with `values` beside the row:
    * one for a type-scoped input goes over the row's cell, one for an instance-scoped input is an
    * occurrence's and in `values` only. A definition with a catalog table needs `catalog`, the

@@ -121,22 +121,71 @@ fn an_occurrence_without_a_ref_is_outside_value_resolution() {
     );
 }
 
+/// The errors of a composition that breaks a rule of `inherits` edges, as `(code, node, edge)`.
+fn broken(nodes: &BTreeMap<String, Node>) -> Vec<(&'static str, String, Option<String>)> {
+    match Composition::new(nodes, "occ") {
+        Err(CompositionError::Invalid(errors)) => errors
+            .into_iter()
+            .map(|e| (e.code, e.node, e.edge))
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn error(code: &'static str, node: &str, edge: &str) -> (&'static str, String, Option<String>) {
+    (code, node.into(), Some(edge.into()))
+}
+
 #[test]
-fn two_type_edges_and_a_missing_node_are_unsupported() {
+fn two_type_edges_and_a_missing_node_are_validation_errors() {
     let mut nodes = typed(&[]);
     nodes.insert(
         "occ".into(),
         node(&[], &[("boxType", "type"), ("otherType", "type")]),
     );
-    let unsupported = |n: &BTreeMap<String, Node>| {
-        matches!(
-            Composition::new(n, "occ"),
-            Err(CompositionError::Unsupported(_))
-        )
+    assert_eq!(broken(&nodes), [error("typeAmbiguous", "occ", "otherType")]);
+    // One error for a node, however many of its edges name no node, and the two rules together.
+    let own = [(WIDTH, Value::Number(0.5))];
+    let edges = [("aType", "gone"), ("bType", "type"), ("c", "gone too")];
+    nodes.insert("occ".into(), node(&own, &edges));
+    nodes.insert("type".into(), node(&[], &[("base", "gone")]));
+    assert_eq!(
+        broken(&nodes),
+        [
+            error("inheritsMissing", "occ", "aType"),
+            error("inheritsMissing", "type", "base"),
+            error("typeAmbiguous", "occ", "bType"),
+        ]
+    );
+}
+
+/// Where the edges are broken no `ref` may be left to find, so any `ifcxparam::` key tells an
+/// occurrence of a definition from an object that has nothing to do with one.
+#[test]
+fn a_broken_composition_without_our_keys_is_outside() {
+    let outside = |nodes: BTreeMap<String, Node>, instance: &str| {
+        assert_eq!(
+            Composition::new(&nodes, instance).err(),
+            Some(CompositionError::Outside)
+        );
     };
-    assert!(unsupported(&nodes));
-    nodes.insert("occ".into(), node(&[], &[("boxType", "gone")]));
-    assert!(unsupported(&nodes));
+    let of = |own: &[(&str, Value)], edges| BTreeMap::from([("occ".into(), node(own, edges))]);
+    outside(
+        of(&[("bsi::x", Value::Null)], &[("boxType", "gone")]),
+        "occ",
+    );
+    outside(of(&[("bsi::x", Value::Null)], &[("boxType", "occ")]), "occ");
+    outside(of(&[], &[]), "not there");
+    let derived = [("ifcxparam::derived", Value::Null)];
+    assert_eq!(
+        broken(&of(&derived, &[("boxType", "gone")])),
+        [error("inheritsMissing", "occ", "boxType")]
+    );
+    // An edge to itself never ends.
+    assert_eq!(
+        broken(&of(&derived, &[("boxType", "occ")])),
+        [("limitInherits", "occ".into(), None)]
+    );
 }
 
 /// A chain of `n` edges from `occ`, the last node holding the `ref`.
@@ -154,15 +203,23 @@ fn chain(n: usize) -> BTreeMap<String, Node> {
     nodes
 }
 
-/// Composition goes eight edges deep: a node nine edges below the occurrence is unsupported,
+/// Composition goes eight edges deep: a node nine edges below the occurrence is `limitInherits`,
 /// however many shorter paths reach it first.
 #[test]
 fn composition_goes_eight_edges_deep() {
     assert!(Composition::new(&chain(8), "occ").is_ok());
-    assert!(matches!(
-        Composition::new(&chain(9), "occ"),
-        Err(CompositionError::Unsupported(_))
-    ));
+    // The ninth node is not read, so it does not say whether the occurrence is one of a definition.
+    assert_eq!(
+        Composition::new(&chain(9), "occ").err(),
+        Some(CompositionError::Outside)
+    );
+    let mut deep = chain(9);
+    deep.get_mut("n8").unwrap().attributes = [(WIDTH.to_string(), Value::Null)].into();
+    let too_deep = [("limitInherits", "occ".to_string(), None)];
+    assert_eq!(broken(&deep), too_deep);
+    // Whether the ninth node is there makes no difference.
+    deep.remove("n9");
+    assert_eq!(broken(&deep), too_deep);
     // `occ` reaches `n7` (with `n8` below it) through `a` at depth 1, then through the chain
     // at depth 7: `n8` is eight edges deep. One edge more in the chain puts it at nine.
     for (start, ok) in [("n1", true), ("n0", false)] {

@@ -176,20 +176,29 @@ const literal = (inp, lit) => {
   return si(lit);
 };
 // The sourceHash `values` form of resolved values.
+// A slot value with its pin reduced to the id, and those within it (hashes-records.md, sourceHash `values`).
+const reduced = (v) => (!isPlainObject(v) || v.definition === undefined ? v
+  : { definition: v.definition.split('@')[0], values: Object.fromEntries(Object.entries(v.values ?? {}).map(([k, x]) => [k, reduced(x)])) });
 const hashValues = (doc, vals) => Object.fromEntries(Object.entries(doc.inputs).map(([id, inp]) => {
   const v = vals[id];
   if (v === null) return [id, null];
   if (inp.type === 'material') return [id, v.ref ?? v.uri];
-  if (isSlot(inp)) return [id, { definition: v.definition.split('@')[0], values: v.values || {} }];
+  if (isSlot(inp)) return [id, reduced(v)];
   return [id, v];
 }));
 
 // Composition (value-resolution.md): own and composed attributes, the node that holds each one as
 // an own attribute, and the [node, key] conflicts anywhere below. A conflicted key is read from
-// neither edge.
-function compose(nodes, name, depth = 0) {
+// neither edge. `broken` takes each node with an edge to a node that is not there. A walk deeper than
+// eight edges ends with TooDeep.
+class TooDeep extends Error {}
+function compose(nodes, name, depth = 0, broken = new Set()) {
+  if (depth > 8) throw new TooDeep();
   const n = own(nodes, name);
-  if (n === undefined || depth > 8) unsupported(`node ${name}`);
+  if (n === undefined) {
+    if (depth === 0) throw new Error(`no node ${name}`);
+    return { own: {}, holder: {}, conflicts: [], attrs: {} };
+  }
   // A reached node, its attributes and inherits are objects; an edge names a node.
   if (!isPlainObject(n)) throw new Error(`node ${name}: not an object`);
   for (const m of ['attributes', 'inherits']) if (n[m] != null && !isPlainObject(n[m])) throw new Error(`node ${name}: ${m} that are not an object`);
@@ -197,7 +206,8 @@ function compose(nodes, name, depth = 0) {
   const ownAttrs = Object.fromEntries(Object.entries(n.attributes || {}).map(([k, v]) => [k, unwrap(v)])); const inherited = {}; const holder = {}; const here = new Set();
   const conflicts = new Map(); // JSON [node, key] to the pair, so a diamond reports each once
   for (const target of Object.values(n.inherits || {})) {
-    const sub = compose(nodes, target, depth + 1);
+    if (!Object.hasOwn(nodes, target)) broken.add(name);
+    const sub = compose(nodes, target, depth + 1, broken);
     for (const x of sub.conflicts) conflicts.set(JSON.stringify(x), x);
     for (const [k, v] of Object.entries(sub.attrs)) {
       if (Object.hasOwn(inherited, k) || here.has(k)) { here.add(k); delete inherited[k]; delete holder[k]; }
@@ -499,8 +509,15 @@ function expandUse(ctx, op, ptr) {
   for (const t of inlineTables(nd)) if (comparedInputs(nd, t).length && !matchingRows(nd, t, vals).length) throw new Failure({ kind: 'evaluation', code: 'rowNoMatch', path: `${site}#/tables/${t.name}` });
   ctx.uses[site] = hashValues(nd, vals);
   const recorded = ctx.recorded && (op.shared !== true || ctx.fate === 'drawn');
-  const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, recorded, meshes: op.shared === true && recorded ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children } };
+  const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, recorded, meshes: op.shared === true && recorded ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated };
   if (op.shared === true && ctx.fate === 'drawn') ctx.baked.children.push(sub.baked);
+  // Its node and those of its own children (transforms-identity.md, Generated identity): the use site is the
+  // one within the instance that places it.
+  if (op.shared === true) {
+    const name = site.slice(ctx.instanceSite === undefined ? 0 : ctx.instanceSite.length + 1);
+    sub.path = lib.uuidv5(lib.ID_NS, `${ctx.path}/${name}`); sub.instanceSite = site; sub.generated = [];
+    if (ctx.fate === 'drawn') ctx.generated.push({ path: sub.path, doc: nd, pin: op.ref ?? { definition: sv.definition, digest: sv.digest }, vals, children: sub.generated });
+  }
   const { failure } = runChecks(sub);
   if (failure) throw failure;
   // A shared child is evaluated as its own instance, every entry of the profile, then its outputs
@@ -511,8 +528,9 @@ function expandUse(ctx, op, ptr) {
   } else geometry(sub, ctx.key);
 }
 // Steps 5 and 6, the outputs and `meshDifference` of step 7 for resolved root values.
-function evaluateRoot(doc, vals, holders, result) {
-  const ctx = { doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', recorded: true, meshes: new Set(), baked: { children: [] } };
+function evaluateRoot(doc, vals, holders, result, path) {
+  const generated = [];
+  const ctx = { path, generated, doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', recorded: true, meshes: new Set(), baked: { children: [] } };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;
@@ -521,7 +539,34 @@ function evaluateRoot(doc, vals, holders, result) {
   const cut = meshDifference(ctx.baked);
   if (cut) throw new Failure({ kind: 'evaluation', code: 'meshDifference', path: cut });
   result.uses = ctx.uses;
+  result.children = ctx.generated;
   result.meshes = [...ctx.meshes].sort();
+}
+
+// `childValue` (value-resolution.md, Generated children): what each generated child in the file stores,
+// against the values its use site gives.
+function childValues(nodes, children) {
+  const uriOf = (path) => own(own(nodes, path)?.attributes ?? {}, 'bsi::ifc::material')?.uri;
+  // A slot value with the `values` it leaves out, at any depth.
+  const whole = (v) => (!isPlainObject(v) || v.definition === undefined ? v
+    : { ...v, values: isPlainObject(v.values ?? {}) ? Object.fromEntries(Object.entries(v.values ?? {}).map(([k, x]) => [k, whole(x)])) : v.values });
+  const same = (stored, v) => {
+    if (stored === undefined || v === undefined || v === null) return false;
+    if (isPlainObject(v) && v.uri !== undefined) return isPlainObject(stored) && Object.keys(stored).join() === 'ref' && uriOf(stored.ref) === v.uri;
+    if (!isPlainObject(v) || v.definition === undefined) return jcs(stored) === jcs(v);
+    if (!isPlainObject(stored) || !Object.keys(stored).every((k) => ['definition', 'digest', 'values'].includes(k))) return false;
+    return jcs(whole(stored)) === jcs(whole(v));
+  };
+  return children.flatMap(({ path, doc, pin, vals, children: below }) => {
+    const n = own(nodes, path);
+    if (n === undefined) return [];
+    const held = unwrap(n.attributes ?? {}); const dk = definitionKey(doc.id); const REF = `${PARAM}ref`;
+    const keyOf = (id) => `${PARAM}${isSlot(doc.inputs[id]) ? 'slot' : 'value'}::${dk}::${id}`;
+    const resolved = Object.fromEntries(Object.keys(doc.inputs).filter((id) => vals[id] !== null && vals[id] !== undefined).map((id) => [keyOf(id), vals[id]]));
+    const ours = Object.keys(held).filter((k) => [`${PARAM}slot::${dk}::`, `${PARAM}value::${dk}::`].some((p) => k.startsWith(p)));
+    const wrong = isDeepStrictEqual(held[REF], pin) ? [...new Set([...ours, ...Object.keys(resolved)])].filter((k) => !same(own(held, k), own(resolved, k))) : [REF];
+    return [...wrong.map((attribute) => ({ kind: 'validation', code: 'childValue', node: path, attribute })), ...childValues(nodes, below)];
+  });
 }
 
 // The inline tables that hold rows, by name.
@@ -539,10 +584,28 @@ const catalogLoad = (doc, { package: pin, digest }) => {
   const alone = lib.packageErrors(pkg);
   return alone.length ? alone : lib.catalogErrors(pkg, doc);
 };
+// Whether a node within eight edges of the instance holds a key of ours: the edges of any other object are
+// outside value resolution.
+function oursNear(nodes, instance) {
+  let level = new Set([instance]);
+  for (let depth = 0; depth <= 8; depth++) {
+    const found = [...level].map((name) => own(nodes, name)).filter(Boolean);
+    if (found.some((n) => Object.keys(n.attributes || {}).some((k) => k.startsWith(PARAM)))) return true;
+    level = new Set(found.flatMap((n) => Object.values(n.inherits || {})));
+  }
+  return false;
+}
 function runNodes(c) {
-  const occ = compose(c.nodes, c.instance);
+  const invalid = (code, node) => ({ kind: 'validation', code, node });
+  const broken = new Set(); let occ;
+  try { occ = compose(c.nodes, c.instance, 0, broken); } catch (e) {
+    if (!(e instanceof TooDeep)) throw e;
+    if (!oursNear(c.nodes, c.instance)) throw new Error('outside value resolution', { cause: e });
+    return { status: 'notEvaluable', diagnostics: [invalid('limitInherits', c.instance)] };
+  }
   const typeEdges = Object.entries(c.nodes[c.instance].inherits || {}).filter(([e]) => e.endsWith('Type'));
-  if (typeEdges.length > 1) unsupported('two *Type edges');
+  const edges = [...[...broken].map((n) => invalid('inheritsMissing', n)), ...(typeEdges.length > 1 ? [invalid('typeAmbiguous', c.instance)] : [])];
+  if (edges.length && (broken.size ? oursNear(c.nodes, c.instance) : Object.hasOwn(occ.attrs, `${PARAM}ref`) || occ.conflicts.some(([, k]) => k === `${PARAM}ref`))) return { status: 'notEvaluable', diagnostics: edges };
   const typeName = typeEdges[0]?.[1];
   const tc = typeName ? compose(c.nodes, typeName) : null;
   // Value, slot, row and catalog keys are inherited through the type node only; `ref` is read from
@@ -720,7 +783,8 @@ function runNodes(c) {
   }
   checkTables(c.instance, occ.own, vals);
   if (diags.length) return { status: 'notEvaluable', diagnostics: diags };
-  const result = evaluateInstance(doc, vals, ownTests, holders);
+  const result = evaluateInstance(doc, vals, ownTests, holders, c.instance);
+  if (result.status === 'current') result.childValues = childValues(c.nodes, result.children);
   // The warning on an occurrence whose values make it another row than its type node's.
   if (named && result.status === 'current') {
     const rows = matchingRows(doc, named.t, vals);
@@ -729,14 +793,14 @@ function runNodes(c) {
   return result;
 }
 // Step 4 value tests of `tested` in id order, then steps 5, 6 and the outputs: the case outcome.
-function evaluateInstance(doc, vals, tested, holders) {
+function evaluateInstance(doc, vals, tested, holders, path) {
   const result = { values: hashValues(doc, vals) };
   try {
     for (const id of tested) {
       const code = testValue(doc.inputs[id], vals[id]);
       if (code) throw new Failure({ kind: 'evaluation', code, path: `#/inputs/${id}`, ...holders[id] });
     }
-    evaluateRoot(doc, vals, holders, result);
+    evaluateRoot(doc, vals, holders, result, path);
   } catch (e) {
     if (e instanceof NotEvaluable) return { status: 'notEvaluable', diagnostics: [e.diagnostic] };
     if (e instanceof Failure) return { status: 'failed', diagnostic: e.diagnostic, ...result };
@@ -795,7 +859,7 @@ for (const [pin, doc] of Object.entries(defs)) for (const [id, inp] of Object.en
 const ids = new Set();
 // The members a case and its `expect` may have (evaluation.md, Vectors).
 const CASE = { nodes: ['id', 'section', 'note', 'nodes', 'instance', 'expect'], flex: ['id', 'section', 'note', 'definition', 'flex', 'expect'], row: ['id', 'section', 'note', 'definition', 'row', 'expect'] };
-const EXPECT = { current: ['status', 'values', 'uses', 'checks', 'otherRow'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'], written: ['status', 'attributes', 'values'] };
+const EXPECT = { current: ['status', 'values', 'uses', 'checks', 'otherRow', 'childValues'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'], written: ['status', 'attributes', 'values'] };
 const REQUIRED = { current: (e) => e.values !== undefined, failed: (e) => isPlainObject(e.diagnostic), notEvaluable: (e) => Array.isArray(e.diagnostics), written: (e) => isPlainObject(e.attributes) };
 const DIAG = ['kind', 'code', 'path', 'at', 'check', 'node', 'attribute', 'pointer'];
 const only = (o, allowed) => isPlainObject(o) && Object.keys(o).every((k) => allowed.includes(k));
@@ -812,7 +876,7 @@ for (const c of bundle.cases) {
     row: () => c.definition !== undefined && only(c.row, ['id', 'package', 'digest', 'values']) && typeof c.row.id === 'string' && (c.row.package === undefined) === (c.row.digest === undefined),
   };
   if (!ok(only(c, CASE[shape]) && formed[shape](), `${name}: members ${Object.keys(c)} do not form one subject`)) continue;
-  const ds = c.expect?.diagnostic ? [c.expect.diagnostic] : Array.isArray(c.expect?.diagnostics) ? c.expect.diagnostics : [];
+  const ds = c.expect?.diagnostic ? [c.expect.diagnostic] : Array.isArray(c.expect?.diagnostics) ? c.expect.diagnostics : c.expect?.childValues ?? [];
   const wellFormed = (shape === 'row' ? ['written', 'notEvaluable'] : ['current', 'failed', 'notEvaluable']).includes(c.expect?.status) && typeof c.expect?.status === 'string' && only(c.expect, Object.hasOwn(EXPECT, c.expect.status) ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
   if (!ok(wellFormed, `${name}: expect has unknown or missing members`)) continue;
   // `unsupported` is in the registry but is no expected outcome: a case that meets it does not pass.
@@ -828,6 +892,7 @@ for (const c of bundle.cases) {
   if (want.status === 'current' || want.values !== undefined) ok(isDeepStrictEqual(got.values, want.values), `${name}: values ${jcs(got.values)}`);
   if (want.status === 'current') ok(isDeepStrictEqual(got.uses, want.uses ?? {}), `${name}: uses ${jcs(got.uses)}`);
   if (want.status === 'current') ok(isDeepStrictEqual(got.otherRow, want.otherRow), `${name}: otherRow ${jcs(got.otherRow ?? null)}`);
+  if (want.status === 'current') ok(sameSet(got.childValues ?? [], want.childValues ?? []), `${name}: childValues ${jcs(got.childValues ?? [])}`);
   if (want.checks !== undefined) ok(isDeepStrictEqual(got.checks, want.checks), `${name}: checks ${jcs(got.checks)}`);
 }
 

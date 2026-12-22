@@ -23,7 +23,7 @@ for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8'
   TABLE.set(code, { checked: cells[2], numbers });
 }
 // The error kind of each Checked cell, as the registry's Kind column writes it.
-const KIND = { intake: 'validation of the file', load: 'load', 'load; intake, on an embedded supplied mesh': 'load; validation of the file, on an embedded supplied mesh', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
+const KIND = { intake: 'validation of the file', 'validation of a node': 'validation', load: 'load', 'load; intake, on an embedded supplied mesh': 'load; validation of the file, on an embedded supplied mesh', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
 
 // ---- Building blocks ----
 

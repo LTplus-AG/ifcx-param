@@ -3,15 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What [`crate::layer`] reads of a definition and an evaluation beside the public API: the outputs of
-//! a type node, the `ifc` attributes, and the materials and slot values of a generated child in the
-//! form a node stores them.
+//! a type node and the `ifc` attributes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::eval::{FlexGiven, Run, Trace};
+use super::child::{input_key, stored_slot};
+use super::eval::{FlexGiven, Trace};
 use super::nest::Declared;
-use super::slot::{self, Form, SlotValue};
+use super::slot;
 use super::type_node::Read;
 use super::{
     refs, Context, Definition, Evaluation, Failure, Host, Input, Member, Output, Resolve, TypeNode,
@@ -21,72 +21,6 @@ use crate::document::Diagnostic;
 use crate::expr::Type;
 use crate::jcs::Value;
 use crate::kernel::Mesh;
-
-/// What an evaluation keeps for the writer.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(super) struct Carried {
-    /// Each `ifc` attribute evaluated, by its pointer, `/ifc/type/PredefinedType`.
-    pub(super) ifc: BTreeMap<String, Value>,
-    /// The value of each material input that holds one, `{ref}` or `{uri}`, and the slot value in
-    /// effect on each slot input, with its digest, by input id. The `sourceHash` form keeps neither
-    /// the form of a material nor the digest of a slot value.
-    values: BTreeMap<String, Value>,
-}
-
-impl Carried {
-    /// The values of `run`, before its evaluation takes them.
-    pub(super) fn of(run: &Run<'_>) -> Self {
-        let mut values = BTreeMap::new();
-        for (id, input) in &run.def.inputs {
-            let value = match input.ty {
-                Type::Material => (run.materials.get(id).map(|form| (**form).clone()))
-                    .or_else(|| input.default_uri.as_deref().map(|uri| object("uri", uri))),
-                Type::Slot => run.node.and_then(|(nodes, n)| {
-                    let (value, _) = nodes.slot(n, id)?;
-                    let read = nodes.read(n, id, run.meter.host())?;
-                    Some(stored_slot(value, &read.stored))
-                }),
-                _ => None,
-            };
-            values.extend(value.map(|v| (id.clone(), v)));
-        }
-        Self {
-            ifc: BTreeMap::new(),
-            values,
-        }
-    }
-}
-
-fn object(key: &str, text: &str) -> Value {
-    Value::Object(BTreeMap::from([(
-        key.to_string(),
-        Value::String(text.to_string()),
-    )]))
-}
-
-/// A slot value as a node stores it, the literals of a `default` in their `stored` form.
-fn stored_slot(value: &SlotValue, stored: &BTreeMap<String, Value>) -> Value {
-    let member = |(id, v): (&String, &Value)| {
-        let v = match value.form {
-            Form::Literal => stored.get(id).unwrap_or(v),
-            Form::Stored => v,
-        };
-        (id.clone(), v.clone())
-    };
-    let values = value.values.iter().map(member).collect();
-    Value::Object(BTreeMap::from([
-        ("definition".to_string(), Value::String(value.pin.0.clone())),
-        ("digest".to_string(), Value::String(value.pin.1.clone())),
-        ("values".to_string(), Value::Object(values)),
-    ]))
-}
-
-/// The key under which a node stores the value of input `id` of a definition with this
-/// `definitionKey`.
-pub(crate) fn input_key(definition: &str, id: &str, slot: bool) -> String {
-    let family = if slot { "slot" } else { "value" };
-    format!("ifcxparam::{family}::{definition}::{id}")
-}
 
 /// The outputs that belong on a type node.
 #[derive(Debug, Default)]
@@ -253,22 +187,10 @@ impl Evaluation {
     /// The attributes evaluated of `ifc.type` or `ifc.occurrence`, `member`, by name.
     pub(crate) fn ifc(&self, member: &str) -> BTreeMap<String, Value> {
         let prefix = format!("/ifc/{member}/");
-        let attributes = self.carried.ifc.iter();
+        let attributes = self.ifc.iter();
         attributes
             .filter_map(|(at, v)| Some((at.strip_prefix(&prefix)?.to_string(), v.clone())))
             .collect()
-    }
-
-    /// The resolved value of every input of a generated child that has one, by input id: a material
-    /// as `{ref}` or `{uri}`, a slot value with its digest.
-    pub(crate) fn input_values(&self) -> BTreeMap<String, Value> {
-        let mut values = BTreeMap::new();
-        if let Some(Value::Object(source)) = self.source_preimage().get_member("values") {
-            let set = source.iter().filter(|(_, v)| **v != Value::Null);
-            values.extend(set.map(|(id, v)| (id.clone(), v.clone())));
-        }
-        values.extend(self.carried.values.clone());
-        values
     }
 
     /// Every supplied mesh this evaluation and its shared children resolved, by digest.

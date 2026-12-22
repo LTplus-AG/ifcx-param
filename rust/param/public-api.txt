@@ -1,8 +1,8 @@
 pub mod ifcx_param
 pub mod ifcx_param::carrier
 #[non_exhaustive] pub enum ifcx_param::carrier::CompositionError
+pub ifcx_param::carrier::CompositionError::Invalid(alloc::vec::Vec<ifcx_param::carrier::EdgeError>)
 pub ifcx_param::carrier::CompositionError::Outside
-pub ifcx_param::carrier::CompositionError::Unsupported(alloc::string::String)
 impl core::clone::Clone for ifcx_param::carrier::CompositionError
 pub fn ifcx_param::carrier::CompositionError::clone(&self) -> ifcx_param::carrier::CompositionError
 impl core::cmp::Eq for ifcx_param::carrier::CompositionError
@@ -48,6 +48,27 @@ impl<'n> core::clone::Clone for ifcx_param::carrier::Composition<'n>
 pub fn ifcx_param::carrier::Composition<'n>::clone(&self) -> ifcx_param::carrier::Composition<'n>
 impl<'n> core::fmt::Debug for ifcx_param::carrier::Composition<'n>
 pub fn ifcx_param::carrier::Composition<'n>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct ifcx_param::carrier::EdgeError
+pub ifcx_param::carrier::EdgeError::code: &'static str
+pub ifcx_param::carrier::EdgeError::edge: core::option::Option<alloc::string::String>
+pub ifcx_param::carrier::EdgeError::node: alloc::string::String
+impl core::clone::Clone for ifcx_param::carrier::EdgeError
+pub fn ifcx_param::carrier::EdgeError::clone(&self) -> ifcx_param::carrier::EdgeError
+impl core::cmp::Eq for ifcx_param::carrier::EdgeError
+impl core::cmp::Ord for ifcx_param::carrier::EdgeError
+pub fn ifcx_param::carrier::EdgeError::cmp(&self, other: &ifcx_param::carrier::EdgeError) -> core::cmp::Ordering
+impl core::cmp::PartialEq for ifcx_param::carrier::EdgeError
+pub fn ifcx_param::carrier::EdgeError::eq(&self, other: &ifcx_param::carrier::EdgeError) -> bool
+impl core::cmp::PartialOrd for ifcx_param::carrier::EdgeError
+pub fn ifcx_param::carrier::EdgeError::partial_cmp(&self, other: &ifcx_param::carrier::EdgeError) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<&ifcx_param::carrier::EdgeError> for ifcx_param::document::Diagnostic
+pub fn ifcx_param::document::Diagnostic::from(e: &ifcx_param::carrier::EdgeError) -> Self
+impl core::error::Error for ifcx_param::carrier::EdgeError
+impl core::fmt::Debug for ifcx_param::carrier::EdgeError
+pub fn ifcx_param::carrier::EdgeError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::carrier::EdgeError
+pub fn ifcx_param::carrier::EdgeError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::carrier::EdgeError
 pub struct ifcx_param::carrier::Node
 pub ifcx_param::carrier::Node::attributes: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
 pub ifcx_param::carrier::Node::inherits: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
@@ -73,6 +94,8 @@ pub fn ifcx_param::carrier::NodeError::clone(&self) -> ifcx_param::carrier::Node
 impl core::cmp::Eq for ifcx_param::carrier::NodeError
 impl core::cmp::PartialEq for ifcx_param::carrier::NodeError
 pub fn ifcx_param::carrier::NodeError::eq(&self, other: &ifcx_param::carrier::NodeError) -> bool
+impl core::convert::From<&ifcx_param::carrier::NodeError> for ifcx_param::document::Diagnostic
+pub fn ifcx_param::document::Diagnostic::from(e: &ifcx_param::carrier::NodeError) -> Self
 impl core::fmt::Debug for ifcx_param::carrier::NodeError
 pub fn ifcx_param::carrier::NodeError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for ifcx_param::carrier::NodeError
@@ -363,6 +386,8 @@ pub fn ifcx_param::definition::Evaluation::shared_children(&self) -> &alloc::col
 pub fn ifcx_param::definition::Evaluation::shared_transform(&self, site: &str) -> core::option::Option<ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::source_hash(&self) -> &str
 pub fn ifcx_param::definition::Evaluation::source_preimage(&self) -> &ifcx_param::jcs::Value
+impl ifcx_param::definition::Evaluation
+pub fn ifcx_param::definition::Evaluation::check_children(&self, path: &str, nodes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::carrier::Node>) -> alloc::vec::Vec<ifcx_param::carrier::NodeError>
 impl core::clone::Clone for ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::clone(&self) -> ifcx_param::definition::Evaluation
 impl core::cmp::PartialEq for ifcx_param::definition::Evaluation
@@ -589,6 +614,7 @@ pub ifcx_param::document::Diagnostic::check: core::option::Option<alloc::string:
 pub ifcx_param::document::Diagnostic::code: core::option::Option<&'static str>
 pub ifcx_param::document::Diagnostic::kind: core::option::Option<&'static str>
 pub ifcx_param::document::Diagnostic::message: alloc::string::String
+pub ifcx_param::document::Diagnostic::node: core::option::Option<alloc::string::String>
 pub ifcx_param::document::Diagnostic::path: core::option::Option<alloc::string::String>
 pub ifcx_param::document::Diagnostic::pending: bool
 pub ifcx_param::document::Diagnostic::pointer: core::option::Option<alloc::string::String>
@@ -600,6 +626,10 @@ pub fn ifcx_param::document::Diagnostic::clone(&self) -> ifcx_param::document::D
 impl core::cmp::Eq for ifcx_param::document::Diagnostic
 impl core::cmp::PartialEq for ifcx_param::document::Diagnostic
 pub fn ifcx_param::document::Diagnostic::eq(&self, other: &ifcx_param::document::Diagnostic) -> bool
+impl core::convert::From<&ifcx_param::carrier::EdgeError> for ifcx_param::document::Diagnostic
+pub fn ifcx_param::document::Diagnostic::from(e: &ifcx_param::carrier::EdgeError) -> Self
+impl core::convert::From<&ifcx_param::carrier::NodeError> for ifcx_param::document::Diagnostic
+pub fn ifcx_param::document::Diagnostic::from(e: &ifcx_param::carrier::NodeError) -> Self
 impl core::fmt::Debug for ifcx_param::document::Diagnostic
 pub fn ifcx_param::document::Diagnostic::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::document::Diagnostic

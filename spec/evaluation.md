@@ -202,7 +202,7 @@ free text and is not compared.
 | `path` | an evaluation error, one that reached the failed check included (Annex C item 185), other than a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`), except that `kernelBoolean` on the `union` that an op named by an `of` stands for ([Procedural records](hashes-records.md#procedural-records), Annex C item 124) is at that op itself, which has no `of` (Annex C item 132); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
-| `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; Annex C item 135) | the node's path and the key |
+| `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node, and for `inheritsMissing`, `typeAmbiguous` and `limitInherits`; provisional, Annex C item 188); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; Annex C item 135) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values`; `catalogField` on `ifcxparam::catalog`, whose member may be missing (Annex C item 175); `portShape` and `portDigest` (Annex C item 146) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitFrames`, `limitRecordText`, `limitValueBytes`, `limitOutput`)
@@ -402,8 +402,11 @@ otherwise outside these vectors.
 
 `expect` is one of:
 
-* `{"status": "current", "values", "uses"?, "checks"?, "otherRow"?}`: the instance evaluates without
-  failure.
+* `{"status": "current", "values", "uses"?, "checks"?, "otherRow"?, "childValues"?}`: the instance evaluates
+  without failure. `childValues`, for a node subject only, lists the `childValue` errors of its [generated
+  children](value-resolution.md#generated-children) among `nodes`, each `{kind, code, node, attribute}`. It is always
+  compared, as a set, absent meaning none. A child stands at its generated path, and its
+  `ifcxparam::ref` has the 64 zeros of every pin.
 * `{"status": "failed", "diagnostic", "values"?, "checks"?}`: the instance fails with exactly that
   diagnostic.
 * `{"status": "notEvaluable", "diagnostics"}`: value resolution finds exactly these validation
