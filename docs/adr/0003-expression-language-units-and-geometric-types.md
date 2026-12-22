@@ -111,7 +111,11 @@ signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) ar
 `sum` is zero of the list's element type, taken from its declaration; with none it is a type
 error (item 6). Amended 2026-12-07 (maintainer):
 M1b adds declarable value types and typed literals for a dimensionless number, pressure, time,
-volumetric flow and voltage (Annex C item 65).
+volumetric flow and voltage (Annex C item 65). Written 2026-12-21, for the maintainer to confirm:
+the types are `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`; a dimensionless
+literal has the unit `1`, as in `{"q": "0.35", "u": "1"}`, and a volumetric flow input's literals
+take `m3/s`, `m3/h` or `l/s`
+([Units of an input's literals](../../spec/types-numerics.md#units-of-an-inputs-literals)).
 
 ### Consequences
 

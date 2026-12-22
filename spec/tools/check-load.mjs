@@ -12,7 +12,7 @@
 //    definition of a case's `bundle`, keyed by its `id@version`, passes: the definitions its uses
 //    name.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
-//    error-codes.md, a root field path (`#` and a pointer) whose parent member is in the document,
+//    error-codes.md, or a carrier check code of a slot value at a slot `default`, a root field path (`#` and a pointer) whose parent member is in the document,
 //    sorted by the paths' UTF-16 code units with no path twice. A path past 4,096 characters is
 //    cut: its first 4,096, or one fewer before an escape, then `…` and its length in parentheses. At most 1,000 are listed, with
 //    `total`, the number in all, exactly when there are more.
@@ -60,6 +60,13 @@ const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| l
 // Those of the static recurrence, reported at `#` (limits.md, Rules).
 const WHOLE = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load; evaluation, step 4, through a slot value \|/gm)].map((m) => m[1]));
 const BOOLEANS = Number(/`limitBooleanDepth` \| [^|]* \| ([\d,]+) \|/.exec(readFileSync(resolve(SPEC, 'limits.md'), 'utf8'))[1].replaceAll(',', ''));
+// The carrier check codes of a slot value, which are load errors at a slot `default`
+// (value-resolution.md, Slots and nested values), and that of a member of its `values`.
+const SLOT_CODES = ['slotClass', 'slotRequires']; const SLOT_VALUE_CODES = ['slotBound', 'undeclaredKey', 'valueType', 'enumMember'];
+const slotDefault = (doc, { code, path }) => {
+  const [, id, below] = /^#\/inputs\/([^/]+)\/default(\/values\/[^/]+)?$/.exec(path) ?? [];
+  return id !== undefined && doc.inputs?.[id]?.type?.slot !== undefined && (below ? SLOT_VALUE_CODES : SLOT_CODES).includes(code);
+};
 const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
 const unpinnedIn = (v, pins, at) => {
@@ -103,7 +110,7 @@ for (const c of bundle.cases) {
     `case ${id}: at most ${REPORTED} expected, and a total exactly when there are more`);
   c.expect.forEach((d, i) => {
     ok(isDeepStrictEqual(Object.keys(d).sort(), ['code', 'kind', 'path']) && d.kind === 'load', `case ${id} expect[${i}]: {kind: "load", code, path}`);
-    ok(LOAD_CODES.has(d.code) || WHOLE.has(d.code), `case ${id} expect[${i}]: ${d.code} is a registry code of kind load`);
+    ok(LOAD_CODES.has(d.code) || WHOLE.has(d.code) || slotDefault(c.document, d), `case ${id} expect[${i}]: ${d.code} is a registry code of kind load, or a slot value's at a slot default`);
     const [, whole, length] = /^(.*)…\((\d+)\)$/su.exec(d.path) ?? [null, d.path];
     ok(length === undefined ? [...String(whole)].length <= PATH : [PATH - 1, PATH].includes([...whole].length) && !whole.endsWith('~') && Number(length) > PATH, `case ${id} expect[${i}]: a path is cut at ${PATH} characters`);
     const pointer = typeof whole === 'string' && whole.startsWith('#/') ? whole.slice(1) : null;

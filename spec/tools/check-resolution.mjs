@@ -659,6 +659,13 @@ function runFlex(c) {
   return evaluateInstance(doc, vals, sorted(c.flex.values), holders);
 }
 
+// A slot `default`'s `values` are literals of the candidate's inputs, held to the units of those
+// inputs' own literals (types-numerics.md, Units of an input's literals).
+for (const [pin, doc] of Object.entries(defs)) for (const [id, inp] of Object.entries(doc.inputs)) {
+  const candidate = isSlot(inp) && inp.default && own(defs, inp.default.definition);
+  if (candidate && candidate.class === inp.type.slot.class) ok(!refusals(doc, inp, inp.default).length, `${pin} ${id}: the slot default's values are literals of the candidate's inputs`);
+}
+
 const ids = new Set();
 // The members a case and its `expect` may have (evaluation.md, Vectors).
 const CASE = { nodes: ['id', 'section', 'note', 'nodes', 'instance', 'expect'], flex: ['id', 'section', 'note', 'definition', 'flex', 'expect'] };

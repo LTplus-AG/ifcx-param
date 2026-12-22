@@ -234,6 +234,21 @@ export const isAstNode = (x) => x && typeof x === 'object' && !Array.isArray(x) 
 const isTypedLiteral = (x) => x && typeof x === 'object' && !Array.isArray(x)
   && (Object.keys(x).sort().join() === 'q,u' || Object.keys(x).sort().join() === 'enum,member');
 export const isPlainObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+// Whether `b` is a literal of input type `t`, in a unit the type lists (types-numerics.md, Units of an
+// input's literals). A material, slot or later-release type is not judged.
+function inputLiteral(t, b, enums) {
+  if (typeof t === 'string' && VALUE_TYPES[t]?.dim) return isTypedLiteral(b) && 'q' in b && VALUE_TYPES[t].units.includes(b.u);
+  if (t === 'integer') return Number.isSafeInteger(b);
+  if (t === 'boolean' || t === 'string') return typeof b === t;
+  return !t?.enum || (isTypedLiteral(b) && b.enum === t.enum && memberIds(enums[t.enum]).includes(b.member));
+}
+// The cells, `<row>.<column>`, of `input` columns that hold no literal of their input of definition
+// `doc`. The table is the definition's own or its catalog package's; a `null` cell is no value.
+export const inputCellErrors = (doc, columns, rows) => Object.entries(columns || {})
+  .filter(([id, c]) => c?.role === 'input' && Object.hasOwn(doc.inputs || {}, id))
+  .flatMap(([id]) => Object.entries(rows || {})
+    .filter(([, r]) => (own(r, id) ?? null) !== null && !inputLiteral(doc.inputs[id].type, r[id], doc.enums || {}))
+    .map(([row]) => `${row}.${id}`));
 export const isMap = (x) => isPlainObject(x) && !isAstNode(x) && !isTypedLiteral(x);
 // A property's expression: the value itself, or the expr of {expr, displayUnit}.
 export const propExpr = (p) => (isMap(p) ? p.expr : p);
@@ -600,18 +615,12 @@ function loadChecks(d, checkNames) {
     if (!known) throw new Error(`inputs.${id}: unknown input type ${JSON.stringify(t)}`);
     // Default, range and step literals have the input's type. Only quantity and integer inputs
     // take a range (two bounds) or a step; an angle's range and step all use `deg` or none does.
-    // These literals take a named unit, never a compound one (open item types-numerics.md T1).
-    const dim = typeof t === 'string' ? VALUE_TYPES[t]?.dim : undefined;
+    // These literals take a unit their type lists (types-numerics.md, Units of an input's literals).
     const stepped = ordered(t);
     if (!stepped && (Object.hasOwn(inp, 'range') || Object.hasOwn(inp, 'step'))) throw new Error(`inputs.${id}: range and step need a quantity or integer input`);
     if (Object.hasOwn(inp, 'range') && !(Array.isArray(inp.range) && inp.range.length === 2)) throw new Error(`inputs.${id}: range is a list of two bounds`);
     const bounds = [...(inp.range || []), ...(Object.hasOwn(inp, 'step') ? [inp.step] : [])];
-    const fits = (b) => {
-      if (dim) return isTypedLiteral(b) && 'q' in b && UNITS.has(b.u) && jcs(UNITS.get(b.u)[2]) === jcs(dim);
-      if (t === 'integer') return Number.isSafeInteger(b);
-      if (t === 'boolean' || t === 'string') return typeof b === t;
-      return !t.enum || (isTypedLiteral(b) && b.enum === t.enum && memberIds(enums[t.enum]).includes(b.member));
-    };
+    const fits = (b) => inputLiteral(t, b, enums);
     // `null` is a literal of no type, so a null default is a load error like any other mistyped one.
     const literals = { 'range[0]': inp.range?.[0], 'range[1]': inp.range?.[1], step: inp.step, default: inp.default };
     for (const [member, b] of Object.entries(literals)) {
@@ -643,6 +652,10 @@ function loadChecks(d, checkNames) {
   const columns = [['columns', d.columns], ...Object.entries(d.tables || {}).map(([t, x]) => [`tables.${t}.columns`, x.columns])];
   for (const [where, cols] of columns) for (const [id, c] of Object.entries(cols || {})) {
     if (Object.hasOwn(c, 'type') || c.role === 'lookup' || c.role === 'property') valueType(c.type, `${where}.${id}`);
+  }
+  for (const [t, x] of Object.entries(d.tables || {})) {
+    const [bad] = inputCellErrors(d, x.columns, x.rows);
+    if (bad) throw new Error(`tables.${t}.rows.${bad} is not a literal of the input's type`);
   }
   // Lookup key tuples are unique; a row with a null key cell takes no part.
   for (const [where, t] of [['document', d], ...Object.entries(d.tables || {})]) {

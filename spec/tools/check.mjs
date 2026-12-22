@@ -57,17 +57,18 @@ const slotInput = { type: { slot: { class: 'IfcBeam', requires: {} } } };
 ok(isDeepStrictEqual(inputSchema(slotInput), projection(slotInput)), 'the example tools\' projection of a slot equals generated-1.json');
 
 // The unit pattern is the compound-unit grammar over the example tools' named units, and agrees
-// with their parser on sample strings; each declared type lists the named units of its dimension.
+// with their parser on sample strings; each declared type lists the units its literals take.
 const name = `(?:${[...UNITS.keys()].filter((u) => u !== 'deg').join('|')})`;
 const product = `${name}(?:\\.${name})*`;
-ok(common.unit.pattern === `^(?:deg|${product}(?:/(?:${name}|\\(${product}\\)))?)$`, 'the unit pattern of common-1.schema.json is built from the named units');
+ok(common.unit.pattern === `^(?:1|deg|${product}(?:/(?:${name}|\\(${product}\\)))?)$`, 'the unit pattern of common-1.schema.json is built from the named units');
 const unitPattern = new RegExp(common.unit.pattern);
-for (const u of [...UNITS.keys(), 'kg/m3', 'W/(m2.K)', 'm3/h', 'N.m', 'W/(K)', 'deg/s', 'm/s/s', 'W/m2.K', 'kg / m3', 'furlong', 'l/min']) {
+for (const u of [...UNITS.keys(), 'kg/m3', 'W/(m2.K)', 'm3/h', 'N.m', 'W/(K)', 'deg/s', 'm/s/s', 'W/m2.K', 'kg / m3', 'furlong', 'l/min', '1', '1/h', 'm/1', '1.m', '%']) {
   ok(unitPattern.test(u) === (unitOf(u) !== undefined), `the unit pattern and the example tools agree on ${u}`);
 }
-for (const [t, { dim }] of Object.entries(VALUE_TYPES).filter(([, v]) => v.dim)) {
+for (const [t, { dim, units }] of Object.entries(VALUE_TYPES).filter(([, v]) => v.dim)) {
+  ok(isDeepStrictEqual(common[`quantity-${t}`].properties.u.enum, units) && units.length > 0 && units.every((u) => isDeepStrictEqual(unitOf(u)[2], dim)), `the ${t} units of common-1.schema.json are those of the example tools, each of its dimension`);
   const named = [...UNITS].filter(([, f]) => isDeepStrictEqual(f[2], dim)).map(([u]) => u);
-  ok(isDeepStrictEqual(new Set(common[`quantity-${t}`].properties.u.enum), new Set(named)), `the ${t} units of common-1.schema.json are the named units of its dimension`);
+  ok(named.length === 0 || isDeepStrictEqual(units, named), `the ${t} literals take every named unit of its dimension`);
 }
 
 const derivedRecords = [];
@@ -132,6 +133,25 @@ const cases = [
   ['a quantity with an exponent', basin, (d) => { d.inputs.width.default = { q: '6e2', u: 'mm' }; }],
   ['a unit outside the unit table', basin, (d) => { d.inputs.width.default = { q: '600', u: 'furlong' }; }],
   ['a compound unit in an input default', basin, (d) => { d.inputs.width.default = { q: '600', u: 'mm.m/m' }; }],
+  ['a dimensionless default in the unit 1', basin, (d) => { d.inputs.r = { type: 'dimensionless', default: { q: '0.35', u: '1' }, range: [{ q: '0', u: '1' }, { q: '1', u: '1' }], step: { q: '0.05', u: '1' }, displayUnit: '1' }; }, true],
+  ['a bare fraction as a dimensionless default', basin, (d) => { d.inputs.r = { type: 'dimensionless', default: 0.35 }; }],
+  ['a bare integer as a dimensionless default', basin, (d) => { d.inputs.r = { type: 'dimensionless', default: 1 }; }],
+  ['a dimensionless default without a unit', basin, (d) => { d.inputs.r = { type: 'dimensionless', default: { q: '0.35' } }; }],
+  ['a dimensionless default in percent', basin, (d) => { d.inputs.r = { type: 'dimensionless', default: { q: '35', u: '%' } }; }],
+  ['a dimensionless default in a unit that cancels', basin, (d) => { d.inputs.r = { type: 'dimensionless', default: { q: '1', u: 'm/m' } }; }],
+  ['an integer default in the unit 1', basin, (d) => { d.inputs.n = { type: 'integer', default: { q: '1', u: '1' } }; }],
+  ['the unit 1 in a compound', basin, (d) => { d.inputs.width.displayUnit = '1/m'; }],
+  ['a pressure default in bar', basin, (d) => { d.inputs.p = { type: 'pressure', default: { q: '1.5', u: 'bar' }, step: { q: '50', u: 'kPa' } }; }, true],
+  ['a pressure default in a compound unit', basin, (d) => { d.inputs.p = { type: 'pressure', default: { q: '1', u: 'N/mm2' } }; }],
+  ['a time default in minutes', basin, (d) => { d.inputs.t = { type: 'time', default: { q: '30', u: 'min' } }; }, true],
+  ['a time default in Hz', basin, (d) => { d.inputs.t = { type: 'time', default: { q: '50', u: 'Hz' } }; }],
+  ['a volumetric flow default in m3/h with a step in l/s', basin, (d) => { d.inputs.f = { type: 'volumetricFlow', default: { q: '36', u: 'm3/h' }, step: { q: '10', u: 'l/s' } }; }, true],
+  ['a volumetric flow default in l/min', basin, (d) => { d.inputs.f = { type: 'volumetricFlow', default: { q: '6', u: 'l/min' } }; }],
+  ['a volumetric flow default in a volume unit', basin, (d) => { d.inputs.f = { type: 'volumetricFlow', default: { q: '1', u: 'm3' } }; }],
+  ['a voltage default in V', basin, (d) => { d.inputs.v = { type: 'voltage', default: { q: '230', u: 'V' } }; }, true],
+  ['a bare voltage default', basin, (d) => { d.inputs.v = { type: 'voltage', default: 230 }; }],
+  ['allowed on a pressure input', basin, (d) => { d.inputs.p = { type: 'pressure', default: { q: '1', u: 'bar' }, allowed: [{ q: '1', u: 'bar' }] }; }],
+  ['a derived value of each M1b type', basin, (d) => { for (const t of ['dimensionless', 'pressure', 'time', 'volumetricFlow', 'voltage']) d.derived[t] = { type: t, expr: 1 }; }, true],
   ['a compound displayUnit', basin, (d) => { d.inputs.width.displayUnit = 'mm.m/m'; }, true],
   ['a displayUnit compound with deg', basin, (d) => { d.inputs.width.displayUnit = 'deg/s'; }],
   ['allowed together with range', basin, (d) => { d.inputs.width.allowed = [{ q: '600', u: 'mm' }]; }],

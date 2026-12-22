@@ -5,10 +5,12 @@
 // What the tools say of the values given to inputs, in flex cases and to an evaluation.
 import { hinted, own, token } from './document.js';
 
-/** The unit a bare number of each quantity type is read in, and the smaller one often meant. */
+/** The unit a bare number of each quantity type is read in, and the other one often meant. A
+ * dimensionless input is not here: a bare number is its right form. */
 const UNITS = {
   length: ['m', 'mm'], angle: ['rad', 'deg'], area: ['m2', 'mm2'], volume: ['m3', 'mm3'],
   mass: ['kg', 'g'], power: ['W'], temperatureDifference: ['K'],
+  pressure: ['Pa', 'bar'], time: ['s', 'min'], volumetricFlow: ['m3/s', 'm3/h'], voltage: ['V'],
 };
 
 /** The most rejected values listed, more than a result holds. The rest are counted. */
@@ -30,9 +32,9 @@ export function bareNumbers(doc, values) {
     const type = own(own(own(doc, 'inputs'), id), 'type');
     const units = typeof v === 'number' && v !== 0 && typeof type === 'string' && own(UNITS, type);
     if (!units) return [];
-    const [si, smaller] = units;
+    const [si, other] = units;
     const literal = (u) => `{"q": "${decimal(v)}", "u": "${u}"}`;
-    const meant = smaller ? `, or ${literal(smaller)} if ${smaller} was meant` : '';
+    const meant = other ? `, or ${literal(other)} if ${other} was meant` : '';
     return [{ path: `/values/${token(id)}`, message: `a bare number for type ${type} is read in ${si}: this is ${v} ${si}. Write the unit: ${literal(si)}${meant}` }];
   });
 }

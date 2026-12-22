@@ -267,7 +267,7 @@ impl Loader<'_> {
         Some(step)
     }
 
-    /// A literal of the input's type, an integer or a quantity in a named unit.
+    /// A literal of the input's type, an integer or a quantity in a unit the type takes.
     fn bound(&mut self, v: &Value, ty: &Type, path: &str) -> Option<Bound> {
         let lit = input_literal(v, ty, &self.scope).map_err(|e| expr_error(path, e));
         match self.keep(lit)? {

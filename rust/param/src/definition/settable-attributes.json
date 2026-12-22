@@ -5,8 +5,6 @@
   "excluded": {
     "IfcReinforcingBar.type.BendingParameters": {"ifc": "LIST [1:?] OF IfcBendingParameterSelect", "reason": "no-value-type"},
     "IfcReinforcingMesh.type.BendingParameters": {"ifc": "LIST [1:?] OF IfcBendingParameterSelect", "reason": "no-value-type"},
-    "IfcTendon.occurrence.FrictionCoefficient": {"ifc": "IfcNormalisedRatioMeasure", "reason": "no-value-type"},
-    "IfcTendon.occurrence.PreStress": {"ifc": "IfcPressureMeasure", "reason": "no-value-type"},
     "IfcTendon.occurrence.TensionForce": {"ifc": "IfcForceMeasure", "reason": "no-value-type"}
   },
   "classes": {
@@ -1695,6 +1693,8 @@
         "PredefinedType": {"ifc": "IfcTendonTypeEnum", "value": "enum"},
         "NominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
         "CrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "PreStress": {"ifc": "IfcPressureMeasure", "value": "pressure"},
+        "FrictionCoefficient": {"ifc": "IfcNormalisedRatioMeasure", "value": "dimensionless"},
         "AnchorageSlip": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
         "MinCurvatureRadius": {"ifc": "IfcPositiveLengthMeasure", "value": "length"}
       }

@@ -4,7 +4,7 @@
 
 // A small evaluator over canonical ASTs for the scalar parts of the examples, flex cases and ports.
 import { jcs, own } from './canon.mjs';
-import { UNITS, VALUE_TYPES, norm, rangeStepError, si } from './units.mjs';
+import { VALUE_TYPES, norm, rangeStepError, si } from './units.mjs';
 import { combineDims, ifcAttributes, ifcValueError, scaleDim } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, propExpr } from './lower.mjs';
 
@@ -310,7 +310,7 @@ export function literalError(doc, t, lit) {
   const enumerated = () => (doc.enums[t.enum].some((m) => m.id === lit.member) ? null : 'enumMember');
   if (isPlainObject(t) && 'enum' in t) return has('enum', 'member') && lit.enum === t.enum && typeof lit.member === 'string' ? enumerated() : 'valueType';
   const dim = own(VALUE_TYPES, t)?.dim;
-  const fits = dim ? has('q', 'u') && typeof lit.q === 'string' && UNITS.has(lit.u) && jcs(UNITS.get(lit.u)[2]) === jcs(dim)
+  const fits = dim ? has('q', 'u') && typeof lit.q === 'string' && own(VALUE_TYPES, t).units.includes(lit.u)
     : t === 'integer' ? Number.isSafeInteger(lit)
       : t === 'boolean' || t === 'string' ? typeof lit === t
         : t === 'material' ? typeof (has('uri') ? lit.uri : lit) === 'string'
