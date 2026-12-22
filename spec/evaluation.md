@@ -122,11 +122,15 @@ in parallel. Three rules fix what it observes:
    then its members in name order, a frame's members in name order; the properties in key order;
    the attributes of `ifc.occurrence` in name order. A shared child then evaluates its own
    `ifc.type` attributes in name order at the same use site (Annex C item 33).
-5. **Step 7, mesh.** Per representation in the order of step 3: `meshDifference` before any kernel
-   work, then each boolean the kernel performs and each mesh coordinate that is not finite, in op
-   order. Mesh the parent first, then its shared children in the order their use sites were
-   evaluated. Apply this order recursively to each child (Annex C item 53). Each mesh is counted
-   against `limitOutput` before the next is made ([Counting a mesh](limits.md#counting-a-mesh)).
+5. **Step 7, mesh.** The first `meshDifference` of the instance, over its representations in the
+   order of step 3 and its envelopes, at the `of` of the `difference`, an inner one before the one
+   that holds it, before any kernel work of the instance. Then, per representation in the same
+   order, each boolean the kernel performs and each mesh coordinate that is not finite, in op order.
+   A boolean meshes all its operands in `of` order, an inner boolean with its kernel call included,
+   and then makes its own call (provisional, Annex C item 132). Mesh the parent first, then its
+   shared children in the order their use sites were evaluated. Apply this order recursively to each
+   child (Annex C item 53). Each mesh is counted against `limitOutput` before the next is made
+   ([Counting a mesh](limits.md#counting-a-mesh)).
 
 Ids, keys and member names are ordered as RFC 8785 orders object members, by UTF-16 code units.
 The geometry arguments and the errors that do not fail an instance are those of rule 3 under
@@ -187,7 +191,7 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error other than a failed check or a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
+| `path` | an evaluation error other than a failed check or a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`), except that `kernelBoolean` on the `union` that an op named by an `of` stands for ([Procedural records](hashes-records.md#procedural-records), Annex C item 124) is at that op itself, which has no `of` (provisional, Annex C item 132); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)) | the node's path and the key |

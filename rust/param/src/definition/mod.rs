@@ -24,7 +24,7 @@
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
-//! ([`Resolve::meshes`]). A boolean's record does not bake yet ([`BakeError::Unsupported`]).
+//! ([`Resolve::meshes`]). A boolean bakes through the host's [`Kernel`](crate::kernel::Kernel).
 //! Anything else (such as mixed-role tables) is
 //! [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests

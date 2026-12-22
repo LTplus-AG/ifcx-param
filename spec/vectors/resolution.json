@@ -3869,6 +3869,166 @@
           ]
         }
       ]
+    },
+    "example.org/test/tray@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/tray",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcSanitaryTerminal",
+      "inputs": {},
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/counter@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/counter",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "bowl": {
+          "type": {
+            "slot": {
+              "class": "IfcSanitaryTerminal",
+              "requires": {}
+            }
+          },
+          "default": {
+            "definition": "example.org/test/tray@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "cut",
+              "op": "difference",
+              "of": [
+                "top",
+                "hole"
+              ]
+            },
+            {
+              "id": "top",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "hole",
+              "op": "union",
+              "of": [
+                "basin"
+              ]
+            },
+            {
+              "id": "basin",
+              "op": "use",
+              "slot": "bowl"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/counter-host@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/counter-host",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "bowl": {
+          "type": {
+            "slot": {
+              "class": "IfcSanitaryTerminal",
+              "requires": {}
+            }
+          },
+          "default": {
+            "definition": "example.org/test/tray@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "counter",
+              "op": "use",
+              "shared": true,
+              "ref": {
+                "definition": "example.org/test/counter@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "bowl": "= bowl"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/counter-room@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/counter-room",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "bowl": {
+          "type": {
+            "slot": {
+              "class": "IfcSanitaryTerminal",
+              "requires": {}
+            }
+          },
+          "default": {
+            "definition": "example.org/test/tray@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "merged",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/counter-host@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "bowl": "= bowl"
+              }
+            }
+          ]
+        }
+      ]
     }
   },
   "pins": [
@@ -4169,6 +4329,10 @@
     {"id":"slot-value-units-refused","section":"value-resolution.md#flex-cases","note":"two compound units and a bare number","definition":"example.org/test/coil-fit@1.0.0","flex":{"values":{"coil":{"definition":"example.org/test/coil@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"flow":{"q":"600","u":"l/min"},"ratio":1,"drop":{"q":"1200","u":"N/mm2"}}}}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","attribute":"coil","pointer":"/values/drop"},{"kind":"validation","code":"valueType","attribute":"coil","pointer":"/values/flow"},{"kind":"validation","code":"valueType","attribute":"coil","pointer":"/values/ratio"}]}},
     {"id":"input-column-units-match","section":"value-resolution.md#rows","note":"the row's cells in m3/h, mbar and 1 equal the stored SI values bit for bit; 1.1 m3/h is one rounding of 11/36000","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/coil-rows@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"S","ifcxparam::value::org.example::test.coil-rows::flow":{"real":"0.00030555555555555555"},"ifcxparam::value::org.example::test.coil-rows::drop":25000,"ifcxparam::value::org.example::test.coil-rows::ratio":{"real":"0.5"}}},"occ":{"attributes":{},"inherits":{"coilType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"flow":{"real":"0.00030555555555555555"},"drop":25000,"ratio":{"real":"0.5"}}}},
     {"id":"input-column-units-mismatch","section":"value-resolution.md#rows","note":"the next binary64, which 1.1 / 3600 gives","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/coil-rows@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"S","ifcxparam::value::org.example::test.coil-rows::flow":{"real":"0.0003055555555555556"},"ifcxparam::value::org.example::test.coil-rows::drop":25000,"ifcxparam::value::org.example::test.coil-rows::ratio":{"real":"0.5"}}},"occ":{"attributes":{},"inherits":{"coilType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowMismatch","node":"type","attribute":"ifcxparam::value::org.example::test.coil-rows::flow"}]}},
-    {"id":"promoted-integer-bound","section":"types-numerics.md#promotion-and-unification","note":"a derived dimensionless value takes the integer 2^53 - 1 as a binary64, so d + 1 is 2^53 and no integerOverflow","definition":"example.org/test/promoted@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"n":9007199254740991},"checks":{"next":"pass"}}}
+    {"id":"promoted-integer-bound","section":"types-numerics.md#promotion-and-unification","note":"a derived dimensionless value takes the integer 2^53 - 1 as a binary64, so d + 1 is 2^53 and no integerOverflow","definition":"example.org/test/promoted@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"n":9007199254740991},"checks":{"next":"pass"}}},
+    {"id":"slot-solid-in-difference","section":"../docs/spec-sketch.md#supplied-meshes","note":"a slot value may bring a solid into an operand of a difference","definition":"example.org/test/counter@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"bowl":{"definition":"example.org/test/tray","values":{}}},"uses":{"basin":{}}}},
+    {"id":"slot-mesh-in-difference","section":"../docs/spec-sketch.md#supplied-meshes","note":"a supplied mesh that only a slot value brings into an operand of a difference, here through a union, is the step 7 error at the of of the difference","definition":"example.org/test/counter@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"#/representations/0/ops/0/of"}}},
+    {"id":"slot-mesh-in-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in a generated child, at its use site","definition":"example.org/test/counter-host@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"counter#/representations/0/ops/0/of"}}},
+    {"id":"slot-mesh-in-merged-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in the generated child of a definition that a non-shared use expands: the parent bakes that child too","definition":"example.org/test/counter-room@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"merged/counter#/representations/0/ops/0/of"}}}
   ]
 }

@@ -157,6 +157,19 @@ empty is empty; an empty operand after the first changes nothing. A `union` of e
 empty. [O6](#decisions) confirms these rules. A boolean that is empty by its operands emits no
 record (provisional, Annex C item 126).
 
+The kernel is called once for each boolean of the record set, an inner one before the boolean that
+holds it, with its operands in `of` order: placed, not rounded ([Numbers](#numbers)), without the empty
+ones and without the supplied meshes. No call is made where these rules give the result (provisional,
+Annex C item 132): for a `difference` whose first operand is empty, which stays empty, and for any
+other boolean with at most one operand left. The one left is the result. It is what that operand gives
+when it is drawn in the boolean's place, with the boolean's material: the same points, rounded once
+and counted once. So the kernel gets at least two operands, and a `difference` whose only cutter is
+switched off bakes without a kernel.
+
+What the kernel returns is not trusted. A mesh with an index outside its points, or with a point that
+is not finite, is a rejection. Otherwise it is counted ([Counting a mesh](limits.md#counting-a-mesh))
+before it is used.
+
 A boolean known to be degraded is never a success
 ([ADR 0004](../docs/adr/0004-numeric-determinism.md#decision-outcome)). When the kernel's work budget
 trips, nothing is baked, the stored geometry stays
@@ -190,7 +203,7 @@ The segment-count rule. Counts depend on nothing but the op and its angle, never
 
 A baked mesh is `usd::usdgeom::mesh` with `points`, a list of `[x, y, z]` in metres in the object
 frame, and `faceVertexIndices`, three point indices per triangle. These rules fix both lists for
-every record except a boolean's.
+every record except a boolean that needs a kernel call ([Geometry calls](#geometry-calls)).
 
 ### Numbers
 
@@ -201,6 +214,13 @@ frame ([Frames](transforms-identity.md#frames)), and only then rounded, once: `r
 error `nonFinite` of the [registry](error-codes.md#expressions),
 and so is an outline point that is not finite. Record values, ports included, are not rounded: the
 basin's waste port sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`.
+
+Provisional, until the maintainer rules (Annex C item 132): the points of a boolean's operand are
+placed and not rounded, the kernel's result of an inner boolean goes to the outer one as it is, and
+the result of the outermost one is rounded once, when it joins the baked mesh. A point of an operand
+that is not finite is `nonFinite` at the operand's op. One of the result that is not finite after
+`× 10^6` is `nonFinite` at the outermost boolean's op. Where a boolean's result is the one operand left,
+that op is the operand's, or the inner boolean's whose kernel result it is.
 
 ### Outlines
 
@@ -384,12 +404,15 @@ iterations by index, and a non-shared `use`'s geometry at the `use`. Each solid'
 appended and its indices offset by the points before them, with no union and no shared points. The
 basin `Body` is the block's 8 points then the tail's 34: 42 points and 76 triangles.
 
-A `difference` or `union` contributes the kernel's mesh at its position. Its points and triangles
-are kernel-specific, and a boolean decides no conformance pass (Annex C item 57). In a `union`, a supplied mesh operand skips the boolean: its
-triangles follow the kernel's result of the other operands, in `of` order. That holds at any depth
+A `difference` or `union` contributes its result at its position, already in the object frame,
+so no frame of its record moves it ([H2](hashes-records.md#decisions)). The points and triangles a
+kernel makes are kernel-specific, and they decide no conformance pass (Annex C item 57). In a `union`,
+a supplied mesh operand skips the boolean: its triangles follow the result of the other operands, in
+`of` order. That holds at any depth
 of nested unions, the `union` an operand stands for included: every supplied mesh below a `union`
 skips the kernel, and their triangles follow in the order of the records (provisional, Annex C
-item 124).
+item 124). They follow the result of the outermost boolean, not that of the inner one that names
+them, each mesh placed and rounded once (provisional, Annex C item 134).
 
 For every valid record but a boolean's, these rules give a closed mesh with each triangle
 counter-clockwise seen from outside, before rounding. Rounding can collapse a triangle to zero
@@ -398,11 +421,13 @@ triangle is kept, as on the revolve axis. A supplied mesh keeps the winding it w
 
 ### Status of the meshes
 
-The rules make each mesh but a boolean's a function of its records. Coordinates that use `sin`
+The rules make each mesh a function of its records, unless a kernel call makes a part of it. Coordinates that use `sin`
 or `cos` take the pinned functions ([top of this file](#op-catalogue)). The meshes of a representation without a
 boolean are conformance values, as records are ([O4](#decisions)); this amends
 [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md), which says mesh comparison
-decides no pass. A mesh with a boolean in it stays kernel-specific.
+decides no pass. So are those of a representation whose booleans need no kernel call
+([Geometry calls](#geometry-calls); provisional, Annex C item 132). A mesh with
+the result of a kernel call in it stays kernel-specific.
 
 The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules except
 that they use V8's trig (see the end of this paragraph); `tools/vectors.mjs` checks the rules, with
@@ -453,7 +478,8 @@ item 99).
   A stricter rule can be relaxed later without failing a document that passes it.
 * **O4.** Meshes made under these rules, for representations without a boolean, are conformance
   values, as the record vectors are. This amends
-  [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md).
+  [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md). A boolean that needs no
+  kernel call does not change that (provisional, Annex C item 132).
 * **O5.** A profile op outside a `profile` member (in a representation entry's `ops`, a `group`, a
   `switch` case or a `repeat` body) is a load error.
 * **O6.** The rules M0 added are confirmed as written: the polygon errors (fewer than 3 points, two

@@ -18,9 +18,7 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `document`: `digest` hashes the canonical text as it is written and no longer holds it.
 - **Breaking:** `kernel`: `block`, `extrude` and `revolve` bake the crate's own mesh rules, and the
   `Kernel` trait serves booleans only: `difference(first, others)` and `union(operands)`, with no
-  default bodies (ruled 2026-12-21, ADR 0005). Boolean records do not bake yet, so
-  `Evaluation::bake` and `FileRun::evaluate` take a kernel and do not call it. Every baked mesh and
-  digest is the same.
+  default bodies (ruled 2026-12-21, ADR 0005). Every baked mesh and digest is the same.
 - **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
   `BakeError::marker` writes that code for it, where it gave `None`.
 - **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
@@ -42,7 +40,14 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   included.
 - `definition`: `emit: false` on a shared `use` hides its child, which is still evaluated.
   `dependencies.meshes` of the parent lists the supplied meshes that child resolves.
-- `definition`: add `BakeError::Unsupported`, which baking a boolean gives. It has no marker.
+- `definition`: `Evaluation::bake` and `FileRun::evaluate` bake a `difference` or `union` through the
+  `Kernel`, one call for each, with the operands placed and unrounded, and round the result once. One
+  with a single operand left is that operand, without a call. A
+  mesh the kernel returns with an index past its points or a point that is not finite is
+  `kernelBoolean`. A supplied mesh in a `union` is appended to the result. One that a slot value brings
+  into a `difference` is `meshDifference`, which `Document::flex` and `Document::run_case` report too.
+- `definition`: the operands of booleans and all the kernel returns count against `limitOutput`, and
+  `Evaluation::exceeds_output_vertices` counts the operands.
 - `expr`, `definition`: five more value types for inputs, derived values and table columns:
   `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`
   (`spec/types-numerics.md`, Units of an input's literals). No digest of an existing definition

@@ -73,7 +73,7 @@ fn an_empty_boolean_makes_no_copy_live() {
     let alone = evaluate(false);
     let before = peak();
     assert_eq!(evaluate(true), alone);
-    let grown = peak() - before;
+    let grown = peak().saturating_sub(before);
     println!("peak {before} KiB, then {grown} KiB more");
     assert!(grown < 16 * 1024, "{grown} KiB more than {before}");
 }

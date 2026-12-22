@@ -37,8 +37,8 @@ impl Document {
     }
 
     /// Runs flex case `index` under the bake profile `Body`, with slot candidates found through
-    /// `resolver`; `None` past the last case. No geometry is baked, so a code only a kernel
-    /// raises is not raised here.
+    /// `resolver`; `None` past the last case. No geometry is baked, so `kernelBoolean`, which
+    /// only a kernel raises, is not raised here, and a case that expects it fails.
     ///
     /// Returns `{"index", "pass", "expected", "actual", "mismatches", "diagnostics",
     /// "unsupported"}`: `expected` is the case's `expect`; `actual` has the same members, the
