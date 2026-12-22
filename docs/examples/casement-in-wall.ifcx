@@ -352,6 +352,7 @@
           },
           "outputDigest": {"Body": "sha256-7ce053bc182e18d269b6b691f9c3cd59ce34c1312834e955149e95bb16313504"},
           "context": {"handedness": "normal"},
+          "bakeProfileDigest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -386,6 +387,7 @@
           },
           "outputDigest": {"Body": "sha256-7ce053bc182e18d269b6b691f9c3cd59ce34c1312834e955149e95bb16313504"},
           "context": {"handedness": "normal"},
+          "bakeProfileDigest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -426,6 +428,7 @@
           },
           "context": {"host": {"thickness": 0.3}},
           "outputs": {},
+          "bakeProfileDigest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.1"
         }

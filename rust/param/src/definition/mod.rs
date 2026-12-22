@@ -1047,6 +1047,25 @@ impl Definition {
         ))
     }
 
+    /// The `bakeProfileDigest` that the derived record of an instance of this definition has under the bake
+    /// profile `requested`, the `representations` of the project's `ifcxparam::bakeProfile`, or `["Body"]`
+    /// for a file without one. A record with another one was baked under another effective profile, so the
+    /// instance is stale, which a reader sees without evaluating it (`spec/hashes-records.md`, Bake profile
+    /// digest).
+    pub fn bake_profile_digest(&self, requested: &[String]) -> String {
+        let profile = Self::profile_value(&self.effective_profile(requested));
+        crate::hash::bake_profile_digest(&profile).expect("a profile has no number")
+    }
+
+    /// The bake profile `representations` as `ifcxparam::bakeProfile` holds one.
+    fn profile_value(representations: &[String]) -> Value {
+        let list = representations.iter().cloned().map(Value::String);
+        Value::Object(BTreeMap::from([(
+            "representations".to_string(),
+            Value::Array(list.collect()),
+        )]))
+    }
+
     /// The effective bake profile of a requested one: `Body` plus each requested identifier
     /// the definition declares (`Clearance` when it has envelopes), sorted.
     fn effective_profile(&self, requested: &[String]) -> Vec<String> {

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { definitionKey, digestOf, globalId, ID_NS, jcs, sha, uuidv5 } from './canon.mjs';
 import { lower } from './lower.mjs';
 import { portsPreimage } from './ports.mjs';
-import { bakedNode, evaluationDigest, inputsHash, packageEvaluationProjection, PARAM, sourcePreimage } from './records.mjs';
+import { bakedNode, bakeProfileDigest, evaluationDigest, inputsHash, packageEvaluationProjection, PARAM, sourcePreimage } from './records.mjs';
 
 const CLASS = 'bsi::ifc::class';
 const at = (x, y, z) => ({ transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [x, y, z, 1]] });
@@ -86,7 +86,7 @@ export function applyCase(original, { edit }) {
     // The values are those of the type at the edge named after the class, its own over those of its base; the pin comes through any edge.
     const compose = (n) => ({ ...Object.assign({}, ...Object.values(n?.inherits ?? {}).map((path) => compose(node(path)))), ...n?.attributes });
     const read = { ...compose(node(o.inherits?.[edgeOf(o.attributes[CLASS].code)])), ...o.attributes }; const pin = read[`${PARAM}ref`] = compose(o)[`${PARAM}ref`];
-    const doc = documents.get(pin.digest); if (doc) Object.assign(r, { inputsHash: inputsHash(read, doc), sourceHash: sourceHash(doc, read, r) });
+    const doc = documents.get(pin.digest); if (doc) Object.assign(r, { inputsHash: inputsHash(read, doc), sourceHash: sourceHash(doc, read, r), bakeProfileDigest: bakeProfileDigest(doc, project.attributes[`${PARAM}bakeProfile`]) });
     if (r.ports) r.portsDigest = digestOf(portsPreimage(r.ports));
   }
   // Leaves out the nodes that nothing refers to any more.

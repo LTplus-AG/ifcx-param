@@ -57,6 +57,12 @@
   so is such a type node, with or without `mustMatchRow` (Annex C item 155). `Evaluation::other_row` was the warning
   for it, and is left for an object that differs only by inputs its type node leaves open. The new `NodeError::row` is
   the first row that has the values: give the object the type of that row.
+- **Breaking:** a derived record has a new member `bakeProfileDigest`, the digest of the effective bake profile, and
+  one without it is `recordShape` (`spec/hashes-records.md`, Bake profile digest; Annex C item 71).
+  `Evaluation::derived` writes it. `Definition::bake_profile_digest` gives the one an instance has under a project's
+  profile, so that a reader finds an object baked under another without evaluating it;
+  `hash::bake_profile_digest` and `hash::bake_profile_preimage` take the effective profile. `hashes.json` is at 261:
+  `conformance` has the new list `bakeProfileDigest`. Evaluate the objects of an older file again and write their records anew.
 
 ## 0.5.0 (2026-12-22)
 

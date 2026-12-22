@@ -1031,13 +1031,7 @@ impl Definition {
                         .collect(),
                 ),
             ),
-            (
-                "bakeProfile".to_string(),
-                obj([(
-                    "representations",
-                    Value::Array(profile.iter().cloned().map(Value::String).collect()),
-                )]),
-            ),
+            ("bakeProfile".to_string(), Self::profile_value(&profile)),
             (
                 "values".to_string(),
                 Value::Object(std::mem::take(&mut run.stored)),

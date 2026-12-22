@@ -52,7 +52,8 @@ impl std::error::Error for RecordIssue {}
 const RELEASES: u64 = 3;
 
 /// The members every record of an instance has, but for its ports.
-const REQUIRED: [&str; 6] = [
+const REQUIRED: [&str; 7] = [
+    "bakeProfileDigest",
     "dependencies",
     "evaluator",
     "inputsHash",
@@ -122,7 +123,7 @@ fn release(language: &Value) -> Option<u64> {
 /// `spec/schemas/record-1.schema.json` types it; false for a member the record does not have there.
 fn record_holds(name: &str, v: &Value, release: u64) -> bool {
     match name {
-        "inputsHash" | "sourceHash" => is_digest(v),
+        "bakeProfileDigest" | "inputsHash" | "sourceHash" => is_digest(v),
         "dependencies" => dependencies(v),
         "outputDigest" => {
             digests(v)

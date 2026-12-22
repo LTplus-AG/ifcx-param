@@ -230,7 +230,7 @@ writer's own and gives a note); a
 derived record on every pinned node except type nodes (a `*Type` edge target, or marked by a
 `*Type` class, a row or catalog fields) and failed first evaluations (no record, no baked
 children); a baked node no record lists is reported as a note, not a failure, since it may await
-compaction; `inputsHash` and `sourceHash`; derived record members by role (occurrence or generated
+compaction; `inputsHash`, `sourceHash` and `bakeProfileDigest`; derived record members by role (occurrence or generated
 child, parametric host with both `cuts` and `baseKnown`, plain host), with `outputs`, `cuts`
 and `baseKnown` only in records of a definition after v1.0; a record `language` equal to its definition's and `ports`
 present exactly when the definition declares ports; the shape of the ports and their `portsDigest`, from the record

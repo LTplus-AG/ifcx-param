@@ -215,5 +215,9 @@ export function effectiveProfile(doc, profile) {
   if (readsCut && profile.cutHeight !== undefined) out.cutHeight = profile.cutHeight;
   return out;
 }
+// bakeProfileDigest of the record of an instance of `doc` in a file whose project node has `profile`, or none
+// (hashes-records.md, Bake profile digest). It needs no evaluator.
+export const bakeProfilePreimage = (doc, profile = { representations: ['Body'] }) => ({ v: 'ifcx-param-profile/1', bakeProfile: effectiveProfile(doc, profile) });
+export const bakeProfileDigest = (doc, profile) => digestOf(bakeProfilePreimage(doc, profile));
 // Lookup tables a definition pins as data packages: table name to {package, digest}.
 export const lookupPins = (doc) => Object.fromEntries(Object.entries(doc.tables || {}).filter(([, t]) => t.package));

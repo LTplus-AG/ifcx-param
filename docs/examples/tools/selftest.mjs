@@ -135,6 +135,7 @@ function restamp(f, { source = false } = {}) {
     const rec = n.attributes?.[P + 'derived']; const e = expected.get(n.path);
     if (!rec || !e) continue;
     rec.inputsHash = e.inputsHash; if (source) rec.sourceHash = e.sourceHash;
+    if (source) rec.bakeProfileDigest = e.bakeProfileDigest;
   }
 }
 const throws = (fn) => { try { fn(); return false; } catch { return true; } };
@@ -250,7 +251,9 @@ const cases = [
     editBasin(f, (d) => { d.tables.sizes.mustMatchRow = false; });
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
   ['bake profile without Clearance while envelopes stay baked', 'caught', (f) => {
-    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'] = { representations: ['Body'] }; }],
+    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'] = { representations: ['Body'] }; }, /bakeProfileDigest \S+: baked under/],
+  ['a record without its bakeProfileDigest', 'caught', (f) => {
+    delete node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived'].bakeProfileDigest; }, /recordShape at \/bakeProfileDigest/],
   ['a port size changed in a record, its digest left as it was', 'caught', (f) => {
     node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived'].ports.waste.size = 0.04; }, /portDigest at \/portsDigest/],
   ['a port system outside its set in a record, its digest refreshed', 'caught', (f) => {

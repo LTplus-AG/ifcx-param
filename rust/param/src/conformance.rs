@@ -450,6 +450,7 @@ fn layout(kind: Kind) -> Layout {
         "inputsHash",
         "sourceHash",
         "outputDigest",
+        "bakeProfileDigest",
         "portsDigest",
         "derivedRecord",
         "bodyKey",
@@ -697,6 +698,13 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
     }
 }
 
+/// The identifiers a bake profile lists.
+fn representations(bake: Option<&Value>) -> Vec<String> {
+    (items(bake.and_then(|b| get(b, "representations"))).iter())
+        .filter_map(|r| string(Some(r)).map(str::to_string))
+        .collect()
+}
+
 /// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
 /// (`{"representations": [...]}`). A definition the documents do not hold, one that uses one
 /// they do not hold, or one outside the slice subset, waits. Invalid values fail regardless.
@@ -741,10 +749,7 @@ fn evaluate_case(
             }));
         }
     };
-    let profile: Vec<String> = items(bake.and_then(|b| get(b, "representations")))
-        .iter()
-        .filter_map(|r| string(Some(r)).map(str::to_string))
-        .collect();
+    let profile = representations(bake);
     let result = match context {
         Some(context) if context.generated => {
             def.flex(&owned(values), &profile, context, resolve).result
@@ -1612,7 +1617,8 @@ mod hashes {
     //! the SHA-256 of the case's `bytes`, or of its `text`. An `evaluation` or `packages` case's
     //! `document` must project to its `preimage`; a `meshes` case's names and path must follow
     //! from its digest; an `outputDigest` case's `layers` must compose to its `preimage`, with
-    //! its names, path and markers following. A `derivedRecord` case's
+    //! its names, path and markers following. A `bakeProfileDigest` case's `bakeProfile` must give its
+    //! preimage and digest for its definition. A `derivedRecord` case's
     //! `record` must give the `expect` issue or none. A `portsDigest` case's `record` must give the
     //! `expect` issue, or without one pass and hash to the case's digest. An `inputsHash` case's type and occurrence
     //! attributes must compose to its digest for its definition; a `sourceHash` case's definition
@@ -1722,6 +1728,7 @@ mod hashes {
             "packages" => projects(case, package_evaluation_projection)?,
             "meshes" => node_names(case)?,
             "outputDigest" => output(case)?,
+            "bakeProfileDigest" if stated && hashed => return bake_profile(ctx, case),
             "inputsHash" if stated || hashed => return inputs(ctx, case),
             "sourceHash" if stated || hashed => return source(ctx, case),
             "bodyKey" if stated || hashed => return body_key(ctx, case),
@@ -1909,6 +1916,20 @@ mod hashes {
             (Some(_), None) => Err("a marker the composed node does not hold".into()),
             (None, _) => Ok(()),
         }
+    }
+
+    /// The effective profile of the case's `bakeProfile` for its definition has the case's digest, whose
+    /// preimage is checked against its bytes before.
+    fn bake_profile(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        let Some(doc) = ctx.docs.get(text(case, "definition")?) else {
+            return Ok(Outcome::NotYet(NotYet::Definition));
+        };
+        let definition = crate::definition::Definition::load_with(doc, ctx.docs);
+        let definition = definition.map_err(|e| e.to_string())?;
+        let requested = representations(Some(member(case, "bakeProfile")?));
+        let got = definition.bake_profile_digest(&requested);
+        same("bakeProfileDigest", &got, text(case, "digest")?)?;
+        Ok(Outcome::Pass)
     }
 
     /// The type node's attributes, then the occurrence's over them, give the composed node;

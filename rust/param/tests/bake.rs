@@ -313,6 +313,7 @@ fn the_basin_bakes_as_the_example() {
     };
     let got = eval.derived(&bake, stamp);
     for m in [
+        "bakeProfileDigest",
         "inputsHash",
         "sourceHash",
         "dependencies",

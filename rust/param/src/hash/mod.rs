@@ -251,6 +251,25 @@ pub fn inputs_hash(
     value_digest(&preimage).map_err(|_| InputsHashError::NotFinite)
 }
 
+/// The bakeProfileDigest of a derived record: the digest of
+/// `{"v": "ifcx-param-profile/1", "bakeProfile": profile}`, `profile` being the effective profile as the
+/// `sourceHash` preimage has it (`spec/hashes-records.md`, Bake profile digest). A reader gets it from
+/// [`Definition::bake_profile_digest`](crate::definition::Definition::bake_profile_digest).
+pub fn bake_profile_digest(profile: &Value) -> Result<String, JcsError> {
+    value_digest(&bake_profile_preimage(profile))
+}
+
+/// The preimage of [`bake_profile_digest`].
+pub fn bake_profile_preimage(profile: &Value) -> Value {
+    Value::Object(BTreeMap::from([
+        (
+            "v".to_string(),
+            Value::String("ifcx-param-profile/1".into()),
+        ),
+        ("bakeProfile".to_string(), profile.clone()),
+    ]))
+}
+
 /// The portsDigest of a derived record: the digest of `{"v": "ifcx-param-ports/1", "ports": ports}`,
 /// `ports` being the record's ports as stored, `{}` when every port is absent. No other digest covers
 /// it (Annex C item 146).

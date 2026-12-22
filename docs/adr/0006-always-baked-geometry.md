@@ -60,6 +60,9 @@ Amended 2026-12-07 (maintainer): v1.0 records carry no `tolerance`, and the eval
   evaluating writer recomputes `sourceHash`; if it is unchanged it refreshes the stamp
   without re-meshing. What `inputsHash` covers is stated in
   [Hashes and records](../../spec/hashes-records.md).
+* **Bake profile. Decided 2026-12-22 (maintainer)** ([Annex C](../spec-sketch.md#annex-c-open-items) item 71): the
+  record of every instance holds `bakeProfileDigest`, the digest of its effective bake profile, so a reader without
+  an evaluator finds an object that was baked under another one.
 * **Reader status.** A reader reports `current` only after evaluating locally against its
   pin list. A reader that only checks stamps and digests, or skips the digest check,
   reports `unverified`. An instance that is never evaluated, for example because its definition

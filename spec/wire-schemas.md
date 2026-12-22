@@ -229,8 +229,8 @@ The descriptors check types only. `derived` is one Object descriptor for every r
 only `sourceHash`, `outputDigest` and `evaluator`; which members a role requires is the
 [role table](hashes-records.md#derived-record), checked by ifcx-param validation, not by the
 descriptor. It has two optional strings that came after 0.4.0: `portsDigest` ([Port
-digest](hashes-records.md#port-digest)) and `bakeProfileDigest`, which no record holds before M1c defines
-it (Annex C item 71). Integers, array bounds, enum membership and references are extension checks
+digest](hashes-records.md#port-digest)) and `bakeProfileDigest`, which every record of an instance holds ([Bake
+profile digest](hashes-records.md#bake-profile-digest)). Integers, array bounds, enum membership and references are extension checks
 ([ADR 0001](../docs/adr/0001-ifcx-extension-namespace.md)).
 
 ## Generated schema

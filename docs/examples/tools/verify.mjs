@@ -11,7 +11,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
+  globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
   lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
@@ -63,7 +63,7 @@ const nodeValues = (doc, A) => {
 };
 // Those of the values an instance resolves to that the evaluator gets.
 const scalars = (doc, values) => Object.fromEntries(Object.entries(values).filter(([id]) => own(doc.inputs, id) && doc.inputs[id].type !== 'material' && !doc.inputs[id].type.slot));
-const INSTANCE_REQUIRED = ['inputsHash', 'sourceHash', 'dependencies', 'outputDigest', 'evaluator', 'language'];
+const INSTANCE_REQUIRED = ['inputsHash', 'sourceHash', 'bakeProfileDigest', 'dependencies', 'outputDigest', 'evaluator', 'language'];
 const INSTANCE_OPTIONAL = ['context', 'outputs', 'ports', 'portsDigest'];
 // Record members of a release after 1.0 (the role table in spec/hashes-records.md).
 const RECORD_SINCE = { outputs: '1.1', cuts: '1.1', baseKnown: '1.1' };
@@ -396,8 +396,9 @@ export function verify(file) {
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
     const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
-    expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre) });
+    expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre), bakeProfileDigest: bakeProfileDigest(doc, profile) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
+    ok(rec.bakeProfileDigest === bakeProfileDigest(doc, profile), `bakeProfileDigest ${n.path}: baked under the project's bake profile`);
     // A child is baked, generated or the writer's own (an occurrence of its own). One that takes the
     // name of a representation, or the id of an op before a `:` or `~`, and is no such node is neither.
     const ids = opIds(doc);

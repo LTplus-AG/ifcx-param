@@ -67,7 +67,7 @@ const only = (v, required, optional = []) => map(v) && required.every((k) => Obj
 // is part of and whether it may hold `v`, as spec/schemas/record-1.schema.json types it.
 const RELEASES = 3; // 1.0 to 1.3
 const RECORD = {
-  inputsHash: [0, digest], sourceHash: [0, digest],
+  bakeProfileDigest: [0, digest], inputsHash: [0, digest], sourceHash: [0, digest],
   dependencies: [0, (v) => only(v, ['definition', 'uses', 'packages'], ['meshes']) && digest(v.definition) && digests(v.uses) && digests(v.packages)
     && (!Object.hasOwn(v, 'meshes') || (Array.isArray(v.meshes) && v.meshes.length > 0 && v.meshes.every(digest) && new Set(v.meshes).size === v.meshes.length))],
   outputDigest: [0, (v) => digests(v) && Object.keys(v).every((k) => /^[^/]+$/.test(k))],
@@ -94,7 +94,7 @@ export function recordError(rec) {
   const release = releaseOf(own(rec, 'language')) ?? 0;
   if (release > RELEASES) return portDigestError(rec);
   if (!has('language') && !has('inputsHash') && has('cuts')) return portRecordError(rec);
-  const names = new Set([...Object.keys(rec), 'dependencies', 'evaluator', 'inputsHash', 'language', 'outputDigest', 'sourceHash',
+  const names = new Set([...Object.keys(rec), 'bakeProfileDigest', 'dependencies', 'evaluator', 'inputsHash', 'language', 'outputDigest', 'sourceHash',
     ...(release >= 1 && (has('cuts') || has('baseKnown')) ? ['baseKnown', 'cuts'] : [])]);
   names.delete('ports'); names.delete('portsDigest');
   const fault = [...names].sort().find((k) => { const [since, holds] = own(RECORD, k) ?? [Infinity]; return since > release || !has(k) || !holds(rec[k]); });

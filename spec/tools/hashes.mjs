@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
-  inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, si, evaluator,
+  bakeProfilePreimage, inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, si, evaluator,
 } from '../../docs/examples/tools/lib.mjs';
 import { emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
 import { load } from './schemas.mjs';
@@ -674,6 +674,21 @@ const outputs = [
   outputCase('an opinion through a child path changes the digest at that use', childPathLayers, undefined, { marker: composedMarker(childPathLayers) }),
 ];
 
+// bakeProfileDigest: the bake profile of a project, and the effective one of an instance of a definition, by
+// which a reader without an evaluator tells an object baked under another (hashes-records.md, Bake profile digest).
+const profileCase = (name, doc, representations) => ({ name, definition: pin(doc), bakeProfile: { representations }, ...vec(bakeProfilePreimage(doc, { representations })) });
+const profiles = [
+  profileCase('basin, Body and Clearance (catalog-products.ifcx)', basin, profile.representations),
+  profileCase('basin, Body only', basin, ['Body']),
+  profileCase('basin, no Body in the list: it is always baked', basin, ['Clearance']),
+  profileCase('basin, an empty list', basin, []),
+  profileCase('basin, another order and one name twice', basin, ['Clearance', 'Body', 'Clearance']),
+  profileCase('basin, an identifier it does not declare', basin, ['Annotation', 'Body', 'Clearance']),
+  profileCase('elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)', elbow, profile.representations),
+  profileCase('elbow, Body only', elbow, ['Body']),
+  profileCase('lever handle, Body only (casement-in-wall.ifcx)', handle, ['Body']),
+];
+
 // portsDigest: a derived record's ports, their preimage and digest; and records whose ports or digest
 // a reader refuses without the definition, with the code and the pointer of the first fault.
 const portCase = (name, ports, stored) => {
@@ -759,8 +774,8 @@ const derivedRecord = [
   recordCase('a release this version of the specification does not know, with a member it does not know', recordEdit({ language: 'ifcx-param/9.0', colour: 'white' })),
   recordCase('a port of such a release, with a member it does not know: the digest holds', recordEdit({ language: 'ifcx-param/9.0', ...portRecord({ a: pipePort({ size: 0, colour: 'white' }) }) })),
   recordFault('a port of such a release changed after the digest was written', '/portsDigest', recordEdit({ language: 'ifcx-param/9.0', ports: { a: pipePort() } }), 'portDigest'),
-  ...['dependencies', 'evaluator', 'inputsHash', 'language', 'outputDigest', 'sourceHash'].map((k) => recordFault(`no ${k}`, `/${k}`, without(instanceRecord, k))),
-  recordFault('an empty record: the first member that is missing', '/dependencies', {}),
+  ...['bakeProfileDigest', 'dependencies', 'evaluator', 'inputsHash', 'language', 'outputDigest', 'sourceHash'].map((k) => recordFault(`no ${k}`, `/${k}`, without(instanceRecord, k))),
+  recordFault('an empty record: the first member that is missing', '/bakeProfileDigest', {}),
   recordFault('a record that is a list', '', []),
   recordFault('a record that is null', '', null),
   recordFault('a member no record has', '/tolerance', recordEdit({ tolerance: 0.000001 })),
@@ -772,6 +787,8 @@ const derivedRecord = [
   recordFault('baseKnown without cuts', '/cuts', later({ baseKnown: false })),
   recordFault('a cut without its transform', '/cuts', later({ cuts: [without(cut, 'transform')], baseKnown: false })),
   recordFault('outputs that are a list', '/outputs', later({ outputs: [] })),
+  recordFault('a bakeProfileDigest that is the profile itself', '/bakeProfileDigest', recordEdit({ bakeProfileDigest: { representations: ['Body'] } })),
+  recordFault('a cut host of 1.1 without a bakeProfileDigest', '/bakeProfileDigest', without(later({ cuts: [cut], baseKnown: true }), 'bakeProfileDigest')),
   recordFault('an inputsHash that is null', '/inputsHash', recordEdit({ inputsHash: null })),
   recordFault('a sourceHash in upper case', '/sourceHash', recordEdit({ sourceHash: instanceRecord.sourceHash.toUpperCase() })),
   recordFault('dependencies without packages', '/dependencies', recordEdit({ dependencies: without(instanceRecord.dependencies, 'packages') })),
@@ -884,6 +901,11 @@ const scenarios = [
     ['sourceHash', 'generated child at its default material, the length from a slot default', 'generated child whose slot value names a material node', 'differ'],
     ['sourceHash', 'generated child whose material the use binds', 'generated child whose use binds a material that is at its own default', 'differ'],
   ] },
+  { name: 'a bake profile digest follows the effective profile', compare: [
+    ['bakeProfileDigest', 'basin, Body and Clearance (catalog-products.ifcx)', 'basin, Body only', 'differ'],
+    ['bakeProfileDigest', 'basin, Body and Clearance (catalog-products.ifcx)', 'basin, another order and one name twice', 'same'],
+    ['bakeProfileDigest', 'elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)', 'elbow, Body only', 'same'],
+  ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 as a cut host with one opening', 'differ'],
@@ -893,7 +915,7 @@ const scenarios = [
 
 const hashes = {
   spec: 'spec/hashes-records.md#vectors',
-  encoding, documents, evaluation, packages, meshes, inputsHash: inputs, sourceHash: source, outputDigest: outputs, portsDigest: ports, derivedRecord, bodyKey, dependencies, scenarios,
+  encoding, documents, evaluation, packages, meshes, inputsHash: inputs, sourceHash: source, outputDigest: outputs, bakeProfileDigest: profiles, portsDigest: ports, derivedRecord, bodyKey, dependencies, scenarios,
 };
 
 // ---- records.json ----
@@ -971,7 +993,7 @@ const REQUIRED = {
   inputsHash: ['name', 'definition', 'type', 'occurrence', 'preimage', 'bytes', 'digest'],
   sourceHash: ['name', 'definition', 'given', 'preimage', 'bytes', 'digest'],
   outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
-  portsDigest: ['name', 'record'], derivedRecord: ['name', 'record'],
+  bakeProfileDigest: ['name', 'definition', 'bakeProfile', 'preimage', 'bytes', 'digest'], portsDigest: ['name', 'record'], derivedRecord: ['name', 'record'],
   bodyKey: ['name', 'definition', 'representation', 'given', 'preimage', 'bytes', 'digest'],
   dependencies: ['name', 'source', 'dependencies'],
 };
@@ -1075,6 +1097,13 @@ function selfCheck(h, r) {
       if (s === 'sourceHash' && (c.useSite !== undefined || hand !== undefined)) ok(['normal', 'mirrored'].includes(hand), `${s} "${c.name}": ${hand === undefined ? 'a useSite case with no handedness' : `handedness ${JSON.stringify(hand)} not normal or mirrored`}`);
       if (s === 'sourceHash' && c.cuts !== undefined) ok(isDeepStrictEqual(c.preimage?.cuts, c.cuts), `${s} "${c.name}": preimage cuts disagree with case cuts`);
       if (s === 'sourceHash' && c.bakeProfile !== undefined) ok(c.preimage?.bakeProfile.representations.every((r) => r === 'Body' || c.bakeProfile.representations.includes(r)), `${s} "${c.name}": preimage bake profile has more than the case's`);
+      // Composed here from the rule: the identifiers of the list that the definition declares, and Body.
+      if (s === 'bakeProfileDigest') {
+        const doc = [...READ.values()].find((d) => d.pin === c.definition)?.doc;
+        const declared = [...(doc?.representations ?? []).map((x) => x.identifier), ...(Object.keys(doc?.interface?.envelopes ?? {}).length ? ['Clearance'] : [])];
+        const representations = ['Annotation', 'Axis', 'Body', 'Clearance', 'FootPrint'].filter((x) => x === 'Body' || (declared.includes(x) && c.bakeProfile.representations.includes(x)));
+        ok(isDeepStrictEqual(c.preimage, { v: 'ifcx-param-profile/1', bakeProfile: { representations } }), `${s} "${c.name}": the effective profile`);
+      }
       if (s === 'sourceHash' && c.base !== undefined) ok(c.preimage?.base === c.base, `${s} "${c.name}": preimage base disagrees with case base`);
       // Every pin in a slot value, nested ones included, is reduced to its id (ruled 2026-12-07).
       if (s === 'sourceHash' || s === 'bodyKey') ok(pinsReduced(c.preimage?.values), `${s} "${c.name}": a slot value keeps a pin or a digest, or has no values`);
@@ -1173,6 +1202,9 @@ function carrierCheck() {
   const pick = (s, n) => hashes[s].find((c) => c.name === n).digest;
   const stamps = [
     ['inputsHash', 'basin B600 occurrence (catalog-products.ifcx)', catalog, P.basin1],
+    ['bakeProfileDigest', 'basin, Body and Clearance (catalog-products.ifcx)', catalog, P.basin1],
+    ['bakeProfileDigest', 'elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)', catalog, P.elbow1],
+    ['bakeProfileDigest', 'lever handle, Body only (casement-in-wall.ifcx)', casement, P.sash1],
     ['inputsHash', 'basin B500 occurrence (catalog-products.ifcx)', catalog, P.basin3],
     ['inputsHash', 'elbow occurrence (catalog-products.ifcx)', catalog, P.elbow1],
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', catalog, P.basin1],
@@ -1238,6 +1270,8 @@ const MUTATIONS = [
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
   ['a stored portsDigest with a digit changed', (h) => { const r = h.portsDigest[0].record; r.portsDigest = r.portsDigest.slice(0, -1) + (r.portsDigest.endsWith('0') ? '1' : '0'); }],
+  ['a bakeProfileDigest case whose list has an identifier less', (h) => { h.bakeProfileDigest[0].bakeProfile.representations.pop(); }],
+  ['a bakeProfileDigest preimage without its version tag', (h) => { const c = h.bakeProfileDigest[0]; delete c.preimage.v; Object.assign(c, vec(c.preimage)); }],
   ['a portsDigest preimage without its version tag', (h) => { const c = h.portsDigest[2]; delete c.preimage.v; Object.assign(c, vec(c.preimage)); c.record.portsDigest = c.digest; }],
   ['a refused port record that expects another pointer', (h) => { h.portsDigest.find((c) => c.expect).expect.pointer = '/ports/a'; }],
   ['a refused port record whose fault is repaired', (h) => { const c = h.portsDigest.find((x) => x.name === 'a size of zero'); c.record.ports.a.size = 0.1; }],
