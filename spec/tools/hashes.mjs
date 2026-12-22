@@ -529,7 +529,7 @@ const placed = [['a', tetra, '0'], ['b', { ...tetra, faceVertexIndices: [0, 1, 2
 const meshPlacer = lowerMeshes('mesh-placer', {}, placed.map(([id, , x]) => meshOp(id, { at: { origin: [{ q: x, u: 'm' }, ...zero] } })), Object.fromEntries(placed));
 // A definition that draws no supplied mesh and has three (Annex C item 131): `spare` is hidden, so
 // step 6 resolves it; `extra` stands behind a `when` that is false by default, so it does not; and
-// the shared child `fitting` is hidden, so its `plug` is resolved for the definition that holds it.
+// the use `fitting` is hidden, so the `plug` it merges in is resolved all the same.
 // Its `cap`, behind a `when` its use site makes false, is not.
 const [spareMesh, plugMesh, extraMesh] = [tetra, placed[1][1], { ...tetra, points: [[0, 0, 0], [0.25, 0, 0], [0, 0.25, 0], [0, 0, 0.25]] }];
 const flag = (value) => ({ type: 'boolean', default: value });
@@ -537,7 +537,7 @@ const fitting = lowerMeshes('mesh-fitting', { capped: flag(true) }, [meshOp('plu
 const meshHider = lowerMeshes('mesh-hider', { extended: flag(false) }, [
   { id: 'stand', op: 'block', x: unit, y: unit, z: unit },
   meshOp('spare', { emit: false }), meshOp('extra', { when: '= extended' }),
-  { id: 'fitting', op: 'use', shared: true, emit: false, ref: ref(fitting), values: { capped: '= extended' } },
+  { id: 'fitting', op: 'use', emit: false, ref: ref(fitting), values: { capped: '= extended' } },
 ], { spare: spareMesh, extra: extraMesh });
 // A nested enum input bound to an enum of the parent, whose ids are among the nested ones (Annex C item 150).
 const handBlock = (n) => ({ op: 'block', x: unit, y: unit, z: [{ q: '0', u: 'm' }, { q: n, u: 'm' }] });
@@ -552,14 +552,14 @@ const wicket = lower({
   representations: [{ identifier: 'Body', ops: [{ id: 'leaf', op: 'use', ref: ref(flap), values: { hand: '= side' } }] }],
 }).doc;
 // A definition with a mesh in each of two entries, and those that use it: `meshSharer` draws it as
-// a shared child, which lists both meshes itself; `meshHolder` merges its `Body` only; and two hide
-// `meshSharer`, so that neither it nor the shared child below it has a record.
+// a shared child, which lists both meshes itself; `meshHolder` merges its `Body` only; `meshCover` hides
+// a use of `meshHolder`; and `meshOuter` draws `meshSharer`, whose own shared child is one of a child.
 const meshPair = lowerMeshes('mesh-pair', {}, [meshOp('plug')], { plug: plugMesh, reach: extraMesh }, [meshOp('reach')]);
 const useOf = (id, d, more) => ({ id, op: 'use', ref: ref(d), ...more });
 const meshSharer = lowerMeshes('mesh-sharer', {}, [meshOp('spare'), useOf('pair', meshPair, { shared: true })], { spare: spareMesh });
 const meshHolder = lowerMeshes('mesh-holder', {}, [useOf('pair', meshPair)], {});
-const meshCover = lowerMeshes('mesh-cover', {}, [useOf('sharer', meshSharer, { emit: false })], {});
-const meshSharedCover = lowerMeshes('mesh-shared-cover', {}, [useOf('sharer', meshSharer, { shared: true, emit: false })], {});
+const meshCover = lowerMeshes('mesh-cover', {}, [useOf('holder', meshHolder, { emit: false })], {});
+const meshOuter = lowerMeshes('mesh-outer', {}, [meshOp('reach'), useOf('sharer', meshSharer, { shared: true })], { reach: extraMesh });
 documents.push(
   docCase('unused widths', jcs(projectionDims)),
   docCase('mesh placer', jcs(meshPlacer)),
@@ -569,7 +569,7 @@ documents.push(
   docCase('mesh sharer', jcs(meshSharer)),
   docCase('mesh holder', jcs(meshHolder)),
   docCase('mesh cover', jcs(meshCover)),
-  docCase('mesh shared cover', jcs(meshSharedCover)),
+  docCase('mesh outer', jcs(meshOuter)),
   docCase('nested elbow', jcs(bend)),
   docCase('a handle through a slot and by ref', jcs(latch)),
   docCase('a use of that definition, which sets nothing', jcs(rack)),
@@ -593,13 +593,14 @@ const useSites = (doc, docs) => Object.fromEntries(doc.representations.flatMap((
   const child = docs.find((d) => sha(jcs(d)) === op.ref.digest);
   return [[op.id, child], ...(op.shared ? [] : Object.entries(useSites(child, docs)).map(([site, d]) => [`${op.id}/${site}`, d]))];
 }));
-// [name, definition, bake profile] of the cases over `meshPair`.
+// [name, definition, bake profile] of the cases over `meshPair`, and the definitions they use.
+const PAIRED_USES = [meshPair, meshSharer, meshHolder];
 const PAIRED = [
   ['supplied meshes of a drawn shared child', meshSharer, profile],
   ['supplied meshes of a non-shared use, of its entry only', meshHolder, profile],
-  ['supplied meshes of a shared child in a hidden use, both entries', meshCover, profile],
-  ['supplied meshes of a shared child in a hidden one, Body only', meshSharedCover, { representations: ['Body'] }],
-].map(([name, d, asked]) => [name, d, useSites(d, [meshPair, meshSharer]), asked]);
+  ['supplied meshes of a hidden use, of its entry only', meshCover, profile],
+  ['supplied meshes beside a shared child with a shared child', meshOuter, { representations: ['Body'] }],
+].map(([name, d, asked]) => [name, d, useSites(d, PAIRED_USES), asked]);
 const mapValues = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
@@ -629,7 +630,7 @@ const source = [
   sourceCase('defaults of the types of Annex C item 65', valueTypes, { values: {}, profile }),
   sourceCase('stored values of the types of Annex C item 65', valueTypes, { values: GIVEN_65, profile }),
   sourceCase('two supplied meshes, one placed twice', meshPlacer, { values: {}, profile: { representations: ['Body'] } }),
-  sourceCase('supplied meshes hidden, not reached and in a hidden shared child', meshHider, { values: {}, profile: { representations: ['Body'] }, uses: { fitting: evalOf(fitting) } }),
+  sourceCase('supplied meshes hidden, not reached and in a hidden use', meshHider, { values: {}, profile: { representations: ['Body'] }, uses: { fitting: evalOf(fitting) } }),
   ...PAIRED.map(([name, d, uses, asked]) => sourceCase(name, d, { values: {}, profile: asked, stated: true, uses: mapValues(uses, evalOf) })),
   sourceCase('a nested enum input bound to an enum of the parent', wicket, { values: { side: 'right' }, profile: { representations: ['Body'] }, uses: { leaf: evalOf(flap) } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
@@ -839,10 +840,10 @@ const dependencies = [
   { name: 'handle pair, 1.0.0 and 1.0.1 at two sites', source: 'handle pair, 1.0.0 and 1.0.1 at two sites', dependencies: { definition: sha(jcs(pairRepin)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle101)) }, packages: {} } },
   { name: 'elbow nested at a use site', source: 'elbow nested at a use site, its package read there', dependencies: { definition: sha(jcs(bend)), uses: { bend: sha(jcs(elbow)) }, packages: { 'bend/dims': sha(dimsText) } } },
   { name: 'two supplied meshes, one placed twice', source: 'two supplied meshes, one placed twice', dependencies: { definition: sha(jcs(meshPlacer)), uses: {}, packages: {}, meshes: suppliedMeshes(meshPlacer, {}, { representations: ['Body'] }) } },
-  { name: 'supplied meshes hidden, not reached and in a hidden shared child', source: 'supplied meshes hidden, not reached and in a hidden shared child', dependencies: { definition: sha(jcs(meshHider)), uses: { fitting: sha(jcs(fitting)) }, packages: {}, meshes: suppliedMeshes(meshHider, {}, { representations: ['Body'] }, { [pin(fitting)]: fitting }) } },
+  { name: 'supplied meshes hidden, not reached and in a hidden use', source: 'supplied meshes hidden, not reached and in a hidden use', dependencies: { definition: sha(jcs(meshHider)), uses: { fitting: sha(jcs(fitting)) }, packages: {}, meshes: suppliedMeshes(meshHider, {}, { representations: ['Body'] }, { [pin(fitting)]: fitting }) } },
   ...PAIRED.map(([name, d, uses, asked]) => ({ name, source: name, dependencies: {
     definition: sha(jcs(d)), uses: mapValues(uses, (u) => sha(jcs(u))), packages: {},
-    meshes: suppliedMeshes(d, {}, asked, Object.fromEntries([meshPair, meshSharer].map((u) => [pin(u), u]))),
+    meshes: suppliedMeshes(d, {}, asked, Object.fromEntries(PAIRED_USES.map((u) => [pin(u), u]))),
   } })),
 ];
 
@@ -1001,31 +1002,30 @@ const REQUIRED = {
 // definition's) or its package evaluation digest (a package's).
 const READ = new Map([
   ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, flap, wicket, meshPlacer, meshHider, fitting,
-    meshPair, meshSharer, meshHolder, meshCover, meshSharedCover]
+    meshPair, meshSharer, meshHolder, meshCover, meshOuter]
     .map((d) => [sha(jcs(d)), { doc: d, pin: pin(d), digest: evalOf(d) }]),
   ...[dims, dims101].map((p) => [sha(jcs(p)), { pin: pin(p), digest: digestOf(packageEvaluationProjection(p)) }]),
 ]);
 // The digests of the supplied meshes step 6 resolves for `doc` with the values `given`, walking its
 // ops from the rule and not with an evaluator of records: an op whose `when` is false resolves
 // nothing, `emit: false` changes nothing, and a non-shared `use` resolves those of its definition's
-// entries with the key of its own. A shared child has the entries of the bake profile `asked`; it
-// lists its own in its own record, unless its `use` is hidden, as it then has none (Annex C
+// entries with the key of its own. A shared child lists its own in its own record (Annex C
 // item 131). `given` is a function, so only a document whose `when`s are read needs its values.
-const resolvedMeshes = (doc, given, asked, hidden = false, reads = (r) => ['Body', ...asked].includes(r.identifier)) => {
+const resolvedMeshes = (doc, given, asked, reads = (r) => ['Body', ...asked].includes(r.identifier)) => {
   let e; const E = () => (e ??= evaluator(doc, given()));
   const walk = (op, entry) => {
     if (op.when !== undefined && !E().ev(op.when)) return [];
     if (op.op === 'mesh') return [E().ev(op.digest)];
     if (op.op === 'group') return op.ops.flatMap((o) => walk(o, entry));
     if (op.op === 'repeat' || op.op === 'switch') throw new Error(`this check does not expand a ${op.op}`);
-    if (op.op !== 'use' || (op.shared && op.emit !== false && !hidden)) return [];
+    if (op.op !== 'use' || op.shared) return [];
     const child = READ.get((op.ref ?? given()[op.slot] ?? doc.inputs[op.slot].default).digest).doc;
     const values = () => {
       if (!op.ref) throw new Error('this check does not read the values of a slot value');
       return Object.fromEntries(Object.entries(op.values ?? {}).map(([k, v]) => [k, E().ev(v)]));
     };
     const sameKey = (r) => r.identifier === entry.identifier && r.targetView === entry.targetView;
-    return resolvedMeshes(child, values, asked, hidden || op.emit === false, op.shared ? undefined : sameKey);
+    return resolvedMeshes(child, values, asked, sameKey);
   };
   return doc.representations.filter(reads).flatMap((r) => r.ops.flatMap((op) => walk(op, r)));
 };
@@ -1293,7 +1293,7 @@ const MUTATIONS = [
   ['a dependencies case whose meshes repeat', (h) => { const m = h.dependencies.find((x) => x.dependencies.meshes).dependencies.meshes; m.push(m[0]); }],
   ['a dependencies case that drops a mesh', (h) => { h.dependencies.find((x) => x.dependencies.meshes).dependencies.meshes.pop(); }],
   ['a dependencies case that lists a mesh behind a false when', (h) => { const m = h.dependencies.find((x) => x.name.startsWith('supplied meshes hidden')).dependencies.meshes; m.push(digestOf(extraMesh)); m.sort(); }],
-  ['a dependencies case that drops the mesh of a hidden shared child', (h) => { const d = h.dependencies.find((x) => x.name.startsWith('supplied meshes hidden')).dependencies; d.meshes = d.meshes.filter((m) => m !== digestOf(plugMesh)); }],
+  ['a dependencies case that drops the mesh of a hidden use', (h) => { const d = h.dependencies.find((x) => x.name.startsWith('supplied meshes hidden')).dependencies; d.meshes = d.meshes.filter((m) => m !== digestOf(plugMesh)); }],
   ['a dependencies case that drops a hidden mesh', (h) => { const d = h.dependencies.find((x) => x.name.startsWith('supplied meshes hidden')).dependencies; d.meshes = d.meshes.filter((m) => m !== digestOf(spareMesh)); }],
   ['a dependencies case that lists the mesh of a drawn shared child', (h) => { const m = h.dependencies.find((x) => x.name === PAIRED[0][0]).dependencies.meshes; m.push(digestOf(plugMesh)); m.sort(); }],
   ['cases that list a use site inside a shared child', (h) => {
@@ -1301,7 +1301,6 @@ const MUTATIONS = [
     c.dependencies.uses['sharer/pair'] = sha(jcs(meshPair)); s.preimage.uses['sharer/pair'] = evalOf(meshPair); Object.assign(s, vec(s.preimage));
   }],
   ['a dependencies case that lists the mesh of another entry', (h) => { const m = h.dependencies.find((x) => x.name === PAIRED[1][0]).dependencies.meshes; m.push(digestOf(extraMesh)); m.sort(); }],
-  ['a hidden shared child read with the profile of its parent', (h) => { const d = h.dependencies.find((x) => x.name === PAIRED[2][0]).dependencies; d.meshes = d.meshes.filter((m) => m !== digestOf(extraMesh)); }],
   ['a sourceHash case whose bake profile lacks an identifier of its preimage', (h) => { h.sourceHash.find((x) => x.preimage.bakeProfile.representations.length === 2).bakeProfile = { representations: ['Body'] }; }],
   ['a dependencies case with a member the record has not', (h) => { h.dependencies[0].dependencies.slots = {}; }],
   ['a dependencies case naming an Object.prototype member', (h) => { h.dependencies[0].source = 'constructor'; }],

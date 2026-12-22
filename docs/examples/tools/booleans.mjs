@@ -100,6 +100,23 @@ export function ofErrors(doc, nested = () => undefined) {
   return [...errors].map(([path, e]) => ({ path, ...e })).sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
+/** The path of each `emit: false` in `doc` that hides a shared `use`, sorted: on the `use` itself, or on
+ * an op that holds one at any depth, whatever its `when`, a non-shared `use` with `ref` followed as
+ * above. One on an op that an `of` names hides nothing (Annex C item 126). */
+export function hiddenSharedUses(doc, nested = () => undefined) {
+  const consumed = consumedIds(doc.representations);
+  const paths = [];
+  (doc.representations ?? []).forEach((entry, r) => {
+    const shared = (op) => reaches(op, (o) => o?.op === 'use' && o.shared === true, new Map(), keyOf(entry), nested);
+    const visit = ([op, path]) => {
+      if (op?.emit === false && !consumed.has(op.id) && shared(op)) paths.push(`${path}/emit`);
+      for (const h of held(op, path)) h.ops.forEach(visit);
+    };
+    listed(entry.ops).forEach((op, i) => visit([op, `/representations/${r}/ops/${i}`]));
+  });
+  return paths.sort();
+}
+
 /** The path of the first boolean of `doc`, in document order, whose `of` names the op `id`; an id is
  * unique in its document. */
 export function firstNaming(doc, id) {

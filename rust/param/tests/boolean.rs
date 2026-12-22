@@ -208,19 +208,37 @@ fn an_operand_that_expands_others() {
     }
 }
 
-/// `emit: false` on a `use` hides its records or its generated child, which it still evaluates
-/// (Annex C item 126).
+/// `emit: false` on a non-shared `use` hides its records, which it still evaluates, and on a shared one
+/// it is a load error (Annex C item 126).
 #[test]
 fn a_hidden_use() {
+    const HIDDEN: &str = r#""emit": false"#;
+    const SHARED: &str = r#""shared": true"#;
     let leaf = definition("leaf", &blocks(2));
-    for shared in ["true", "false"] {
-        let hidden = [r#""emit": false"#, &format!(r#""shared": {shared}"#)];
-        let ops = [use_op("s", "leaf", &leaf, &hidden), block("a", &[])];
-        let def = load(&definition("d", &ops), &[("leaf", &leaf)]).expect("loads");
-        let eval = evaluate(&def).expect("evaluates");
-        assert_eq!(shapes(&body(&eval)), ["1"], "shared {shared}");
-        assert_eq!(bake(&eval).expect("bakes").children().len(), 1);
-    }
+    let with = |members: &[&str]| {
+        let ops = [use_op("s", "leaf", &leaf, members), block("a", &[])];
+        load(&definition("d", &ops), &[("leaf", &leaf)])
+    };
+    let eval = evaluate(&with(&[HIDDEN]).expect("loads")).expect("evaluates");
+    assert_eq!(shapes(&body(&eval)), ["1"]);
+    assert_eq!(bake(&eval).expect("bakes").children().len(), 1);
+    let at = |p: &str| Some(vec![format!("load /representations/0/ops/{p}")]);
+    assert_eq!(with(&[HIDDEN, SHARED]).err(), at("0/emit"));
+    // Switched off, it is no error and there is no child.
+    let off = evaluate(&with(&[SHARED, NO]).expect("loads")).expect("evaluates");
+    assert!(off.shared_children().is_empty());
+    // Under an `emit: false`, once, however deep, and not where an `of` names the op.
+    let grouped = |id: &str| {
+        let shared = use_op("s", "leaf", &leaf, &[SHARED]);
+        let ops = [
+            group("g", &[group("h", &[shared], &[])], &[HIDDEN]),
+            boolean("union", "u", id, &[]),
+            block("a", &[]),
+        ];
+        load(&definition("d", &ops), &[("leaf", &leaf)]).err()
+    };
+    assert_eq!(grouped("a"), at("0/emit"));
+    assert_eq!(grouped("g"), at("1/of"));
     let flat = definition("flat", &[sized("a", 0.0, &[])]);
     let hidden = use_op("s", "flat", &flat, &[r#""emit": false"#]);
     let def = load(&definition("d", &[hidden]), &[("flat", &flat)]).expect("loads");
@@ -263,15 +281,28 @@ fn an_operand_through_a_slot() {
         common::evaluate(&root, &bundle, &values)
     };
     assert_eq!(shapes(&body(&run("leaf").expect("evaluates"))), ["0[o0]"]);
-    match run("sharing") {
-        Err(Failure::Evaluation { code, path, .. }) => {
-            assert_eq!(
-                (code, path.as_str()),
-                ("sharedOperand", "#/representations/0/ops/0/of")
-            )
-        }
+    let failure = |run: Result<Evaluation, Failure>| match run {
+        Err(Failure::Evaluation { code, path, .. }) => (code, path),
         other => panic!("{other:?}"),
-    }
+    };
+    let at = |code, m: &str| (code, format!("#/representations/0/ops/0/{m}"));
+    assert_eq!(failure(run("sharing")), at("sharedOperand", "of"));
+    // And under an `emit: false`, at that member (item 126), also where the definition of the hidden
+    // `use` holds the slot.
+    let hidden = [op("use", "o", &[r#""slot": "s""#, r#""emit": false"#])];
+    let hidden = with_inputs("root", &inputs, &hidden);
+    let mut bundle = bundle.to_vec();
+    let values = |s: &str| format!(r#"{{"mat": {{"ref": "steel"}}, "s": {s}}}"#);
+    let sharing = values(&slot_value("sharing", ""));
+    let run_hidden = common::evaluate(&hidden, &bundle, &sharing);
+    assert_eq!(failure(run_hidden), at("sharedHidden", "emit"));
+    let inner = with_inputs("inner", &inputs, &[op("use", "o", &[r#""slot": "s""#])]);
+    let pass = r#""values": {"s": {"op": "ref", "args": ["s"]}}"#;
+    let outer = [use_op("i", "inner", &inner, &[pass, r#""emit": false"#])];
+    let outer = with_inputs("root", &inputs, &outer);
+    bundle.push(("inner", inner));
+    let run_outer = common::evaluate(&outer, &bundle, &sharing);
+    assert_eq!(failure(run_outer), at("sharedHidden", "emit"));
     assert_eq!(body(&run("deep").expect("evaluates")).len(), 1);
     let (code, key) = ("limitBooleanDepth", Some("s".to_string()));
     assert_eq!(run("deeper"), Err(Failure::Charge { code, key }));
@@ -468,7 +499,7 @@ fn a_mesh_in_a_union() {
         op("switch", "w", &[&on, &cases])
     };
     let leaf = definition("leaf", &[mesh(drawn)]);
-    let outer = definition("outer", &[use_op("i", "leaf", &leaf, &[SHARED, HIDDEN])]);
+    let outer = definition("outer", &[use_op("i", "leaf", &leaf, &[HIDDEN])]);
     for (ops, listed) in [
         (vec![mesh(drawn)], true),
         (vec![mesh(HIDDEN)], true),
@@ -481,10 +512,8 @@ fn a_mesh_in_a_union() {
         ),
         (vec![switched("left")], true),
         (vec![switched("right")], false),
-        // A child that is placed lists its own meshes in its own record. A hidden one has none, so
-        // those it resolves, its own children's too, are listed by the instance that holds the use.
+        // A shared child lists its own meshes in its own record.
         (vec![use_op("s", "outer", &outer, &[SHARED])], false),
-        (vec![use_op("s", "outer", &outer, &[SHARED, HIDDEN])], true),
         (vec![use_op("s", "outer", &outer, &[HIDDEN])], true),
     ] {
         let ops = [vec![block("a", &[])], ops].concat();

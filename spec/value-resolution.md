@@ -388,7 +388,7 @@ A validator that evaluates the instance checks each child in the file, at its
    here and in a slot value within `values`.
 
 Other attributes, the keys of another `definitionKey` among them, are not compared here. A child that the file lacks is not
-`childValue`, and its own children are then not checked. A hidden use has no child, so a node at its path is not looked at.
+`childValue`, and its own children are then not checked. A use whose `when` is false has no child, so a node at its path is not looked at.
 The error is one of the child. It never keeps the instance from being evaluated, and its stored body is still shown.
 
 ## Migrations

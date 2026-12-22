@@ -37,7 +37,8 @@
 // 8. The errors docs/examples/tools/ports.mjs finds are expected, `portSize` nowhere else, and `load`
 //    at a stated port `domain`, `flow` or `system` or a `keyKind` nowhere else.
 // 9. `load` at a stated `material` is expected exactly where it is not a bare reference to a material
-//    input (Annex C item 147), and at the `emit` of every profile, which the schemas refuse too (item 148).
+//    input (Annex C item 147), and at every `emit` of a profile, which the schemas refuse too (item 148), or that
+//    hides a shared `use` (item 126).
 //    `load` at the `at` of an op or the `frame` of a port is expected exactly where it is an expression
 //    before 1.2 (item 149).
 // 10. `load` at the binding of a nested enum input is expected exactly where the binding has no enum as
@@ -55,7 +56,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { booleanDepth, ofErrors } from '../../docs/examples/tools/booleans.mjs';
+import { booleanDepth, hiddenSharedUses, ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
@@ -149,7 +150,8 @@ const early = (doc, frame) => frame?.op !== undefined && ['ifcx-param/1.0', 'ifc
 const REFUSED = {
   targetView: (doc) => childNameErrors(doc ?? {}).map((i) => `/representations/${i}/targetView`),
   material: (doc) => opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)).map(([, at]) => `${at}/material`),
-  emit: (doc) => opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
+  emit: (doc, nested) => [...opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
+    ...(doc.language === 'ifcx-param/1.0' ? hiddenSharedUses(doc, nested) : [])],
   at: (doc) => opsOf(doc).filter(([op]) => early(doc, op.at)).map(([, at]) => `${at}/at`),
   frame: (doc) => Object.entries(doc?.interface?.ports ?? {}).filter(([, p]) => early(doc, p.frame)).map(([id]) => `/interface/ports/${token(id)}/frame`),
 };
@@ -278,7 +280,8 @@ for (const c of bundle.cases) {
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
   // A definition that does not load says nothing about the boolean that would read it.
   const loads = (d) => d !== undefined && ifcErrors(d).length === 0 && repeated(d).length === 0;
-  const ofs = ofErrors(c.document, (pin) => (loads(c.bundle?.[pin]) ? c.bundle[pin] : undefined));
+  const nested = (pin) => (loads(c.bundle?.[pin]) ? c.bundle[pin] : undefined);
+  const ofs = ofErrors(c.document, nested);
   const ofAt = ofs.map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
   for (const at of repeated(c.document)) {
@@ -305,7 +308,7 @@ for (const c of bundle.cases) {
     ok(isDeepStrictEqual(expected.filter((e) => SLOT_CODES.includes(e.split(' ')[0])), slots), `case ${id}: the slot defaults whose candidate does not fit are ${JSON.stringify(slots)}`);
   }
   for (const [name, find] of Object.entries(REFUSED)) {
-    const found = find(c.document).map((p) => `#${p}`).sort();
+    const found = find(c.document, nested).map((p) => `#${p}`).sort();
     // An input can have such a name, as a map key.
     const loads = c.expect.filter((d) => d.code === 'load' && d.path.endsWith(`/${name}`) && !/\/values\/[^/]*$|^#\/inputs\//.test(d.path) && member(c.document, d.path.slice(1)) !== undefined);
     ok(isDeepStrictEqual(loads.map((d) => d.path), found), `case ${id}: load at a ${name} exactly at ${JSON.stringify(found)}`);

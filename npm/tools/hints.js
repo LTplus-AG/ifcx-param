@@ -150,6 +150,7 @@ const HINTS = {
     extrude({ op: 'polygon', points: points([[0, 0], [10, 10], [10, 0], [0, 10]]) }), extrude({ op: 'polygon', points: points([[0, 0], [10, 0], [10, 10], [0, 10]]) })],
   mixedPartition: ['Give every solid of the representation a material or part, those of the used definition included, or none of them.'],
   partMaterial: ['Give solids of different materials different part names, or bind the used definition\'s material to the parent\'s.'],
+  sharedHidden: ['Choose a slot value whose definition holds no shared use, or switch the op off with when in place of emit.'],
   sharedOperand: ['Choose a slot value whose definition holds no shared use, or take the slot\'s use out of the boolean\'s of.'],
   slotCycle: ['Choose a slot value whose definition does not lead back to this one.'],
   meshDifference: ['Take the supplied mesh out of the difference: cut solids only, and place the mesh beside them. When a slot value brings it, choose one whose definition holds no mesh.'],

@@ -4,7 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
-import { ofErrors } from './booleans.mjs';
+import { hiddenSharedUses, ofErrors } from './booleans.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
 import { ifcPropertyErrors } from './ifc-property.mjs';
@@ -512,7 +512,7 @@ const SINCE = {
   inputType: { ...rows('1.0', [...Object.keys(VALUE_TYPES), 'material', '{enum}', '{slot}']), ...rows('1.2', ['path', 'layerSet', 'profileSet']) },
   op: Object.fromEntries(Object.entries(OPS).map(([name, row]) => [name, row.release])),
   builtin: BUILTIN_SINCE,
-  form: { frameExpression: '1.2', fieldPath: '1.1', sharedUseInRepeat: '1.1', elementInRepeat: '1.3' },
+  form: { frameExpression: '1.2', fieldPath: '1.1', sharedUseInRepeat: '1.1', hiddenSharedUse: '1.1', elementInRepeat: '1.3' },
   frame: { ...rows('1.0', ['origin', 'axis', 'refDirection']), rotate: '1.3' },
   datum: { ...rows('1.1', ['plane', 'at', 'offset', 'by', 'midpoint', 'mirror', 'about']), ...rows('1.1', TEXT_MEMBERS), ...rows('1.3', ['frame', 'in']) },
   context: { ...rows('1.1', ['from', 'kind', 'class', 'required', 'provides']), ...rows('1.1', TEXT_MEMBERS), max: '1.2' },
@@ -567,6 +567,8 @@ function uses(d, see) {
     ops(r.ops || [], inRepeat, `${where}[${i}].ops`);
   });
   reps(d.representations || [], false, 'representations');
+  // A `place` or `mirror` (1.1) draws what `emit: false` hides (Annex C item 126).
+  for (const at of hiddenSharedUses(d)) use('form', 'hiddenSharedUse', at);
   for (const [n, e] of Object.entries(d.interface?.envelopes || {})) ops(e.profile, false, `interface.envelopes.${n}.profile`);
   for (const [n, v] of Object.entries(d.interface?.voids || {})) ops(v, false, `interface.voids.${n}`);
   const visit = (n, where) => {

@@ -1113,6 +1113,14 @@ const direct = [
     return shared.every((b) => !loads('1.0', rep(b)) && loads('1.1', rep(b)))
       && element.every((b) => ['1.1', '1.2'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...rep(b) }, /form elementInRepeat needs ifcx-param\/1\.3/)) && loads('1.3', rep(b)))
       && loads('1.0', rep({ op: 'use', id: 'u', slot: 's' })); }],
+  ['emit false on a shared use, or on an op that holds one, needs v1.1, unless an of names that op', () => {
+    const use = (more = {}) => ({ op: 'use', id: 'u', slot: 's', shared: true, ...more });
+    const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
+    const group = (...ops) => ({ op: 'group', id: 'g', emit: false, ops });
+    const hidden = [use({ emit: false }), use({ emit: false, when: false }), group(use()), group({ op: 'group', id: 'h', ops: [use()] })];
+    return hidden.every((o) => rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body(o) }, /form hiddenSharedUse needs ifcx-param\/1\.1/) && loads('1.1', body(o)))
+      && [use({ emit: true }), use({ when: false }), use({ emit: false, shared: false }), group(use({ shared: false }))].every((o) => loads('1.0', body(o)))
+      && rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body({ op: 'union', id: 'j', of: ['g'] }, group(use())) }, /a shared use in an operand/); }],
   ['each construct loads from its release and is a load error one release earlier', () => {
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const b = { op: 'block', id: 'b', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };

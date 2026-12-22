@@ -23,12 +23,25 @@ Every op takes these, but a profile takes no `emit`. A solid is a `block`, `extr
 | `op` | the op name, a row of [Ops](#ops) | required | another name is a load error |
 | `id` | an op id, `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). An error that reaches `when` stops evaluation, as for every geometry argument (Annex C item 53). |
-| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or `use` it hides everything the op expands, a generated child included, and an op in there that an `of` names still takes part (provisional, Annex C item 126). A [profile](#profiles) is never drawn on its own, so an `emit` on one is a load error, `true` or `false` (Annex C item 148). |
+| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or non-shared `use` it hides everything the op expands, and an op in there that an `of` names still takes part. On a shared `use` it is 1.1, and so it is on an op that holds one, [below](#a-shared-use-is-not-hidden) (Annex C item 126). A [profile](#profiles) is never drawn on its own, so an `emit` on one is a load error, `true` or `false` (Annex C item 148). |
 | `at` | a frame, an object of `origin`, `axis` and `refDirection`; one written as a single expression is 1.2 and a load error before (Annex C item 149) | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a profile it places the outline and keeps the profile plane ([Profile frames](transforms-identity.md#profile-frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
 | `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
-| `material` | a bare reference to a material input | none | solids and `mesh` only. No expression of v1.0 gives a material, so an `if` over two material inputs, or anything else that is no bare reference, is a load error, with a `part` or without (Annex C item 147). To choose a material by value, write two ops with opposite `when`, or let the catalogue row set the material input. A solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47). A node path or URI longer than [`limitString`](limits.md#the-table) is the evaluation error `limitString` at this member (Annex C item 145) |
+| `material` | a bare reference to a material input | none | solids and `mesh` only. No expression of v1.0 gives a material, so an `if` over two material inputs, or anything else that is no bare reference, is a load error, with a `part` or without (Annex C item 147). To choose a material by value, write two ops with opposite `when`, or let the catalogue row set the material input. A solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47). A node path or URI longer than [`limitString`](limits.md#the-table) is the evaluation error `limitString` at this member (provisional, Annex C item 145) |
 | `part` | a structural string | none | solids and `mesh` only; names the baked part ([Baked children](../docs/spec-sketch.md#ifcx-carrier)) |
 | `clips` | 1.2 | | solids only; its meaning is specified in the milestone that adds it (Annex C item 37) |
+
+#### A shared use is not hidden
+
+In 1.0 a generated child is placed or it is not generated. `emit: false` on a shared `use` is a load error at that
+`emit`, whatever its `when`, since only a `place` or `mirror` (1.1) could draw what it hides. So it is on an op that
+no `of` names and that holds a shared `use`: at any depth, in every `switch` case and `repeat` body, and through a
+non-shared `use` with `ref` in the entries of its definition that it merges in. To switch a shared `use` off, set its `when`
+(Annex C item 126).
+
+One that only a slot value brings under such an `emit` is the evaluation error `sharedHidden`, at the `emit` of the
+innermost op that hides it. It is raised in step 6 where the shared `use` stands, after its `at`, and one whose `when` is
+false is no error. Where the shared `use` is in an operand too, the innermost of the two ops, the one that hides or
+the one an `of` names, gives the code: `sharedHidden` or [`sharedOperand`](#solids).
 
 A member a row below does not list for an op is a load error, as the
 [wire schemas](wire-schemas.md#unknown-members) say.
@@ -92,9 +105,8 @@ Decided 2026-12-22 (maintainer):
 * A shared `use` in an operand, at any depth of the ops the operand holds or names, is a load error.
   One that only a slot value brings there is the evaluation error `sharedOperand`, at the `of` that
   names the innermost operand around it, the first in document order when several do. It is raised
-  in step 6 where the shared `use` stands, after its `at`, whatever becomes of the boolean. One
-  whose `when` is false is no error (Annex C item 128), nor is one that is hidden there (provisional,
-  item 126).
+  in step 6 where the shared `use` stands, after its `at`, whatever becomes of the boolean. One whose
+  `when` is false is no error (Annex C item 128).
 
 #### Revolve orientation
 
@@ -174,7 +186,7 @@ An empty result is not an error: a representation with no triangles is not store
 ([What is stored](../docs/spec-sketch.md#ifcx-carrier)). A `difference` whose first operand is
 empty is empty; an empty operand after the first changes nothing. A `union` of empty operands is
 empty. [O6](#decisions) confirms these rules. A boolean that is empty by its operands emits no
-record (provisional, Annex C item 126).
+record (Annex C item 126).
 
 The kernel is called once for each boolean of the record set, an inner one before the boolean that
 holds it, with its operands in `of` order: placed, not rounded ([Numbers](#numbers)), without the empty

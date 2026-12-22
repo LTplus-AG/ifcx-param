@@ -74,6 +74,7 @@ expression.
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |
 | `partMaterial` | evaluation | 6 | a record whose part already holds another material, `{ref}` against `{uri}` or two different values, one of them merged in by a non-shared `use` or not (ruled 2026-12-11) | [Material partition](hashes-records.md#material-partition) |
+| `sharedHidden` | evaluation | 6 | a shared `use` that a slot value brings under an `emit: false`, at that `emit` (provisional, Annex C item 126) | [Op catalogue](ops.md#a-shared-use-is-not-hidden) |
 | `sharedOperand` | evaluation | 6 | a shared `use` that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (Annex C item 128) | [Op catalogue](ops.md#solids) |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6, which only a slot value can bring there | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
@@ -229,7 +230,7 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | `context`, in a definition and on a `use`; field paths; `isBound` | 1.1 |
 | `datums` | 1.1; `frame` and `in`, 1.3 |
 | `interface.outputs`, `interface.voids` | 1.1 |
-| a shared `use` in the body of a `repeat` | 1.1 |
+| a shared `use` in the body of a `repeat`; `emit: false` on a shared `use` or on an op that holds one | 1.1 |
 | the ops `place`, `mirror`, `element`, `line`, `arc`, `polyline` | 1.1 |
 | the representations `FootPrint` and `Annotation` | 1.1 |
 | the builtins `switch`, `len`, `at`, `sum`, `flatten` | 1.1 |

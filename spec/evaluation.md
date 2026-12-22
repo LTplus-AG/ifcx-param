@@ -90,7 +90,7 @@ in parallel. Three rules fix what it observes:
    * `switch`: `at`, then `on`, then the case it selects. The `at` is evaluated even when no case
      is selected ([E4](#decisions));
    * `use`: `at`, then for a shared `use` in an operand `sharedOperand` (Annex C
-     item 128), then for a slot `use` its slot, read at the `slot` member (an unset slot is
+     item 128) or under an `emit: false` `sharedHidden` (Annex C item 126), then for a slot `use` its slot, read at the `slot` member (an unset slot is
      `unsetInput`), then each binding of `values` in input id order, then the value tests of the
      nested inputs in input id order, then the [tables](value-resolution.md#tables-that-check-themselves)
      of the nested definition in name order, then its steps 5 and 6 in this order, at

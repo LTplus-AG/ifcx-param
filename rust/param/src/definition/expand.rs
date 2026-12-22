@@ -13,7 +13,7 @@
 //! held until its scope ends: the entry, the `switch` case or the iteration (`spec/ops.md`, O2).
 //! Then every operand is known, whichever side of its boolean it stands on, and the booleans of
 //! the scope are put together, each after the ops it names, and take the places they stand in
-//! (provisional, Annex C items 124 to 126).
+//! (Annex C items 124 to 126).
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -392,10 +392,10 @@ impl<'d> Run<'d> {
             Fate::Drawn => walk.sink().fate,
             fate => fate,
         };
-        // The op that an `of` of this definition names and that holds this op or is it.
-        let named = match op.fate {
-            Fate::Consumed => Some(slot),
-            _ => walk.sink().slot.filter(|_| fate == Fate::Consumed),
+        // The op of this definition that decides that: one an `of` names, or one with `emit: false`.
+        let decides = match op.fate {
+            Fate::Drawn => walk.sink().slot,
+            _ => Some(slot),
         };
         match &op.kind {
             OpKind::Solid { material, solid } => {
@@ -457,7 +457,7 @@ impl<'d> Run<'d> {
                     target,
                     values,
                     &frames,
-                    (fate, named),
+                    (fate, decides),
                     &mut records,
                 )?;
                 let items = records.into_iter().map(Item::Record);
@@ -548,9 +548,9 @@ impl<'d> Run<'d> {
     /// value's `values` member, else its default (`spec/value-resolution.md`, Resolution table,
     /// Use site). The records carry the use's frame and those enclosing it, and `path` under the
     /// use site. `slot` is the op's graph slot, and `fate` says where the records go: a hidden use
-    /// evaluates all the same and gives none, and places no shared child. In an operand, `named` is
-    /// the op of this definition that the boolean's `of` names, none when a definition further up
-    /// holds the boolean.
+    /// evaluates all the same and gives none. A shared one is only ever drawn. `decides` is the op
+    /// of this definition that gives `fate` when it is not drawn, none when a definition further up
+    /// holds that op.
     #[allow(clippy::too_many_arguments)]
     fn expand(
         &mut self,
@@ -560,13 +560,13 @@ impl<'d> Run<'d> {
         target: &'d Target,
         bindings: &'d BTreeMap<String, Node>,
         frames: &Frames,
-        (fate, named): (Fate, Option<usize>),
+        (fate, decides): (Fate, Option<usize>),
         out: &mut Vec<Record>,
     ) -> Result<(), Failure> {
         let shared = matches!(op.kind, OpKind::Use { shared: true, .. });
         // Load refuses the ones it sees, so a slot brought this one.
-        if shared && fate == Fate::Consumed {
-            return Err(self.shared_operand(named));
+        if shared && fate != Fate::Drawn {
+            return Err(self.shared_undrawn(fate, decides));
         }
         // The node the use reaches, and through a slot the slot value in effect with the slot
         // input that holds it.
@@ -758,12 +758,10 @@ impl<'d> Run<'d> {
             }
         }
         if shared {
-            if fate == Fate::Drawn {
-                self.count(Size {
-                    frames: frames.len(),
-                    ..Size::default()
-                })?;
-            }
+            self.count(Size {
+                frames: frames.len(),
+                ..Size::default()
+            })?;
             // Every placement counts, whatever the sites before it evaluated.
             if !self.meter.child() {
                 return Err(Failure::Pending {
@@ -818,15 +816,9 @@ impl<'d> Run<'d> {
             if let (Some(sites), Some(inner)) = (&mut self.sites, trace.uses) {
                 sites.extend(inner.into_iter().map(|(s, v)| (format!("{site}/{s}"), v)));
             }
-            if fate == Fate::Drawn {
-                self.child_order.push(site.clone());
-                let child = (frames.clone(), evaluation);
-                self.children.insert(site.clone(), child);
-            } else {
-                // Nothing writes the derived record of a child that is not placed, so the meshes it
-                // resolved are listed here (provisional, Annex C item 131).
-                evaluation.resolved(&mut self.meshes);
-            }
+            self.child_order.push(site.clone());
+            let child = (frames.clone(), evaluation);
+            self.children.insert(site.clone(), child);
             self.uses.insert(site, def);
             return Ok(());
         }
@@ -872,7 +864,7 @@ impl<'d> Run<'d> {
         self.meshes = nested.meshes;
         if let Err(f) = result {
             if nested.unplaced {
-                return Err(self.shared_operand(named));
+                return Err(self.shared_undrawn(fate, decides));
             }
             let mut f = f.under(&site);
             match nested.lifted {
@@ -950,12 +942,19 @@ impl<'d> Run<'d> {
         Ok(())
     }
 
-    /// `sharedOperand`: a shared `use` that a slot value brings into an operand, at the `of` that
-    /// names `named`, the first in document order. When `named` is none, a definition further up
-    /// holds the boolean, and its run places the failure (Annex C item 128).
-    fn shared_operand(&mut self, named: Option<usize>) -> Failure {
-        let naming = named.and_then(|named| {
-            let naming = self.def.graph.iter().filter(|op| match &op.kind {
+    /// A shared `use` that a slot value brings where it is not drawn, which `op` decides: into an
+    /// operand, `sharedOperand` at the `of` that names `op`, the first in document order (Annex C
+    /// item 128), or under an `emit: false`, `sharedHidden` at that member (item 126). When
+    /// `op` is none, a definition further up holds it, and its run places the failure.
+    fn shared_undrawn(&mut self, fate: Fate, op: Option<usize>) -> Failure {
+        self.unplaced = op.is_none();
+        let graph = &self.def.graph;
+        if fate == Fate::Hidden {
+            let path = op.map_or_else(String::new, |op| format!("{}/emit", graph[op].path));
+            return Self::fail(path, "sharedHidden");
+        }
+        let naming = op.and_then(|named| {
+            let naming = graph.iter().filter(|op| match &op.kind {
                 OpKind::Solid {
                     solid: Solid::Boolean(boolean),
                     ..
@@ -967,7 +966,6 @@ impl<'d> Run<'d> {
                 |op: &&Op| -> Vec<usize> { op.path.split('/').flat_map(str::parse).collect() };
             naming.min_by_key(place)
         });
-        self.unplaced = naming.is_none();
         let path = naming.map_or_else(String::new, |op| format!("{}/of", op.path));
         Self::fail(path, "sharedOperand")
     }

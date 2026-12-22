@@ -173,11 +173,10 @@ digest; `uses`, each use site of `sourceHash` `uses` to the document digest pinn
 step 6 resolved, sorted by code units, is present only when it resolved one. A mesh that is hidden
 or stands in an empty boolean is resolved, so it is listed: a bundle packed from the list evaluates
 again. One behind a false `when` or in a case that is not selected is not resolved and not listed.
-A shared child lists its own meshes in its own record; a hidden one has no record, so its meshes, and
-those of the shared children below it, are listed in the record of the instance that holds its `use`
-(provisional, Annex C item 131). The definitions and packages that a hidden shared child reads itself are in no
-record: `uses` and `packages` list none inside a shared child ([H3](#decisions)). A bundle packed from the
-lists of a file then lacks them, which item 131 leaves open.
+A shared child lists what it reads in its own record, and so do the shared children below it: `uses`, `packages`
+and `meshes` list nothing inside a shared child ([H3](#decisions)). Every shared child has a record, since none is
+[hidden](ops.md#a-shared-use-is-not-hidden). So the lists of a file together name every document and mesh that its
+evaluation read (Annex C item 131).
 `dependencies` is a record member, not a hash; a catalog package, which evaluation never reads, is
 not in it.
 
@@ -401,7 +400,7 @@ non-shared `use` that gives two or more records enters as one `boolean` record w
 records as `operands`; one record enters as itself (Annex C item 124). An op that
 several booleans name enters each of them whole (Annex C item 125). A boolean whose
 operands leave it empty emits no record, and `emit: false` on an op that expands others hides
-all their records (provisional, Annex C item 126). A non-shared `use` emits the nested
+all their records (Annex C item 126). A non-shared `use` emits the nested
 definition's records at its position, with its frames appended and with `path` under its use site.
 It merges by key: a `use` inside an entry with key K emits the records of the nested entries with
 key K, in their order, each one's `when` first. Nested entries of other keys and nested envelopes
@@ -509,7 +508,7 @@ that of a new bake.
 | `evaluation`, `packages` | a document, its projection, the projection's bytes and digest |
 | `meshes` | a supplied mesh's digest, child name and path, and an embedded definition node's |
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
-| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, supplied meshes that are hidden, behind a false `when` and in a hidden shared child, supplied meshes of a definition with two entries under a shared and a non-shared `use`, drawn and hidden, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not. Its `given` values are those its use site gives, not the keys it stores, so a material left out is the default URI, and one bound to an input at its own default is given as that `{uri}`. `root`, where a case has it, is the instance that holds the use, its definition and given values, and evaluating it generates the child with the same `sourceHash`; with a `useSite` of `a/b` it is the instance whose child at `a` holds the use `b`. The slot value of a case may be left at the slot `default`, whose `values` set a length. `bakeProfile`, where a case has it, is the project's: the preimage states the effective profile of the root definition only, and a definition below it may declare more. The case is evaluated under it, and without it under the profile its preimage states |
+| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, supplied meshes that are hidden, behind a false `when` and in a hidden `use`, supplied meshes of a definition with two entries under a shared and a non-shared `use`, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not. Its `given` values are those its use site gives, not the keys it stores, so a material left out is the default URI, and one bound to an input at its own default is given as that `{uri}`. `root`, where a case has it, is the instance that holds the use, its definition and given values, and evaluating it generates the child with the same `sourceHash`; with a `useSite` of `a/b` it is the instance whose child at `a` holds the use `b`. The slot value of a case may be left at the slot `default`, whose `values` set a length. `bakeProfile`, where a case has it, is the project's: the preimage states the effective profile of the root definition only, and a definition below it may declare more. The case is evaluated under it, and without it under the profile its preimage states |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
 | `bakeProfileDigest` | the bake profile of a project and a definition, the effective profile's preimage and digest; a reader needs no evaluator for it |
 | `portsDigest` | a derived record's ports with their preimage and digest; and records that fail the check of the [port digest](#port-digest), each with the `expect`ed `code` and `pointer` |

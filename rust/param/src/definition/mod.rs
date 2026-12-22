@@ -2556,12 +2556,10 @@ impl Loader<'_> {
                 break;
             }
             self.use_scope(scope);
-            let op = v.get_member("op");
-            let boolean = matches!(op, Some(Value::String(op)) if boolean::is_boolean(op));
             written.push(boolean::Written {
                 slot,
                 value: v,
-                path: boolean.then(|| path.clone()),
+                path: boolean::keeps_path(v).then(|| path.clone()),
             });
             self.place = boolean::Place {
                 holder: Some(slot),

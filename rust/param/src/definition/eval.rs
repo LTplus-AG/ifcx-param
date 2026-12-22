@@ -1591,8 +1591,8 @@ pub(super) struct Run<'d> {
     /// Where the records of this run go: a non-shared `use` that a boolean names, or that is
     /// hidden, passes that on to the definition it expands.
     pub(super) fate: Fate,
-    /// Whether the failure being returned is a `sharedOperand` whose boolean a run further up
-    /// holds, which gives it its path.
+    /// Whether the failure being returned is a `sharedOperand` or `sharedHidden` of an op that a run
+    /// further up holds, which gives it its path.
     pub(super) unplaced: bool,
     /// Each supplied mesh resolved so far, by its digest, over every non-shared use the instance
     /// expands, whether or not a record in the record set places it.
