@@ -21,14 +21,30 @@ export function initSync(module) {
   initWasmSync({ module });
 }
 
-const strings = (name, list) => {
+// The bindings take every argument as the type they declare, and a number or an object in place of a
+// string traps in the module. So each string is checked here first.
+const string = (name, v) => {
+  if (typeof v !== 'string') throw new TypeError(`${name} must be a string`);
+  return v;
+};
+
+const optional = (name, v) => (v === undefined || v === null ? undefined : string(name, v));
+
+const strings = (name, list, what = 'JSON strings') => {
   if (!Array.isArray(list) || list.some((d) => typeof d !== 'string')) {
-    throw new TypeError(`${name} must be an array of JSON strings`);
+    throw new TypeError(`${name} must be an array of ${what}`);
   }
   return list.slice();
 };
 
-const textOf = (doc) => (typeof doc === 'string' ? doc : JSON.stringify(doc));
+/** `v` as JSON text. A function, a symbol or undefined has none. */
+const json = (name, v) => {
+  const text = JSON.stringify(v);
+  if (text === undefined) throw new TypeError(`${name} must be a JSON value`);
+  return text;
+};
+
+const textOf = (name, doc) => (typeof doc === 'string' ? doc : json(name, doc));
 
 /** The report a binding threw as a JSON string; anything else is thrown again. */
 function failed(e) {
@@ -39,10 +55,11 @@ function failed(e) {
 
 /** Loads a definition document, JSON text or a parsed object, in source or canonical form. */
 export function load(doc, documents = [], { meshes = [], maxBytes } = {}) {
+  const text = textOf('doc', doc);
   const given = [strings('documents', documents), strings('meshes', meshes)];
   let inner;
   try {
-    inner = ParamDocument.load_with(textOf(doc), ...given, maxBytes);
+    inner = ParamDocument.load_with(text, ...given, maxBytes);
   } catch (e) {
     return failed(e);
   }
@@ -51,8 +68,9 @@ export function load(doc, documents = [], { meshes = [], maxBytes } = {}) {
 
 /** The document digest of a canonical definition, data package or supplied mesh. */
 export function digest(doc) {
+  const text = textOf('doc', doc);
   try {
-    return { ok: true, digest: digestText(textOf(doc)) };
+    return { ok: true, digest: digestText(text) };
   } catch (e) {
     return failed(e);
   }
@@ -94,7 +112,8 @@ export class Document {
    * the context `handedness`. `part` is `values` or `geometry` for that part only, each of its
    * lists and maps cut at about `maxBytes`. */
   flex(values = {}, { representations = [], handedness, part, maxBytes } = {}) {
-    return JSON.parse(call(() => this.#inner.flex(JSON.stringify(values), representations, handedness, part, maxBytes)));
+    const args = [json('values', values), strings('representations', representations, 'strings'), optional('handedness', handedness), optional('part', part)];
+    return JSON.parse(call(() => this.#inner.flex(...args, maxBytes)));
   }
 
   /** The type node a writer writes from the row `row`, with `values` as `flex` takes them beside it.
@@ -102,14 +121,17 @@ export class Document {
    * `load`. `part: 'values'` gives the values alone, also of a definition without a manufacturer or
    * `uri`. The lists of a refusal are cut at about `maxBytes`. */
   typeNode(row, values = {}, { catalog, part, maxBytes } = {}) {
-    const result = JSON.parse(call(() => this.#inner.type_node(row, JSON.stringify(values), catalog?.package, catalog?.digest, part, maxBytes)));
+    const pin = [optional('catalog.package', catalog?.package), optional('catalog.digest', catalog?.digest)];
+    const args = [string('row', row), json('values', values), ...pin, optional('part', part)];
+    const result = JSON.parse(call(() => this.#inner.type_node(...args, maxBytes)));
     return { ok: result.values !== undefined, ...result };
   }
 
   /** Checks a data package, JSON text or a parsed object, by itself and for this definition, before
    * anything pins it. The lists of a refusal are cut at about `maxBytes`. */
   checkPackage(pkg, { maxBytes } = {}) {
-    const result = JSON.parse(call(() => this.#inner.check_package(textOf(pkg), maxBytes)));
+    const text = textOf('pkg', pkg);
+    const result = JSON.parse(call(() => this.#inner.check_package(text, maxBytes)));
     return { ok: result.catalog !== undefined, ...result };
   }
 
