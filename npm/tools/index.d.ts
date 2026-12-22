@@ -5,7 +5,8 @@
 import type { digest, load } from '../index.js';
 
 /** What the tools need of an initialised evaluator module: this package's main export, or one
- * with the same two functions. */
+ * with the same two functions, built from the same release: the tools also call the methods of the
+ * documents it loads, `typeNode` and `checkPackage` among them. */
 export interface Evaluator {
   load: typeof load;
   digest: typeof digest;
