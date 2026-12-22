@@ -104,6 +104,8 @@ MIT and Sun fdlibm code; its notices are in
 Every example, test and data file that we made may be passed on (the maintainer, 2026-12-23), so copies of them
 can be used elsewhere, such as in the tests of ifc-lite. A file, or a document inside one, that names a licence has
 that licence, as our definitions (Apache-2.0) and data packages (CC0-1.0) do. All else in them that is ours is MPL-2.0.
+One of the data files, the table of [settable attributes](../spec/settable-attributes.md), is generated from the EXPRESS
+files of buildingSMART, which are not in this repository.
 Parts from outside are not covered. The [standard property sets](examples/tools/README.md) keep their
 [MIT licence](examples/tools/standard-sets.LICENSE.txt), and the [ETIM notice](../reference/README.md) applies to the
 ETIM codes.
