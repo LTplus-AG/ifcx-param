@@ -69,7 +69,7 @@ metadata-only repin never changes `sourceHash`. `label` and `description` member
 metadata everywhere, an id-keyed map's keys excepted (Annex C item 45): the vector "every metadata
 location" drops an op's, a derived value's, a check's, a table's and a representation entry's, and
 keeps a derived value named `label`, an input named `description` and a table column named `label`.
-A definition's slot default holds scalar literals only, so a nested slot value, and a pin inside
+A slot default and a slot value in a table or package cell hold scalar literals only, else they do not load, so a nested slot value, and a pin inside
 one, arises only in a stored slot value; the vectors "holder" hold one. The vector "a slot value in an input cell, its pin reduced to the id" holds two in cells.
 
 **Package evaluation digest.** The projection is the canonical package without `version`,

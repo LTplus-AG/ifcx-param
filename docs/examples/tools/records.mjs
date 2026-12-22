@@ -179,13 +179,13 @@ export function bakedNode(attributes, inherits) {
 }
 // Normalised input values for sourceHash: every declared input after defaults, a material as its
 // node path, a slot as its unpinned definition and values with every nested pin reduced, an unset
-// optional as null.
+// optional of any type as null. A material without a node is its default URI (V5).
 export function normValues(doc, given) {
   const out = {};
   for (const [id, inp] of Object.entries(doc.inputs)) {
     const v = own(given, id);
-    if (inp.type === 'material') out[id] = v?.ref;
-    else if (inp.type.slot) out[id] = slotSource(v || inp.default, true);
+    if (inp.type === 'material') out[id] = v?.ref ?? inp.default?.uri ?? null;
+    else if (inp.type.slot) { const slot = v ?? inp.default; out[id] = slot ? slotSource(slot, true) : null; }
     else out[id] = v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null);
   }
   return out;

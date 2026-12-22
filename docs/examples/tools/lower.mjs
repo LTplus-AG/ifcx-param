@@ -9,7 +9,7 @@ import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
 import { ifcPropertyErrors } from './ifc-property.mjs';
 import { ifcAttributes, ifcError } from './types.mjs';
-import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
+import { BASE_UNITS, MAX_EXPONENT, UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
 export const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
 const ast = (op, ...args) => ({ op, args });
@@ -49,6 +49,11 @@ export const isName = (n) => n && n.op === 'ref' && n.args.length === 1;
 // Resource limit placeholders the lowering enforces: the pow exponent and the JSON nesting depth of a document.
 const POW_MAX = 16;
 const DOCUMENT_DEPTH = 600;
+// limitAstDepth: the nodes on the longest root-to-leaf path, a lit's arguments adding none. The parser
+// checks it for text, visitAst for every expression.
+const AST_DEPTH = 256;
+const coded = (code, message) => Object.assign(new Error(message), { code });
+const tooDeep = () => coded('limitAstDepth', `an expression deeper than ${AST_DEPTH} nodes`);
 // Builtins whose arguments must be literals or names: [test over the arguments, error].
 const ARG_RULES = {
   pow: [(a) => isLitOf(a[1], (v) => Number.isSafeInteger(v) && v >= 0 && v <= POW_MAX), `pow takes an integer literal exponent from 0 to ${POW_MAX}`],
@@ -72,8 +77,9 @@ function checkCall(n) {
 }
 // A name, field or lambda variable is an identifier. Unit names are not reserved; true and false are.
 const BOOL_LITERALS = new Set(['true', 'false']);
+const isIdentifier = (t) => typeof t === 'string' && /^[A-Za-z_]\w*$/.test(t) && !BOOL_LITERALS.has(t);
 const identifier = (t, what) => {
-  if (!/^[A-Za-z_]\w*$/.test(t || '') || BOOL_LITERALS.has(t)) throw new Error(`expected ${what}, got ${t}`);
+  if (!isIdentifier(t)) throw new Error(`expected ${what}, got ${t}`);
   return t;
 };
 // Writers normalise strings to NFC; a lone surrogate is an error.
@@ -101,14 +107,22 @@ function tokenize(text) {
 class Parser {
   constructor(text, enums) {
     [this.t, this.spaced] = tokenize(text.slice(1));
-    this.i = 0; this.enums = enums; this.bound = [];
+    this.i = 0; this.enums = enums; this.bound = []; this.depth = new Map();
   }
   // A lambda variable shadows an enum name in the lambda's body.
   enumOf(n) { return isName(n) && !this.bound.includes(n.args[0]) && Object.hasOwn(this.enums, n.args[0]) ? this.enums[n.args[0]] : undefined; }
   peek() { return this.t[this.i]; }
   pop() { if (this.i >= this.t.length) throw new Error('unexpected end'); return this.t[this.i++]; }
   expect(x) { const g = this.pop(); if (g !== x) throw new Error(`expected ${x}, got ${g}`); }
-  items(end) { const a = []; if (this.peek() !== end) { for (;;) { a.push(this.expr()); if (this.peek() !== ',') break; this.pop(); } } this.expect(end); return a; }
+  *items(end) { const a = []; if (this.peek() !== end) { for (;;) { a.push(yield 1); if (this.peek() !== ',') break; this.pop(); } } this.expect(end); return a; }
+  // A node of the text, with its depth: limitAstDepth stops the parse at the first node too deep.
+  node(op, args) {
+    const n = { op, args };
+    const depth = 1 + (op === 'lit' ? 0 : args.reduce((d, a) => Math.max(d, this.depth.get(a) ?? 0), 0));
+    if (depth > AST_DEPTH) throw tooDeep();
+    this.depth.set(n, depth);
+    return n;
+  }
   number(t, sign) {
     // A numeric literal, with an optional unit; unary minus folds into it. Without a unit, the
     // lexeme decides: a decimal point gives a dimensionless quantity, none an integer.
@@ -145,17 +159,19 @@ class Parser {
     }
     return 0;
   }
-  expr(min = 1) {
+  // An expression whose operators bind at least as tightly as `min`. It yields the `min` of each
+  // expression inside it and is sent its node, so nesting takes no call stack (`parse` drives it).
+  *expr(min) {
     let n; const t = this.pop(); let paren = false;
     // Unary minus whose next token is a numeral folds into it, whitespace or not.
     if (t === '-' && /^[0-9]/.test(this.peek() || '')) n = this.number(this.pop(), -1);
-    else if (t === '-' || t === '!') n = ast(t === '-' ? 'neg' : '!', this.expr(8));
-    else if (t === '(') { n = this.expr(); this.expect(')'); paren = true; }
-    else if (t === '[') n = ast('list', ...this.items(']'));
+    else if (t === '-' || t === '!') n = this.node(t === '-' ? 'neg' : '!', [yield 8]);
+    else if (t === '(') { n = yield 1; this.expect(')'); paren = true; }
+    else if (t === '[') n = this.node('list', yield* this.items(']'));
     else if (t.startsWith('"')) n = ast('lit', nfc(JSON.parse(t)));
     else if (BOOL_LITERALS.has(t)) n = ast('lit', t === 'true');
     else if (/^[0-9]/.test(t)) n = this.number(t, 1);
-    else if (this.peek() === '(') { this.pop(); n = ast(builtin(t), ...this.items(')')); }
+    else if (this.peek() === '(') { this.pop(); n = this.node(builtin(t), yield* this.items(')')); }
     else n = ast('ref', identifier(t, 'a name'));
     // A field after a name extends the ref path; after any other expression, a parenthesised one
     // included, it is get(value, "field").
@@ -165,7 +181,7 @@ class Parser {
         if (!memberIds(this.enumOf(n)).includes(f)) throw new Error('enum member ' + f);
         n = ast('lit', { enum: n.args[0], member: f });
       } else if (!paren && n.op === 'ref') n = ast('ref', ...n.args, f);
-      else n = ast('get', n, f);
+      else n = this.node('get', [n, f]);
       paren = false;
     }
     if (this.enumOf(n) && this.peek() !== '=>') throw new Error('a bare enum name is not a value: ' + n.args[0]);
@@ -176,13 +192,21 @@ class Parser {
       if (op === '=>' && !isName(n)) throw new Error('a lambda variable must be a name');
       if (op === '=>' && paren) throw new Error('a lambda variable is one name, not a parenthesised one');
       if (op === '=>') this.bound.push(n.args[0]);
-      const rhs = this.expr(op === '=>' ? p : p + 1);
+      const rhs = yield (op === '=>' ? p : p + 1);
       if (op === '=>') this.bound.pop();
-      n = op === '=>' ? ast('lambda', n.args[0], rhs) : ast(op, n, rhs);
+      n = op === '=>' ? this.node('lambda', [n.args[0], rhs]) : this.node(op, [n, rhs]);
     }
     return n;
   }
-  parse() { const n = this.expr(); if (this.i !== this.t.length) throw new Error('trailing ' + this.t.slice(this.i)); checkTree(n); return n; }
+  parse() {
+    const open = [this.expr(1)]; let n;
+    while (open.length) {
+      const { value, done } = open.at(-1).next(n);
+      if (done) { open.pop(); n = value; } else { open.push(this.expr(value)); n = undefined; }
+    }
+    if (this.i !== this.t.length) throw new Error('trailing ' + this.t.slice(this.i));
+    checkTree(n); return n;
+  }
 }
 // One expression text, with its leading `=`, to its AST, given the document's enums. Names are
 // not resolved here; the load checks reject a name that is not declared or bound.
@@ -258,29 +282,34 @@ export const propExpr = (p) => (isMap(p) ? p.expr : p);
 export const isWritten = (p, ev) => !isMap(p) || !Object.hasOwn(p, 'when') || ev(p.when);
 export const isExpressionText = (x) => typeof x === 'string' && x.startsWith('=');
 
-// Shape rules for canonical AST nodes that the tools rely on: a ref names an input, derived
-// value or context by strings only; a lit holds one value and, for quantities, a dimension.
-// A quantity lit holds a finite double (rule 1); a numeric lit without a dimension is a safe
-// integer (rule 3).
+// The arguments of a node that are nodes: none of a lit or a ref, the body of a lambda, the value of a get.
+const childNodes = (n) => (n.op === 'lit' || n.op === 'ref' ? [] : n.op === 'lambda' ? n.args.slice(1) : n.op === 'get' ? n.args.slice(0, 1) : n.args);
+const isEnumLiteral = (v) => isTypedLiteral(v) && isIdentifier(v.enum) && isId(v.member);
+// Shape rules for canonical AST nodes (grammar-and-lowering.md, Canonical AST): a ref names an input,
+// derived value or context by strings only; a lit holds one value and, for quantities, a dimension: a
+// finite double (rule 1) with non-zero integer exponents of base units, or else a safe integer
+// (rule 3), a boolean, a string or an enum member. Every other argument is a node itself.
 export function checkAst(n) {
   known(n.op);
-  if (n.op === 'ref' && !(n.args.length > 0 && n.args.every((a) => typeof a === 'string'))) throw new Error('malformed ref ' + JSON.stringify(n));
-  // A lit never holds null, and a dimension omits zero exponents (rule 1).
-  if (n.op === 'lit' && !(n.args.length === 1 ? n.args[0] !== null && (typeof n.args[0] !== 'number' || Number.isSafeInteger(n.args[0]))
-    : n.args.length === 2 && Number.isFinite(n.args[0]) && isPlainObject(n.args[1])
-      && Object.values(n.args[1]).every((e) => Number.isInteger(e) && e !== 0))) throw new Error('malformed lit ' + JSON.stringify(n));
-  // A lambda is a variable name and a body: a node, a typed literal, a list, a number or a boolean.
-  const body = n.args[1];
-  if (n.op === 'lambda' && !(n.args.length === 2 && typeof n.args[0] === 'string'
-    && (isAstNode(body) || isTypedLiteral(body) || Array.isArray(body) || typeof body === 'number' || typeof body === 'boolean'))) throw new Error('malformed lambda ' + JSON.stringify(n));
+  const malformed = () => new Error(`malformed ${n.op} ${JSON.stringify(n)}`);
+  if (n.op === 'ref' && !(n.args.length > 0 && n.args.every((a) => typeof a === 'string'))) throw malformed();
+  if (n.op === 'lit') {
+    const [v, dim] = n.args;
+    if (n.args.length === 1 ? !(Number.isSafeInteger(v) || ['boolean', 'string'].includes(typeof v) || isEnumLiteral(v))
+      : !(n.args.length === 2 && Number.isFinite(v) && isPlainObject(dim)
+        && Object.entries(dim).every(([k, e]) => BASE_UNITS.has(k) && Number.isInteger(e) && e !== 0))) throw malformed();
+    if (dim && Object.values(dim).some((e) => Math.abs(e) > MAX_EXPONENT)) throw coded('limitExponent', `a unit exponent past ${MAX_EXPONENT}`);
+  }
+  if ((n.op === 'lambda' || n.op === 'get') && n.args.length !== 2) throw malformed();
+  if (!childNodes(n).every(isAstNode)) throw malformed();
   // An AST names what text could name: ref segments, a get field and a lambda variable are identifiers.
   if (n.op === 'ref') n.args.forEach((a) => identifier(a, 'a name'));
-  if (n.op === 'get' && typeof n.args[1] === 'string') identifier(n.args[1], 'a field');
+  if (n.op === 'get') identifier(n.args[1], 'a field');
   if (n.op === 'lambda') identifier(n.args[0], 'a lambda variable');
   checkCall(n);
 }
-// The same checks on every node of a parsed tree; lit arguments and name strings are not nodes.
-const checkTree = (n) => { checkAst(n); if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') checkTree(a); };
+// The same checks on every node of a parsed tree.
+const checkTree = (n) => { checkAst(n); childNodes(n).forEach(checkTree); };
 // The path of member or item k of x, in the form the other load errors use.
 const under = (x, where, k) => (Array.isArray(x) ? `${where}[${k}]` : `${where}.${k}`);
 // A literal-only value holds no AST node at any depth. A string there is a string, even one
@@ -327,7 +356,7 @@ const MAX_NAME = 256;
 function boundNames(doc) {
   const fits = (name, where) => {
     const n = [...name.normalize('NFC')].length;
-    if (n > MAX_NAME) throw Object.assign(new Error(`a name of ${n} characters, past limitName (${MAX_NAME}): ${where.slice(0, 80)}`), { code: 'limitName' });
+    if (n > MAX_NAME) throw coded('limitName', `a name of ${n} characters, past limitName (${MAX_NAME}): ${where.slice(0, 80)}`);
   };
   // The members of `v` whose strings are ids: `section` is the root member `v` is in, `depth` its
   // depth below the root, `k` its own name, and `map` whether the object around it is a map of ops
@@ -361,8 +390,6 @@ function boundNames(doc) {
   }
   if (notNfc !== undefined) throw new Error(`key ${JSON.stringify(notNfc)} is not NFC`);
 }
-// AST depth: the nodes on the longest root-to-leaf path, a lit's arguments adding none; visitAst checks it.
-const AST_DEPTH = 256;
 // Throws on a cycle in a graph of name -> names it reads. Walked with an explicit stack, like
 // jsonDepth, so a long valid chain cannot overflow the call stack.
 function acyclic(graph, what) {
@@ -717,7 +744,7 @@ function loadChecks(d, checkNames) {
   // A lambda is allowed only as a direct argument of `map`; one as a lambda's body is pending and loads.
   const declared = new Set([...shared].filter((n) => !Object.hasOwn(enums, n))).add('handedness');
   const visitAst = (n, fieldless, scope, parent, depth = 1) => {
-    if (depth > AST_DEPTH) throw new Error(`an expression deeper than ${AST_DEPTH} nodes`);
+    if (depth > AST_DEPTH) throw tooDeep();
     if (checkNames && n.op === 'ref' && !scope.has(n.args[0])) throw new Error(`name ${n.args[0]} is not declared or bound here`);
     if (n.op === 'ref' && n.args.length > 1 && fieldless.has(n.args[0])) throw new Error(`${n.args[0]} has no field ${n.args[1]}; only a context has fields`);
     if (n.op === 'lambda' && parent !== 'map' && parent !== 'lambda') throw new Error('a lambda is allowed only as an argument of map');
@@ -745,6 +772,9 @@ function loadChecks(d, checkNames) {
     if (Array.isArray(x)) return x.forEach((v) => walk(v, fieldless, scope, keyless));
     if (!isPlainObject(x)) return;
     if (typeof x.op === 'string' && Object.hasOwn(OPS, x.op)) {
+      // The members of these two maps are ids (wire-schemas.md, Unknown members).
+      const [idMap, names] = x.op === 'use' ? ['values', x.values] : x.op === 'switch' ? ['cases', x.cases] : [];
+      for (const k of Object.keys(names ?? {})) if (!isId(k)) throw new Error(`${JSON.stringify(k)} in the ${idMap} of ${x.op} ${x.id ?? ''} is outside the id grammar`);
       if ((x.op === 'use' || x.op === 'element') && typeof x.id !== 'string') throw new Error(`a ${x.op} op needs an id`);
       if (x.op === 'use' && Object.hasOwn(x, 'ref') === Object.hasOwn(x, 'slot')) throw new Error(`use ${x.id} takes exactly one of ref and slot`);
       if (keyless && (x.op === 'use' || x.op === 'element')) throw new Error('a repeat whose body holds a use or element needs a key');
@@ -803,13 +833,12 @@ function loadChecks(d, checkNames) {
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
 // self-test, whose fixtures name undeclared inputs freely, turns it off.
 export function lower(doc, { checkNames = true } = {}) {
-  if (jsonDepth(doc) > DOCUMENT_DEPTH) throw new Error(`document nesting deeper than ${DOCUMENT_DEPTH}`);
+  if (jsonDepth(doc) > DOCUMENT_DEPTH) throw coded('limitJsonDepth', `document nesting deeper than ${DOCUMENT_DEPTH}`);
   boundNames(doc);
   const enums = doc.enums || {};
   let count = 0;
   // A typed enum literal names a member the document declares, as the expression text `Name.member` must.
   const checkEnumLit = (v, where) => {
-    if (isPlainObject(v) && 'enum' in v && !isTypedLiteral(v)) throw new Error(`malformed enum literal: ${where}`);
     if (isTypedLiteral(v) && 'enum' in v && !(Object.hasOwn(enums, v.enum) && Array.isArray(enums[v.enum]) && enums[v.enum].some((m) => (typeof m === 'string' ? m : m?.id) === v.member))) throw new Error(`enum member ${v.member} is not declared by enum ${v.enum}: ${where}`);
   };
   // A JSON number is an integer literal when it is a safe integer, otherwise a dimensionless quantity.
@@ -820,17 +849,16 @@ export function lower(doc, { checkNames = true } = {}) {
     if (typeof v === 'number') return Number.isSafeInteger(v) ? ast('lit', norm(v)) : ast('lit', norm(v), {});
     return ast('lit', typeof v === 'string' ? nfc(v) : v);
   };
-  // An expression position. Canonical input keeps its AST nodes, except a quantity literal still
-  // in {q, u} form, which is lowered. A bare string argument of an AST node is a name, never a literal.
+  // A node as written, its strings in NFC and its enum members declared. No argument is lowered: one
+  // that is a node must be written as one.
+  const node = (x, where) => {
+    checkAst(x);
+    if (x.op === 'lit' && x.args.length === 1) checkEnumLit(x.args[0], where);
+    return childNodes(x).length ? { op: x.op, args: x.args.map((a) => (isAstNode(a) ? node(a, where) : a)) } : nfcDeep(x);
+  };
   const expr = (x, where) => {
     if (x === null) throw new Error(`null in an expression position: ${where}`);
-    if (isAstNode(x)) {
-      checkAst(x);
-      const quantityLit = x.op === 'lit' && x.args.length === 1 && isTypedLiteral(x.args[0]) && 'q' in x.args[0];
-      if (quantityLit && doc.form === 'canonical') throw new Error(`a canonical lit holds {q, u}: ${where}`);
-      if (x.op === 'lit') { if (x.args.length === 1) checkEnumLit(x.args[0], where); return quantityLit ? litQuantity(x.args[0]) : nfcDeep(x); }
-      return { op: x.op, args: x.args.map((a) => (typeof a === 'string' ? a : expr(a, where))) };
-    }
+    if (isAstNode(x)) return node(x, where);
     if (isMap(x)) throw new Error(`an object in an expression position: ${where}`);
     // A canonical document holds only AST nodes in expression positions.
     if (doc.form === 'canonical') throw new Error(`expression text or a literal in an expression position of a canonical document: ${where}`);
@@ -933,6 +961,6 @@ export function lower(doc, { checkNames = true } = {}) {
   const warnings = loadChecks(out, checkNames);
   out.form = 'canonical';
   // limitJsonDepth counts a source document in canonical form (spec/limits.md).
-  if (jsonDepth(out) > DOCUMENT_DEPTH) throw new Error(`document nesting deeper than ${DOCUMENT_DEPTH}`);
+  if (jsonDepth(out) > DOCUMENT_DEPTH) throw coded('limitJsonDepth', `document nesting deeper than ${DOCUMENT_DEPTH}`);
   return { doc: out, count, warnings };
 }

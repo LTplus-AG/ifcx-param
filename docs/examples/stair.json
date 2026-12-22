@@ -10,7 +10,8 @@
 
   "inputs": {
     "width": { "type": "length", "default": {"q": "1200", "u": "mm"}, "label": {"en": "Flight width"} },
-    "maxRiser": { "type": "length", "default": {"q": "175", "u": "mm"}, "label": {"en": "Maximum riser height"} },
+    "maxRiser": { "type": "length", "default": {"q": "175", "u": "mm"},
+                  "range": [{"q": "100", "u": "mm"}, {"q": "250", "u": "mm"}], "label": {"en": "Maximum riser height"} },
     "going": { "type": "length", "default": {"q": "280", "u": "mm"}, "label": {"en": "Going"} },
     "nosing": { "type": "length", "default": {"q": "20", "u": "mm"}, "label": {"en": "Nosing"} },
     "treadThickness": { "type": "length", "default": {"q": "40", "u": "mm"}, "label": {"en": "Tread thickness"} },
@@ -95,6 +96,9 @@
 
   "flex": [
     { "values": {}, "context": { "base": { "elevation": {"q": "0", "u": "m"} }, "top": { "elevation": {"q": "2.95", "u": "m"} } },
-      "expect": { "derived": { "risers": 17, "treads": 16 }, "checks": { "riseValid": "pass", "stepRule": "pass" } } }
+      "expect": { "derived": { "risers": 17, "treads": 16 }, "checks": { "riseValid": "pass", "stepRule": "pass" } } },
+    { "values": { "maxRiser": {"q": "0", "u": "mm"} },
+      "context": { "base": { "elevation": {"q": "0", "u": "m"} }, "top": { "elevation": {"q": "2.95", "u": "m"} } },
+      "expect": { "error": "range", "geometry": "none" } }
   ]
 }

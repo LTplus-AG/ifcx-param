@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { load } from './schemas.mjs';
 import { WEIGHTS, placed as entriesOf } from './weights.mjs';
-import { isAstNode, lower, evaluator } from '../../docs/examples/tools/lib.mjs';
+import { isAstNode, lower, evaluator, typeOf } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The table of limits.md: code to its Checked cell and the numbers of its Number cell ----
 
@@ -178,7 +178,7 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
   const placing = (shared) => [`placed${shared ? '-shared' : ''}`, { ...useOf(placed), id: 'x', ...(shared && { shared }) }, w('use') + 2 + w('repeat') + 1];
   const one = [
     ['switch', { op: 'switch', id: 'x', on: '= side', cases: { left: [], right: [] } }, w('switch') + 1, { enums: { Side: ['left', 'right'] }, inputs: both }],
-    ['use', { ...useOf(leaf), id: 'x' }, w('use')],
+    ['use', { ...useOf(leaf), id: 'x' }, w('use') + 1],
     placing(false), placing(true),
     // Its three members are lists of two numbers.
     ['block', { ...block, id: 'x' }, w('block') + 9],
@@ -186,12 +186,23 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['mesh', { op: 'mesh', id: 'x', digest: `= if(true, "${ZERO}", "${ZERO}")` }, w('mesh') + 1 + 1 + 2 * 2],
     ...Object.keys(PROFILES).map((p) => [`extrude-${p}`, ...solid('extrude', p)]),
     ['revolve-rectangle', ...solid('revolve', 'rectangle')],
-    // Three blocks beside a boolean of them, which counts its own weight and not its operands again.
+    // Three blocks beside a boolean of them, which counts its own weight and one for each name, and not its operands again.
     ...['union', 'difference'].map((op) => [op, { op: 'group', id: 'x', ops: [{ op, id: 'y', of: ['p', 'q', 't'] }, ...['p', 'q', 't'].map((id) => ({ ...block, id }))] },
-      w('group', op) + 3 * (w('block') + 9)]),
+      w('group', op) + 3 + 3 * (w('block') + 9)]),
+    // What holds no op and no expression counts 1: each iteration, the port, and the entry added below.
+    ['repeat-empty', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, body: [] }, w('repeat') + 1 + 3],
+    ['port', { op: 'group', id: 'x', ops: [] }, w('group') + 1, { interface: { ports: { p: { frame: {}, domain: 'CABLE', flow: 'SINK' } } } }],
   ];
+  // The document past the limit names one more operand than the one at it, and nothing else differs.
+  const named = (n) => {
+    const of = ['p', 'q', 't'].slice(0, n === limitOf('limitCost') ? 2 : 3);
+    return costing('cost-of', n, [{ op: 'union', id: 'y', of }, ...['p', 'q', 't'].map((id) => ({ ...block, id }))], w('union') + of.length + 3 * (w('block') + 9));
+  };
+  const entry = (n) => { const d = costing(`cost-entry-${n}`, n, [], 1); return { ...d, representations: [...d.representations, { identifier: 'Body', targetView: 'empty', ops: [] }] }; };
   pair('limitCost', (n) => [
     ['cost', { document: costing(`cost-${n}`, n, [], 0) }],
+    ['cost-of', { document: named(n) }],
+    ['cost-entry', { document: entry(n) }],
     ...one.map(([name, op, cost, members]) => [`cost-${name}`, { document: costing(`cost-${name}-${n}`, n, [op], cost, members),
       ...(op.op === 'use' && { bundle: { [key(leaf)]: leaf, ...(name !== 'use' && { [key(placed)]: placed }) } }) }]),
   ]);
@@ -383,7 +394,8 @@ const recount = {
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
   // Every op's weight and the nodes of its lowered expressions, a repeat's body `max` times. It
   // holds for these shapes: a key only where `max` is 0, one case or none that costs. A use adds what
-  // it places: the inputs and the cost of its definition.
+  // it places: the inputs and the cost of its definition. A name in an `of` counts 1, and so do an
+  // iteration, an entry and a port that hold nothing to count.
   limitCost: function cost(c) {
     const { doc: d } = lower(c.document);
     const placed = (d) => entriesOf(lower(d).doc) + cost({ ...c, document: d });
@@ -391,9 +403,10 @@ const recount = {
       if (x === null || typeof x !== 'object') return 0;
       if (isAstNode(x)) return x.op === 'lit' ? 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0) : 1 + costed(x.args);
       const { body: inner, key: _, ...own } = x;
-      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * costed(inner) : 0);
+      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * Math.max(1, costed(inner)) : 0);
     };
-    return costed(d.derived) + costed(d.representations);
+    const each = (list) => Object.values(list ?? {}).reduce((s, x) => s + Math.max(1, costed(x)), 0);
+    return costed(d.derived) + each(d.representations) + each(d.interface?.ports);
   },
   // Booleans(d) by recursion over the ops these cases use, whose ids are unique in their document.
   limitBooleanDepth: (c) => {
@@ -449,12 +462,9 @@ const recount = {
     s + Object.keys(c.scope.tables[t].rows).length * (c.scope.tables[t].keys.length + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
 };
 // The codes the example tools enforce, and how their errors read.
-const ENFORCED = {
-  limitJsonDepth: (e) => /document nesting deeper than/.test(e.message), limitAstDepth: (e) => /an expression deeper than/.test(e.message),
-  limitPow: (e) => /pow takes an integer literal exponent/.test(e.message), limitString: (e) => e.code === 'limitString',
-  limitDigits: (e) => e.code === 'limitDigits', limitName: (e) => e.code === 'limitName',
-  limitTable: (e) => e.code === 'limitTable',
-};
+const byCode = Object.fromEntries(['limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent']
+  .map((code) => [code, (e) => e.code === code]));
+const ENFORCED = { ...byCode, limitPow: (e) => /pow takes an integer literal exponent/.test(e.message) };
 const { validate } = load();
 const ids = new Set();
 for (const c of cases) {
@@ -473,6 +483,7 @@ for (const c of cases) {
     if (c.document) docs.forEach((d) => lower(d));
     else {
       const l = lower({ inputs: c.scope?.inputs || {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
+      typeOf(l.checks.vector.expr, l);
       evaluator({ ...l, checks: {} }, c.scope?.values || {}).ev(l.checks.vector.expr);
     }
   } catch (e) { got = e; }

@@ -338,6 +338,11 @@ fn a_cell_holds_a_slot_value() {
         let found = errors(&with(cell), &[]);
         assert_eq!(found, ["load #/tables/t/rows/A/s"], "{cell}");
     }
+    // Its `values` hold scalar literals only, as a slot default's do, so no pin nests in a cell.
+    let nested = slot_value("door", &format!(r#"{{"s": {}}}"#, slot_value("door", "")));
+    let found = errors(&with(&nested), &[]);
+    let at = "load #/tables/t/rows/A/s/values/s";
+    assert!(found.len() == 1 && found[0].starts_with(at), "{found:?}");
 }
 
 // Step 4: the slot values in effect, their candidates, and what they count.

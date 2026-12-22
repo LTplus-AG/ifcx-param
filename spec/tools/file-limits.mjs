@@ -660,17 +660,19 @@ function nodes(x) {
   return 1 + nodes(x.args);
 }
 // Cost(o) and Cost(d) of the static recurrence; `slots` maps a slot input to its candidate, and a
-// slot without one counts as at load.
+// slot without one counts as at load. An iteration, an entry and a port count at least 1.
 function costOf(op, slots) {
   const { ops, body, profile, key, of, ...own } = op;
   const [leaf, swept] = [() => 0, () => costOf(profile, slots)];
-  const inner = { block: leaf, polygon: leaf, circle: leaf, rectangleHollow: leaf, difference: leaf, union: leaf, extrude: swept, revolve: swept,
-    group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * (nodes(key ?? null) + [].concat(body).reduce((s, o) => s + costOf(o, slots), 0)),
+  const inner = { block: leaf, polygon: leaf, circle: leaf, rectangleHollow: leaf, difference: () => of.length, union: () => of.length, extrude: swept, revolve: swept,
+    group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * Math.max(1, nodes(key ?? null) + [].concat(body).reduce((s, o) => s + costOf(o, slots), 0)),
     use: () => { const d = reached(op, slots); return d ? entriesOf(d) + valuesOf(slots[op.slot]?.values) + costOfDefinition(d, {}) : 0; } }[op.op] ?? unknown(op.op);
   return WEIGHTS.get(op.op) + nodes(own) + inner();
 }
-function costOfDefinition({ representations, interface: { envelopes = {}, ...face } = {}, ...rest }, slots) {
-  return nodes(rest) + nodes(face) + Object.values(envelopes).reduce((s, o) => s + costOf(o, slots), 0) + representations[0].ops.reduce((s, o) => s + costOf(o, slots), 0);
+function costOfDefinition({ representations, interface: { envelopes = {}, ports = {}, ...face } = {}, ...rest }, slots) {
+  const sum = (list, cost) => Object.values(list).reduce((s, x) => s + cost(x), 0); const each = (o) => costOf(o, slots);
+  return nodes(rest) + nodes(face) + sum(ports, (p) => Math.max(1, nodes(p))) + sum(envelopes, each)
+    + sum(representations, ({ ops, ...entry }) => Math.max(1, nodes(entry) + sum(ops, each)));
 }
 // The definition a use reaches, if any.
 function reached(op, slots) { return docs[op.ref?.definition ?? slots[op.slot]?.definition]; }

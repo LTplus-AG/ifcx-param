@@ -10,8 +10,8 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
-  lower, isWritten, propExpr, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
+  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
+  lower, consumedIds, isWritten, propExpr, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -96,7 +96,7 @@ export function verify(file) {
     try { doc = JSON.parse(s); } catch (e) { ok(false, `embedded document ${n.path} parses: ${e.message}`); continue; }
     const d = sha(s);
     ok(n.path === uuidv5(ID_NS, 'definition/' + d), `embedded document path ${n.path}`);
-    ok(jcs(doc) === s, `embedded document ${n.path} is in canonical (RFC 8785) form`);
+    attempt(`canonical form of embedded document ${n.path}`, () => ok(jcs(doc) === s, `embedded document ${n.path} is in canonical (RFC 8785) form`));
     if (!ok(doc && ['definition', 'package'].includes(doc.kind) && doc.id && doc.version && doc.form === 'canonical', `identity fields of ${doc?.id ?? n.path}`)) continue;
     // Load rules the lowering applies (id, version and URI grammar, closed members, the IFC attribute
     // allowlist); a canonical document is a fixed point of the lowering.
@@ -147,9 +147,6 @@ export function verify(file) {
     const m = n.attributes?.['ifcxparam::baked'];
     if (!m) continue;
     const { 'ifcxparam::baked': _, ...attributes } = n.attributes;
-    const d = digestOf(outputPreimage(attributes, n.inherits));
-    ok(m.outputDigest === d, `baked marker digest ${n.path}`);
-    ok(n.path === uuidv5(ID_NS, 'baked/' + d), `baked path ${n.path}`);
     // A valid mesh: finite 3D points, triangle indices that are integers within the points.
     const mesh = attributes['usd::usdgeom::mesh']; const P = mesh?.points; const F = mesh?.faceVertexIndices;
     ok(Array.isArray(P) && P.length > 0 && Array.isArray(F) && F.length > 0, `non-empty mesh ${n.path}`);
@@ -161,6 +158,11 @@ export function verify(file) {
     for (const [edge, p] of Object.entries(n.inherits || {})) {
       ok(!Object.keys(nodes.get(p)?.attributes || {}).some((k) => k.startsWith('usd::')), `${edge} inherited by baked node ${n.path} carries no usd attributes`);
     }
+    // Hashed after the mesh is checked: a value with no canonical form, such as 1e999, has no digest.
+    let d;
+    attempt(`digest of baked node ${n.path}`, () => { d = digestOf(outputPreimage(attributes, n.inherits)); });
+    ok(m.outputDigest === d, `baked marker digest ${n.path}`);
+    ok(n.path === uuidv5(ID_NS, 'baked/' + d), `baked path ${n.path}`);
     baked.set(n.path, d);
   }
 
@@ -313,6 +315,13 @@ export function verify(file) {
     const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
     expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
+    // A child is baked, generated or the writer's own (an occurrence of its own). One that takes the
+    // name of a representation and is no baked node is neither.
+    for (const [name, p] of Object.entries(n.children || {})) {
+      if (baked.has(p) || generated.some(([parent, g]) => parent === n && g === name)) continue;
+      const named = ['Body', 'BodyBase', 'Clearance', 'Void', ...doc.representations.map((r) => r.identifier)].includes(name.split(/[.@]/)[0]);
+      if (ok(!named && !/[:~]/.test(name), `child ${name} of ${n.path} has the name of a derived child and is none`)) lines.push(`note: child ${name} of ${n.path} is not a derived one`);
+    }
     // Children named after the effective bake profile's identifiers only (Void is v1.1).
     ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);
     // Re-evaluate the scalar outputs with the context the record states, after the range and step
@@ -326,6 +335,16 @@ export function verify(file) {
       checkProps(doc, A, ev, n.path);
       // The node's own key, not the composed one: a type node's `type` member never stands for the occurrence.
       ok(same(n.attributes['ifcxparam::ifc'], evalIfc(doc, 'occurrence', ev)), `ifc attributes ${n.path} are the evaluated ifc.occurrence`);
+      // Each entry of the profile that draws a solid has a baked child: one of its own solid ops, or of
+      // a group's, is drawn. What a repeat, a switch, a boolean or a use draws is not followed here.
+      const consumed = consumedIds(doc.representations);
+      const draws = (op) => op.emit !== false && !consumed.has(op.id) && (op.when === undefined || ev(op.when))
+        && (['block', 'extrude', 'revolve', 'mesh'].includes(op.op) || (op.op === 'group' && op.ops.some(draws)));
+      for (const r of doc.representations) {
+        if (!eff.representations.includes(r.identifier) || (r.when !== undefined && !ev(r.when)) || !r.ops.some(draws)) continue;
+        const key = r.targetView === undefined ? r.identifier : `${r.identifier}@${r.targetView}`;
+        ok(Object.keys(rec.outputDigest || {}).some((c) => c === key || c.startsWith(`${key}.`)), `representation ${key} of ${n.path} is baked`);
+      }
       // Generated children: exactly the names the definition's use and element ops produce, each
       // pinning the use's ref or the slot value.
       const usePin = (op) => { const sv = op.slot && (A[`ifcxparam::slot::${key}::${op.slot}`] ?? doc.inputs[op.slot]?.default);
@@ -360,9 +379,10 @@ export function verify(file) {
       // Presence is checked above; a stored null is never the empty map.
       if (Object.hasOwn(rec, 'ports')) ok(same(rec.ports, evalPorts(doc, ev)), `ports ${n.path}`);
       if (eff.representations.includes('Clearance')) {
-        for (const [id, e] of Object.entries(doc.interface?.envelopes || {})) {
-          const stored = nodes.get(n.children?.[`Clearance.${id}`])?.attributes?.['usd::usdgeom::mesh'];
-          ok(same(stored, envelopeMesh(e, ev)), `envelope Clearance.${id} ${n.path}`);
+        const want = envelopeMeshes(doc, ev);
+        const stored = Object.keys(n.children || {}).filter((k) => k.startsWith('Clearance.')).map((k) => k.slice(10));
+        for (const id of new Set([...Object.keys(want), ...stored])) {
+          ok(same(nodes.get(n.children?.[`Clearance.${id}`])?.attributes?.['usd::usdgeom::mesh'], own(want, id)), `envelope Clearance.${id} ${n.path}`);
         }
       }
     });
@@ -386,6 +406,7 @@ export function verify(file) {
     const A = nodes.get(p)?.attributes || {};
     const doc = pinned(A);
     if (!ok(doc?.kind === 'definition', `type node ${p} pins an embedded definition`)) return;
+    ok(`${doc.id}@${doc.version}` === A['ifcxparam::ref'].definition, `pinned id and version match the document of type node ${p}`);
     const key = definitionKey(doc.id);
     if (A['ifcxparam::row'] !== undefined) ok(A['bsi::ifc::prop::TypeName'] === A['ifcxparam::row'], `TypeName is the row id ${p}`);
     for (const k of Object.keys(A).filter(isInputKey)) ok(inputKey(k, doc, false).named, `${k} names a declared input of ${doc.id} on ${p}`);

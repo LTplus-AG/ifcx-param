@@ -102,7 +102,7 @@ test('param_examples lists every example and gives one as stored', () => {
 
 test('param_check passes the examples in scope and says unsupported for the rest', () => {
   const r = ok(t.param_check({ doc: basin }));
-  assert.deepEqual(r, { ok: true, diagnostics: [], summary: { inputs: 7, derived: 2, ops: 2, cases: 3 } });
+  assert.deepEqual(r, { ok: true, diagnostics: [], summary: { inputs: 7, derived: 2, ops: 2, cases: 4 } });
   assert.deepEqual(t.param_check({ doc: JSON.parse(basin) }), r);
   let unsupported = 0;
   for (const name of names) {
@@ -661,7 +661,7 @@ test('param_cases shows how a case differs', () => {
   doc.flex[0].expect.derived.wasteY = { q: '-0.21', u: 'm' };
   const r = t.param_cases({ doc });
   assert.equal(r.ok, false);
-  assert.deepEqual(r.cases.map((c) => c.pass), [false, true, true]);
+  assert.deepEqual(r.cases.map((c) => c.pass), [false, true, true, true]);
   assert.deepEqual(r.cases[0].mismatches, ['/derived/wasteY']);
   assert.equal(r.cases[0].actual.derived.wasteY, -0.2);
   assert.deepEqual(r.cases[0].expected.derived.wasteY, { q: '-0.21', u: 'm' });

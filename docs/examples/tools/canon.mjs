@@ -5,15 +5,17 @@
 // Canonical JSON (RFC 8785), SHA-256, UUIDv5 and the identity helpers built on them.
 import { createHash } from 'node:crypto';
 
-// ECMAScript number and string serialisation, members sorted by UTF-16 code units.
+const text = (s) => { if (!s.isWellFormed()) throw new Error('lone surrogate in preimage'); return JSON.stringify(s); };
+// ECMAScript number and string serialisation, members sorted by UTF-16 code units. A number that is not
+// finite and a string or member name with a lone surrogate have no canonical form and throw.
 export function jcs(x) {
   if (x === null || typeof x !== 'object') {
     if (typeof x === 'number' && !Number.isFinite(x)) throw new Error('non-finite number in preimage');
-    return JSON.stringify(x);
+    return typeof x === 'string' ? text(x) : JSON.stringify(x);
   }
   if (Array.isArray(x)) return '[' + x.map(jcs).join(',') + ']';
   return '{' + Object.keys(x).filter((k) => x[k] !== undefined).sort()
-    .map((k) => JSON.stringify(k) + ':' + jcs(x[k])).join(',') + '}';
+    .map((k) => text(k) + ':' + jcs(x[k])).join(',') + '}';
 }
 export const sha = (s) => 'sha256-' + createHash('sha256').update(Buffer.from(s, 'utf8')).digest('hex');
 export const digestOf = (x) => sha(jcs(x));

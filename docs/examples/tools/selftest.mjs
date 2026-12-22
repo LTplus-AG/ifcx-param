@@ -10,7 +10,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, portsPreimage, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
+import { fileURLToPath } from 'node:url';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
 import { ifcErrors } from './types.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
@@ -79,7 +80,7 @@ function repin(f, node, next) {
 // Rewrite one embedded document in place and repin it.
 const editDoc = (f, id, fn) => { const n = docNode(f, id); const d = getDoc(n); fn(d); repin(f, n, d); };
 // Edit the wall-basin definition, repin it and restamp both hashes.
-const narrowExpr = { op: '<', args: [{ op: 'ref', args: ['width'] }, { op: 'lit', args: [0.6, { length: 1 }] }] };
+const narrowExpr = { op: '<', args: [{ op: 'ref', args: ['width'] }, { op: 'lit', args: [0.6, { m: 1 }] }] };
 const editBasin = (f, fn) => { editDoc(f, 'example.org/sanitary/wall-basin', fn); restamp(f, { source: true }); };
 // Give the basin a boolean `wasteSet` input with the given scope, and the catalog an accessory it selects;
 // `given` with the input's default true, the accessory in the catalog fields of B600, whose row offers `article`.
@@ -118,7 +119,22 @@ function dropRowOccurrences(f, row) {
   return f;
 }
 
+// A baked Body with a material.
+const bodyOf = (f) => f.data.find((x) => x.attributes?.[P + 'baked'] && x.inherits?.material);
+const basin1 = (f) => node(f, occurrence(f, 'Basin_1'));
 const cases = [
+  ['a child named as a representation that is no baked node', 'caught', (f) => { basin1(f).children['Body.extra'] = f.data[0].path; }, /child Body\.extra .* is none/],
+  ['a child named as a generated one that no op of the definition makes', 'caught', (f) => { basin1(f).children['tap:one'] = f.data[0].path; }, /child tap:one .* is none/],
+  ['a child of the writer\'s own under an occurrence', 'ignored', (f) => {
+    const path = uuidv5(ID_NS, 'test/towel-rail'); f.data.push({ path, attributes: { 'bsi::ifc::class': { code: 'IfcDiscreteAccessory' } } });
+    basin1(f).children.Towel_rail = path; }],
+  ['an occurrence whose Body is neither baked nor in its record', 'caught', (f) => {
+    const n = basin1(f); delete n.children.Body; delete n.attributes[P + 'derived'].outputDigest.Body; }, /representation Body of .* is baked/],
+  ['a mesh coordinate past the largest finite double, which has no canonical form', 'caught', (f) => { bodyOf(f).attributes['usd::usdgeom::mesh'].points[0][0] = JSON.parse('1e999'); }, /mesh points are finite 3D points/],
+  ['a lone surrogate in an embedded document, which has no canonical form', 'caught', (f) => {
+    const n = docNode(f, 'example.org/sanitary/wall-basin'); n.attributes[P + 'definition'] = n.attributes[P + 'definition'].replace('{', '{"a":"\\ud800",'); }, /canonical form of embedded document .*lone surrogate/],
+  ['the pin of a type node no occurrence uses names another version', 'caught', (f) => {
+    dropRowOccurrences(f, 'B500'); typeRow(f, 'B500').attributes[P + 'ref'].definition = 'example.org/sanitary/wall-basin@9.9.9'; }, /pinned id and version match the document of type node/],
   ['parameter: B600 width 0.60 to 0.61 m on the type node', 'caught', (f) => { typeRow(f, 'B600').attributes[P + 'value::org.example::sanitary.wall-basin::width'] = 0.61; }],
   ['vertex: shared B600 Body moved 1 mm', 'caught', (f) => {
     const n = f.data.find((x) => x.attributes?.[P + 'baked'] && x.inherits?.material); n.attributes['usd::usdgeom::mesh'].points[0][0] += 0.001; }],
@@ -679,9 +695,9 @@ const direct = [
     [{ host: { from: '= x' } }, { host: { from: 'parent', provides: { t: { type: ref('x') } } } }].every((context) => throws(() => lowered({ context })))
     && lowered({ context: { cut: { kind: 'viewCut', required: false } } }).context.cut.kind === 'viewCut'],
   ['a canonical lit holds a safe integer or a finite double with a dimension, never {q, u}', () =>
-    [{ op: 'lit', args: [{ q: '1', u: 'm' }, { m: 1 }] }, lit(0.5), lit(2 ** 60), { op: 'lit', args: [1, 'm'] }]
+    [{ op: 'lit', args: [{ q: '1', u: 'm' }, { m: 1 }] }, lit({ q: '1', u: 'm' }), lit(0.5), lit(2 ** 60), { op: 'lit', args: [1, 'm'] }]
       .every((n) => throws(() => exprOf(n)))
-    && isLit(exprOf(lit(-3))) && isLit(exprOf({ op: 'lit', args: [0.5, {}] }), true) && isLit(exprOf(lit({ q: '1', u: 'm' })), true)],
+    && isLit(exprOf(lit(-3))) && isLit(exprOf({ op: 'lit', args: [0.5, {}] }), true) && isLit(exprOf({ q: '1', u: 'm' }), true)],
   ['only builtins are callable in text; operators and AST-only names in call position are load errors', () =>
     ['= +(1, 2)', '= neg(3)', '= lit(5)', '= lambda(x, y)', '= ref(x)', '= list(1)', '= get(x, "y")', '= ==(1, 1)', '= !(true)(1)']
       .every((t) => throws(() => exprOf(t)))
@@ -763,9 +779,9 @@ const direct = [
     let x = 1; for (let i = 0; i < 20000; i++) x = [x];
     return throws(() => lowered({ representations: [{ identifier: 'Body', ops: [op] }] })) && throws(() => lowered({ flex: x })); }],
   ['units kW, K, bar and l/s convert to SI', () => {
-    const q = (u, v) => evaluator({ inputs: {} }, {}).ev(exprOf(lit({ q: v, u })));
+    const q = (u, v) => evaluator({ inputs: {} }, {}).ev(exprOf({ q: v, u }));
     return q('kW', '1.5') === 1500 && q('K', '20') === 20 && q('bar', '3') === 300000 && q('l/s', '0.25') === 0.00025
-      && jcs(exprOf(lit({ q: '1', u: 'l/s' })).args[1]) === jcs({ m: 3, s: -1 }); }],
+      && jcs(exprOf({ q: '1', u: 'l/s' }).args[1]) === jcs({ m: 3, s: -1 }); }],
   ['a port with when is absent when it is false; code and connectionTypes are expressions; a cable port may omit size', () => {
     const d = lowered({ inputs: { hood: { type: 'length', optional: true } }, interface: { ports: {
       a: { when: '= isSet(hood)', frame: '= f', domain: 'PIPE', flow: 'SINK', size: '= 1 m' },
@@ -878,11 +894,10 @@ const direct = [
       && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= len(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { checks: { c: 'pass' } } }] }) === 'check c: evaluator does not implement len'
       && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= len(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { geometry: 'none' } }] }) === 'check c: evaluator does not implement len'
       && [true, 5, []].every((m) => problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('0') }, expect: { checks: { nonZero: 'fail' }, geometry: 'none', ports: m } }] }) === written); }],
-  ['a fault in one flex case stays in that case; a property that evaluates to undefined is compared', () => {
+  ['a fault in one flex case stays in that case', () => {
     const [bad, good] = runFlex({ inputs: {}, flex: [{ values: null, expect: {} }, { values: {}, expect: {} }] });
     return runFlex({ inputs: {}, checks: { c: null }, flex: [{ values: {}, expect: {} }] })[0].problems.join().startsWith('case: ')
-      && bad.problems.length === 1 && bad.problems[0].startsWith('case: ') && good.problems.length === 0
-      && runFlex({ inputs: {}, properties: { 'x::U': { op: 'lit', args: [undefined] } }, flex: [{ values: {}, expect: { properties: { 'x::U': 1 } } }] })[0].problems.join() === 'property x::U: expected 1, computed undefined'; }],
+      && bad.problems.length === 1 && bad.problems[0].startsWith('case: ') && good.problems.length === 0; }],
   ['a malformed expected literal, a __proto__ key, an unevaluable port and empty expectations are each reported once or not at all', () => {
     const w = { w: { type: 'length', default: len('1') } };
     const port = (size) => ({ frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'PIPE', flow: 'SINK', size });
@@ -926,8 +941,8 @@ const direct = [
     const text = readFileSync(`${EX}/catalog-products.ifcx`, 'utf8').slice(0, 5000);
     const dir = mkdtempSync(join(tmpdir(), 'ifcx-param-')); const file = join(dir, 'truncated.ifcx'); writeFileSync(file, text);
     try {
-      const r = spawnSync(process.execPath, [new URL('./verify.mjs', import.meta.url).pathname, file], { timeout: 5000 });
-      return throws(() => duplicateKey(text)) && throws(() => duplicateKey('{"a": "abc')) && r.status === 1;
+      const r = spawnSync(process.execPath, [fileURLToPath(new URL('./verify.mjs', import.meta.url)), file], { timeout: 5000 });
+      return throws(() => duplicateKey(text)) && throws(() => duplicateKey('{"a": "abc')) && r.status === 1 && /^FAIL cannot read .*truncated\.ifcx: /.test(r.stderr);
     } finally { rmSync(dir, { recursive: true, force: true }); } }],
   ['the step check covers every stepped type: angle, length with a base in another unit, integer', () => {
     const at = (inp, v) => checkValues(lowered({ inputs: { x: inp } }), { x: v });
@@ -980,8 +995,8 @@ const direct = [
   ].every((d) => rejects({ inputs: {}, ...d }, /is not a value type/))
     && lowered({ kind: 'package', for: 'example.org/a', columns: { k: { role: 'lookup', type: { enum: 'DN' } } }, rows: {} }).columns.k.type.enum === 'DN'],
   ['the silencer flex cases, which no IFCX file bakes, pass bit-exact', () => runFlex(source('splitter-silencer.json')).every((r) => !r.problems.length)],
-  ['the window and door flex cases, which read host context, pass bit-exact', () =>
-    ['casement-window.json', 'interior-door.json'].every((f) => runFlex(source(f)).every((r) => !r.problems.length))],
+  ['the window, door and stair flex cases, which read host context, pass bit-exact', () =>
+    ['casement-window.json', 'interior-door.json', 'stair.json'].every((f) => runFlex(source(f)).every((r) => !r.problems.length))],
   ['a language other than the four release strings is a load error; each release string loads', () =>
     ['ifcx-param/1.4', 'ifcx-param/2.0', 'ifcx-param/1', 1].every((language) => throws(() => lowered({ language })))
     && RELEASES.every((r) => lowered({ language: `ifcx-param/${r}` }).language === `ifcx-param/${r}`)],
@@ -1197,12 +1212,11 @@ const direct = [
       && throws(() => lower(at({ key: '= i.x' })))
       // These two load only because the tools do not check undeclared names; revisit when they do.
       && !throws(() => lower(at({ count: '= i.x' }))) && !throws(() => lower(at({}, '= i.x'))); }],
-  ['a lambda is a variable name and a body that is a node, a typed literal, a list, a number or a boolean', () => {
+  ['a lambda is a variable name and a body that is a node', () => {
     const lambda = (args) => () => lowered({ language: 'ifcx-param/1.2', derived: { r: { type: 'length', expr: { op: 'map', args: [{ op: 'list', args: [] }, { op: 'lambda', args }] } } } });
     const malformed = (args) => { try { lambda(args)(); return false; } catch (e) { return e.message.startsWith('malformed lambda'); } };
-    return ['y', null, { a: 1 }].every((body) => malformed(['x', body])) && malformed([5, { op: 'lit', args: [1] }])
-      && [5, true, [], [1, 2], { q: '1', u: 'm' }, { op: 'lit', args: [1] }].every((body) => !throws(lambda(['x', body])))
-      && lambda(['x', [1, 2]])().derived.r.expr.args[1].args[1].op === 'list'; }],
+    return ['y', null, { a: 1 }, 5, true, [], [1, 2], { q: '1', u: 'm' }].every((body) => malformed(['x', body])) && malformed(['x']) && malformed(['x', lit(1), lit(1)])
+      && throws(lambda([5, lit(1)])) && !throws(lambda(['x', lit(1)])); }],
   ['a field path on a lambda variable is pending and loads, whatever input it shadows; outside the lambda it is checked', () => {
     const d = (expr) => ({ language: 'ifcx-param/1.2', inputs: { w: { type: 'length', default: len('1') } }, derived: { r: { type: 'length', expr } } });
     return !throws(() => lower(d('= sum(map(range(3), w => w.x))'))) && !throws(() => lower(d('= sum(map(range(3), v => v.x))')))
@@ -1216,9 +1230,9 @@ const direct = [
     const d = (expr) => ({ inputs: {}, enums: { DN: ['dn25'] }, derived: { a: { type: { enum: 'DN' }, expr } } });
     return rejects(d('= DN.dn99'), /enum member dn99/)
       && rejects(d({ enum: 'DN', member: 'dn99' }), /not declared by enum DN/) && rejects(d({ op: 'lit', args: [{ enum: 'DN', member: 'dn99' }] }), /not declared by enum DN/)
-      && rejects(d({ op: 'lit', args: [{ enum: 'DN', member: 'dn25', extra: true }] }), /malformed enum literal/)
+      && rejects(d({ op: 'lit', args: [{ enum: 'DN', member: 'dn25', extra: true }] }), /malformed lit/)
       && rejects(d({ enum: 'Nope', member: 'dn25' }), /not declared by enum Nope/)
-      && rejects(d({ op: 'list', args: [{ enum: 'DN', member: 'dn99' }] }), /not declared by enum DN/) && rejects(d({ op: 'if', args: [true, { enum: 'DN', member: 'dn99' }, { enum: 'DN', member: 'dn25' }] }), /not declared by enum DN/)
+      && rejects(d([{ enum: 'DN', member: 'dn99' }]), /not declared by enum DN/) && rejects(d({ op: 'if', args: [true, { enum: 'DN', member: 'dn99' }, { enum: 'DN', member: 'dn25' }].map((v) => lit(v)) }), /not declared by enum DN/)
       && rejects({ inputs: {}, enums: { DN: null }, derived: { a: { type: 'length', expr: { enum: 'DN', member: 'a' } } } }, /not declared by enum DN/)
       && !throws(() => lower(d({ enum: 'DN', member: 'dn25' }))) && !throws(() => lower(d({ op: 'lit', args: [{ enum: 'DN', member: 'dn25' }] }))); }],
   ['a uri is an https URI with a host and, when it has one, an all-digit port', () => {
@@ -1351,10 +1365,63 @@ const direct = [
     const doc = (role) => ({ inputs: { k: { type: 'integer', default: 1 } }, derived: { n: { type: 'integer', expr: '= lookup(t, [1], "v", "exact")' } },
       tables: { t: { keys: ['k'], columns: { k: { role, ...(role === 'lookup' ? { type: 'integer' } : {}) }, v: { role: 'lookup', type: 'integer' } }, rows: { r: { k: 1, v: 2 } } } } });
     return rejects(doc('input'), /key column/) && !throws(() => lowered(doc('lookup'))); }],
+  ['every argument of an AST node but a name is a node, and a dimension is of base units, with exponents within limitExponent', () => {
+    const d = (expr) => ({ derived: { n: { type: 'length', expr } } });
+    const code = (expr) => { try { lower(d(expr)); return null; } catch (e) { return e.code; } };
+    return [1, true, 'a', '= 1 m', len('1'), [ref('a')], { enum: 'E', member: 'm' }, null].every((a) => rejects(d({ op: '+', args: [ref('a'), a] }), /malformed \+/))
+      && [{ x: 1 }, { mm: 1 }, { m: 0.5 }, { m: '1' }, [1], null].every((dim) => rejects(d({ op: 'lit', args: [1, dim] }), /malformed lit/))
+      && code({ op: 'lit', args: [1, { m: -(2 ** 31) }] }) === 'limitExponent' && code({ op: 'lit', args: [1, { m: 2 ** 31 - 1 }] }) === null; }],
+  ['an expression nests as deep as limitAstDepth in text and in AST form, and parentheses add no depth', () => {
+    const code = (f) => { try { f(); return null; } catch (e) { return e.code; } };
+    const forms = [(n) => '!'.repeat(n) + 'true', (n) => '['.repeat(n) + '1' + ']'.repeat(n), (n) => '1' + '+1'.repeat(n), (n) => '1' + '+(1'.repeat(n) + ')'.repeat(n), (n) => 'abs('.repeat(n) + '1' + ')'.repeat(n)];
+    const nested = (n) => { let x = lit(true); for (let i = 0; i < n; i++) x = { op: '!', args: [x] }; return x; };
+    return forms.every((f) => code(() => exprOf(`= ${f(255)}`)) === null && [256, 50000].every((n) => code(() => exprOf(`= ${f(n)}`)) === 'limitAstDepth'))
+      && jcs(exprOf(`= ${'('.repeat(50000)}1${')'.repeat(50000)}`)) === jcs(lit(1))
+      && code(() => exprOf(nested(255))) === null && code(() => exprOf(nested(256))) === 'limitAstDepth'; }],
+  ['the keys of a use op\'s values and of a switch\'s cases are ids', () => {
+    const body = (op) => ({ representations: [{ identifier: 'Body', ops: [op] }] });
+    const use = (k) => body({ op: 'use', id: 'u', slot: 's', values: { [k]: 1 } }); const on = (k) => body({ op: 'switch', id: 'u', on: '= e', cases: { [k]: [] } });
+    return ['9 bad', 'a-b', 'true', '_a', ''].every((k) => rejects(use(k), /outside the id grammar/) && rejects(on(k), /outside the id grammar/))
+      && !throws(() => lowered(use('op'))) && !throws(() => lowered(on('values'))); }],
+  ['a unit holds at most 64 unit names; a string of other names is no unit', () => {
+    const code = (u) => { try { exprOf({ q: '1', u }); return null; } catch (e) { return e.code; } }; const names = (n, x = 'm') => Array(n).fill(x).join('.');
+    return code(names(64)) === null && code(names(65)) === 'limitUnitNames' && code(`m/(${names(64)})`) === 'limitUnitNames' && code(names(65, 'furlong')) === undefined; }],
+  ['a rounded lookup, sine, cosine or tangent is a range-checked integer', () => {
+    const table = { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' }, v: { role: 'lookup', type: 'dimensionless' } }, rows: { a: { k: 1, v: { q: '1' + '0'.repeat(20), u: '1' } } } };
+    const big = '100000000000000000000.0'; const value = 'lookup(t, [1], "v", "exact")';
+    const code = (doc, packages, t) => { try { evaluator({ inputs: {}, ...doc }, {}, packages).ev(parseExpression(t)); return null; } catch (e) { return e.code; } };
+    const all = (t) => [`= floor(${t})`, `= ceil(${t})`, `= round(${t})`];
+    return all(value).every((t) => code({ tables: { t: table } }, {}, t) === 'integerOverflow' && code({ tables: { t: { package: 'p' } } }, { t: table }, t) === 'integerOverflow')
+      && ['sin', 'cos', 'tan'].flatMap((f) => all(`${f}(1 rad) * ${big}`)).every((t) => code({}, {}, t) === 'integerOverflow') && code({}, {}, '= round(sin(1 rad))') === null; }],
+  ['a lookup in a pinned package takes one key value per key column of the package', () => {
+    const column = { role: 'lookup', type: 'integer' }; const table = { keys: ['a', 'b'], columns: { a: column, b: column, v: column }, rows: { r: { a: 1, b: 2, v: 3 } } };
+    const look = (keys) => evaluator({ inputs: {}, tables: { t: { package: 'p' } } }, {}, { t: table }).ev(parseExpression(`= lookup(t, ${keys}, "v", "exact")`));
+    return look('[1, 2]') === 3 && ['[1]', '[1, 2, 3]', '[]'].every((k) => { try { look(k); return false; } catch (e) { return !(e instanceof EvaluationError) && /one key value per key column/.test(e.message); } }); }],
+  ['an integer step is tested exactly, whatever the size of the value', () => {
+    const on = (v, step, lo) => valueTest({ type: 'integer', step, ...(lo !== undefined && { range: [lo, Number.MAX_SAFE_INTEGER] }) })(v);
+    const max = Number.MAX_SAFE_INTEGER; // 2^53 - 1 = 6361 x 69431 x 20394401
+    return on(max, 6361) === null && on(max - 1, 6361) === 'step' && on(max, max - 1, 1) === null && on(max, 2, -max) === null && on(max, 2, -max + 1) === 'step'
+      && on(-7, 2) === 'step' && on(-7, 2, -9) === null && on(2.5, 1) === 'step'; }],
+  ['canonical JSON has no form for a lone surrogate, in a string or a member name', () =>
+    ['\ud800', 'a\udc00', '\udc00\ud800'].every((s) => throws(() => jcs(s)) && throws(() => jcs({ a: [s] })) && throws(() => jcs({ [s]: 1 }))) && jcs('\u{1f600}') === '"\u{1f600}"'],
+  ['an unset optional slot or material is null in sourceHash, and a material without a node is its default URI', () => {
+    const slot = { type: { slot: { class: 'IfcDoor', requires: {} } }, optional: true };
+    const doc = { inputs: { s: slot, m: { type: 'material', optional: true }, d: { type: 'material', default: { uri: 'https://example.org/oak' } } } };
+    return jcs(normValues(doc, {})) === '{"d":"https://example.org/oak","m":null,"s":null}' && normValues(doc, { d: { ref: 'n' } }).d === 'n'; }],
+  ['an envelope whose when is false has no mesh', () => {
+    const box = { kind: 'operation', op: 'block', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };
+    const d = lowered({ inputs: { on: { type: 'boolean', default: false } }, interface: { envelopes: { a: { ...box, when: '= on' }, b: box } } });
+    const at = (on) => Object.keys(envelopeMeshes(d, evaluator(d, { on }).ev)).join();
+    return at(false) === 'b' && at(true) === 'a,b'; }],
+  ['a port frame whose direction has no length, or whose directions are not at right angles, is frameAxis', () => {
+    const code = (frame) => { const d = lowered({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame, size: '= 1 m' } } } });
+      try { evalPorts(d, evaluator(d, {}).ev); return null; } catch (e) { return e.code; } };
+    return code({ axis: [0, 0, 0], refDirection: [1, 0, 0] }) === 'frameAxis' && code({ axis: [0, 0, 1], refDirection: [0, 0, 0] }) === 'frameAxis'
+      && code({ axis: [0, 0, 1], refDirection: [1, 0, 1] }) === 'frameAxis' && code({ axis: [0, 0, 1], refDirection: [0, 1, 0] }) === null && code({}) === null; }],
   ['a canonical lit holds no null, no zero exponent and no {q, u}', () => {
     const d = (expr) => ({ form: 'canonical', derived: { n: { type: 'length', expr } } });
     return rejects(d({ op: 'lit', args: [null] }), /malformed lit/) && rejects(d({ op: 'lit', args: [1, { m: 1, s: 0 }] }), /malformed lit/)
-      && rejects(d({ op: 'lit', args: [{ q: '5', u: 'm' }] }), /holds \{q, u\}/) && !throws(() => lowered(d({ op: 'lit', args: [5, { m: 1 }] }))); }],
+      && rejects(d({ op: 'lit', args: [{ q: '5', u: 'm' }] }), /malformed lit/) && !throws(() => lowered(d({ op: 'lit', args: [5, { m: 1 }] }))); }],
   ['a repeat index is a name, never true or false, and never a list', () => {
     const body = (index) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'repeat', id: 'r', count: 1, max: 1, index, body: { op: 'block', id: 'b', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' } }] }] });
     return rejects(body('true'), /repeat index/) && rejects(body('1i'), /repeat index/) && rejects(body(['i']), /expected a repeat index name, got \["i"\]/)

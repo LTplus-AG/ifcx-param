@@ -195,6 +195,11 @@ Four points are provisional, until the maintainer rules on them
 | Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
 | Per file | Values and use sites over all instances and flex cases (provisional, Annex C items 144 and 160) | 1,677,721,600 bytes | evaluation stops (above) |
 
+The kernel-steps watchdog is per instance, so it covers every kernel call for the instance. A host whose
+kernel cannot see where an instance starts bounds each call by itself, and a call that passes that bound
+leaves the instance pending. All calls of one instance together can then take more steps than the
+watchdog allows (provisional, Annex C item 16).
+
 ### Counting records
 
 A record counts towards `limitRecords` when evaluation makes it, before it is kept: a drawn one, and
@@ -328,7 +333,7 @@ its ops.
 | `use` with `ref` naming d′ | 1 + Uses(d′) | w(o) + N(o) + E(d′) + Cost(d′) |
 | `use` with `slot`, at load | 0 | w(o) + N(o) |
 | `use` with `slot`, in step 4, candidate c | 1 + Uses(c) | w(o) + N(o) + E(c) + M(o) + Cost(c) |
-| `repeat` | `max` × Uses(`body`) | w(o) + N(o) + `max` × (N(`key`) + Cost(`body`)) |
+| `repeat` | `max` × Uses(`body`) | w(o) + N(o) + `max` × (N(`key`) + Cost(`body`)), the bracket at least 1 |
 | `switch` | the greatest Uses(case) | w(o) + N(o) + the greatest Cost(case) |
 | `group` | Uses(`ops`) | w(o) + N(o) + Cost(`ops`) |
 | `extrude`, `revolve` | 0 | w(o) + N(o) + Cost(`profile`) |
@@ -366,14 +371,15 @@ its ops.
 * Cost(d) is the AST nodes of every expression of d outside its representations and envelopes
   (such as derived values, checks, inputs' `ui`, anchors, ports, properties, `ifc` attributes), plus Cost(o) of each
   envelope's solid op o, plus, for each representation entry, the nodes of its `when` and Cost of
-  its ops.
+  its ops. An entry and a port each count at least 1, also one that holds nothing to count
+  (provisional, Annex C item 114).
 * In Cost, a string `lit` of n code points counts 1 + ⌊n / 64⌋ nodes, so string comparison and
   scanning work stays bounded; `limitAstNodes` still counts it as one. The divisor, like every number
   here, is provisional (L4).
 * N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `repeat`'s `count`, a
   `switch`'s `on`, a `use`'s `values` and every other member that is not `body`, `ops`, `cases`,
-  `profile` or a `repeat`'s `key`, which the `repeat` row counts per iteration. An operand an `of` names is
-  counted where it is defined, not again.
+  `profile` or a `repeat`'s `key`, which the `repeat` row counts per iteration. Each name in an `of` counts 1 as well.
+  The operand it names is counted where it is defined, not again (provisional, Annex C item 114).
 * w(o) is the [weight](#op-weights) of the op's kind.
 * E(d) is what each placement of d reads again, shared or not: its `inputs` and its `tables` that name a
   `package`. M(o) is the entries in the `values` of the slot value in effect for the slot that o names,
@@ -551,7 +557,8 @@ checked against the limits those tools do not enforce, `limitCost` among them; t
 recount by the recurrence with the [op weights](#op-weights) and change with them. Each holds the op it
 names next to two nested repeats that make up the rest, so a weight that is one off moves its outcome.
 `cost-placed` and `cost-placed-shared` hold a `use` of a definition with two inputs and a `use` in a
-`repeat` of `max` 0, which each placement pays for.
+`repeat` of `max` 0, which each placement pays for. The two `cost-of` cases differ by one name in an `of` and in
+nothing else. `cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
 
 The file holds `format`, `description`, `limits` (each tested code to its number, and
 `limitTable.cells` to the second number of `limitTable`) and `cases`. A case has an

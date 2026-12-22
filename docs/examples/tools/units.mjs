@@ -21,6 +21,11 @@ export const UNITS = new Map(Object.entries({
   W: [1n, 1n, W], kW: [1000n, 1n, W], V: [1n, 1n, { kg: 1, m: 2, s: -3, A: -1 }],
   rad: [1n, 1n, { rad: 1 }], deg: [null, null, { rad: 1 }],
 }));
+// The base units a dimension is written in, and the largest exponent of one (limitExponent, spec/limits.md).
+export const BASE_UNITS = new Set(['m', 'kg', 's', 'A', 'K', 'mol', 'cd', 'rad']);
+export const MAX_EXPONENT = 2 ** 31 - 1;
+// limitUnitNames (spec/limits.md): the unit names of one unit string, on both sides of its `/`.
+const MAX_UNIT_NAMES = 64;
 // A compound unit: named units other than deg joined by `.`, then at most one `/` and one named
 // unit or a parenthesised product (kg/m3, W/(m2.K)). Its factor and dimension, or undefined.
 const PRODUCT = '[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*';
@@ -29,15 +34,19 @@ function compound(u) {
   const m = COMPOUND.exec(u);
   if (!m) return undefined;
   let n = 1n; let d = 1n; const dim = {};
-  const factors = (text, sign) => text.split('.').every((name) => {
-    const f = name !== 'deg' && UNITS.get(name);
-    if (!f) return false;
+  const denominator = m[2] ?? m[3];
+  // Each name is a unit before they are counted, so a string of other names is no unit, not too many.
+  const all = [...m[1].split('.'), ...(denominator?.split('.') ?? [])];
+  if (!all.every((name) => name !== 'deg' && UNITS.has(name))) return undefined;
+  if (all.length > MAX_UNIT_NAMES) throw Object.assign(new Error(`a unit of ${all.length} names, past limitUnitNames (${MAX_UNIT_NAMES})`), { code: 'limitUnitNames' });
+  const factors = (text, sign) => text.split('.').forEach((name) => {
+    const f = UNITS.get(name);
     if (sign > 0) { n *= f[0]; d *= f[1]; } else { n *= f[1]; d *= f[0]; }
     for (const [k, e] of Object.entries(f[2])) { dim[k] = (dim[k] || 0) + sign * e; if (!dim[k]) delete dim[k]; }
-    return true;
   });
-  const denominator = m[2] ?? m[3];
-  return factors(m[1], 1) && (denominator === undefined || factors(denominator, -1)) ? [n, d, dim] : undefined;
+  factors(m[1], 1);
+  if (denominator !== undefined) factors(denominator, -1);
+  return [n, d, dim];
 }
 // The unit `1` of a dimensionless literal: written only as a whole `u` or `displayUnit`, so it is no
 // named unit and joins no compound.
@@ -127,7 +136,7 @@ export const norm = (v) => (v === 0 ? 0 : v);
 // passes when the SI double of the exact decimal base + k * step, in the unit the step is written
 // in, equals v. Integer steps compare integers.
 export function onStep(v, step, base) {
-  if (typeof step === 'number') { const b = base ?? 0; return b + Math.round((v - b) / step) * step === v; }
+  if (typeof step === 'number') return Number.isInteger(v) && (BigInt(v) - BigInt(base ?? 0)) % BigInt(step) === 0n;
   const s = unitOf(step.u);
   // A quotient midway between two integers, or a difference or quotient that is not finite, is off the step.
   const quotient = (v - (base ? quantity(base).value : 0)) / quantity(step).value;

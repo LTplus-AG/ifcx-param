@@ -243,7 +243,7 @@ test('the thread runs flex cases for the time it is given', async () => {
     const [{ result }] = await once(worker, 'message');
     await worker.terminate();
     const { summary } = JSON.parse(result);
-    assert.deepEqual([summary.cases, summary[member]], [3, 3]);
+    assert.deepEqual([summary.cases, summary[member]], [4, 4]);
   }
 });
 

@@ -54,10 +54,11 @@ following [tools/README.md](tools/README.md). Every step ran offline after the s
 inline and the files carry no imports.
 
 1. **Generation.** `node tools/build.mjs . "$EXT/schemas" "$EXT/build.log"`. All 7 source
-   definitions lower without error (wall 22, railing 31, stair 47, window 156, door 86, basin
-   29, elbow 25 expressions). The 13 flex cases of the basin, elbow, window and door pass
+   definitions lower without error (wall 22, railing 33, stair 47, window 158, door 87, basin
+   29, elbow 25 expressions). The 18 flex cases of the basin, elbow, window and door pass
    bit-exact with the example evaluator, the window's and door's with the host
-   context each case states. The tools do not run the flex cases of the v1.2 and v1.3 drafts.
+   context each case states. The self-test runs those of the stair and the silencer. The tools do
+   not run the flex cases of the wall and the railing, which use functions they lack.
    A second run matched the committed files byte for byte.
 2. **Recomputation from the file alone.** `node tools/verify.mjs <file.ifcx>`
    ([what it checks](tools/README.md#what-verifymjs-checks)):
@@ -69,8 +70,8 @@ inline and the files carry no imports.
    ```
 
    `node tools/selftest.mjs .` ([cases](tools/selftest.mjs)): every case
-   is caught or correctly ignored as stated, `0 disagreements`, exit 0. This
-   selftest is the only check of the example tool's lowering. `build.mjs` and `verify.mjs` share
+   is caught or correctly ignored as stated, `0 disagreements`, exit 0. The
+   [lowering vectors](../../spec/vectors/lowering.json) check the lowering besides. `build.mjs` and `verify.mjs` share
    code, so a pass shows that the files are consistent with that code, not that the code follows
    the sketch. A separate program written from the sketch alone is the cross-check.
 3. **ifc-lite parser.** ifc-lite is an open-source IFC toolkit.
@@ -107,7 +108,7 @@ inline and the files carry no imports.
    checks nothing about parametric meaning. The two files carry identical descriptors for the 15 schema keys they share. With the
    inline `ifcxparam::derived` or `usd::usdgeom::mesh` schema removed, each file's check
    exits 1.
-5. `python3 -m json.tool` on all 14 files: all parse.
+5. `python3 -m json.tool` on all 17 files: all parse.
 
 Mesh checks against the hand numbers, from the `mesh … volume` lines that step 1 writes to
 `$EXT/build.log` (signed volume of the baked triangles): basin `B600` 0.043440 m³
@@ -139,12 +140,12 @@ has a date.
    exists. `Elevation`, `NumberOfRiser`, `NumberOfTreads`, `RiserHeight` and `TreadLength` in
    the v1.2 and v1.3 drafts are also absent from `prop@v5a` and use `org.example::prop::` keys;
    no IFCX file carries those drafts, so no schema for them is declared.
-6. **ETIM choices not verified against MC data.** The basin's connection type `CT000001`
-   (pipe end), the elbow's `CT000017` (pipe sleeve), every `nominalSize` string and the
-   basin's port codes are plausible readings, not checked against a manufacturer's MC
-   export. The bSDD `etim-mc/2025` list has no copper pipe elbow class, so the elbow has
-   no `classification`. The basin is a solid box with example data; it shows the carrier,
-   not MC conformance.
+6. **ETIM choices not verified against MC data.** The elbow's connection type `CT000017`
+   (pipe sleeve), every `nominalSize` string and the basin's port codes are plausible
+   readings, not checked against a manufacturer's MC export. The basin's waste port names no
+   connection type, since ETIM links none to MC000287. The bSDD `etim-mc/2025` list has no
+   copper pipe elbow class, so the elbow has no `classification`. The basin is a solid box
+   with example data; it shows the carrier, not MC conformance.
 7. **URIs.** `example.org/*` URIs resolve nowhere. The material class URIs for CERAMIC and
    COPPER are unchecked. GTIN and GLN values use the GS1 demonstration prefix 952.
 8. **Hand conventions.** The mapping of `hinge` to `IfcDoorTypeOperationEnum`
@@ -154,9 +155,9 @@ has a date.
    wait until those releases are planned: the wall needs the join seam to supply `joins`
    and an op that outlines a layer band in plan; the stair's tread class and stringer are
    placeholders; the railing assumes `frameAt` clamps `s` within 1e-9 m of the path ends.
-10. **Hash cases no example covers.** The `sourceHash` rules for non-empty slot `values`, a
-    mirrored child (`handedness: mirrored`), a context read by a bare name and a context read
-    only by `isBound` have no example and no hash vector.
+10. **Hash cases no example covers.** The `sourceHash` rules for a mirrored child
+    (`handedness: mirrored`), a context read by a bare name and a context read only by
+    `isBound` have no example and no hash vector. Non-empty slot `values` have vectors only.
 11. **Core schema.** The tools' core schema equals the published
     [core-1.ifcx](../../spec/schemas/core-1.ifcx), `ifcxparam::mesh` and catalog `accessories`
     included, but no example writes either.

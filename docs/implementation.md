@@ -464,6 +464,17 @@ Gaps that the [reference definitions](../reference/README.md) showed. None is in
 * an arc in the outline of a profile, with a stated number of segments;
 * standard properties by IFC version, for one that is `NominalCapacity` in IFC4 and `TankNominalCapacity` in IFC4.3.
 
+### Later work
+
+Points that a later release takes up, apart from those in the [Milestones](#milestones) table and in
+[Annex C](spec-sketch.md#annex-c-open-items).
+
+After 0.5.0 of the crate, without a breaking change:
+
+* a provided method on `Kernel`, such as `begin_instance`, that does nothing by default. Bake calls it
+  before the first call of an instance, so a kernel can bound the instance and not only each call
+  ([Watchdogs](../spec/limits.md#watchdogs-and-per-file-limits)).
+
 ## Publishing the crate
 
 `ifcx-param` is its own Cargo workspace (the root `Cargo.toml`). It was first published as 0.1.0

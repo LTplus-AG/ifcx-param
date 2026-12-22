@@ -118,7 +118,7 @@ test('the basin feature: the target passes and near misses fail', () => {
   const feature = task('feature-basin-upstand');
   assert.equal(score(scoring, feature, withCase(feature.target)).pass, true);
   assert.deepEqual(failed(score(scoring, feature, feature.target)), ['own']);
-  assert.deepEqual(failed(score(scoring, feature, { ...feature.target, flex: Array(4).fill({ values: {}, expect: {} }) })), ['own']);
+  assert.deepEqual(failed(score(scoring, feature, { ...feature.target, flex: Array(5).fill({ values: {}, expect: {} }) })), ['own']);
   const fails = (change) => { const doc = withCase(feature.target); change(doc); return failed(score(scoring, feature, doc)); };
   assert.deepEqual(fails((d) => { d.derived.hasUpstand.expr = '= width >= 700 mm'; }), ['bounds', 'solids', 'values', 'cases']);
   assert.deepEqual(fails((d) => { delete d.representations[0].ops[2].when; }), ['bounds', 'solids', 'values']);

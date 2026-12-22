@@ -69,8 +69,6 @@ Measured: commit `cc6f951ba3`, rustc 1.93.0-nightly (b6d7ff3aa 2025-11-14).
 - **Text that a binding passes to a shared `use`.** The body key hashes it, about 220 instructions a
   character by the default measured below. Cost charges the binding's nodes only, and
   `limitValueBytes` bounds the text.
-- **An empty `repeat`.** An iteration of a `repeat` with no key and an empty body charges nothing. The
-  watchdog covers it (question 1).
 - **Memory.** Cache misses are not counted, and a bulk copy counts as one instruction.
 
 ## The limit
@@ -164,7 +162,7 @@ times the ops. So a charge names a key only where the slot values given times th
 
 ## Questions for the maintainer
 
-1. **An empty `repeat`**: charge each iteration 1, so `max` × (1 + N(`key`) + Cost(`body`))? Recommended:
-   yes. It changes the recurrence and the vectors that count cost.
+1. **The least an iteration counts**: at least 1 in all, as now (provisional, Annex C item 114), or 1 beside its key
+   and body, so `max` × (1 + N(`key`) + Cost(`body`))? Recommended: as now. The other changes the Cost of every `repeat`.
 2. **Points in the weights**: charge a `polygon` by its points and a `revolve` by its profile?
    Recommended: no, as long as `limitOutput` bounds them.

@@ -310,12 +310,12 @@ fn record_determinism_pins() {
         (
             "sha256-58c5167251abaebe24b144afa599d289a263fe00f322f981b7986fb71320ed93",
             "sha256-f61330c56d6e05688977e917b9968fab1a854ad1df33fe2d9094a32dce162a39",
-            "sha256-f08379c5441d96d03ee21f1202cc0b46b8ef805e647fda6c0e3702ddfbec809d",
+            "sha256-2ba436965328322138f405e83046d80e0b0c9f1d09c6810cadcab72fbc5431fa",
         ),
         (
             "sha256-a4b2ea99e2096ab9e06b9dcfab818d09c687927a78bdf46eaefaed3ce80ceec1",
             "sha256-9468e372c4ba5adeb36b1478d2e5b52a8375c84dc188a21883df0a07f5ef5f8d",
-            "sha256-8091c0c82db229228bd657fb1a891d2d0de598d7fe5ee74b8ba56f35f5e2232d",
+            "sha256-52fd388f3ca1a18faccb7bd9587efd42fe6752619a0df13616a6ac86a48671fa",
         ),
     ];
     for ((r, p, s), (wr, wp, ws)) in got.iter().zip(want) {
