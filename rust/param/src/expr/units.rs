@@ -261,12 +261,11 @@ impl Factor {
 }
 
 /// The most unit names in one unit string, on both sides of its `/` together, `limitUnitNames`
-/// (provisional in spec/limits.md). It also bounds the exact factor, which only the names whose
-/// factor is not a power of ten grow, and keeps every exponent of a unit's dimension far inside
-/// `limitExponent`.
+/// (spec/limits.md). It also bounds the exact factor, which only the names whose factor is not a power of ten
+/// grow, and keeps every exponent of a unit's dimension far inside `limitExponent`.
 pub(crate) const MAX_UNIT_NAMES: usize = 64;
 
-/// The most decimal digits in a numeral or a `q`, `limitDigits` (provisional in spec/limits.md):
+/// The most decimal digits in a numeral or a `q`, `limitDigits` (spec/limits.md):
 /// the digits before and after the point, leading and trailing zeros included.
 pub(crate) const MAX_DIGITS: usize = 400;
 

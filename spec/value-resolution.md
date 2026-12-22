@@ -112,7 +112,7 @@ that applies of `inheritsConflict`, this table, [Rows](#rows) and the type node'
 | `nullValue` | holds `null`; a writer MUST NOT write `null` into a typed attribute |
 | `valueType` | holds a value of another JSON type than its input's stored form (below) |
 | `enumMember` | holds a string that is not a member id of the input's enum |
-| `typeOverride` | is an own key of an occurrence that has a type node, and names a type-scoped input, or is `ifcxparam::row` or `ifcxparam::catalog`, equal to the type node's or not, or is a `bsi::ifc::prop::TypeName` that differs from the type node's (provisional, Annex C item 176) |
+| `typeOverride` | is an own key of an occurrence that has a type node, and names a type-scoped input, or is `ifcxparam::row` or `ifcxparam::catalog`, equal to the type node's or not, or is a `bsi::ifc::prop::TypeName` that differs from the type node's (Annex C item 176) |
 
 Stored forms ([Stored values](../docs/spec-sketch.md#stored-values)): a JSON number for a quantity;
 for an integer input, an integer within ±(2^53 − 1); `true` or `false`; a string; for an enum, a
@@ -154,7 +154,7 @@ tested:
 | Value | Tested | Failure |
 |---|---|---|
 | A `default` | at load | load error |
-| A cell of an `input` column | when the definition loads, or its catalog package is checked against it | load error (provisional, Annex C item 136) |
+| A cell of an `input` column | when the definition loads, or its catalog package is checked against it | load error (Annex C item 136) |
 | A key of a type node | once, on the type node | validation error of the type node; its occurrences are not evaluable |
 | An own key of an occurrence | step 4 | evaluation error of the instance |
 | A value inherited from the type node | never again: tested on the type node | |
@@ -193,7 +193,7 @@ where the sketch is silent:
 than one table is `rowAmbiguous`, both on `ifcxparam::row`. With a pin no inline table is searched,
    and the package stands for the definition's catalog table, whose `mustMatchRow` holds for it. The
    package loads first, whether or not the type node names a row ([Data
-   packages](evaluation.md#data-packages); provisional, Annex C item 152).
+   packages](evaluation.md#data-packages); Annex C item 152).
 2. **`mustMatchRow`.** When the table that holds the row declares `"mustMatchRow": true`, each
    `input` column is compared with the type node's composed value key of the input the column
    names: a cell that is not `null` matches a key whose value equals the cell in SI (a quantity's
@@ -213,8 +213,8 @@ not evaluable.
 ### Tables that check themselves
 
 A table with `input` columns rejects input values that match none of its rows, whether or not the
-type node names one and with or without `mustMatchRow` (Annex C item 83). The rules below are
-provisional but for the first sentence of rule 3, ruled 2026-12-21 (Annex C items 153 to 155 and 157).
+type node names one and with or without `mustMatchRow` (Annex C item 83). The rules below are Annex C items 153
+to 155 (155 still provisional) and 157.
 
 1. **What is compared.** The resolved value of each input that has an `input` column, its default
    included; a material and a slot are not compared, and a table with no other `input` column has
@@ -258,7 +258,7 @@ A flex case has no node, so its own values are checked against no table; those o
 A type node holds in `ifcxparam::catalog` what its row says of the product
 ([Catalog fields](../docs/spec-sketch.md#ifcx-carrier)), and beside it the row's name and `property` cells. The
 order number is the product's identity, so all of it is compared with the row on every type node
-(provisional, Annex C items 175 and 176):
+(Annex C items 175 and 176):
 
 1. **What is compared.** The members `articleNumber`, `gtin`, `gln`, `status`, `successor`, `validFrom`,
    `validTo` and `text` with the cells of the product's columns, and `accessories` with those the type node's
@@ -310,7 +310,7 @@ or one an own key overrides:
 | Code | The slot value |
 |---|---|
 | `slotClass` | names a candidate whose `class` differs from the slot input's `class` |
-| `slotRequires` | names a candidate that lacks an input of `requires.inputs` with that exact type or a port of `requires.ports`, or whose enum for such an input lacks a member of an enum that a `use` op naming this slot binds to it, any `use` in the definition, in any branch (provisional, Annex C item 150) |
+| `slotRequires` | names a candidate that lacks an input of `requires.inputs` with that exact type or a port of `requires.ports`, or whose enum for such an input lacks a member of an enum that a `use` op naming this slot binds to it, any `use` in the definition, in any branch (Annex C item 150) |
 | `slotBound` | has a `values` member that sets an input which a `use` op naming this slot binds, any `use` in the definition, in any branch |
 | `undeclaredKey`, `valueType`, `enumMember` | has a `values` member that names no input of the candidate, or holds a value that is not that input's stored form |
 

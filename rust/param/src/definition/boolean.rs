@@ -9,7 +9,7 @@
 //!
 //! Load errors, each at the `of` that breaks the rule: an id that names no op of the entry in the
 //! boolean's scope, an id named twice, a cycle of op references, a supplied mesh in an operand of
-//! a `difference`, and a shared `use` in an operand (provisional, Annex C item 128).
+//! a `difference`, and a shared `use` in an operand (Annex C item 128).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,7 +20,7 @@ use crate::jcs::Value;
 
 /// `limitBooleanDepth`: how deep booleans nest. Each level nests its operands' records two JSON
 /// levels deeper, so a record set stays within the 600 levels of `limitJsonDepth`, and every
-/// recursive walk of a record is bounded (provisional, Annex C item 127).
+/// recursive walk of a record is bounded (Annex C item 127).
 pub(super) const MAX_BOOLEAN_DEPTH: u32 = 256;
 
 /// A `difference` or `union`.

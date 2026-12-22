@@ -135,7 +135,7 @@ pattern on the ids they constrain; a loader checks every id.
 | Integer | within ±(2^53 − 1); an integer `step` positive |
 | Localised text | an object keyed by BCP 47 language tags, each value a string; `label`, `description`, `message` and `disclaimer` are localised texts everywhere (item 74, decided) |
 | `displayUnit` | a named or compound unit, or `1` |
-| `ifcProperty` | exactly `{set, name}`; `set` begins with `Pset_` and goes on, `name` is not empty and does not begin with `=` (provisional, Annex C item 177) |
+| `ifcProperty` | exactly `{set, name}`; `set` begins with `Pset_` and goes on, `name` is not empty and does not begin with `=` (Annex C item 177) |
 
 The unit pattern, the units of each declared type and the base units of a dimension follow
 [Types and numerics](types-numerics.md#units); `tools/check.mjs` checks them against the example
@@ -169,7 +169,7 @@ definition's members, `interface`'s included, are those of the layer table in
 | Op ([Ops](../docs/spec-sketch.md#ops)) | 1.0 | every other member, including `when`, `at`, `material` | `id`, `op`, `of`, `ref`, `slot`, `shared`, `emit`, `index`, `keyKind`, `part`, `kind`, `class`, `style`, `closed`; op-valued `body` (one op or a list), `profile` (one op), `cases`, `ops`, each op as this row | `max` |
 | `use` op `values` (an id map) | 1.0 | each value | the keys | |
 | `element` op `representations` | 1.1 | a list of representation entries, each as its row | | |
-| Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression (1.2; a load error before, provisional, Annex C item 149) | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle`, or an expression | | |
+| Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression (1.2; a load error before, Annex C item 149) | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle`, or an expression | | |
 | `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, or an expression | 1.1 | that member | | |
 | Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `voltageType`, `phases`, `crossSection`, `when`; the `expr` and `when` of an optional one of them written `{expr, when}` | `domain`, `flow`, `system` | |
 | Envelope ([Envelopes](../docs/spec-sketch.md#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
@@ -255,7 +255,7 @@ states its `type`. `dimensionless`, `volumetricFlow` and `voltage` have one desc
 it could not tell them apart. The descriptor serves readers that do not know ifcx-param. Where it has
 no `quantityKind`, such a reader shows the number without a unit and does not guess one. A reader that
 knows ifcx-param does not trust the descriptor of an unresolved definition at all
-([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)) (provisional, Annex C item 135).
+([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)) (Annex C item 135).
 
 Since an input's type is fixed for its id and enum membership is checked against the pinned
 definition, every version of a definition gives the same descriptor for a key, in one version of the
@@ -266,8 +266,8 @@ specified in M2).
 
 ## Schema versions
 
-Provisional (Annex C item 135). IFCX may add what a descriptor could not say when it was published,
-such as a quantity kind for volume flow or voltage, and a file written before that stays valid.
+Decided 2026-12-22 (maintainer, Annex C item 135). IFCX may add what a descriptor could not say when it was
+published, such as a quantity kind for volume flow or voltage, and a file written before that stays valid.
 
 1. **A published version is never edited.** A change to the core schema or to the generated-schema
    projection is a new file with the next number, such as `generated-2.json`, beside the ones before

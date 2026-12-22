@@ -53,8 +53,8 @@ expression.
 | `ifcBound` | load for a literal; evaluation for a computed value | 3 for a literal; any for a computed value | an `ifc` attribute value outside its IFC bound, such as a non-positive `IfcPositiveLengthMeasure` or a `FrictionCoefficient` outside 0..1 | [Settable attributes](settable-attributes.md#decisions) decisions 3 and 4 |
 | `meshDigest` | evaluation | any | a `mesh` op `digest` that is not a mesh digest | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `portPhases` | evaluation | any | a port `phases` outside 1 to 3 | [Ports](../docs/spec-sketch.md#ports) |
-| `portVoltageType` | evaluation | any | a computed port `voltageType` outside its closed set; a literal one is `load` (provisional, Annex C item 70) | same |
-| `portSize` | load for a literal; evaluation for a computed value | 3 for a literal; any for a computed value | a port `size` or `height` of zero or below (provisional, Annex C item 143) | same |
+| `portVoltageType` | evaluation | any | a computed port `voltageType` outside its closed set; a literal one is `load` (Annex C item 70) | same |
+| `portSize` | load for a literal; evaluation for a computed value | 3 for a literal; any for a computed value | a port `size` or `height` of zero or below (Annex C item 143) | same |
 
 ### Structure and geometry
 
@@ -74,7 +74,7 @@ expression.
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |
 | `partMaterial` | evaluation | 6 | a record whose part already holds another material, `{ref}` against `{uri}` or two different values, one of them merged in by a non-shared `use` or not (ruled 2026-12-11) | [Material partition](hashes-records.md#material-partition) |
-| `sharedOperand` | evaluation | 6 | a shared `use` that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (provisional, Annex C item 128) | [Op catalogue](ops.md#solids) |
+| `sharedOperand` | evaluation | 6 | a shared `use` that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (Annex C item 128) | [Op catalogue](ops.md#solids) |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6, which only a slot value can bring there | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects, a known degraded result or a failure that leaves it empty included, or for which it returns a mesh with an index outside its points or a point that is not finite; not a work-budget trip | [Op catalogue](ops.md#geometry-calls) |
@@ -82,7 +82,7 @@ expression.
 ### Resource limits
 
 One code per row of [Expression and structure limits](limits.md#the-table), which gives each
-counting rule and its number, provisional until calibrated (Annex C item 22). The kind follows
+counting rule and its number (Annex C item 22). The kind follows
 that row's Checked column. Watchdogs and per-file limits are not errors and have no code.
 
 | Code | Kind | Limit |
@@ -125,20 +125,20 @@ stored body is shown with a diagnostic (Annex C item 52).
 
 | Code | Condition | Defined at |
 |---|---|---|
-| `inheritsConflict` | two `inherits` edges of one node supply the same resolved key; another edge of an occurrence supplies another `TypeName` than its type node's (provisional, Annex C item 176) | [Composition](value-resolution.md#composition) |
+| `inheritsConflict` | two `inherits` edges of one node supply the same resolved key; another edge of an occurrence supplies another `TypeName` than its type node's (Annex C item 176) | [Composition](value-resolution.md#composition) |
 | `undeclaredKey` | a value or slot key, or a slot value's `values` member, names no declared input of its family | [Stored values](value-resolution.md#stored-values) |
 | `nullValue` | a resolved key holds `null` | same |
 | `valueType` | a stored value of the wrong JSON type for its input; an `ifcxparam::ref`, `ifcxparam::row` or `ifcxparam::catalog` of the wrong shape | same |
 | `enumMember` | a stored enum value that is not a member id | same |
-| `typeOverride` | an occurrence's own key for a type-scoped input, its own `ifcxparam::row` or `ifcxparam::catalog`, or another `TypeName` than its type node's (provisional, Annex C item 176) | same |
+| `typeOverride` | an occurrence's own key for a type-scoped input, its own `ifcxparam::row` or `ifcxparam::catalog`, or another `TypeName` than its type node's (Annex C item 176) | same |
 | `missingMaterial` | a material input that no key supplies, as the resolution table defines it | [Resolution table](value-resolution.md#resolution-table) |
 | `rowUnknown` | `ifcxparam::row` names no row | [Rows](value-resolution.md#rows) |
 | `rowAmbiguous` | `ifcxparam::row` names a row in more than one table | same |
 | `rowMismatch` | under `mustMatchRow`, a value key that differs from the named row | same |
 | `rowNoMatch` | input values that match no row of a table with `input` columns; an evaluation error for a nested definition (Annex C item 83) | [Tables that check themselves](value-resolution.md#tables-that-check-themselves) |
-| `catalogMissing` | no package pinned under a definition with a catalog table (provisional, Annex C item 154) | same |
-| `catalogField` | a type node to be written from a definition without a `manufacturer` or a `uri`, at `/manufacturer` or `/uri` of `ifcxparam::catalog` (provisional, Annex C item 171); on a stored type node, a member of `ifcxparam::catalog` that differs from its row, at `/<member>` (provisional, Annex C item 175), or its `TypeName` or a property that does, at that key (provisional, Annex C item 176) | [Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node), [Catalog fields of a row](value-resolution.md#catalog-fields-of-a-row) |
-| `accessoryNotOffered` | an input that selects an accessory whose article number is `null` in the row, when a writer expands it and on a stored type node (provisional, Annex C item 173) | [Accessories](../docs/spec-sketch.md#tables-and-data-packages), [Catalog fields of a row](value-resolution.md#catalog-fields-of-a-row) |
+| `catalogMissing` | no package pinned under a definition with a catalog table (Annex C item 154) | same |
+| `catalogField` | a type node to be written from a definition without a `manufacturer` or a `uri`, at `/manufacturer` or `/uri` of `ifcxparam::catalog` (Annex C item 171); on a stored type node, a member of `ifcxparam::catalog` that differs from its row, at `/<member>` (Annex C item 175), or its `TypeName` or a property that does, at that key (Annex C item 176) | [Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node), [Catalog fields of a row](value-resolution.md#catalog-fields-of-a-row) |
+| `accessoryNotOffered` | an input that selects an accessory whose article number is `null` in the row, when a writer expands it and on a stored type node (Annex C item 173) | [Accessories](../docs/spec-sketch.md#tables-and-data-packages), [Catalog fields of a row](value-resolution.md#catalog-fields-of-a-row) |
 | `slotClass` | a slot candidate of another class | [Slots and nested values](value-resolution.md#slots-and-nested-values) |
 | `slotRequires` | a slot candidate that lacks a required input or port, or an enum member that a `use` of the slot can pass | same |
 | `slotBound` | a slot value that sets an input the `use` binds | same |
@@ -146,7 +146,7 @@ stored body is shown with a diagnostic (Annex C item 52).
 
 ### Member names in files
 
-Provisional (Annex C item 161). The diagnostic carries `kind` and `code` alone
+Decided 2026-12-22 (maintainer, Annex C item 161). The diagnostic carries `kind` and `code` alone
 ([Diagnostics](evaluation.md#diagnostics)). In a definition or a package the same is a load error with the
 code `load`.
 
@@ -156,8 +156,8 @@ code `load`.
 
 ### Schemas in files
 
-Provisional (Annex C item 135). The diagnostic carries `attribute`, the key whose descriptor differs, and no
-`node` ([Diagnostics](evaluation.md#diagnostics)). An added quantity kind that rule 3 of [Schema
+Decided 2026-12-22 (maintainer, Annex C item 135). The diagnostic carries `attribute`, the key whose descriptor
+differs, and no `node` ([Diagnostics](evaluation.md#diagnostics)). An added quantity kind that rule 3 of [Schema
 versions](wire-schemas.md#schema-versions) accepts is a lint warning, which has no code.
 
 | Code | Kind | Condition | Defined at |
@@ -166,9 +166,9 @@ versions](wire-schemas.md#schema-versions) accepts is a lint warning, which has 
 
 ### Derived record
 
-Provisional (Annex C item 146). A reader finds these from the record alone. The diagnostic carries `node`,
-`attribute` (`ifcxparam::derived`) and `pointer` ([Diagnostics](evaluation.md#diagnostics)). A record has at
-most one of them, the first found.
+Decided 2026-12-22 (maintainer, Annex C item 146). A reader finds these from the record alone. The diagnostic
+carries `node`, `attribute` (`ifcxparam::derived`) and `pointer` ([Diagnostics](evaluation.md#diagnostics)). A
+record has at most one of them, the first found.
 
 | Code | Kind | Condition | Defined at |
 |---|---|---|---|
@@ -209,7 +209,7 @@ that meets it as passed.
 | Code | Kind | Condition |
 |---|---|---|
 | `load` | load | any load error no other row names ([E2](evaluation.md#decisions)) |
-| `catalogFamily` | load | a data package checked against a definition version whose catalog table names another package family, or that has no catalog table: the package id, without its version, is in the family when it is the family's id or starts with that and a `/` (provisional, Annex C item 136; [Data packages](evaluation.md#data-packages)) |
+| `catalogFamily` | load | a data package checked against a definition version whose catalog table names another package family, or that has no catalog table: the package id, without its version, is in the family when it is the family's id or starts with that and a `/` (Annex C item 136; [Data packages](evaluation.md#data-packages)) |
 
 ### Marker reasons
 

@@ -97,7 +97,7 @@ length. `derived` expressions form a DAG; cycles are a load error.
   draft's pitch frame) `origin` plus `rotate`. A zero-length `axis` or `refDirection`, or the two
   not orthogonal, is an evaluation error ([frames](../../spec/transforms-identity.md#frames)).
   Amended 2026-12-07 (maintainer): orthogonal within a fixed bound in ulps, not exactly.
-  Provisional, 2026-12-22: the bound is 2^-44 of the product of their lengths (Annex C item 35,
+  Decided 2026-12-22 (maintainer): the bound is 2^-44 of the product of their lengths (Annex C item 35,
   [note 12](../research/12-frame-axis-bound.md)).
   `mirror` is an op; its output keeps outward normals and placements keep determinant +1. Mirroring
   a `use` passes the reserved context `handedness: mirrored`.
@@ -114,12 +114,12 @@ signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) ar
 `sum` is zero of the list's element type, taken from its declaration; with none it is a type
 error (item 6). Amended 2026-12-07 (maintainer):
 M1b adds declarable value types and typed literals for a dimensionless number, pressure, time,
-volumetric flow and voltage (Annex C item 65). Written 2026-12-21, for the maintainer to confirm:
+volumetric flow and voltage (Annex C item 65). Confirmed 2026-12-22 (maintainer):
 the types are `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`; a dimensionless
 literal has the unit `1`, as in `{"q": "0.35", "u": "1"}`, and a volumetric flow input's literals
 take `m3/s`, `m3/h` or `l/s`
 ([Units of an input's literals](../../spec/types-numerics.md#units-of-an-inputs-literals)).
-Added 2026-12-22, provisional (Annex C item 167): the type `current`, in `A`.
+Added 2026-12-22 (maintainer, Annex C item 167): the type `current`, in `A`.
 
 ### Consequences
 

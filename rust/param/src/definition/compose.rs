@@ -203,7 +203,7 @@ impl Loader<'_> {
 
     /// The binding `v`, at `at`, of input `id` of `target`, which is of the enum `takes` there. Its
     /// type is an enum of this definition, and what it passes is a member's id, so every id of that
-    /// enum is one of `takes` (provisional, Annex C item 150). A nested definition is compared here,
+    /// enum is one of `takes` (Annex C item 150). A nested definition is compared here,
     /// a candidate by its carrier checks ([`super::slot::lacks_member`]).
     fn enum_binding(
         &mut self,

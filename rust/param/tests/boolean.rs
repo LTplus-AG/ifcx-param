@@ -5,7 +5,7 @@
 //! `difference` and `union` to procedural records, beside what the vectors pin (`load.json`,
 //! `records.json`, `resolution.json`, `limits.json`, `file-limits.json`): operands that a `use` or
 //! a slot value brings and nesting on a small stack; and their bake, with a kernel exact for boxes
-//! or one that answers as a test says. The rules of Annex C items 124 to 134 are provisional.
+//! or one that answers as a test says. The rules are Annex C items 124 to 134.
 
 mod common;
 
@@ -144,7 +144,7 @@ fn shapes(records: &[Value]) -> Vec<String> {
     records.iter().map(shape).collect()
 }
 
-/// Provisional: neither the load check for split and unsplit solids nor the partition counts an
+/// Neither the load check for split and unsplit solids nor the partition counts an
 /// operand, whose record is not in the key's list.
 #[test]
 fn an_operand_without_a_material_joins_no_part() {
@@ -302,7 +302,7 @@ fn one_mistake_is_one_error() {
     );
 }
 
-/// Provisional: an operand is evaluated where it stands, so its error is the instance's even when
+/// An operand is evaluated where it stands, so its error is the instance's even when
 /// its boolean's `when` is false or its first operand is empty.
 #[test]
 fn an_operand_is_evaluated_where_it_stands() {
@@ -423,7 +423,7 @@ fn deep_booleans() {
     });
 }
 
-/// `limitRecords` counts the records in `operands` too (provisional).
+/// `limitRecords` counts the records in `operands` too.
 #[test]
 fn operand_records_count() {
     let repeats = |outer: usize| {
@@ -636,7 +636,7 @@ fn a_boolean_bakes_in_its_place() {
 }
 
 /// The kernel takes the operands placed and unrounded, an inner result as it came, and the result
-/// is rounded once (provisional, Annex C item 132).
+/// is rounded once (Annex C item 132).
 #[test]
 fn only_the_result_is_rounded() {
     let third = 1.0 / 3.0;
@@ -849,7 +849,7 @@ fn a_kernel_failure_bakes_nothing() {
 }
 
 /// The `union` of the records of an op that an `of` names has no `of`, so a rejection of it is at the
-/// op itself, also in a definition a non-shared `use` expands (provisional, Annex C item 132). One of
+/// op itself, also in a definition a non-shared `use` expands (Annex C item 132). One of
 /// the boolean around it is at that one's `of`.
 #[test]
 fn a_rejected_operand_union_is_at_its_op() {
@@ -908,7 +908,7 @@ impl Kernel for Rejecting {
 
 /// A boolean with one operand left bakes without a kernel to what the operand gives when it is drawn
 /// in its place: the same baked child, digest and path included, when the solid has the boolean's
-/// material (provisional, Annex C item 132). The records differ, so the `sourceHash` does.
+/// material (Annex C item 132). The records differ, so the `sourceHash` does.
 #[test]
 fn one_operand_left_needs_no_kernel() {
     let third = 1.0 / 3.0;
@@ -1071,7 +1071,7 @@ fn revolves(n: usize) -> String {
 }
 
 /// The points of every operand and of every result, inner ones too, count against `limitOutput`
-/// when they are made (provisional, Annex C item 133).
+/// when they are made (Annex C item 133).
 #[test]
 fn operands_and_results_count() {
     let union = |n: usize| {
@@ -1182,7 +1182,7 @@ fn the_file_counts_operands_and_results() {
 }
 
 /// A supplied mesh in a `union` never reaches the kernel, at any depth: it follows the result of the
-/// outermost boolean, in `of` order, placed and rounded once (provisional, Annex C item 134). A
+/// outermost boolean, in `of` order, placed and rounded once (Annex C item 134). A
 /// `union` of nothing else, or of one solid beside it, makes no call.
 #[test]
 fn supplied_meshes_follow_the_result() {

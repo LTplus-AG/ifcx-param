@@ -8,6 +8,10 @@ layers. The package holds the Rust reference evaluator
 It needs CPython 3.11 or later and has no other dependency. It is not on PyPI yet
 ([Releasing](#releasing)).
 
+**No cuts or unions yet.** The first release has no boolean kernel. A product whose shape needs a `difference` or a
+`union` still loads and evaluates, with its checks, values and ports, but `bake` and `write_layer` give it no
+mesh and report it as pending ([Bake](#bake)).
+
 ## Use
 
 ```python

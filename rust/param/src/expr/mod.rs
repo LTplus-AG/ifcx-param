@@ -67,7 +67,7 @@ pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};
 pub use units::Dimension;
 pub(crate) use units::{dimension, norm, on_step, ExactQuantity, AREA, VOLTAGE};
 
-/// The AST depth limit, `limitAstDepth`, provisional in spec/limits.md: the nodes on the longest root-to-leaf
+/// The AST depth limit, `limitAstDepth` in spec/limits.md: the nodes on the longest root-to-leaf
 /// path, a `lit`'s arguments adding none. Lowering enforces it, and it also bounds the parser's
 /// recursion: calls, lists and lambdas each add a node, while parentheses, which add none, are
 /// read without recursion and may nest to any depth. At this depth the parser needs about
@@ -172,21 +172,20 @@ pub enum ErrorCode {
     /// A builtin argument that must be a literal or a name and is not (rules 7, 8 and 10), or a
     /// negative `pow` exponent.
     LiteralArgument,
-    /// A `pow` exponent above the exponent limit, 16 (provisional in spec/limits.md). Registry
+    /// A `pow` exponent above the exponent limit, 16 (spec/limits.md). Registry
     /// code `limitPow`.
     PowLimit,
     /// A numeral in expression text or a quantity literal's `q` with more than 400 decimal
-    /// digits, `limitDigits` (provisional in spec/limits.md). Registry code `limitDigits`.
+    /// digits, `limitDigits` (spec/limits.md). Registry code `limitDigits`.
     DigitsLimit,
     /// A unit after a numeral in expression text that is not a named or compound unit, such as
     /// `m/s/s` or `deg/s` (rule 6).
     UnknownUnit,
     /// A unit string holding more than 64 unit names on both sides of its `/` together,
-    /// `limitUnitNames` (provisional in spec/limits.md). Registry code `limitUnitNames`.
+    /// `limitUnitNames` (spec/limits.md). Registry code `limitUnitNames`.
     UnitNamesLimit,
-    /// A dimension exponent outside ±(2^31 − 1), `limitExponent` (provisional in
-    /// spec/limits.md): in a `lit` node's dimension object or a type typing computes. A unit
-    /// within `limitUnitNames` cannot reach it.
+    /// A dimension exponent outside ±(2^31 − 1), `limitExponent` (spec/limits.md): in a `lit` node's dimension
+    /// object or a type typing computes. A unit within `limitUnitNames` cannot reach it.
     /// Registry code `limitExponent`.
     ExponentLimit,
     /// A lambda anywhere but as a direct argument of `map` (rule 11).

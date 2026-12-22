@@ -27,10 +27,9 @@ use std::fmt;
 /// limit, [`MAX_DOCUMENT_DEPTH`]. A scalar at the root has depth 0; each container adds one.
 pub const MAX_DEPTH: usize = 1024;
 
-/// The JSON nesting depth limit of a document, 600, a load error past it (`limitJsonDepth`,
-/// provisional in spec/limits.md, which counts a document in canonical form: a source document
-/// is counted as parsed, and again once it is lowered). Depth counts as for [`MAX_DEPTH`], and a
-/// limit of N allows N.
+/// The JSON nesting depth limit of a document, 600, a load error past it (`limitJsonDepth` in spec/limits.md,
+/// which counts a document in canonical form: a source document is counted as parsed, and again once it is
+/// lowered). Depth counts as for [`MAX_DEPTH`], and a limit of N allows N.
 pub const MAX_DOCUMENT_DEPTH: usize = 600;
 
 /// A JSON value. Object members are keyed by name, so a name cannot repeat.

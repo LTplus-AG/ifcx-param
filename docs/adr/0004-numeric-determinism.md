@@ -67,7 +67,7 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   v1.0 ([Annex C](../spec-sketch.md#annex-c-open-items) item 20), and meshes
   the rules fix, for representations without a boolean, are conformance values
   (item 96, [0013](0013-conformance-and-second-implementation.md)); boolean meshes are not.
-  Amended 2026-12-22 (provisional, the maintainer has yet to rule): a circle has 32 points and no
+  Amended 2026-12-22 (maintainer): a circle has 32 points and no
   longer 16 (Annex C item 14, [below](#sides-of-a-circle)).
 * **Three claims, kept apart** ([hashes](../../spec/hashes-records.md)): byte consistency
   (digests match payloads), input match (stamps match current inputs) and local output
@@ -112,7 +112,7 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 
 ### Sides of a circle
 
-Amended 2026-12-22 (provisional, the maintainer has yet to rule; Annex C item 14). A circle had 16 points
+Amended 2026-12-22 (maintainer, Annex C item 14). A circle had 16 points
 and a full `revolve` 32 segments. A revolved tube around an extruded pipe of the same radius then shows
 gaps of up to 0.02 r, and two reference definitions were written without seeing it. The counts are now
 equal. The choice was between 32 for the circle and 16 for the `revolve`:

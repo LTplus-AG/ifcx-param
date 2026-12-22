@@ -3,7 +3,7 @@
 Research date: 2026-12-21. This note derives the bound for
 [Annex C item 35](../spec-sketch.md#annex-c-open-items): how far from a right angle a frame's
 evaluated `axis` a and `refDirection` r may be ([Frames](../../spec/transforms-identity.md#frames)).
-The number is provisional until the maintainer rules on it.
+The maintainer decided the number on 2026-12-22.
 
 ## Recommendation
 

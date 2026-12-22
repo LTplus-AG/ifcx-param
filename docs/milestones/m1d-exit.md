@@ -53,16 +53,16 @@ Both are from the CI job "Docs and examples" of the run with the
 
 | Item | Status | Evidence |
 |---|---|---|
-| Export mapping confirmed | Met for v1.0 | [Export mapping](../export-ifc4.md), read against both schemas and the rules of the service. The choices of Annex C items 178, 182, 184 and 186 wait for the maintainer. The rows for hosted openings stay draft until v1.1. |
+| Export mapping confirmed | Met for v1.0 | [Export mapping](../export-ifc4.md), read against both schemas and the rules of the service. The maintainer decided Annex C items 178, 182 and 184 on 2026-12-22; item 186 is open. The rows for hosted openings stay draft until v1.1. |
 | Expected export of the catalog example, published with its IDS | Met | [expected/](../examples/expected), both schemas and the IDS |
-| Version of the validation rules pinned | Met | [Validation pin](../export-acceptance.md#validation-pin). Annex C item 183 waits for the maintainer. |
+| Version of the validation rules pinned | Met | [Validation pin](../export-acceptance.md#validation-pin). Decided 2026-12-22 (Annex C item 183). |
 | Export in ifc-lite, IFC4 and IFC4.3, beside `IfcCreator`, with the settable attributes and the encoding of ISO 10303-21 | **Pending** | Missing: the export modules and the `convert` command of ifc-lite's CLI. Written, not merged, with a test for each and a check of the exports with IfcOpenShell. |
 | Export checked against the EN 17549-2 subset | Partly | [Requirements E1 to E8](../export-acceptance.md#the-en-17549-2-subset) rest on public sources, since we have not read the standard. `check-ifc.mjs` checks them on the expected files. **Pending** for the export of ifc-lite. |
 | Flex panel in the viewer | **Pending** | Written, not merged: the inputs of a selected object with their units and limits, and a preview of a change. It does not write the change to the file. |
 | Placement tools through draft layers | Open | Nothing to show yet. |
 | Python wheel with a writer of baked layers | Met in the repository, not released | The [wheel](../../python/README.md) over the crate has `bake` and `write_layer`, and its tests run in CI on Linux, macOS and Windows. The verifier of the examples, which shares no code with the crate, reads the layers that the tests of the crate write. |
 | Conformance suite in the wheel and in the npm package | Met in the repository, not released | `python -m ifcx_param.conformance` and `ifcx-param conformance` run the vector files against their own evaluator or another program ([wheel](../../python/README.md#conformance-suite)). Cases that need the two IFCX example files count as not yet run there. |
-| `Kernel` and the wheel, checked again at this exit ([ADR 0022](../adr/implementation/0022-python-exposure.md)) | **Pending** | `Kernel` has `difference` and `union` only. The wheel has no kernel: an instance that needs one is pending and has no mesh. How it gets one is open. |
+| `Kernel` and the wheel, checked again at this exit ([ADR 0022](../adr/implementation/0022-python-exposure.md)) | **Pending** | `Kernel` has `difference` and `union` only. The wheel has no kernel: an instance that needs one is pending and has no mesh. The first release ships so and says it in its [README](../../python/README.md) (the maintainer, 2026-12-22). How a later one gets a kernel is open. |
 
 ## Known limitations
 
@@ -86,8 +86,8 @@ Both are from the CI job "Docs and examples" of the run with the
 | Flex panel. Written, not merged | ifc-lite |
 | Placement tools | ifc-lite |
 | First release of the wheel on PyPI, with 0.6.0. It waits for the [licence of the stock schemas](../../python/THIRD-PARTY.md#stock-schemas) | the maintainer |
-| A kernel for the booleans in the wheel | this repository and ifc-lite |
-| The provisional choices of the mapping (Annex C items 178, 182, 183, 184 and 186) | the maintainer |
+| A kernel for the booleans in the wheel, after its first release | this repository and ifc-lite |
+| Annex C item 186, the first storey and building of a file | the maintainer |
 | Announcement of v1.0, after M1a and M1b | the maintainer |
 
 ## M1d pull requests

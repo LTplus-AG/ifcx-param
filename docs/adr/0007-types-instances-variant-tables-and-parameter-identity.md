@@ -46,7 +46,7 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   pinned definition.
 * **Unset inputs.** An input without a value key reads its declared default. A row states the value of
   every input that has a default: a `null` cell or one left out is a load error there, and leaves an input
-  without a default unset (provisional, 2026-12-22, Annex C item 168). An input with no value and no default is unset, and reading it is an error
+  without a default unset (Annex C item 168). An input with no value and no default is unset, and reading it is an error
   except inside `isSet(name)`
   ([Value resolution](../../spec/value-resolution.md#unset-and-optional-inputs)).
 * **Allowed values.** A quantity or integer input may take `range` and `step`, either or both. A `length` input may
@@ -67,12 +67,12 @@ sketch](../spec-sketch.md#tables-and-data-packages).
 * **Schedule identity.** An input marked `schedulable: true` requires a `uri`; schedules
   group by `(uri, portCode?, part?)`, where `portCode` names the port a per-connection feature
   belongs to and `part` (`min`, `max`, `x`, `y`, `z`) the end of a range or the coordinate of a
-  point (`part` provisional, 2026-12-22, Annex C item 166). A bSDD URI is preferred; otherwise any https URL with dimension and unit per
-  ISO 23386.
+  point (`part` added 2026-12-22, Annex C item 166). A bSDD URI is preferred; otherwise any https URL with
+  dimension and unit per ISO 23386.
 * **Standard IFC property.** `ifcProperty: {set, name}` on an input or a property names the
   `Pset_` property the value is, for an IFC export; the `uri` stays the identity on schedules.
   No two values of a definition name the same one. It is metadata, as `displayUnit` is
-  (provisional, 2026-12-22, Annex C item 177; the export rule is in
+  (Annex C item 177; the export rule is in
   [0012](0012-ifc4-export.md)).
 * **Classification.** `classification: [{system, code, version?, uri?}]` on a definition is
   copied to each of its type nodes; a type node carries it exactly when the definition does.
@@ -104,7 +104,7 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   article number and GTIN vary per row, and they export as `IfcRelAggregates` children with their
   own type information; only an `article` column sets the article number, not a derived string;
   an input table rejects an off-table combination of input values as a validation error.
-* **Amended 2026-12-22 (provisional, [Annex C](../spec-sketch.md#annex-c-open-items) item 137):** a
+* **Amended 2026-12-22 ([Annex C](../spec-sketch.md#annex-c-open-items) item 137):** a
   definition has at most one catalog table, since a type node pins one package, and a table at most
   one column of each metadata role and one `property` column for a property. An inline table may mix
   every column role. An `input` cell passes its input's range, step or `allowed` list, and one of a

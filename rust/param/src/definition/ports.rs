@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The check of the ports a derived record stores, for a reader that has no definition or no
-//! evaluator (`spec/hashes-records.md`, Port digest; provisional, Annex C item 146).
+//! evaluator (`spec/hashes-records.md`, Port digest; Annex C item 146).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

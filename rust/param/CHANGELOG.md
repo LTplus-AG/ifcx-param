@@ -5,7 +5,7 @@
 - `definition`: in `limitCost` a `circle` weighs 669 and a `circleHollow` 1339, as measured with 32 points
   a ring. 0.5.0 had 668 and 1290, doubled from a measurement with 16. A definition whose Cost was just
   within `limitCost` may now fail to load. `difference` and `union` still weigh 1, now measured
-  (`spec/limits.md`, Op weights; provisional, Annex C item 22).
+  (`spec/limits.md`, Op weights; Annex C item 22).
 - `concat`: a text that is not ASCII counts 16 units per code point towards the watchdog on table scans,
   1,000,000,000 units an instance. Past it the instance is pending. One instance can join 62,500,000 such
   code points; no result changes (`spec/limits.md`, Watchdogs and per-file limits).
@@ -15,7 +15,7 @@
   error, where it gave `Failure::Check` or `Failure::NestedCheck`. Its `Diagnostic` has the `code`, `path`,
   `at` and `source` of the error beside `check`; one of a check that is false has `check` alone. The check
   still fails, the marker still says `checkFailed`, and a flex case still expects no `error`
-  (`spec/evaluation.md`, Diagnostics; provisional, Annex C item 185).
+  (`spec/evaluation.md`, Diagnostics; Annex C item 185).
 - `conformance`: a material or slot input of a vector is held to the patterns of its URI, pin, digest and
   the ids of its `values`. A `Records` file may hold `meshes`, which its examples place. `records.json` is
   at 21, `file-limits.json` at 112, `lowering.json` at 257 and `resolution.json` at 458.
@@ -40,8 +40,9 @@ packages, writes a type node from a table row and checks stored type nodes again
 limits are new.
 
 **Breaking:** marks a change that alters an API, refuses something 0.4.0 took or gives another result, and
-says what to do. "Provisional" marks a rule that may still change before v1.0, with its item in
-[Annex C](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/spec-sketch.md#annex-c-open-items). The
+says what to do. "Provisional" marks a rule that the maintainer had not decided at this release, with its item in
+[Annex C](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/spec-sketch.md#annex-c-open-items), which has the
+state of each: most were decided on 2026-12-22. The
 [registry](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/error-codes.md) lists every error code.
 
 ### Kernel and baked meshes

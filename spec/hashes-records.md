@@ -227,7 +227,7 @@ the use site that expands the candidate (ruled 2026-12-11). The path
 of a candidate's slot that the slot value does not set is open
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 120). Members are sorted by code units, as every preimage object
 is ([Preimages](#preimages)). `limitSlotBytes` bounds the bytes of `slots` over
-the keys of an instance ([SlotBytes(d)](limits.md#the-static-recurrence); provisional, Annex C item 141). `slots` is absent when the representation reads no slot through `slot`,
+the keys of an instance ([SlotBytes(d)](limits.md#the-static-recurrence); Annex C item 141). `slots` is absent when the representation reads no slot through `slot`,
 so the bytes of a key without one are unchanged. The key then changes with the slot, and two
 versions of one candidate that evaluate differently get different keys ([H6](#decisions)).
 Repinning a nested slot from `bracket@1` to `bracket@2` changes `slots` even when the slot sits in
@@ -263,8 +263,8 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 
 ### Port digest
 
-Provisional ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 146). `portsDigest` is the digest
-of `{"v": "ifcx-param-ports/1", "ports": <the record's ports>}`, the ports as the record stores them.
+Decided 2026-12-22 (maintainer, [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 146). `portsDigest` is
+the digest of `{"v": "ifcx-param-ports/1", "ports": <the record's ports>}`, the ports as the record stores them.
 `ports` is `{}` when the definition declares ports and every one is absent, and has a digest then too. A
 writer writes both members together. No other digest covers `portsDigest`: `sourceHash` hashes what the
 ports are evaluated from, not the ports.
@@ -307,7 +307,7 @@ Every record has these members:
 | `path` | the [field path](evaluation.md#field-paths) of the op that emitted it, its pointer naming the op: `#/representations/0/ops/1`, `#/interface/envelopes/functional`, `leaf:left#/representations/0/ops/2` |
 | `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]`, and an `at` gives both `axis` and `refDirection` or neither, one alone being a load error (Annex C item 72). An op or enclosing op without `at` adds no frame. |
 | `material` | on a solid or `mesh` op that has one: its value as stored, `{"ref": "<node path>"}`, or `{"uri": ...}` where V5 gives the default URI |
-| `part` | the part the [partition](#material-partition) assigns: the id of the material input that `material` names, also when the op has a `part`; absent on a solid with neither, which takes the object's material. A solid with a `part` and no `material` is a load error (Annex C item 47), and so is a `material` that is not a bare reference to a material input (provisional, Annex C item 147) |
+| `part` | the part the [partition](#material-partition) assigns: the id of the material input that `material` names, also when the op has a `part`; absent on a solid with neither, which takes the object's material. A solid with a `part` and no `material` is a load error (Annex C item 47), and so is a `material` that is not a bare reference to a material input (Annex C item 147) |
 
 And by kind:
 
@@ -349,8 +349,8 @@ stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4).
 emit none of their own; their ops' records carry their frames. As an operand, one of these or a
 non-shared `use` that gives two or more records enters as one `boolean` record with `operation`
 `union`, the op's `path`, the `frames` of a solid in its place, no `material` or `part`, and those
-records as `operands`; one record enters as itself (provisional, Annex C item 124). An op that
-several booleans name enters each of them whole (provisional, Annex C item 125). A boolean whose
+records as `operands`; one record enters as itself (Annex C item 124). An op that
+several booleans name enters each of them whole (Annex C item 125). A boolean whose
 operands leave it empty emits no record, and `emit: false` on an op that expands others hides
 all their records (provisional, Annex C item 126). A non-shared `use` emits the nested
 definition's records at its position, with its frames appended and with `path` under its use site.
@@ -383,7 +383,7 @@ envelopes: in a definition that declares envelopes, a representation entry with 
 a part whose baked child name collides with an envelope's are load errors (Annex C item 56). A child name
 holds no `/` and names one child, so two entries are load errors at the `targetView`: one whose
 `targetView` holds a `/`, and one whose key is the key of another entry, a dot and an id, the form of a part's
-name, whether or not that entry has such a part (provisional, Annex C item 151). A part whose `material` is the default URI, which
+name, whether or not that entry has such a part (Annex C item 151). A part whose `material` is the default URI, which
 names no node, gets no `material` edge, and the writer reports it with a diagnostic
 ([H7](#decisions)). The records of one part name one material: a record whose part already
 holds another material, `{ref}` against `{uri}` or two different values, is the evaluation error
@@ -392,7 +392,7 @@ part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47
 
 Only solids that are drawn count here: an operand and a solid that `emit: false` hides, itself or
 through an op around it, join no part and mix no key (ruled 2026-12-22, Annex C item 129). A drawn
-boolean joins its part where it stands, also when it turns out empty (provisional, the same item).
+boolean joins its part where it stands, also when it turns out empty (the same item).
 
 ## Worked examples
 

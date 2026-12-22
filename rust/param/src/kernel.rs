@@ -183,7 +183,7 @@ pub enum KernelFailure {
 /// metres, each already placed through its own op's frames, and the result is in that frame too: no
 /// other frame moves it. Their points are finite and not rounded. The result of an inner boolean is
 /// an operand of the outer one as the kernel gave it, and only the outermost result is rounded, to
-/// 10^-6 (provisional, Annex C item 132). Bake passes no empty operand, and no supplied mesh of a
+/// 10^-6 (Annex C item 132). Bake passes no empty operand, and no supplied mesh of a
 /// `mesh` op, whose triangles need not enclose anything.
 ///
 /// An operand from a `block`, `extrude` or `revolve` is a closed mesh by the rules of `spec/ops.md`

@@ -86,7 +86,7 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
   ([Wire schemas](../../spec/wire-schemas.md#core-schema)). An inline copy differs when it is a
   different JSON value; member order and whitespace do not count. Byte-for-byte comparison was
   rejected because a file's layout is the writer's choice and says nothing about the schema.
-* **Later versions** (provisional, 2026-12-22, [Annex C](../spec-sketch.md#annex-c-open-items) item
+* **Later versions** ([Annex C](../spec-sketch.md#annex-c-open-items) item
   135). IFCX has no quantity kind for volume flow or voltage, so version 1 describes both as a plain
   `Real`, and a kind added later must not make old files invalid. A published version is never edited; a
   change is a new file. A descriptor equal to any published version is valid, and no version number is
@@ -103,7 +103,7 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
   and may declare different releases.
 * **Extension validation** does its own shape checks (integers, array bounds, enum
   membership, reference resolution) and rejects duplicate JSON member names in definitions and
-  packages, and anywhere in an IFCX file (provisional, Annex C item 161)
+  packages, and anywhere in an IFCX file (Annex C item 161)
   ([trust and strings](../spec-sketch.md#trust-and-strings)).
 * Values are plain SI numbers, booleans, strings, and alpha Object/Array encodings (a
   material is `{ref: <node path>}`), typed by the generated schema. Unit literals exist only

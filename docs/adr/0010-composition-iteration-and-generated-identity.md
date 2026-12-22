@@ -44,7 +44,7 @@ Chosen option: "`use`, `element` and keyed `repeat`". Detail is in the spec sket
   ([value resolution](../../spec/value-resolution.md#slots-and-nested-values)).
 * A nested enum input is bound to an enum of the parent, whose member ids are all members of the
   nested enum. Another binding is a load error, and a slot candidate that lacks such a member is a
-  validation error (provisional, 2026-12-22, [Annex C](../spec-sketch.md#annex-c-open-items) item 150).
+  validation error ([Annex C](../spec-sketch.md#annex-c-open-items) item 150).
 * A **slot input** declares an IFC class and the inputs and ports a candidate must have. Its value
   is `{definition, digest, values?}`, stored as `ifcxparam::slot::<definitionKey>::<inputId>`. A
   slot value whose definition has another class, or lacks one of those inputs with that type or

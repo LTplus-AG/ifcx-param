@@ -4,7 +4,7 @@ The [M1b exit criteria](../implementation.md#milestones) as checked on 2026-12-2
 `833050bb27`. Trackers: [#94](https://github.com/LTplus-AG/ifcx-param/issues/94) and the pull requests
 [below](#m1b-pull-requests).
 
-**M1b is open** on five points:
+**M1b is open** on four points:
 
 - ifc-lite's side of the catalogue is written but not merged: products checked against their data
   packages, the ETIM MC importer and the batch CLI. ifc-lite's `main` uses `ifcx-param` 0.4.0 and has still to
@@ -12,7 +12,6 @@ The [M1b exit criteria](../implementation.md#milestones) as checked on 2026-12-2
 - the authoring evals have results for the lever handle and an edit of the basin only. Three tasks that
   write a whole product exist, and no model has run them;
 - the output grant has had no legal review;
-- the three ETIM MC classes are provisional: no third party has picked them;
 - the cells that say **Pending** wait for a merge and hold no result yet.
 
 The [open M1b items](#open-m1b-items) name the owners. This record describes `main` with the pull
@@ -58,7 +57,9 @@ elbow, whose definition looks its sizes up in a data package.
 ## The three reference definitions
 
 [reference/](../../reference/README.md) holds a definition, a catalogue package and an importer profile for
-each class. The products are invented, and none of it was tested on real manufacturer data.
+each class. This project chose the classes, and the products are its own examples: they are invented, and none of
+it was tested on real manufacturer data. That a third party picks the classes is no condition of v1.0 any more
+(the maintainer, 2026-12-22).
 
 | Product | ETIM MC class | Test in [package.rs](../../rust/param/tests/package.rs) |
 |---|---|---|
@@ -75,8 +76,8 @@ where the solids are with the sizes it expects.
 - **The axes of ETIM's drawings are our reading.** Their sources disagree
   ([research note 11](../research/11-etim-mc-classes-and-xchange.md)). A profile marks each reading that
   is not confirmed, and the importer asks before it uses one that could move a point to the wrong place.
-- **A material or a slot of an occurrence that no row has** is valid and gets no warning (provisional,
-  Annex C item 153).
+- **A material or a slot of an occurrence that no row has** is valid and gets no warning (Annex C
+  item 153). A warning can come later.
 - **An accessory is chosen by a type-scoped input only** (Annex C item 69).
 
 ## Open M1b items
@@ -89,7 +90,6 @@ where the solids are with the sizes it expects.
 | Batch CLI. Written, not merged. It does not take definitions with nested products, slots, supplied meshes, lookup packages, a context or inputs that each occurrence sets | ifc-lite, after its move to 0.5.0 |
 | Authoring evals over the v1.0 examples. The [results](../../evals/results/2026-12-18.md) cover the lever handle, an upstand added to the basin, repairs and explanations. The [tasks](../../evals/README.md) that write a basin, an elbow and a silencer from their data sheets have no result yet | this repository |
 | Legal review of the output grant ([ADR 0018](../adr/0018-licence-and-output-grant.md)), before the first definitions are published. Until then the reference products stay marked as examples | the maintainer |
-| Three ETIM MC classes picked by ETIM or another third party, before v1.0 is announced | the maintainer |
 
 ## M1b pull requests
 

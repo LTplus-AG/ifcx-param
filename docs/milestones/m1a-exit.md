@@ -16,9 +16,8 @@ The [M1a exit criteria](../implementation.md#milestones) as checked on 2026-12-2
 
 The [open M1a items](#open-m1a-items) name the owners. This record describes `main` with the pull
 requests after #99 merged; what M1b and M1d still need is in the [M1b](m1b-exit.md) and
-[M1d](m1d-exit.md) records. Rules marked provisional in
-[Annex C](../spec-sketch.md#annex-c-open-items) still wait for the maintainer, among them the measured
-op weights (item 22) and the bound of the frame axis test (item 35).
+[M1d](m1d-exit.md) records. On 2026-12-22 the maintainer decided most of the rules that were provisional, among
+them the measured op weights (item 22) and the bound of the frame axis test (item 35); [Annex C](../spec-sketch.md#annex-c-open-items) has the state of each.
 
 | Criterion | Status | Evidence |
 |---|---|---|
@@ -91,8 +90,9 @@ viewer visible, that shows:
    on its occurrence, locked and with units, and no geometry at the origin.
 5. A copy of `catalog-products.ifcx` with one changed mesh point: a warning, the product still
    visible, and absent from an export.
-6. `lever-handle.json` in the definition editor: an error typed inside an expression is marked where
-   it stands, and is gone after the fix.
+6. `lever-handle.json` in the definition editor, opened in source form, where an expression is text: an error
+   typed inside one is marked where it stands, and is gone after the fix. In canonical form the mark is on the
+   member that holds the expression, not on the word.
 7. An assistant connected to the MCP server that checks and flexes the lever handle.
 
 Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
