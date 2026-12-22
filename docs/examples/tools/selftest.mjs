@@ -619,6 +619,17 @@ const direct = [
       && error(() => v('= roundTo(n, 0)', 1)) instanceof EvaluationError && error(() => v('= roundTo(7, n)', -2)) instanceof EvaluationError
       && [[2.5, '= roundTo(n, 2)'], [1e20, '= roundTo(n, 2)'], [-2.5, '= roundTo(7, n)'], [2.5, '= roundTo(7, n)']]
         .every(([n, t]) => toolError(() => v(t, n))); }],
+  ['limitString caps a string read from an input or a lookup, inline or in a package, in code points; a derived string is not one', () => {
+    const long = (n) => '\u{1f600}' + 'a'.repeat(n - 1);
+    const t = (n) => ({ keys: ['k'], columns: { k: { role: 'lookup', type: 'string' }, v: { role: 'lookup', type: 'string' } }, rows: { a: { k: 'a', v: long(n) }, b: { k: long(n), v: 'b' } } });
+    const caps = (f) => { try { f(); return false; } catch (e) { return e instanceof EvaluationError && e.code === 'limitString'; } };
+    const input = (n) => evaluator(lowered({ inputs: { s: { type: 'string', default: '' } } }), { s: long(n) }).ev(ref('s'));
+    const look = (k) => ({ op: 'lookup', args: [ref('t'), { op: 'list', args: [lit(k)] }, lit('v'), lit('exact')] });
+    const inline = (n, k = 'a') => evaluator({ inputs: {}, tables: { t: t(n) } }, {}).ev(look(k));
+    const pinned = (n) => evaluator({ inputs: {}, tables: { t: { package: 'p', digest: 'sha256-' + '0'.repeat(64) } } }, {}, { t: t(n) }).ev(look('a'));
+    const derived = lowered({ derived: { d: { type: 'string', expr: `= "${long(4097)}"` } } });
+    return [input, inline, pinned].every((f) => f(4096) === long(4096) && caps(() => f(4097)))
+      && inline(4097, long(4097)) === 'b' && evaluator(derived, {}).ev(ref('d')) === long(4097); }],
   ['a lookup of an integer column is range-checked whether the table is inline or in a package; an unresolved package is a tool error', () => {
     const table = { keys: ['n'], columns: { n: { role: 'lookup', type: 'integer' }, k: { role: 'lookup', type: 'integer' } }, rows: { a: { n: 1, k: 9007199254740991 } } };
     const plusOne = { op: '+', args: [{ op: 'lookup', args: [ref('t'), { op: 'list', args: [lit(1)] }, lit('k'), lit('exact')] }, lit(1)] };

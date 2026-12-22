@@ -24,6 +24,11 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
   `BakeError::marker` writes that code for it, where it gave `None`.
 - **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
+- `conformance`: `limits.json` runs 65/65 and `file-limits.json` 44/44, with new cases for the cells of
+  `limitTable`, `limitListBytes`, `limitRecords`, both numbers of `limitOutput`, `limitUseDepth`,
+  `limitUseCount` and `limitCost` in step 4, and `limitString` on a string read from an input, a slot
+  value or a `lookup`. A `Limits` case may have a `part`.
+- `definition`: a data package nested deeper than 600 is the load error `limitJsonDepth`, not `load`.
 
 ## 0.4.0 (2026-12-18)
 
