@@ -255,7 +255,7 @@ function outlines(p, trig) {
       if (P.some((q, i) => P.some((r, j) => j > i && q[0] === r[0] && q[1] === r[1]))) fail('two points equal');
       for (const v of P.flat()) finite(v); // ahead of the area test (O7)
       const a = signedArea2(P);
-      // Provisional (O7): an overflowing area would otherwise pick the winding.
+      // O7: an overflowing area would otherwise pick the winding.
       if (!Number.isFinite(a)) fail('signed area not finite');
       boundedExtent(P, 'outline extent overflows');
       if (a === 0) fail('zero area');

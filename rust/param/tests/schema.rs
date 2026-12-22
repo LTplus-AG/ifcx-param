@@ -249,8 +249,8 @@ fn ifc_keys_follow_the_allowlist() {
     assert_eq!(rejected_at(&classless), "/ifc/occurrence/Tag");
 }
 
-/// A literal enumeration value must be a member in a schema that covers the class (rule 6,
-/// provisional open item 7); a computed one is checked at evaluation.
+/// A literal enumeration value must be a member in a schema that covers the class (rule 6
+/// and decision 7); a computed one is checked at evaluation.
 #[test]
 fn literal_enumeration_values_are_members() {
     let set = |v: &str| door(&format!(r#"{{"type": {{"OperationType": {v}}}}}"#));
