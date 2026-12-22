@@ -602,7 +602,7 @@ authoring tools.
 ### Ports
 
 `interface.ports` maps a port id to
-`{frame, domain, flow, system?, code?, connectionTypes?, nominalSize?, size?, height?, voltage?, phases?, crossSection?, when?}`. A port whose
+`{frame, domain, flow, system?, code?, connectionTypes?, nominalSize?, size?, height?, voltage?, voltageType?, phases?, crossSection?, when?}`. A port whose
 `when` is false is absent. By convention the frame's `axis` points out of the object. `domain` maps
 to `IfcDistributionPort.PredefinedType`, `flow` to `FlowDirection`, `system` to `SystemType`. Each takes
 a [closed set](#closed-sets-of-a-port) of values. `code` is the manufacturer's port code (ETIM PortCode). `connectionTypes`
@@ -612,24 +612,31 @@ width of a rectangular port when the optional `height` is set ([Annex C](#annex-
 A `size` or `height` of zero or below is `portSize`: a load error for a literal, an evaluation error for
 a computed value, on a port of any domain (provisional, item 143).
 The derived record repeats the evaluated ports in the object frame (SI values), so a reader can
-connect objects without an evaluator. A reader that reads an object only as baked checks the shape
-of each port and that the derived record's port digest matches its stamp; the port digest is not
-defined yet ([Annex C](#annex-c-open-items) item 10).
+connect objects without an evaluator. A reader that reads an object only as baked first checks the shape
+of each port and that the record's `portsDigest` is the digest of its ports ([Port
+digest](../spec/hashes-records.md#port-digest), [Annex C](#annex-c-open-items) items 10 and 146). It does
+not use ports that fail.
 
 **Optionality.** A port without `frame`, `domain` or `flow`, or without `size` when `domain` is not
 `CABLE` or `height` is set, is a load error (code `load`) at the missing member. The other fields are optional; an optional field the definition omits is
 absent from the evaluated port.
 
 **Cable fields.** A port whose `domain` is `CABLE` may carry `voltage`, the nominal voltage, a
-quantity in `V`; `phases`, the number of phases, an integer; and `crossSection`, the conductor
+quantity in `V`; `voltageType`, a string that says AC or DC; `phases`, the number of phases, an integer; and `crossSection`, the conductor
 cross-section, an area usually written in `mm2`. Each is optional. On a port of another domain
 each is a load error, and so is a `voltage` or `crossSection` of another dimension or a `phases`
-that is not an integer. A `phases` outside 1 to 3 is an evaluation error. The derived record stores them in SI (V, m²).
+that is not an integer or a `voltageType` that is not a string. A `phases` outside 1 to 3 is an evaluation error. The derived record stores them in SI (V, m²).
 These fields align with ETIM's voltage, phase and cross-section features
 ([Annex C](#annex-c-open-items) item 70).
 
-**AC or DC.** `voltage` is nominal and may be AC or DC. A port field added in M1b says which; its name
-and values are open, and no v1.0 document writes it yet (item 70).
+**AC or DC.** `voltage` is nominal and does not say which. `voltageType` does: `AC`, `DC`, or `ACDC` for
+a port that takes both, the three values of ETIM's EF002991 (AC, DC, AC/DC). It is an expression, since
+the value can differ between the rows of a catalogue. A literal outside the set is a load error (code
+`load`), a computed one the evaluation error `portVoltageType`. A port without `voltageType` does not
+say, which is not the same as `ACDC`. It needs no `voltage` beside it. An enum
+member is not a string, so an enum input is mapped:
+`= if(supply == Supply.AC, "AC", if(supply == Supply.DC, "DC", "ACDC"))`. The name and the values
+are provisional (item 70).
 
 **Ranges.** A port holds one nominal `voltage` and one `crossSection`, never a range. A product stated
 for a range, as ETIM's input voltage (EF003840) and connectable conductor cross-section (EF008200) are,
@@ -652,7 +659,7 @@ states the greatest conductor on its port:
   "ports": {
     "mains": {
       "frame": {}, "domain": "CABLE", "flow": "SINK", "system": "ELECTRICAL",
-      "voltage": "= (voltageMin + voltageMax) / 2", "phases": 1, "crossSection": "= conductorMax"
+      "voltage": "= (voltageMin + voltageMax) / 2", "voltageType": "AC", "phases": 1, "crossSection": "= conductorMax"
     }
   }
 }
@@ -1347,6 +1354,7 @@ Abbreviated from [catalog-products.ifcx](examples/catalog-products.ifcx).
       "ports": { "waste": { "frame": { "origin": [0, -0.225, -0.45999999999999996], "axis": [0,0,-1], "refDirection": [1,0,0] },
                             "domain": "PIPE", "flow": "SOURCE", "system": "DRAINAGE", "code": "1",
                             "connectionTypes": ["…/CT000001"], "nominalSize": "1 1/4 inch", "size": 0.032 }, … },
+      "portsDigest": "sha256-5587…",
       "evaluator": "ifcx-param-example-build@1.0.0", "language": "ifcx-param/1.0" } } }
 ```
 
@@ -1416,7 +1424,7 @@ Each item names the section it belongs to.
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md). **Decided 2026-12-07 (maintainer).** That file's items 2, 3, 5 and 6 stand as written: a wrong value kind is a load error, an `IfcPositiveLengthMeasure` of zero or below is an evaluation error when computed and a load error when literal, both with the code `ifcBound`, `ApplicableOccurrence` is excluded, and spatial element types and IFC4 `ElementedCase` classes are not covered ([Decisions](../spec/settable-attributes.md#decisions), [Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Limits](../spec/limits.md#the-table)).
 9. **Decided 2026-12-07 (maintainer).** A definition's `catalog` member names the package family, an id prefix every package of a split catalog shares; any package in the family may hold rows, and the type node's pin picks the one, so adding a package changes no definition pin ([Tables and data packages](#tables-and-data-packages)). Whole path segments decide the prefix (item 136).
-10. **Decided 2026-12-07 (maintainer).** A reader that reads an object only as baked checks the shape of each port and that the derived record's port digest matches its stamp. The port digest, its preimage and the stamp value it is compared with are defined as follow-up work; [Hashes and records](../spec/hashes-records.md) does not define them yet ([Ports](#ports)).
+10. **Decided 2026-12-07 (maintainer).** A reader that reads an object only as baked checks the shape of each port and that the derived record's port digest matches its stamp. The digest is `portsDigest`, a member of the derived record: item 146 gives its preimage and the check ([Ports](#ports)).
 11. **Decided 2026-12-07 (maintainer).** LTplus-AG controls the `ifcxparam::` namespace and its migrations until the submission to buildingSMART in M6, which ships a key rename migration ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as a necessary, not sufficient, test set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
@@ -1476,8 +1484,8 @@ Each item names the section it belongs to.
 67. **Decided 2026-12-07 (maintainer).** A hollow profile's `wall` of zero or below is an evaluation error, as for other invalid sizes ([Ops](#ops)).
 68. **Decided 2026-12-07 (maintainer).** A v1.1 definition declares a void instead of a `cutOut` envelope: `cutOut` becomes a void in 1.1 ([Envelopes](#envelopes)).
 69. **Decided 2026-12-07 (maintainer).** An accessory's article number and GTIN are table columns, so they may differ per row; the [export mapping](export-ifc4.md#catalog-fields) writes each accessory as an `IfcRelAggregates` child with its own type information. Open: selecting an accessory by an instance-scoped input or an enum member, which the decision does not address ([Tables and data packages](#tables-and-data-packages)).
-70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field added in M1b that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)). Provisional, 2026-12-22 (the maintainer has yet to rule): the port keeps one nominal `voltage` and one `crossSection`; a range is two inputs of the definition. Open: the name and the values of the AC or DC field.
-71. **Decided 2026-12-07 (maintainer).** The stamp records the bake profile's digest, which a reader compares on read; the member is added in M1c ([Hashes](../spec/hashes-records.md)).
+70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field added in M1b that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)). Provisional, 2026-12-22 (the maintainer has yet to rule): the port keeps one nominal `voltage` and one `crossSection`; a range is two inputs of the definition. The AC or DC field is `voltageType` with `AC`, `DC` and `ACDC`, on `CABLE` ports only: a literal outside the set is a load error (`load`), a computed value the evaluation error `portVoltageType`, and a port that leaves it out does not say. Known limitation of every optional port member: a definition states it on a port for all rows of its catalogue or for none, since no expression gives "not stated". Rows that do not state the type go into a table of a definition without the member. Or the definition declares two ports with opposite `when`, one with `voltageType` and one without, whose ids then differ. They never go in as `ACDC`. Records store the name and the values, so the maintainer confirms them before v1.0.
+71. **Decided 2026-12-07 (maintainer).** The stamp records the bake profile's digest, which a reader compares on read; the member is added in M1c ([Hashes](../spec/hashes-records.md)). Provisional, 2026-12-22 (the maintainer has yet to rule): it is named `bakeProfileDigest`, and the core schema's `derived` descriptor has it from M1b, so that the descriptor does not change a second time before v1.0. The record schema refuses it until M1c defines the preimage.
 72. **Decided 2026-12-07 (maintainer).** Every document member beyond `form`, `kind`, `id`, `version` and `language` (and a data package's required members) is optional, `class`, `inputs` and `representations` included, and so is every frame member, as the [wire schemas](../spec/wire-schemas.md#required-members) take them; this can be tightened before v1.0 ([Definition documents](#definition-documents)). Ruled 2026-12-07 (maintainer): every frame, an `at`, a port `frame` or a datum `frame` (1.3), gives both `axis` and `refDirection` or neither; one without the other is a load error (code `load`) ([Frames](../spec/transforms-identity.md#frames)).
 73. **Decided 2026-12-07 (maintainer).** A source document may hold an AST node in an expression position, as the [wire schemas](../spec/wire-schemas.md#expression-positions) accept ([Expression forms](#expression-forms)).
 74. **Decided 2026-12-07 (maintainer).** `label`, `description` and `message` are localised texts everywhere, as the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) take them ([Member kinds](#member-kinds)).
@@ -1552,3 +1560,4 @@ Each item names the section it belongs to.
 143. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A port `size` or `height` of zero or below is an error with the code `portSize`: a load error for a literal, an evaluation error at the member for a computed value, as `ifcBound` is for a positive measure. It holds on a port of any domain; an absent port has no size to test. The record schema takes no such value either ([Ports](#ports)).
 144. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `limitValueBytes`, 16,777,216 bytes per instance, bounds the RFC 8785 bytes of `sourceHash` `values` over the placements of shared uses, reused or not ([The table](../spec/limits.md#the-table), [ADR 0017](adr/0017-resource-limits.md)). Each placement writes and hashes them, so their length is work and storage. The bytes are charged before they are written, so an over-long value is noticed first. A type node meters none, since it expands no `use`. A per-file limit of 100 times as many, 1,677,721,600 bytes, bounds them over all instances and flex cases, as for cost and `lookup` units ([Watchdogs and per-file limits](../spec/limits.md#watchdogs-and-per-file-limits)). A charge that passes `limitValueBytes` charges the file one byte more than the instance had left, since a tool stops counting there.
 145. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `limitString`, 4,096 code points, also bounds the node path or URI of a material, wherever it comes from: a value of the instance, a cell, a slot value or a `default` ([The table](../spec/limits.md#the-table), [ADR 0017](adr/0017-resource-limits.md)). Each procedural record holds a copy of it. The error is `limitString` where the material is read, at the op's `material` or the `use`'s member of `values`, as `unsetInput` is. A material that nothing reads gives no error, as for any string.
+146. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The port digest of item 10 is `portsDigest` in the derived record, present exactly when `ports` is: the digest of `{"v": "ifcx-param-ports/1", "ports": ...}` over the ports as stored. It has a preimage of its own because no digest of the stamp covers the evaluated ports, so "matches its stamp" means that the record's `portsDigest` is the digest of its `ports`. A reader without an evaluator checks the shape of the ports and then the digest, and reports the first fault as `portShape` or `portDigest`. The directions of a stored frame pass the evaluator's own `frameAxis` test. It does not use ports that fail, still shows the object and reports the error. Neither code keeps an instance from being evaluated. A record that 0.4.0 wrote has ports and no `portsDigest`, so it fails until it is evaluated again. The digest finds accidental edits only: it proves neither who wrote the record nor that the ports are those of the definition ([Port digest](../spec/hashes-records.md#port-digest)).

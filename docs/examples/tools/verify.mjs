@@ -10,7 +10,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
+  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
   lower, propExpr, releaseAllows, catalogErrors, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
@@ -61,7 +61,7 @@ const nodeValues = (doc, A) => {
   return { values, given };
 };
 const INSTANCE_REQUIRED = ['inputsHash', 'sourceHash', 'dependencies', 'outputDigest', 'evaluator', 'language'];
-const INSTANCE_OPTIONAL = ['context', 'outputs', 'ports'];
+const INSTANCE_OPTIONAL = ['context', 'outputs', 'ports', 'portsDigest'];
 // Record members of a release after 1.0 (the role table in spec/hashes-records.md).
 const RECORD_SINCE = { outputs: '1.1', cuts: '1.1', baseKnown: '1.1' };
 
@@ -256,6 +256,9 @@ export function verify(file) {
     const bakedEdges = Object.entries(n.children || {}).filter(([, p]) => baked.has(p)).map(([k]) => k).sort();
     ok(same(bakedEdges, Object.keys(rec.outputDigest || {}).sort()), `${n.path} outputDigest lists exactly its baked children`);
     for (const [child, d] of Object.entries(rec.outputDigest || {})) ok(baked.get(n.children?.[child]) === d, `${n.path} outputDigest.${child}`);
+    // The ports as a reader without the definition checks them; checkInstance compares them with it.
+    const port = portRecordError(rec);
+    ok(!port, `ports of the record of ${n.path}: ${port?.code} at ${port?.pointer}`);
     role.check(n, rec, A);
   }
   // The cuts of a host record, plain or parametric: baseKnown is a boolean that needs a BodyBase edge

@@ -66,6 +66,7 @@ mod mesh;
 mod names;
 mod nest;
 mod package;
+mod ports;
 mod report;
 mod resolve;
 mod settable;
@@ -97,6 +98,7 @@ pub(crate) use nest::Host;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
 pub use package::{Catalog, Package};
+pub use ports::{check_ports, PortIssue};
 pub(crate) use report::declaration;
 use report::Found;
 pub use report::LoadErrors;
@@ -547,9 +549,20 @@ struct Port {
     members: Vec<(String, PortMember)>,
 }
 
-/// Whether a port member is one that must be above zero (Annex C item 143).
-fn is_port_size(member: &str) -> bool {
-    matches!(member, "size" | "height")
+/// The evaluation error of the value `v` of the port member `member`, or None: a `phases` outside 1
+/// to 3 or a `voltageType` outside its closed set (Annex C item 70), and a `size` or `height` that is
+/// not above zero (item 143).
+fn port_fault(member: &str, v: &Val) -> Option<&'static str> {
+    let (holds, code) = match (member, v) {
+        ("phases", Val::Integer(n)) => ((1..=3).contains(n), "portPhases"),
+        ("size" | "height", _) => (Bound::Positive.holds(v), "portSize"),
+        ("voltageType", Val::String(s)) => (
+            listed("portVoltageType", &Value::String(s.clone())),
+            "portVoltageType",
+        ),
+        _ => return None,
+    };
+    (!holds).then_some(code)
 }
 
 #[derive(Debug, Clone)]
@@ -574,6 +587,7 @@ const PORT_MEMBERS: &[&str] = &[
     "size",
     "system",
     "voltage",
+    "voltageType",
     "when",
 ];
 
@@ -2931,8 +2945,8 @@ impl Loader<'_> {
 
     /// One port (spec sketch, Ports): `frame`, `domain` and `flow` required, `size` too unless
     /// the domain is `CABLE` and there is no `height` (Annex C item 78), and the cable fields only on a `CABLE` port.
-    /// `domain`, `flow` and `system` are each in a closed set (item 42), and a literal `size` or
-    /// `height` is above zero, else `portSize` (item 143).
+    /// `domain`, `flow` and `system` are each in a closed set (item 42), and so is a literal
+    /// `voltageType` (item 70). A literal `size` or `height` is above zero, else `portSize` (item 143).
     fn port(&mut self, id: &str, v: &Value, path: &str) -> Option<Port> {
         let m = self.keep(obj(v, path))?;
         self.only(m, PORT_MEMBERS, path);
@@ -2975,11 +2989,11 @@ impl Loader<'_> {
                     }
                     continue;
                 }
-                "voltage" | "phases" | "crossSection" if !cable => {
+                "voltage" | "voltageType" | "phases" | "crossSection" if !cable => {
                     self.report(invalid(&p(k), "only on a CABLE port"));
                     continue;
                 }
-                "code" | "nominalSize" => Some(Type::String),
+                "code" | "nominalSize" | "voltageType" => Some(Type::String),
                 "size" | "height" => Some(length()),
                 "voltage" => Some(Type::Quantity(dimension(VOLTAGE))),
                 "phases" => Some(Type::Integer),
@@ -3002,13 +3016,19 @@ impl Loader<'_> {
                     continue;
                 }
             }
-            // A literal is tested here, a computed value at evaluation.
-            if let (true, NodeKind::Lit(lit)) = (is_port_size(k), &node.kind) {
-                if !Bound::Positive.holds(&Val::from_lit(lit)) {
+            // A literal is tested here; a computed value, and any `phases`, at evaluation. A literal
+            // outside a closed set is `load`, as in `domain`.
+            if let NodeKind::Lit(lit) = &node.kind {
+                let fault = match port_fault(k, &Val::from_lit(lit)) {
+                    Some("portSize") => Some(("portSize", "not above zero")),
+                    Some("portVoltageType") => Some(("load", "not AC, DC or ACDC")),
+                    _ => None,
+                };
+                if let Some((code, message)) = fault {
                     let path = p(k);
                     self.report(LoadError::Invalid {
-                        code: "portSize",
-                        message: "not above zero".into(),
+                        code,
+                        message: message.into(),
                         source: SourceSpan::of(path.clone(), node.span),
                         path,
                     });

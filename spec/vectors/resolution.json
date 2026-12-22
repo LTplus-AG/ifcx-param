@@ -1490,6 +1490,58 @@
         }
       ]
     },
+    "example.org/test/charger@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/charger",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "supply": {
+          "type": "string",
+          "default": "ACDC"
+        },
+        "wired": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "op": "block",
+              "x": [
+                "= 0 m",
+                "= 1 m"
+              ],
+              "y": [
+                "= 0 m",
+                "= 1 m"
+              ],
+              "z": [
+                "= 0 m",
+                "= 1 m"
+              ]
+            }
+          ]
+        }
+      ],
+      "interface": {
+        "ports": {
+          "mains": {
+            "frame": {},
+            "domain": "CABLE",
+            "flow": "SINK",
+            "system": "ELECTRICAL",
+            "voltageType": "= supply",
+            "when": "= wired"
+          }
+        }
+      }
+    },
     "example.org/test/terminal@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -4556,6 +4608,10 @@
     {"id":"port-height-before-size","section":"error-codes.md#expressions","note":"each member is tested as it is evaluated, in name order, so height comes first","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"width":{"q":"0","u":"mm"},"height":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portSize","path":"#/interface/ports/air/height"}}},
     {"id":"port-size-cable","section":"error-codes.md#expressions","note":"the size a CABLE port may omit is tested when it has one","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"cable":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portSize","path":"#/interface/ports/earth/size"}}},
     {"id":"port-size-absent-port","section":"error-codes.md#expressions","note":"an absent port has no size to test","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"width":{"q":"0","u":"mm"},"ducted":false}},"expect":{"status":"current","values":{"width":{"real":"0"},"height":{"real":"0.2"},"cable":{"real":"0.01"},"ducted":false}}},
+    {"id":"port-voltage-type-set","section":"error-codes.md#expressions","note":"a voltageType an input gives, inside the closed set (Annex C item 70)","definition":"example.org/test/charger@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"supply":"ACDC","wired":true}}},
+    {"id":"port-voltage-type-other","section":"error-codes.md#expressions","note":"a computed voltageType outside the set is portVoltageType at the member: ETIM's text for both, AC/DC, is not a value","definition":"example.org/test/charger@1.0.0","flex":{"values":{"supply":"AC/DC"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portVoltageType","path":"#/interface/ports/mains/voltageType"}}},
+    {"id":"port-voltage-type-lower-case","section":"error-codes.md#expressions","note":"and so is a lower-case one","definition":"example.org/test/charger@1.0.0","flex":{"values":{"supply":"ac"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portVoltageType","path":"#/interface/ports/mains/voltageType"}}},
+    {"id":"port-voltage-type-absent-port","section":"error-codes.md#expressions","note":"an absent port has no voltageType to test","definition":"example.org/test/charger@1.0.0","flex":{"values":{"supply":"ac","wired":false}},"expect":{"status":"current","values":{"supply":"ac","wired":false}}},
     {"id":"shared-use-port-phases-0","section":"evaluation.md#decisions","note":"a shared child's outputs evaluate after its geometry at its use site (E1), so its port's phases 0 is portPhases","definition":"example.org/test/feeder@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"tube#/interface/ports/feed/phases"}}},
     {"id":"mixed-partition-through-use","section":"hashes-records.md#material-partition","note":"a key whose own records are split gets unsplit records from a non-shared use: mixedPartition at the ops of the entry that mixed it (Annex C item 47)","definition":"example.org/test/mixed@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"mixedPartition","path":"#/representations/0/ops"},"values":{"reach":{"real":"0.04"},"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}},
     {"id":"split-group-extrude","section":"hashes-records.md#material-partition","note":"a group and an extrude's profile emit no record, so a key of split solids inside a group and an extrude with a material is not mixed","definition":"example.org/test/split@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}},

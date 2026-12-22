@@ -13,7 +13,9 @@
 //    inline ifcxparam:: descriptor equals a published version of the core schema or of the
 //    generated-schema projection (wire-schemas.md, Schema versions); mutation cases of these.
 // 6. Every derived record in those files validates against the record schema, and so does every
-//    record set in ../vectors/records.json.
+//    record set in ../vectors/records.json. The schema refuses the ports of a `portsDigest` case of
+//    ../vectors/hashes.json exactly when the case expects `portShape`, but for a frame whose
+//    directions fail `frameAxis`, which a schema cannot state.
 // 7. Mutation cases: each edits a valid document or record and must be rejected (or, where stated,
 //    accepted).
 // 8. The two messages in <examples dir>/host-exchange validate against the draft host exchange
@@ -26,10 +28,11 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { intakeError } from './supplied-meshes.mjs';
+import { normalAxis, orthogonal } from './geometry.mjs';
 
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
-const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, INPUT_KEY_PREFIXES, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex, PORT_SETS, KEY_KINDS } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, INPUT_KEY_PREFIXES, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex, PORT_SETS, KEY_KINDS, VOLTAGE_TYPES } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { duplicateKey } = await import(pathToFileURL(resolve(EX, 'tools/verify.mjs')).href);
 const { validate, validateDerived, validateRecordSet, validateHostExchange, canonicalCurrent, core, generated, common } = load();
 
@@ -40,8 +43,8 @@ const valid = (doc, what) => { const v = validate(doc); ok(v, `${what}: ${errors
 const read = (f) => JSON.parse(readFileSync(resolve(EX, f), 'utf8'));
 
 ok(canonicalCurrent, 'definition-canonical-1.schema.json is stale: run node tools/schemas.mjs');
-ok(isDeepStrictEqual([common.portDomain, common.portFlow, common.portSystem, common.keyKind].map((d) => d.enum), [PORT_SETS.domain, PORT_SETS.flow, PORT_SETS.system, KEY_KINDS]),
-  'the example tools and the common schema list the same port sets and keyKind');
+ok(isDeepStrictEqual([common.portDomain, common.portFlow, common.portSystem, common.keyKind, common.portVoltageType].map((d) => d.enum), [PORT_SETS.domain, PORT_SETS.flow, PORT_SETS.system, KEY_KINDS, VOLTAGE_TYPES]),
+  'the example tools and the common schema list the same port sets, keyKind and voltageType');
 
 const files = readdirSync(EX).sort();
 const docs = {};
@@ -227,6 +230,8 @@ const cases = [
   ['a port with a height and no size', basin, (d) => { const p = d.interface.ports.waste; p.height = p.size; delete p.size; }],
   ['a CABLE port with a height and no size', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.height = p.size; delete p.size; }],
   ['a CABLE port with a height and a size', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.height = p.size; }, true],
+  ['a voltageType on a PIPE port', basin, (d) => { d.interface.ports.waste.voltageType = 'AC'; }],
+  ['a voltageType expression on a CABLE port', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.voltageType = '= if(true, "AC", "DC")'; }, true],
   ['a voltage on a PIPE port', basin, (d) => { d.interface.ports.waste.voltage = { q: '230', u: 'V' }; }],
   ...[['domain', 'WIRELESS'], ['domain', 'USERDEFINED'], ['domain', 'pipe'], ['flow', 'NOTDEFINED'], ['system', 'USERDEFINED'], ['system', 'NOTDEFINED'], ['system', '']]
     .map(([k, v]) => [`a port ${k} of ${JSON.stringify(v)}`, basin, (d) => { d.interface.ports.waste[k] = v; }]),
@@ -292,6 +297,13 @@ const occurrence = derivedRecords.find((r) => r.ports !== undefined);
 const plainHost = derivedRecords.find((r) => r.inputsHash === undefined);
 const basinSet = recordSets.find((e) => e.name === 'basin B600 (catalog-products.ifcx)')?.records;
 if (!basinSet) { console.log('FAIL records.json has no basin B600 example'); process.exit(1); }
+// The record schema refuses a port vector exactly when its fault is one of shape, not of the digest alone.
+for (const { name, record: { ports, portsDigest }, expect } of JSON.parse(readFileSync(new URL('../vectors/hashes.json', import.meta.url), 'utf8')).portsDigest) {
+  if (ports === undefined || portsDigest === undefined) continue;
+  const triples = Object.values(ports).map((p) => p?.frame).filter((f) => ['axis', 'refDirection'].every((k) => Array.isArray(f?.[k]) && f[k].length === 3 && f[k].every(Number.isFinite)));
+  const directed = triples.every((f) => normalAxis(f.axis) && normalAxis(f.refDirection) && orthogonal(f.axis, f.refDirection));
+  ok(validateDerived({ ...occurrence, ports, portsDigest }) === (expect?.code !== 'portShape' || !directed), `hashes.json portsDigest "${name}": the record schema and the vector agree on the shape`);
+}
 const bowl = (s) => s.representations.Body[0];
 const tail = (s) => s.representations.Body[1];
 const recordCases = [
@@ -315,7 +327,18 @@ const recordCases = [
   ['a port record whose height is a string', occurrence, (r) => { Object.values(r.ports)[0].height = '0.2'; }, validateDerived],
   ...[['size', 0], ['size', -0.032], ['height', 0], ['domain', 'WIRELESS'], ['flow', 'NOTDEFINED'], ['system', '']]
     .map(([k, v]) => [`a port record whose ${k} is ${JSON.stringify(v)}`, occurrence, (r) => { Object.values(r.ports)[0][k] = v; }, validateDerived]),
+  ...[['AC', true], ['DC', true], ['ACDC', true], ['AC/DC'], ['ac'], [''], [null]]
+    .map(([v, valid]) => [`a port record whose voltageType is ${JSON.stringify(v)}`, occurrence, (r) => { const p = Object.values(r.ports)[0]; p.domain = 'CABLE'; p.voltageType = v; }, validateDerived, valid]),
   ['a port record with an IFC4.3 system', occurrence, (r) => { Object.values(r.ports)[0].system = 'MONITORINGSYSTEM'; }, validateDerived, true],
+  ['a record with ports and no portsDigest', occurrence, (r) => { delete r.portsDigest; }, validateDerived],
+  ['a record with a portsDigest and no ports', occurrence, (r) => { delete r.ports; }, validateDerived],
+  ['a record with neither ports nor portsDigest', occurrence, (r) => { delete r.ports; delete r.portsDigest; }, validateDerived, true],
+  ['a bakeProfileDigest, which M1c defines', occurrence, (r) => { r.bakeProfileDigest = r.sourceHash; }, validateDerived],
+  ['a port record of a PIPE without a size', occurrence, (r) => { delete Object.values(r.ports)[0].size; }, validateDerived],
+  ['a port record of a CABLE without a size', occurrence, (r) => { const p = Object.values(r.ports)[0]; p.domain = 'CABLE'; delete p.size; }, validateDerived, true],
+  ...[['voltage', 230], ['voltageType', 'AC'], ['phases', 1], ['crossSection', 0.000016]].flatMap(([k, v]) => [['PIPE'], ['CABLE', true]]
+    .map(([domain, valid]) => [`a port record with a ${k} on a ${domain} port`, occurrence, (r) => { const p = Object.values(r.ports)[0]; p.domain = domain; p[k] = v; }, validateDerived, valid])),
+  ...[0, 4, 1.5].map((n) => [`a port record with ${n} phases`, occurrence, (r) => { const p = Object.values(r.ports)[0]; p.domain = 'CABLE'; p.phases = n; }, validateDerived]),
   ['a port without flow', occurrence, (r) => { delete Object.values(r.ports)[0].flow; }, validateDerived],
   ['an outputDigest child name with a slash', occurrence, (r) => { r.outputDigest['Body/x'] = r.sourceHash; }, validateDerived],
   ['an extrude record with block and profile', basinSet, (s) => { bowl(s).profile = tail(s).profile; bowl(s).depth = 1; }, validateRecordSet],

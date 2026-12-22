@@ -53,6 +53,7 @@ expression.
 | `ifcBound` | load for a literal; evaluation for a computed value | 3 for a literal; any for a computed value | an `ifc` attribute value outside its IFC bound, such as a non-positive `IfcPositiveLengthMeasure` or a `FrictionCoefficient` outside 0..1 | [Settable attributes](settable-attributes.md#decisions) decisions 3 and 4 |
 | `meshDigest` | evaluation | any | a `mesh` op `digest` that is not a mesh digest | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `portPhases` | evaluation | any | a port `phases` outside 1 to 3 | [Ports](../docs/spec-sketch.md#ports) |
+| `portVoltageType` | evaluation | any | a computed port `voltageType` outside its closed set; a literal one is `load` (provisional, Annex C item 70) | same |
 | `portSize` | load for a literal; evaluation for a computed value | 3 for a literal; any for a computed value | a port `size` or `height` of zero or below (provisional, Annex C item 143) | same |
 
 ### Structure and geometry
@@ -146,6 +147,17 @@ versions](wire-schemas.md#schema-versions) accepts is a lint warning, which has 
 | Code | Kind | Condition | Defined at |
 |---|---|---|---|
 | `schemaDiffers` | validation of the file | an inline schema descriptor of an `ifcxparam::` key that equals no published version of the core schema or of the generated-schema projection | [Schema versions](wire-schemas.md#schema-versions) |
+
+### Derived record
+
+Provisional (Annex C item 146). A reader finds these from the record alone. The diagnostic carries `node`,
+`attribute` (`ifcxparam::derived`) and `pointer` ([Diagnostics](evaluation.md#diagnostics)). A record has at
+most one of them, the first found.
+
+| Code | Kind | Condition | Defined at |
+|---|---|---|---|
+| `portShape` | validation | a stored port with a member missing, unknown or outside its type or closed set, a frame whose directions fail `frameAxis`, or `ports` that are no object | [Port digest](hashes-records.md#port-digest) |
+| `portDigest` | validation | a `portsDigest` that is not the digest of the record's `ports`, or one of the two without the other | [Port digest](hashes-records.md#port-digest) |
 
 ### Resolution
 

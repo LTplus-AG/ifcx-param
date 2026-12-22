@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
   jcs, sha, digestOf, uuidv5, URL_NS, ID_NS, lower, evaluationDigest, packageEvaluationProjection, inputsHash,
   bakedNode, definitionKey, si, box, merge, translate, cylinderZ, hollowBend, usdMesh, stats, globalId,
-  effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, envelopeMesh, ROLE_FIELD, sourcePreimage, propExpr, CORE_SCHEMAS, inputSchema, PARAM,
+  effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, portsPreimage, envelopeMesh, ROLE_FIELD, sourcePreimage, propExpr, CORE_SCHEMAS, inputSchema, PARAM,
 } from './lib.mjs';
 
 const [EX, STOCK, LOG] = process.argv.slice(2);
@@ -184,7 +184,7 @@ say('\n== catalog-products.ifcx (v1.0)');
       sourceHash: sourceHash(c, { values: vals, profile, packages: pk.source }, tag),
       dependencies: dependencies(c, {}, pk.dependencies),
       outputDigest: Object.fromEntries(Object.entries(baked).map(([k, b]) => [k, b.outputDigest])),
-      ports, ...stamp(c),
+      ports, portsDigest: digestOf(portsPreimage(ports)), ...stamp(c),
     } };
   }
 

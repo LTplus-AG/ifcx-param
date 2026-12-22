@@ -116,8 +116,14 @@
         "size": { "type": "number", "exclusiveMinimum": 0 },
         "height": { "type": "number", "exclusiveMinimum": 0 },
         "voltage": { "type": "number" },
-        "phases": { "type": "integer" },
+        "voltageType": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/portVoltageType" },
+        "phases": { "type": "integer", "minimum": 1, "maximum": 3 },
         "crossSection": { "type": "number" }
+      },
+      "if": { "properties": { "domain": { "const": "CABLE" } } },
+      "else": {
+        "required": ["size"],
+        "not": { "anyOf": [{ "required": ["voltage"] }, { "required": ["voltageType"] }, { "required": ["phases"] }, { "required": ["crossSection"] }] }
       }
     },
     "dependencies": {
@@ -157,6 +163,7 @@
       }
     },
     "instanceMembers": {
+      "dependentRequired": { "ports": ["portsDigest"], "portsDigest": ["ports"] },
       "properties": {
         "inputsHash": { "$ref": "#/$defs/digest" },
         "sourceHash": { "$ref": "#/$defs/digest" },
@@ -165,6 +172,7 @@
         "evaluator": { "$ref": "#/$defs/evaluator" },
         "language": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/language" },
         "ports": { "type": "object", "additionalProperties": { "$ref": "#/$defs/port" } },
+        "portsDigest": { "$ref": "#/$defs/digest" },
         "context": { "$ref": "#/$defs/context" },
         "outputs": { "type": "object" }
       }

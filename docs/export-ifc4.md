@@ -193,7 +193,7 @@ sorted, `DefinedValues` the texts as `IfcText` (draft).
 | On each instance | always, so instances can be connected; `PlacementRelTo` the instance placement | draft |
 | Type ports to instance ports | `IfcRelDefinesByObject` from each type port to the instance ports with the same port id (unconfirmed) | draft |
 | Placement | `Location` frame `origin`, `Axis` frame `axis`, `RefDirection` frame `refDirection`; on a mirrored occurrence or mirrored generated child (after the negation in [Mirrored](#placement-and-geometry)), the z of all three negated | draft |
-| `IfcxParam_Port` | per port with any of these fields: `Code` `IfcIdentifier`; `ConnectionTypes` `IfcPropertyListValue` of `IfcLabel` (IFC4) or `IfcURIReference` (IFC4.3); `NominalSize` `IfcLabel`; `Size` `IfcPositiveLengthMeasure`; the cable fields `voltage` (one nominal value, with an AC or DC field), `phases` (1 to 3) and `crossSection` are written aligned with their ETIM features, in rows added in M1b (Annex C item 70) | draft |
+| `IfcxParam_Port` | per port with any of these fields: `Code` `IfcIdentifier`; `ConnectionTypes` `IfcPropertyListValue` of `IfcLabel` (IFC4) or `IfcURIReference` (IFC4.3); `NominalSize` `IfcLabel`; `Size` `IfcPositiveLengthMeasure`; `Height` `IfcPositiveLengthMeasure`, when the port states it; the cable fields `voltage` (one nominal value), `voltageType` (`AC`, `DC` or `ACDC`), `phases` (1 to 3) and `crossSection` are written aligned with their ETIM features, in rows added in M1b (Annex C item 70) | draft |
 
 ## Materials, classification, library reference
 

@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
-  inputsAttributes, parseInputKey, outputPreimage, sourcePreimage, si, evaluator,
+  inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, sourcePreimage, si, evaluator,
 } from '../../docs/examples/tools/lib.mjs';
 import { emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
 import { load } from './schemas.mjs';
@@ -596,6 +596,72 @@ const outputs = [
   outputCase('an opinion through a child path changes the digest at that use', childPathLayers, undefined, { marker: composedMarker(childPathLayers) }),
 ];
 
+// portsDigest: a derived record's ports, their preimage and digest; and records whose ports or digest
+// a reader refuses without the definition, with the code and the pointer of the first fault.
+const portCase = (name, ports, stored) => {
+  const v = vec(portsPreimage(ports));
+  return { name, record: { ports, portsDigest: stored ?? v.digest }, ...v };
+};
+const portError = (name, code, pointer, ports, portsDigest = digestOf(portsPreimage(ports))) => ({ name, record: { ports, portsDigest }, expect: { code, pointer } });
+const objectFrame = { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] };
+const pipePort = (m = {}) => ({ frame: objectFrame, domain: 'PIPE', flow: 'SINK', size: 0.032, ...m });
+const cablePort = (m = {}) => ({ frame: objectFrame, domain: 'CABLE', flow: 'SINK', ...m });
+const without = (o, k) => Object.fromEntries(Object.entries(o).filter(([m]) => m !== k));
+const PORT_DIGEST = ['portDigest', '/portsDigest'];
+const ports = [
+  portCase('basin B600 (catalog-products.ifcx)', record(catalog, P.basin1).ports, record(catalog, P.basin1).portsDigest),
+  portCase('elbow (catalog-products.ifcx)', record(catalog, P.elbow1).ports, record(catalog, P.elbow1).portsDigest),
+  portCase('every port absent', {}),
+  portCase('a port with every cable field', { mains: cablePort({ system: 'ELECTRICAL', voltage: 230, voltageType: 'ACDC', phases: 3, crossSection: 0.000016, size: 0.01 }) }),
+  portCase('a rectangular port, and the smallest CABLE port', { air: pipePort({ domain: 'DUCT', size: 0.4, height: 0.2 }), earth: cablePort() }),
+  portError('ports that are a list', 'portShape', '/ports', []),
+  portError('a port that is null', 'portShape', '/ports/a', { a: null }),
+  portError('a port without flow', 'portShape', '/ports/a/flow', { a: without(pipePort(), 'flow') }),
+  portError('a port without a frame', 'portShape', '/ports/a/frame', { a: without(pipePort(), 'frame') }),
+  portError('a frame without axes: the record states them', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { origin: [0, 0, 0] } }) }),
+  portError('a frame with an axis of two numbers', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { ...objectFrame, axis: [0, 1] } }) }),
+  portError('a domain outside its set', 'portShape', '/ports/a/domain', { a: pipePort({ domain: 'WIRELESS' }) }),
+  portError('a flow outside its set', 'portShape', '/ports/a/flow', { a: pipePort({ flow: 'NOTDEFINED' }) }),
+  portError('an empty system', 'portShape', '/ports/a/system', { a: pipePort({ system: '' }) }),
+  portError('a voltageType outside its set', 'portShape', '/ports/a/voltageType', { a: cablePort({ voltageType: 'AC/DC' }) }),
+  portError('a size of zero', 'portShape', '/ports/a/size', { a: pipePort({ size: 0 }) }),
+  portError('a height below zero', 'portShape', '/ports/a/height', { a: pipePort({ height: -0.2 }) }),
+  portError('a PIPE port without a size', 'portShape', '/ports/a/size', { a: without(pipePort(), 'size') }),
+  portError('a CABLE port with a height and no size', 'portShape', '/ports/a/size', { a: cablePort({ height: 0.1 }) }),
+  portError('a voltage on a PIPE port', 'portShape', '/ports/a/voltage', { a: pipePort({ voltage: 230 }) }),
+  portError('a voltage that is a string', 'portShape', '/ports/a/voltage', { a: cablePort({ voltage: '230' }) }),
+  portError('four phases', 'portShape', '/ports/a/phases', { a: cablePort({ phases: 4 }) }),
+  portError('a connection type that is a number', 'portShape', '/ports/a/connectionTypes', { a: pipePort({ connectionTypes: ['https://example.org/ct', 1] }) }),
+  portError('a member no port has', 'portShape', '/ports/a/when', { a: pipePort({ when: true }) }),
+  portError('a crossSection on a PIPE port', 'portShape', '/ports/a/crossSection', { a: pipePort({ crossSection: 0.000016 }) }),
+  portError('phases on a PIPE port', 'portShape', '/ports/a/phases', { a: pipePort({ phases: 3 }) }),
+  portError('a voltageType on a PIPE port', 'portShape', '/ports/a/voltageType', { a: pipePort({ voltageType: 'AC' }) }),
+  portError('a crossSection that is a string', 'portShape', '/ports/a/crossSection', { a: cablePort({ crossSection: '0.000016' }) }),
+  portError('zero phases', 'portShape', '/ports/a/phases', { a: cablePort({ phases: 0 }) }),
+  portError('one and a half phases', 'portShape', '/ports/a/phases', { a: cablePort({ phases: 1.5 }) }),
+  portError('a code that is a number', 'portShape', '/ports/a/code', { a: pipePort({ code: 1 }) }),
+  portError('a nominalSize that is a number', 'portShape', '/ports/a/nominalSize', { a: pipePort({ nominalSize: 28 }) }),
+  portError('connectionTypes that are a string', 'portShape', '/ports/a/connectionTypes', { a: pipePort({ connectionTypes: 'https://example.org/ct' }) }),
+  portError('a height that is a string', 'portShape', '/ports/a/height', { a: pipePort({ height: '0.2' }) }),
+  portError('a port without a domain', 'portShape', '/ports/a/domain', { a: without(pipePort(), 'domain') }),
+  portError('a frame with a fourth member', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { ...objectFrame, rotate: [0, 0, 0] } }) }),
+  portError('a frame with a string among its numbers', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { ...objectFrame, origin: [0, '0', 0] } }) }),
+  portError('a frame with an origin of two numbers', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { ...objectFrame, origin: [0, 0] } }) }),
+  portError('a frame whose origin has another name', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { ...without(objectFrame, 'origin'), location: [0, 0, 0] } }) }),
+  portError('a frame with one member named after two', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { 'axis,origin': [0, 0, 1], refDirection: [1, 0, 0] } }) }),
+  portError('a frame whose axis has no length', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { ...objectFrame, axis: [0, 0, 0] } }) }),
+  portError('a frame whose refDirection has no length', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { ...objectFrame, refDirection: [0, 0, 0] } }) }),
+  portError('a frame whose directions are not at right angles', 'portShape', '/ports/a/frame', { a: pipePort({ frame: { ...objectFrame, refDirection: [1, 0, 1] } }) }),
+  portError('a member name is escaped in the pointer', 'portShape', '/ports/a/b~1c~0d', { a: pipePort({ 'b/c~d': 1 }) }),
+  portError('two ports with two faults each: the first port by id, its first member by name, a missing one in its place', 'portShape', '/ports/a/flow', { b: pipePort({ code: 1 }), a: { ...without(pipePort(), 'flow'), system: 'x' } }),
+  portError('a port id is escaped in the pointer', 'portShape', '/ports/a~1b~0c/size', { 'a/b~c': pipePort({ size: 0 }) }),
+  portError('a shape fault is reported before a digest that differs', 'portShape', '/ports/a/size', { a: pipePort({ size: 0 }) }, `sha256-${'0'.repeat(64)}`),
+  portError('a port edited after the digest was written', ...PORT_DIGEST, { a: pipePort({ size: 0.04 }) }, digestOf(portsPreimage({ a: pipePort() }))),
+  portError('the digest of the ports without the version tag', ...PORT_DIGEST, { a: pipePort() }, digestOf({ ports: { a: pipePort() } })),
+  { name: 'ports without a digest', record: { ports: { a: pipePort() } }, expect: { code: 'portDigest', pointer: '/portsDigest' } },
+  { name: 'a digest without ports', record: { portsDigest: digestOf(portsPreimage({})) }, expect: { code: 'portDigest', pointer: '/portsDigest' } },
+];
+
 const bodyCase = (name, doc, opts, rep) => ({
   name,
   definition: pin(doc),
@@ -684,7 +750,7 @@ const scenarios = [
 
 const hashes = {
   spec: 'spec/hashes-records.md#vectors',
-  encoding, documents, evaluation, packages, meshes, inputsHash: inputs, sourceHash: source, outputDigest: outputs, bodyKey, dependencies, scenarios,
+  encoding, documents, evaluation, packages, meshes, inputsHash: inputs, sourceHash: source, outputDigest: outputs, portsDigest: ports, bodyKey, dependencies, scenarios,
 };
 
 // ---- records.json ----
@@ -758,6 +824,7 @@ const REQUIRED = {
   inputsHash: ['name', 'definition', 'type', 'occurrence', 'preimage', 'bytes', 'digest'],
   sourceHash: ['name', 'definition', 'given', 'preimage', 'bytes', 'digest'],
   outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
+  portsDigest: ['name', 'record'],
   bodyKey: ['name', 'definition', 'representation', 'given', 'preimage', 'bytes', 'digest'],
   dependencies: ['name', 'source', 'dependencies'],
 };
@@ -888,6 +955,12 @@ function selfCheck(h, r) {
       const kind = s === 'outputDigest' ? 'baked' : c.text !== undefined ? 'definition' : 'mesh';
       if (c.pathName !== undefined) ok(isDeepStrictEqual({ pathName: c.pathName, path: c.path }, addressed(kind, c.digest)), `${s} "${c.name}": path`);
       if (c.childName !== undefined) ok(c.pathName !== undefined && c.childName === `${c.pathName.split('/')[0]}:${c.digest.slice(7)}`, `${s} "${c.name}": child name`);
+      if (s === 'portsDigest') {
+        const { ports, portsDigest } = c.record;
+        ok(isDeepStrictEqual(portRecordError(c.record), c.expect), `${s} "${c.name}": the first fault is ${JSON.stringify(c.expect ?? 'none')}`);
+        if (c.expect === undefined) ok(isDeepStrictEqual(c.preimage, { v: 'ifcx-param-ports/1', ports }) && portsDigest === c.digest, `${s} "${c.name}": preimage and digest of the record's ports`);
+        else ok(Object.keys(c).join() === 'name,record,expect', `${s} "${c.name}": a refused record states no digest of its own`);
+      } else ok(c.record === undefined && c.expect === undefined, `${s} "${c.name}": record or expect outside portsDigest`);
       if (c.layers !== undefined) {
         // Composed here from the rule, not with the generator's outputCase, so the check stands apart.
         const compose = (layers) => Object.assign({}, ...layers);
@@ -1011,6 +1084,10 @@ const MUTATIONS = [
   ['an outputDigest case addressed as a mesh', (h) => { const c = h.outputDigest[2]; Object.assign(c, addressed('mesh', c.digest)); }],
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
+  ['a stored portsDigest with a digit changed', (h) => { const r = h.portsDigest[0].record; r.portsDigest = r.portsDigest.slice(0, -1) + (r.portsDigest.endsWith('0') ? '1' : '0'); }],
+  ['a portsDigest preimage without its version tag', (h) => { const c = h.portsDigest[2]; delete c.preimage.v; Object.assign(c, vec(c.preimage)); c.record.portsDigest = c.digest; }],
+  ['a refused port record that expects another pointer', (h) => { h.portsDigest.find((c) => c.expect).expect.pointer = '/ports/a'; }],
+  ['a refused port record whose fault is repaired', (h) => { const c = h.portsDigest.find((x) => x.name === 'a size of zero'); c.record.ports.a.size = 0.1; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],
   ['a sourceHash slot value that keeps a nested pin', (h) => { const c = h.sourceHash.find((x) => x.name.startsWith('holder')); c.preimage.values.frame.values.bracket.definition += '@1.0.0'; Object.assign(c, vec(c.preimage)); }],
   ['a sourceHash nested slot value with no values', (h) => { const c = h.sourceHash.find((x) => x.name.startsWith('holder')); delete c.preimage.values.frame.values.bracket.values; Object.assign(c, vec(c.preimage)); }],

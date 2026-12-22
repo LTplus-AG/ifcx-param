@@ -1152,6 +1152,58 @@ fn load_rules_round_six() {
         evaluation(&f),
         ("portPhases", "#/interface/ports/p/phases", None)
     );
+    // The `voltageType` of a CABLE port (Annex C item 70): a string in the closed set, a literal
+    // tested at load and a computed value at evaluation.
+    let supply = |v: &str| format!(r#", "voltageType": {v}"#);
+    let quoted = |v: &str| lit(&format!(r#""{v}""#));
+    let at = "/interface/ports/p/voltageType";
+    // What the evaluated port holds as its `voltageType`.
+    let stored = |text: &str| {
+        let def = Definition::load(text).expect("loads");
+        let evaluated = def.evaluate(&with_mat("{}"), &[]);
+        match evaluated.expect("evaluates").ports() {
+            Some(Value::Object(ports)) => match &ports["p"] {
+                Value::Object(p) => p.get("voltageType").cloned(),
+                other => panic!("not a port: {other:?}"),
+            },
+            other => panic!("no ports: {other:?}"),
+        }
+    };
+    assert_eq!(stored(&cable("")), None);
+    assert_eq!(invalid_at(&pipe(&supply(&quoted("AC")))), at);
+    assert_eq!(invalid_at(&cable(&supply(&lit("230")))), at);
+    for (v, in_set) in [
+        ("AC", true),
+        ("DC", true),
+        ("ACDC", true),
+        ("AC/DC", false),
+        ("ac", false),
+        ("", false),
+    ] {
+        let literal = cable(&supply(&quoted(v)));
+        let computed = cable(&supply(&format!(
+            r#"{{"op": "if", "args": [{}, {}, {}]}}"#,
+            lit("true"),
+            quoted(v),
+            quoted("AC")
+        )));
+        if in_set {
+            for text in [&literal, &computed] {
+                assert_eq!(stored(text), Some(Value::String(v.into())), "{v}");
+            }
+            continue;
+        }
+        let errors = Definition::load(&literal).expect_err("does not load");
+        let found: Vec<_> = errors
+            .iter()
+            .map(|e| (e.registry_code(), e.path()))
+            .collect();
+        assert_eq!(found, [("load", at)], "{v}");
+        assert_eq!(
+            evaluation(&failure(&computed, "{}")),
+            ("portVoltageType", format!("#{at}").as_str(), None)
+        );
+    }
     // A port fails before a property, and a port whose `when` is false is absent.
     let divide = call("/", &r("w"), &lit("0"));
     let port_and_property = |when: &str| {

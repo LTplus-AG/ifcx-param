@@ -703,6 +703,7 @@
         "size": { "$ref": "#/$defs/expr" },
         "height": { "$ref": "#/$defs/expr" },
         "voltage": { "$ref": "#/$defs/expr" },
+        "voltageType": { "$ref": "#/$defs/expr" },
         "phases": { "$ref": "#/$defs/expr" },
         "crossSection": { "$ref": "#/$defs/expr" },
         "when": { "$ref": "#/$defs/expr" },
@@ -713,7 +714,7 @@
       "dependentRequired": { "height": ["size"] },
       "else": {
         "required": ["size"],
-        "not": { "anyOf": [{ "required": ["voltage"] }, { "required": ["phases"] }, { "required": ["crossSection"] }] }
+        "not": { "anyOf": [{ "required": ["voltage"] }, { "required": ["voltageType"] }, { "required": ["phases"] }, { "required": ["crossSection"] }] }
       }
     },
     "envelope": {

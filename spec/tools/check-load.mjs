@@ -44,7 +44,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { booleanDepth, ofErrors } from '../../docs/examples/tools/booleans.mjs';
-import { ifcErrors } from '../../docs/examples/tools/types.mjs';
+import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
@@ -93,7 +93,18 @@ const flexFault = (v, at) => {
   return wrong.length === 1 ? `${at}/${wrong[0].replace(/~/g, '~0').replace(/\//g, '~1')}` : undefined;
 };
 // The members with a closed set (spec-sketch.md, Ports). A `use` may bind an input named `keyKind`.
-const CLOSED = /^\/interface\/ports\/[^/]+\/(?:domain|flow|system)$|^\/representations\/.*(?<!\/values)\/keyKind$/;
+const CLOSED = /^\/interface\/ports\/[^/]+\/(?:domain|flow|system|voltageType)$|^\/representations\/.*(?<!\/values)\/keyKind$/;
+// The cable fields of a port, which only a CABLE port has, and the type of each (spec-sketch.md, Ports).
+const CABLE = { voltage: { kg: 1, m: 2, s: -3, A: -1 }, voltageType: 'string', phases: 'integer', crossSection: { m: 2 } };
+const CABLE_FIELD = new RegExp(`^/interface/ports/[^/]+/(?:${Object.keys(CABLE).join('|')})$`);
+// Whether the example typer refuses `node` as a value of `type`. It says nothing about a name of a type it does not know.
+const mistyped = (node, type, doc) => {
+  try { const t = typeOf(node, doc); return t !== null && !isDeepStrictEqual(t, type); } catch { return true; }
+};
+// The cable fields of ports of another domain, and those of a CABLE port whose expression has another type.
+const cableErrors = (doc) => Object.entries(doc?.interface?.ports ?? {}).flatMap(([id, p]) => Object.keys(CABLE)
+  .filter((k) => Object.hasOwn(p, k) && (p.domain !== 'CABLE' || mistyped(p[k], CABLE[k], doc)))
+  .map((k) => ({ code: 'load', path: `/interface/ports/${id.replace(/~/g, '~0').replace(/\//g, '~1')}/${k}` })));
 const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
 const unpinnedIn = (v, pins, at) => {
@@ -160,8 +171,11 @@ for (const c of bundle.cases) {
   const failed = (e) => e.params.missingProperty ?? (e.instancePath.endsWith('/rows') ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
   const at = (e) => (e.keyword === 'enum' && CLOSED.test(e.instancePath) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
-  ok(others.every((e) => at(e) && loadAt(at(e))),
-    `case ${id}: a document the schemas accept but for an expected missing member, row id, closed set or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
+  // The schemas refuse the cable fields of a port as a whole, here at the port.
+  const cable = cableErrors(c.document).map(({ path }) => path);
+  const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
+  ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && loadAt(at(e)))),
+    `case ${id}: a document the schemas accept but for an expected missing member, row id, closed set, cable field or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
   const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();
@@ -209,9 +223,9 @@ for (const c of bundle.cases) {
   const expected = c.expect.map((d) => `${d.code} ${d.path}`);
   ok(ifc.every((e) => expected.includes(e)), `case ${id}: expects ${JSON.stringify(ifc)}`);
   ok(expected.every((e) => !e.startsWith('ifcBound ') || ifc.includes(e)), `case ${id}: ifcBound only at a literal outside its bound`);
-  const ports = portErrors(c.document).map(({ code, path }) => `${code} #${path}`).sort();
-  const listed = c.expect.filter((d) => d.code === 'portSize' || (d.code === 'load' && CLOSED.test(d.path.slice(1)) && member(c.document, d.path.slice(1)) !== undefined)).map((d) => `${d.code} ${d.path}`).sort();
-  ok(isDeepStrictEqual(listed, ports), `case ${id}: the errors of closed sets and port sizes are ${JSON.stringify(ports)}`);
+  const ports = [...new Set([...portErrors(c.document), ...cableErrors(c.document)].map(({ code, path }) => `${code} #${path}`))].sort();
+  const listed = c.expect.filter((d) => d.code === 'portSize' || (d.code === 'load' && (CLOSED.test(d.path.slice(1)) || CABLE_FIELD.test(d.path.slice(1))) && member(c.document, d.path.slice(1)) !== undefined)).map((d) => `${d.code} ${d.path}`).sort();
+  ok(isDeepStrictEqual(listed, ports), `case ${id}: the errors of closed sets, cable fields and port sizes are ${JSON.stringify(ports)}`);
 }
 console.log(`${checks} checks, ${failures} failures, ${bundle.cases.length} cases`);
 process.exit(failures ? 1 : 0);

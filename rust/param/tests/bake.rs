@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use common::{canon, get, NoKernel};
 
 use ifcx_param::definition::{
-    stale_marker, BakeError, Definition, Evaluation, Failure, LoadError, Stamp,
+    check_ports, stale_marker, BakeError, Definition, Evaluation, Failure, LoadError, Stamp,
 };
 use ifcx_param::jcs::{parse, Value};
 
@@ -191,6 +191,7 @@ fn the_basin_bakes_as_the_example() {
         "sourceHash",
         "dependencies",
         "ports",
+        "portsDigest",
         "evaluator",
         "language",
     ] {
@@ -382,7 +383,8 @@ fn ports_follow_the_definition() {
         inputs_hash: "sha256-x",
         evaluator: "test@0.0.0",
     };
-    assert!(get(&eval.derived(&bake, stamp), "ports").is_none());
+    let record = eval.derived(&bake, stamp);
+    assert!(get(&record, "ports").is_none() && get(&record, "portsDigest").is_none());
 
     let basin = "basin B600 (catalog-products.ifcx)";
     let (_, given, profile) = case(basin);
@@ -408,7 +410,9 @@ fn ports_follow_the_definition() {
     frame.remove("refDirection");
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
     let bake = eval.bake(&mut NoKernel).expect("bakes");
-    let ports = get(&eval.derived(&bake, stamp), "ports").map(canon);
+    let record = eval.derived(&bake, stamp);
+    assert_eq!(check_ports(&record), Ok(()));
+    let ports = get(&record, "ports").map(canon);
     let ports = parse(&ports.expect("ports")).expect("parses");
     let ids: Vec<&String> = match &ports {
         Value::Object(m) => m.keys().collect(),
