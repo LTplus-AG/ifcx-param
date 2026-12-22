@@ -2789,9 +2789,9 @@ mod file_limits {
                 ("evaluated", Some(("vertices", n)))
             }
             Err(InstanceFailure::Stopped) => ("pending", None),
-            Err(InstanceFailure::Evaluation(NodeFailure::Evaluation(Failure::Check(_)))) => {
-                ("failed", None)
-            }
+            Err(InstanceFailure::Evaluation(NodeFailure::Evaluation(
+                Failure::Check(_) | Failure::CheckError { .. },
+            ))) => ("failed", None),
             Err(InstanceFailure::Evaluation(NodeFailure::Evaluation(
                 Failure::Limit { code }
                 | Failure::Charge { code, .. }

@@ -1072,6 +1072,13 @@ const direct = [
     { kind: 'package', for: 'example.org/a', columns: { k: { role: 'lookup', type: 'colour' } }, rows: {} },
   ].every((d) => rejects({ inputs: {}, ...d }, /is not a value type/))
     && lowered({ kind: 'package', for: 'example.org/a', columns: { k: { role: 'lookup', type: { enum: 'DN' } } }, rows: {} }).columns.k.type.enum === 'DN'],
+  ['a property column needs a property and an https uri, in a table and in a package', () => {
+    const column = { role: 'property', type: 'mass', property: 'org.example::prop::Mass', uri: 'https://example.org/mass' };
+    const documents = (c) => [{ inputs: {}, tables: { t: { columns: { c }, rows: {} } } }, { kind: 'package', for: 'example.org/a', columns: { c }, rows: {} }];
+    const without = (member) => { const { [member]: _, ...rest } = column; return rest; };
+    return documents(column).every((d) => !throws(() => lowered(d)))
+      && documents(without('property')).every((d) => rejects(d, /needs a property/))
+      && [without('uri'), { ...column, uri: 'http://example.org/mass' }].every((c) => documents(c).every((d) => rejects(d, /c\.uri is not an absolute https URI/))); }],
   ['the silencer flex cases, which no IFCX file bakes, pass bit-exact', () => runFlex(source('splitter-silencer.json')).every((r) => !r.problems.length)],
   ['the window, door and stair flex cases, which read host context, pass bit-exact', () =>
     ['casement-window.json', 'interior-door.json', 'stair.json'].every((f) => runFlex(source(f)).every((r) => !r.problems.length))],

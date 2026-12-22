@@ -14,7 +14,7 @@ import * as G from './geometry.mjs';
 import * as pinned from './trig.mjs';
 import * as axes from './frame-axes.mjs';
 import { uuidv5, URL_NS, ID_NS, globalId } from '../../docs/examples/tools/canon.mjs';
-import { hollowBend, translate, usdMesh, box, stats } from '../../docs/examples/tools/mesh.mjs';
+import { cylinderDown, hollowBend, translate, usdMesh, box, stats } from '../../docs/examples/tools/mesh.mjs';
 
 const DIR = new URL('../vectors/', import.meta.url);
 const s = (x) => (Object.is(x, -0) ? '-0' : String(x));
@@ -427,7 +427,7 @@ function boundIsNeeded() {
 }
 
 // The example tools' meshes follow the rules: the elbow at every allowed angle, the basin bowl and
-// the handle Body.
+// tail, and the handle Body.
 // Uses V8's trig on both sides, so it checks structure and order, not trig.
 function examplesFollowRules() {
   const trig = { sin: Math.sin, cos: Math.cos };
@@ -441,6 +441,8 @@ function examplesFollowRules() {
   }
   const bowl = G.bake(G.block({ x: [-0.3, 0.3], y: [-0.45, 0], z: [-0.15, 0] }), []);
   if (!isDeepStrictEqual(usdMesh(box(-0.3, 0.3, -0.45, 0, -0.15, 0)), bowl)) throw new Error('the example basin bowl does not follow the mesh rules');
+  const tail = G.bake(G.extrude({ depth: 0.3, profile: { op: 'circle', radius: 0.016 } }, trig), [G.frame({ origin: [0, -0.225, -0.16], axis: [0, 0, -1], refDirection: [1, 0, 0] })]);
+  if (!isDeepStrictEqual(usdMesh(cylinderDown(0, -0.225, -0.16, 0.3, 0.016, 32)), tail)) throw new Error('the example basin tail does not follow the mesh rules');
   // The handle Body is three blocks: each 8 points is rebaked from its own bounds and appended.
   const hPath = identity.cases.find((c) => c.useSite === 'handle:sash1').path;
   const body = exampleNode(exampleNode(hPath).children.Body).attributes['usd::usdgeom::mesh'];

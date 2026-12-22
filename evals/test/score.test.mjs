@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import * as evaluator from '../../npm/index.js';
 import { registry } from '../../npm/pkg/tool-data.js';
 import { errorKind, isLimit, isOwn, readSession } from '../claude.mjs';
-import { findingMatches, parseReply, score, scorer } from '../score.mjs';
+import { failures, findingMatches, parseReply, score, scorer } from '../score.mjs';
 import { UNSEEDED, buildSeeds } from '../seeds.mjs';
 import { buildTasks } from '../tasks.mjs';
 
@@ -343,6 +343,14 @@ test('an explanation is judged by code and path, or by the check', () => {
   assert.equal(findingMatches({ code: 'limitRecords', path: null }, { code: 'limitRecords', path: undefined }), true);
   assert.equal(findingMatches({ code: 'load' }, { code: 'load', path: '#/derived/half/expr' }), false);
   assert.equal(findingMatches({ code: 'limitRecords', path: '#' }, { code: 'limitRecords', path: undefined }), false);
+});
+
+test('a failed check is listed by its id, also when it has the code of an error', () => {
+  const of = (...diagnostics) => failures({ diagnostics: diagnostics.map((diagnostic) => ({ diagnostic })) });
+  const code = 'divisionByZero';
+  assert.deepEqual(of({ check: '#/checks/b' }, { check: '#/checks/a', code }, { code: 'range' }), ['#/checks/a', '#/checks/b', 'range']);
+  assert.deepEqual(of({ check: '#/checks/a', code }), of({ check: '#/checks/a' }));
+  assert.notDeepEqual(of({ check: '#/checks/a', code }), of({ check: '#/checks/b', code }));
 });
 
 test('a reply is its last fenced block, or all of it', () => {

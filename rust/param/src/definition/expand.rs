@@ -19,7 +19,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::eval::{json, under, Failure, Reads, Run, Trace};
+use super::eval::{json, under, At, Failure, Reads, Run, Trace};
 use super::record::{Frames, Prefix, Record, Size};
 use super::row_index;
 use super::step4::Origin;
@@ -315,6 +315,7 @@ impl<'d> Run<'d> {
                         ]),
                         frames,
                         operands: Some(records),
+                        ears: None,
                     })
                 }
             } else {
@@ -378,7 +379,7 @@ impl<'d> Run<'d> {
     fn op(&mut self, slot: usize, walk: &mut Walk) -> Result<(), Failure> {
         let def: &'d Definition = self.def;
         let op = &def.graph[slot];
-        let p = |m: &str| format!("{}/{m}", op.path);
+        let p = |m: &'static str| At(&op.path, m);
         self.meter.exhausted(|| op.path.clone())?;
         if let Some(when) = &op.when {
             if !self.boolean(when, &p("when"))? {
@@ -408,8 +409,10 @@ impl<'d> Run<'d> {
                 }
                 let named = op.fate == Fate::Consumed;
                 if let Solid::Boolean(_) = solid {
+                    let mut own = record.own(self.prefix);
+                    own.text = own.text.saturating_add(self.prefix.quoted(&op.path));
                     let waiting = Waiting {
-                        own: record.own(self.prefix),
+                        own,
                         record: record.without_text(),
                     };
                     walk.scope().booleans.insert(slot, waiting);
@@ -513,7 +516,7 @@ impl<'d> Run<'d> {
         };
         self.values.value(name, Val::Integer(index));
         if let Some(key) = key {
-            let path = format!("{}/key", repeat.path);
+            let path = At(&repeat.path, "key");
             let Val::String(key) = self.eval(key, &path)? else {
                 unreachable!("key is typed a string at load")
             };
@@ -583,7 +586,7 @@ impl<'d> Run<'d> {
                     let set = nodes.slot(from, input).zip(read);
                     (nodes.def(n), set.map(|(s, read)| (input, s, read)))
                 }
-                None => return Err(Run::fail(format!("{}/slot", op.path), "unsetInput")),
+                None => return Err(Run::fail(At(&op.path, "slot"), "unsetInput")),
             },
             (Target::Slot(_), None) => unreachable!("a definition with a slot input has nodes"),
         };
@@ -606,8 +609,9 @@ impl<'d> Run<'d> {
         let mut passed = BTreeMap::new();
         // When traced, each value set on the use site in its `sourceHash` form.
         let mut bound = BTreeMap::new();
+        let at_values = At(&op.path, "values");
         for (input, node) in bindings {
-            let path = format!("{}/values/{input}", op.path);
+            let path = At(&at_values, input);
             let v = self.eval(node, &path)?;
             let declared = &def.inputs[input];
             // A slot's `sourceHash` form is its slot value's, from the node below.
@@ -622,7 +626,7 @@ impl<'d> Run<'d> {
                         Failure::Evaluation {
                             code,
                             path: nested(input),
-                            at: Some(path.clone()),
+                            at: Some(path.to_string()),
                             source: None,
                         },
                         None,
@@ -949,7 +953,7 @@ impl<'d> Run<'d> {
                 continue;
             }
             if let Some(when) = &entry.when {
-                if !self.boolean(when, &format!("{}/when", entry.path))? {
+                if !self.boolean(when, &At(&entry.path, "when"))? {
                     continue;
                 }
             }
@@ -986,7 +990,7 @@ impl<'d> Run<'d> {
         let Some(at) = &op.at else {
             return Ok(self.frames.clone());
         };
-        let at = self.frame(at, &format!("{}/at", op.path))?;
+        let at = self.frame(at, &At(&op.path, "at"))?;
         within(self.frames.len() < MAX_FRAMES, "limitFrames")?;
         Ok(self.frames.around(at))
     }

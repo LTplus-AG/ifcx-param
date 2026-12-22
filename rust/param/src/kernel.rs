@@ -40,9 +40,8 @@ impl Steps {
         }
     }
 
-    /// No watchdog, for the ears of a rectangle or ears clipped again at bake. Evaluation charges
-    /// a `polygon`'s clipping once. Bake clips its record and every copy a boolean holds, each for
-    /// what evaluation charged, and `limitOutput` bounds the copies by the points of their meshes.
+    /// No watchdog, for the ears of a rectangle, which has 4 points. Evaluation charges a
+    /// `polygon`'s search, and its record keeps what it found, for bake and for every copy of it.
     pub(crate) const fn unmetered() -> Self {
         Self::new(u64::MAX)
     }
@@ -75,10 +74,11 @@ pub(crate) enum Outline {
     /// `polygon` without its own frame.
     Polygon(Vec<[f64; 2]>),
     /// A `rectangle` or `polygon` its own frame has placed, with the cap triangulated before the
-    /// frame did (Cap triangulation). The placed points are never triangulated again: rounding in
-    /// the placement can leave them with other ears, or none.
+    /// frame did (Cap triangulation), or a `polygon` without one, with the ears its record keeps.
+    /// The placed points are never triangulated again: rounding in the placement can leave them
+    /// with other ears, or none.
     PlacedPolygon {
-        /// The placed outline, counter-clockwise.
+        /// The outline, placed when there is a frame, counter-clockwise.
         points: Vec<[f64; 2]>,
         /// The triangle list T, as indices into `points`; empty for a full turn, which has no
         /// caps.

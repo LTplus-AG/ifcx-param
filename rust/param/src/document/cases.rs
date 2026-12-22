@@ -88,9 +88,12 @@ impl Document {
         let mut mismatches = Vec::new();
         let mut differs = |at: String| mismatches.push(Value::String(at));
 
-        // The code the case raised; a failed check raises none. A validation error, or a load
-        // error but `meshUnresolved`, leaves the instance not evaluable, which no case expects.
-        let raised = diagnostics.iter().find(|d| d.code.is_some());
+        // The code the case raised; a failed check raises none, also where an error reached it. A
+        // validation error, or a load error but `meshUnresolved`, leaves the instance not
+        // evaluable, which no case expects.
+        let raised = diagnostics
+            .iter()
+            .find(|d| d.code.is_some() && d.check.is_none());
         let expected_error = match expect.get_member("error") {
             Some(Value::String(code)) => Some(code.as_str()),
             _ => None,

@@ -30,12 +30,22 @@ other rule gives errors. A warning still has to be in this list with its reason,
 | IFC106 | an `IfcLibraryReference` that no rooted entity refers to, when an `IfcExternalReferenceRelationship` ties it to a material. One tied to nothing stops the script | it holds the dictionary entry of the material, which is not rooted |
 | IFC430 | in IFC4.3, an `IfcLibraryReference`, `IfcRelAssociatesLibrary`, `IfcExternalReferenceRelationship` or `IfcShapeAspect` | outside the Reference View, and kept ([Model view](export-ifc4.md#model-view)) |
 
-**One gap in the pin.** Rule PSE001 checks standard property sets against a table, and its IFC4 table has 29
+**Two gaps in the pin.** Rule PSE001 checks standard property sets against a table, and its IFC4 table has 29
 rows that the rule cannot read, `Pset_ElectricalDeviceCommon` among them. It stops at any file that has such a
 set. The script then runs the rule again on a copy where these sets have another name, so that every other set is
 checked, and says which were not.
 
-A new pin is one change: the three versions here and in the script, the list above, and a run on every
+Rule GEM113 looks for arcs whose three points lie on one line. At the pinned commit it stops at the first
+`IfcArcIndex` of any file, also of its own test files: `TypeError: Line() takes no arguments`. The files of the
+reference exporter have no arc, those of an [evaluating exporter](export-ifc4.md#evaluating-exporters) can. The
+script then checks every arc of the file itself: the middle point is at least the precision of the file away from
+the line through the ends. It says that it did, and how many arcs there were. This is for GEM113 with that error
+only. Any other rule that stops, and any other stop of GEM113, is a failure, which
+[validate-ifc-test.py](examples/tools/validate-ifc-test.py) tests in CI. The rule has a second fault behind this
+one: it takes the end point of the arc as the direction of the line, so away from the origin it can miss a
+straight arc and refuse a round one. A new pin drops our check only when both are repaired.
+
+A new pin is one change: the three versions here and in the script, the list and the gaps above, and a run on every
 expected file.
 
 ### Running the checks

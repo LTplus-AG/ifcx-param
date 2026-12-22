@@ -7,8 +7,9 @@ decision-makers: Louis Trümpler
 # Resource profile
 
 **Release:** v1.0. Expression and structure limits are written in
-[spec/limits.md](../../spec/limits.md) (M0 deliverable 12); kernel weights and watchdog values follow
-in M1a.
+[spec/limits.md](../../spec/limits.md) (M0 deliverable 12), with the measured
+[op weights](../../spec/limits.md#op-weights) and provisional
+[watchdog values](../../spec/limits.md#watchdogs-and-per-file-limits).
 
 ## Context and Problem Statement
 
@@ -67,8 +68,11 @@ and boundary vectors cover the limits whose cases fit in a vector file
   **pending**, never failed. The per-file wall time stops evaluation like a per-file limit.
 
 All numbers are provisional. Expression and structure limits have counting rules and provisional
-numbers from M0 and are calibrated on real content before they freeze; kernel weights and watchdog
-values follow in M1a. M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
+numbers from M0 and are calibrated on real content before they freeze. The op weights are measured.
+`difference` and `union` weigh 1, for the evaluator's own part; no weight counts the kernel's work,
+which the kernel-steps watchdog and `limitOutput` bound. The
+[watchdog values](../../spec/limits.md#watchdogs-and-per-file-limits) are placeholders.
+M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
 names in one unit string, the magnitude of a dimension exponent, and a `repeat`'s `max`
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114). Amended 2026-12-07
 (maintainer): those four limits and the M0 table rows are decided as

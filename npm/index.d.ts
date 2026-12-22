@@ -50,7 +50,8 @@ export interface Entry {
 export interface Diagnostic {
   /** Absent for `unsupported`, which has no kind. */
   kind?: 'load' | 'evaluation' | 'validation';
-  /** A registry code; absent for a failed check and in `pending`. */
+  /** A registry code; absent for a check that is false and in `pending`. Beside `check` it is
+   * the error that reached the check. */
   code?: string;
   /** The field path where the failure arose, `#/derived/area/expr`. One past 4,096 characters is
    * cut and ends in `…` and its length in parentheses. */

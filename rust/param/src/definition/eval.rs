@@ -63,6 +63,17 @@ pub enum Failure {
         /// The check id.
         id: String,
     },
+    /// The first failing check, as [`Failure::Check`] and [`Failure::NestedCheck`], when it is not
+    /// false but an evaluation error reached it, such as `divisionByZero`. The check has failed
+    /// just the same (provisional, Annex C item 185).
+    CheckError {
+        /// The use site, empty for a check of the root definition.
+        site: String,
+        /// The check id.
+        id: String,
+        /// The [`Failure::Evaluation`] that reached the check, its field paths from the root.
+        error: Box<Failure>,
+    },
     /// An evaluation error: its registry code, the field path where it arose and, for an
     /// error in a derived value, the field path where it took effect.
     Evaluation {
@@ -110,7 +121,8 @@ pub enum Failure {
         code: &'static str,
     },
     /// A watchdog stopped the instance (`spec/limits.md`, Watchdogs): it is pending, nothing is
-    /// baked and no error is reported. Watchdogs bound polygon work and actual lookup scans.
+    /// baked and no error is reported. Watchdogs bound polygon work, actual lookup scans and the text
+    /// that `concat` joins.
     Pending {
         /// The field path of the member whose work tripped it.
         path: String,
@@ -185,6 +197,12 @@ impl fmt::Display for Failure {
             }
             Self::Check(id) => write!(f, "check {id} failed"),
             Self::NestedCheck { site, id } => write!(f, "check {id} failed at {site}"),
+            Self::CheckError { site, id, error } if site.is_empty() => {
+                write!(f, "check {id} cannot be computed: {error}")
+            }
+            Self::CheckError { site, id, error } => {
+                write!(f, "check {id} at {site} cannot be computed: {error}")
+            }
             Self::Limit { code } => write!(f, "{code}: a limit metered per instance"),
             Self::Charge { code, key } => {
                 write!(f, "{code}: a per-instance charge")?;
@@ -234,7 +252,9 @@ impl Failure {
     /// the document.
     pub fn marker(&self) -> Option<Value> {
         match self {
-            Self::Check(_) | Self::NestedCheck { .. } => Some(marker("failed", "checkFailed")),
+            Self::Check(_) | Self::NestedCheck { .. } | Self::CheckError { .. } => {
+                Some(marker("failed", "checkFailed"))
+            }
             Self::Evaluation { code, .. }
             | Self::SlotMember { code, .. }
             | Self::Limit { code }
@@ -259,6 +279,14 @@ impl Failure {
             Self::NestedCheck { site: s, id } => Self::NestedCheck {
                 site: format!("{site}/{s}"),
                 id,
+            },
+            Self::CheckError { site: s, id, error } => Self::CheckError {
+                site: match s.is_empty() {
+                    true => site.to_string(),
+                    false => format!("{site}/{s}"),
+                },
+                id,
+                error: Box::new(error.under(site)),
             },
             Self::Evaluation {
                 code,
@@ -895,7 +923,7 @@ impl Definition {
         let mut mixes = Mixes::default();
         for (i, entry) in listed.iter().enumerate() {
             let holds = match &entry.when {
-                Some(when) => run.boolean(when, &format!("{}/when", entry.path))?,
+                Some(when) => run.boolean(when, &At(&entry.path, "when"))?,
                 None => true,
             };
             if holds {
@@ -1013,8 +1041,8 @@ impl Definition {
         let source_preimage = Value::Object(source_map);
         // Hashing writes the preimage out, and each body key copies what it reads of it.
         run.meter.exhausted(|| "#".into())?;
-        let source_hash = value_digest(&source_preimage)
-            .map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
+        let source_hash =
+            value_digest(&source_preimage).map_err(|_| Run::fail("#/inputs", "nonFinite"))?;
         let body_keys =
             super::body_key::compute(self, &source_preimage, &profile, run.node, &run.meter)?;
         trace.uses = run.sites.take();
@@ -1307,11 +1335,17 @@ pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
     })
 }
 
+/// The units of the scan watchdog that a code point of a joined text counts. Putting one in NFC took
+/// 25 to 76 ns in the wasm module of 0.5.0, so an instance spends at most about 5 s on it.
+const TEXT_UNITS: u64 = 16;
+
 /// A single budget moves through all uses, including generated children.
 pub(super) struct Meter<'f> {
     /// The caller, asked whether a watchdog stops the evaluation.
     host: Option<&'f Host<'f>>,
     file: Option<&'f FileMeter>,
+    /// The scan watchdog: the rows that lookups read, the values that tables are compared with and
+    /// the texts that `concat` joins.
     scans: LookupMeter,
     lookups: LookupMeter,
     list_bytes: usize,
@@ -1411,10 +1445,11 @@ impl<'f> Meter<'f> {
     // Called just before a real scan, including eager trace work and diagnostic
     // re-evaluation. Deferred semantic charges never pass through here.
     fn scan(&mut self, event: &Charge) -> Result<(), EvalError> {
-        if let Charge::Lookup(units, _) = event {
-            self.scans.charge(*units)?;
+        match event {
+            Charge::Lookup(units, _) => self.scans.charge(*units),
+            Charge::Text(points) => self.scans.charge(points.saturating_mul(TEXT_UNITS)),
+            Charge::List(_) | Charge::Read(_) => Ok(()),
         }
-        Ok(())
     }
 
     // Derived values are computed eagerly for the trace. Replay their charges only on
@@ -1430,6 +1465,9 @@ impl<'f> Meter<'f> {
             self.lookup(units)?;
             self.scans.charge(units)?;
             return self.read(table, reads);
+        }
+        if let Charge::Text(_) = charge {
+            return self.scan(&charge);
         }
         let mut pending = Vec::new();
         let mut next = Some(charge);
@@ -1452,6 +1490,8 @@ impl<'f> Meter<'f> {
                         )
                     })?;
                 }
+                // Charged when the derived value was computed, and no limit counts it.
+                Charge::Text(_) => {}
             }
             next = pending.pop();
         }
@@ -1485,6 +1525,17 @@ impl<'d> Reads<'d> {
         let bytes = self.prefix.quoted(&table);
         self.tables.insert(table);
         Some(bytes)
+    }
+}
+
+/// The field path of a member, written out only where something names it: most evaluations fail
+/// nowhere, and the path of an op can be long.
+#[derive(Clone, Copy)]
+pub(super) struct At<'a>(pub(super) &'a dyn fmt::Display, pub(super) &'a str);
+
+impl fmt::Display for At<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.0, self.1)
     }
 }
 
@@ -1602,23 +1653,29 @@ impl Run<'_> {
 
     /// Evaluates the expression at field path `path`. An error from a derived value it reads
     /// keeps that value's path and takes effect here.
-    pub(super) fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
-        self.eval_at(node, path, path.trim_start_matches('#'))
+    pub(super) fn eval(&mut self, node: &Node, path: &dyn fmt::Display) -> Result<Val, Failure> {
+        self.eval_at(node, path, path)
     }
 
-    /// As [`Run::eval`], for an expression at `pointer` in the document, which differs from its
-    /// field path for a property written as an object.
-    fn eval_at(&mut self, node: &Node, path: &str, pointer: &str) -> Result<Val, Failure> {
-        self.meter.exhausted(|| path.into())?;
+    /// As [`Run::eval`], for an expression at `pointer` in the document, with or without its `#`,
+    /// which differs from its field path for a property written as an object.
+    fn eval_at(
+        &mut self,
+        node: &Node,
+        path: &dyn fmt::Display,
+        pointer: &dyn fmt::Display,
+    ) -> Result<Val, Failure> {
+        self.meter.exhausted(|| path.to_string())?;
+        let pointer = || pointer.to_string().trim_start_matches('#').to_string();
         // Load lets one expression through untyped: an `ifc.type` attribute, which only a shared
         // child evaluates.
         let typed = typecheck(node, &self.def.env).expect("load reports a type error");
         let Some(typed) = typed else {
             return Err(Failure::Unsupported {
-                path: path.into(),
+                path: path.to_string(),
                 what: UNTYPED.into(),
                 at: None,
-                source: SourceSpan::of(pointer.to_string(), node.span),
+                source: SourceSpan::of(pointer(), node.span),
             });
         };
         evaluate_tracking(&typed, &self.values, &mut |event| {
@@ -1626,7 +1683,8 @@ impl Run<'_> {
         })
         .map_err(|e| {
             if self.meter.stopped() {
-                return Failure::Pending { path: path.into() };
+                let path = path.to_string();
+                return Failure::Pending { path };
             }
             if matches!(
                 e.code,
@@ -1656,10 +1714,11 @@ impl Run<'_> {
                             })
                             .is_err()
                         });
-                        SourceSpan::of(format!("{pointer}{at}"), Some(span))
+                        SourceSpan::of(format!("{}{at}", pointer()), Some(span))
                     });
                     if self.meter.scans.tripped() {
-                        return Failure::Pending { path: path.into() };
+                        let path = path.to_string();
+                        return Failure::Pending { path };
                     }
                     (path.to_string(), None, source)
                 }
@@ -1681,7 +1740,11 @@ impl Run<'_> {
         })
     }
 
-    pub(super) fn boolean(&mut self, node: &Node, path: &str) -> Result<bool, Failure> {
+    pub(super) fn boolean(
+        &mut self,
+        node: &Node,
+        path: &dyn fmt::Display,
+    ) -> Result<bool, Failure> {
         Ok(matches!(self.eval(node, path)?, Val::Boolean(true)))
     }
 
@@ -1689,13 +1752,13 @@ impl Run<'_> {
     /// false.
     pub(super) fn output(&mut self, out: &super::Output) -> Result<Option<Value>, Failure> {
         if let Some(when) = &out.when {
-            if !self.boolean(when, &format!("{}/when", out.path))? {
+            if !self.boolean(when, &At(&out.path, "when"))? {
                 return Ok(None);
             }
         }
         let v = self.eval_at(&out.node, &out.path, &out.pointer)?;
         if !out.bound.holds(&v) {
-            return Err(Self::fail(out.path.clone(), out.bound.code()));
+            return Err(Self::fail(&out.path, out.bound.code()));
         }
         Ok(Some(json(&v)))
     }
@@ -1709,13 +1772,19 @@ impl Run<'_> {
         for (id, node, error) in &self.def.checks {
             let path = format!("#/checks/{}", token(id));
             // The offsets count in the check's `expr` string, not in the check object.
-            let pointer = format!("{}/expr", path.trim_start_matches('#'));
-            let (holds, failure) = match self.eval_at(node, &path, &pointer) {
+            let (holds, failure) = match self.eval_at(node, &path, &At(&path, "expr")) {
                 Ok(Val::Boolean(true)) => (Some(true), None),
                 Ok(_) => (Some(false), error.then(|| Failure::Check(id.clone()))),
                 Err(f @ Failure::Pending { .. }) => return result.and(Err(f)),
                 Err(f @ (Failure::Unsupported { .. } | Failure::Limit { .. })) => (None, Some(f)),
-                Err(_) => (Some(false), Some(Failure::Check(id.clone()))),
+                Err(error) => {
+                    let failure = Failure::CheckError {
+                        site: String::new(),
+                        id: id.clone(),
+                        error: Box::new(error),
+                    };
+                    (Some(false), Some(failure))
+                }
             };
             if let Some(holds) = holds {
                 outcomes.insert(id.clone(), holds);
@@ -1730,26 +1799,26 @@ impl Run<'_> {
         result
     }
 
-    pub(super) fn fail(path: String, code: &'static str) -> Failure {
+    pub(super) fn fail(path: impl fmt::Display, code: &'static str) -> Failure {
         Failure::Evaluation {
             code,
-            path,
+            path: path.to_string(),
             at: None,
             source: None,
         }
     }
 
     /// The record of a solid op whose `when` holds, or none when its profile's `when` is false; a
-    /// boolean's lacks its `operands`, which the end of its scope adds ([`super::expand`]). Members
-    /// evaluate in name order. Its `frames` are its own `at`, then those of the ops enclosing it,
-    /// innermost first.
+    /// boolean's lacks its `path` and `operands`, which the end of its scope adds
+    /// ([`super::expand`]). Members evaluate in name order. Its `frames` are its own `at`, then
+    /// those of the ops enclosing it, innermost first.
     pub(super) fn record(
         &mut self,
         op: &Op,
         material: Option<&String>,
         solid: &Solid,
     ) -> Result<Option<Record>, Failure> {
-        let p = |m: &str| format!("{}/{m}", op.path);
+        let p = |m: &'static str| At(&op.path, m);
         // The one member whose name comes before `at`.
         let angle = match solid {
             Solid::Revolve { angle, .. } => Some(self.eval(angle, &p("angle"))?),
@@ -1762,10 +1831,11 @@ impl Run<'_> {
             Solid::Boolean(_) => "boolean",
             Solid::Block(_) | Solid::Extrude { .. } => "extrude",
         };
-        let mut r = BTreeMap::from([
-            ("record".to_string(), Value::String(kind.into())),
-            ("path".to_string(), Value::String(op.path.clone())),
-        ]);
+        let mut r = BTreeMap::from([("record".to_string(), Value::String(kind.into()))]);
+        if !matches!(solid, Solid::Boolean(_)) {
+            r.insert("path".into(), Value::String(op.path.clone()));
+        }
+        let mut ears = None;
         // `material` is read where its name falls among the members.
         match solid {
             Solid::Block(intervals) => {
@@ -1796,11 +1866,12 @@ impl Run<'_> {
                 }
                 r.insert("depth".into(), json(&d));
                 self.material(op, material, &mut r)?;
-                let Some((prof, outline)) = self.profile(profile, true, &op.path)? else {
+                let Some(prof) = self.profile(profile, true, &op.path)? else {
                     return Ok(None);
                 };
-                self.profile_cap(&prof, &outline, &p("profile"))?;
-                r.insert("profile".into(), prof);
+                self.profile_cap(&prof, &p("profile"))?;
+                r.insert("profile".into(), prof.record);
+                ears = prof.ears;
             }
             Solid::Revolve { profile, .. } => {
                 let a = angle.expect("evaluated before the `at`");
@@ -1813,16 +1884,17 @@ impl Run<'_> {
                 if !matches!(a, Val::Number(a) if segments(a).is_some()) {
                     return Err(Self::fail(p("angle"), "revolveAngle"));
                 }
-                let Some((prof, outline)) = prof else {
+                let Some(prof) = prof else {
                     return Ok(None);
                 };
-                if !outline.revolves() {
+                if !prof.outline.revolves() {
                     return Err(Self::fail(p("profile"), "revolveProfile"));
                 }
                 if capped {
-                    self.profile_cap(&prof, &outline, &p("profile"))?;
+                    self.profile_cap(&prof, &p("profile"))?;
                 }
-                r.insert("profile".into(), prof);
+                r.insert("profile".into(), prof.record);
+                ears = prof.ears;
             }
             Solid::Mesh(digest) => {
                 let digest = self.mesh(digest, &p("digest"))?;
@@ -1842,18 +1914,19 @@ impl Run<'_> {
             members: r,
             frames,
             operands: None,
+            ears,
         }))
     }
 
     /// A `mesh` op's digest, evaluated at `path`: a mesh digest (`meshDigest`), then on the pin
     /// list with bytes that resolve (`meshUnresolved`, Annex C item 51). A literal digest passed
     /// the pin list at load. The mesh is kept for bake and `dependencies`.
-    fn mesh(&mut self, digest: &Node, path: &str) -> Result<String, Failure> {
+    fn mesh(&mut self, digest: &Node, path: &dyn fmt::Display) -> Result<String, Failure> {
         let Val::String(d) = self.eval(digest, path)? else {
-            return Err(Self::fail(path.to_string(), "meshDigest"));
+            return Err(Self::fail(path, "meshDigest"));
         };
         if !pattern::digest(&d) {
-            return Err(Self::fail(path.to_string(), "meshDigest"));
+            return Err(Self::fail(path, "meshDigest"));
         }
         let Some(mesh) = self.def.meshes.placed(&d) else {
             return Err(Failure::Load {
@@ -1865,7 +1938,7 @@ impl Run<'_> {
         Ok(d)
     }
 
-    /// The record and outlines of the profile an op at `path` holds, or None when its `when`
+    /// The record, outlines and ears of the profile an op at `path` holds, or None when its `when`
     /// is false: its own frame, which comes first in name order, its other members, then its
     /// outline as the frame places it (`spec/ops.md`, Placed outlines). The record's other
     /// members are the unplaced ones, with the frame as its `frame` when the op has an `at`
@@ -1875,8 +1948,9 @@ impl Run<'_> {
         profile: &Profile,
         capped: bool,
         path: &str,
-    ) -> Result<Option<(Value, Outline)>, Failure> {
-        let pp = |m: &str| format!("{path}/profile/{m}");
+    ) -> Result<Option<Swept>, Failure> {
+        let at_profile = At(&path, "profile");
+        let pp = |m: &'static str| At(&at_profile, m);
         if let Some(when) = &profile.when {
             if !self.boolean(when, &pp("when"))? {
                 return Ok(None);
@@ -1888,7 +1962,7 @@ impl Run<'_> {
             // Its one member, `points` (`PROFILES`).
             "polygon" => {
                 let (r, o, ears) = self.polygon(&profile.members[0].1, &pp("points"))?;
-                (r, o, Some(ears))
+                (r, o, capped.then(|| Arc::new(ears)))
             }
             _ => {
                 let (r, o) = self.sized_profile(profile, path)?;
@@ -1896,28 +1970,32 @@ impl Run<'_> {
             }
         };
         if let Some(frame) = frame {
-            let cap = if capped {
-                ears.unwrap_or_else(|| outline.ears())
-            } else {
-                Vec::new()
+            let cap = match &ears {
+                Some(ears) => ears.to_vec(),
+                None if capped => outline.ears(),
+                None => Vec::new(),
             };
             outline = Placement::of(&frame).outline(outline, cap);
             if !outline.is_finite() {
-                return Err(Self::fail(format!("{path}/profile"), "nonFinite"));
+                return Err(Self::fail(at_profile, "nonFinite"));
             }
             if let Value::Object(members) = &mut record {
                 members.insert("frame".into(), frame);
             }
         }
-        Ok(Some((record, outline)))
+        Ok(Some(Swept {
+            record,
+            outline,
+            ears,
+        }))
     }
 
     /// A profile op's own `at`, evaluated and valid, then tested to keep the profile plane:
     /// `profileFrame` at the first member that leaves it.
-    fn profile_frame(&mut self, at: &Frame, path: &str) -> Result<Value, Failure> {
+    fn profile_frame(&mut self, at: &Frame, path: &dyn fmt::Display) -> Result<Value, Failure> {
         let frame = self.frame(at, path)?;
         match leaves_plane(&frame) {
-            Some(m) => Err(Self::fail(format!("{path}/{m}"), "profileFrame")),
+            Some(m) => Err(Self::fail(At(path, m), "profileFrame")),
             None => Ok(frame),
         }
     }
@@ -1929,7 +2007,8 @@ impl Run<'_> {
         profile: &Profile,
         path: &str,
     ) -> Result<(Value, Outline), Failure> {
-        let pp = |m: &str| format!("{path}/profile/{m}");
+        let at_profile = At(&path, "profile");
+        let pp = |m: &'static str| At(&at_profile, m);
         let mut prof = BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
         let origin = match &profile.origin {
             Some(o) => json(&self.eval(o, &pp("origin"))?),
@@ -1937,16 +2016,16 @@ impl Run<'_> {
         };
         prof.insert("origin".into(), origin);
         let mut got = BTreeMap::new();
-        for (k, node) in &profile.members {
+        for &(k, ref node) in &profile.members {
             let v = self.eval(node, &pp(k))?;
             let x = match v {
                 Val::Number(x) => x,
                 _ => f64::NAN,
             };
-            if *k != "wall" && x.partial_cmp(&0.0) != Some(Ordering::Greater) {
+            if k != "wall" && x.partial_cmp(&0.0) != Some(Ordering::Greater) {
                 return Err(Self::fail(pp(k), "nonPositiveSize"));
             }
-            got.insert(*k, x);
+            got.insert(k, x);
             prof.insert(k.to_string(), json(&v));
         }
         if let Some(&wall) = got.get("wall") {
@@ -1964,21 +2043,17 @@ impl Run<'_> {
         let prof = Value::Object(prof);
         let outline = profile_outline(&prof)
             .filter(Outline::is_finite)
-            .ok_or_else(|| Self::fail(format!("{path}/profile"), "nonFinite"))?;
+            .ok_or_else(|| Self::fail(at_profile, "nonFinite"))?;
         Ok((prof, outline))
     }
 
     // A rectangle can collapse when its origin is added in binary64 (#57), and any outline when
     // its profile's own frame places it (`spec/ops.md`, Cap triangulation). A polygon without a
     // frame has already passed ear clipping as a profile condition.
-    fn profile_cap(
-        &mut self,
-        record: &Value,
-        outline: &Outline,
-        path: &str,
-    ) -> Result<(), Failure> {
+    fn profile_cap(&mut self, profile: &Swept, path: &dyn fmt::Display) -> Result<(), Failure> {
+        let record = &profile.record;
         let rectangle = |r: &Value| matches!(r.get_member("profile"), Some(Value::String(k)) if k == "rectangle");
-        let cap = match outline {
+        let cap = match &profile.outline {
             Outline::PlacedPolygon { points, cap } => {
                 let frame = record.get_member("frame").map(Placement::of);
                 let over = frame.is_some_and(|f| f.turns_over());
@@ -1992,11 +2067,13 @@ impl Run<'_> {
         Self::checked_cap(cap, path)
     }
 
-    fn checked_cap(cap: Result<(), Invalid>, path: &str) -> Result<(), Failure> {
+    fn checked_cap(cap: Result<(), Invalid>, path: &dyn fmt::Display) -> Result<(), Failure> {
         cap.map_err(|e| match e {
-            Invalid::Tripped => Failure::Pending { path: path.into() },
-            Invalid::NonFinite(_) => Self::fail(path.into(), "nonFinite"),
-            Invalid::Polygon(_) => Self::fail(path.into(), "capTriangulation"),
+            Invalid::Tripped => Failure::Pending {
+                path: path.to_string(),
+            },
+            Invalid::NonFinite(_) => Self::fail(path, "nonFinite"),
+            Invalid::Polygon(_) => Self::fail(path, "capTriangulation"),
         })
     }
 
@@ -2005,7 +2082,7 @@ impl Run<'_> {
     fn polygon(
         &mut self,
         points: &Node,
-        path: &str,
+        path: &dyn fmt::Display,
     ) -> Result<(Value, Outline, polygon::Cap), Failure> {
         // Typed at load as a list of lists of two lengths.
         let given = match self.eval(points, path)? {
@@ -2030,7 +2107,7 @@ impl Run<'_> {
                     return Failure::Pending { path };
                 }
             };
-            Self::fail(path.to_string(), code)
+            Self::fail(path, code)
         })?;
         let points = outline
             .iter()
@@ -2056,7 +2133,7 @@ impl Run<'_> {
         };
         let key = (self.key.clone(), part.clone());
         if self.parts.entry(key).or_insert_with(|| material.clone()) != material {
-            return Err(Self::fail(op.path.clone(), "partMaterial"));
+            return Err(Self::fail(&op.path, "partMaterial"));
         }
         Ok(())
     }
@@ -2065,20 +2142,18 @@ impl Run<'_> {
     /// a `use` passed, or `{uri}` for its default URI (V5). An unset one is `unsetInput`, and a node
     /// path or URI over the cap of a string an expression reads is `limitString`: each record
     /// holds a copy of it.
-    pub(super) fn material_form(&self, m: &str, path: &str) -> Result<Value, Failure> {
+    pub(super) fn material_form(&self, m: &str, path: &dyn fmt::Display) -> Result<Value, Failure> {
         let form = match (self.materials.get(m), &self.def.inputs[m].default_uri) {
             (Some(form), _) => (**form).clone(),
             (None, Some(uri)) => obj([("uri", Value::String(uri.clone()))]),
-            (None, None) => return Err(Self::fail(path.into(), "unsetInput")),
+            (None, None) => return Err(Self::fail(path, "unsetInput")),
         };
         let text = match &form {
             Value::Object(form) => form.values().next(),
             _ => None,
         };
         match text {
-            Some(Value::String(s)) if past_string_cap(s) => {
-                Err(Self::fail(path.into(), "limitString"))
-            }
+            Some(Value::String(s)) if past_string_cap(s) => Err(Self::fail(path, "limitString")),
             _ => Ok(form),
         }
     }
@@ -2092,7 +2167,7 @@ impl Run<'_> {
         r: &mut BTreeMap<String, Value>,
     ) -> Result<(), Failure> {
         let Some(m) = m else { return Ok(()) };
-        let value = self.material_form(m, &format!("{}/material", op.path))?;
+        let value = self.material_form(m, &At(&op.path, "material"))?;
         r.insert("material".into(), value);
         r.insert("part".into(), Value::String(m.clone()));
         Ok(())
@@ -2107,7 +2182,7 @@ impl Run<'_> {
     /// set `portVoltageType`.
     fn port(&mut self, port: &Port) -> Result<Option<Value>, Failure> {
         if let Some(when) = &port.when {
-            if !self.boolean(when, &format!("{}/when", port.path))? {
+            if !self.boolean(when, &At(&port.path, "when"))? {
                 return Ok(None);
             }
         }
@@ -2117,7 +2192,7 @@ impl Run<'_> {
             .map(|(k, l)| (k.clone(), Value::String(l.clone())))
             .collect();
         for (name, member) in &port.members {
-            let path = format!("{}/{name}", port.path);
+            let path = At(&port.path, name);
             let value = match member {
                 PortMember::Frame(f) => {
                     let mut frame = self.frame(f, &path)?;
@@ -2133,11 +2208,10 @@ impl Run<'_> {
                 PortMember::Value { node, when } => {
                     let v = match when {
                         Some(when) => {
-                            if !self.boolean(when, &format!("{path}/when"))? {
+                            if !self.boolean(when, &At(&path, "when"))? {
                                 continue;
                             }
-                            let pointer = format!("{}/expr", path.trim_start_matches('#'));
-                            self.eval_at(node, &path, &pointer)?
+                            self.eval_at(node, &path, &At(&path, "expr"))?
                         }
                         None => self.eval(node, &path)?,
                     };
@@ -2154,9 +2228,9 @@ impl Run<'_> {
 
     /// An `at` as the record writes it, unnormalised. Members evaluate in name order (`axis`,
     /// `origin`, `refDirection`), each direction tested as it evaluates, then the two together.
-    pub(super) fn frame(&mut self, at: &Frame, path: &str) -> Result<Value, Failure> {
-        let direction = |run: &mut Self, node: &Node, m: &str| {
-            let p = format!("{path}/{m}");
+    pub(super) fn frame(&mut self, at: &Frame, path: &dyn fmt::Display) -> Result<Value, Failure> {
+        let direction = |run: &mut Self, node: &Node, m: &'static str| {
+            let p = At(path, m);
             let v = run.eval(node, &p)?;
             let n = numbers(&v);
             if !normal_length(&n) {
@@ -2170,20 +2244,30 @@ impl Run<'_> {
             None => None,
         };
         let origin = match &at.origin {
-            Some(o) => json(&self.eval(o, &format!("{path}/origin"))?),
+            Some(o) => json(&self.eval(o, &At(path, "origin"))?),
             None => Value::Array(vec![Value::Number(0.0); 3]),
         };
         f.insert("origin".to_string(), origin);
         if let (Some((a, av)), Some((_, ref_direction))) = (axis, &at.axes) {
             let (r, rv) = direction(self, ref_direction, "refDirection")?;
             if !orthogonal(&av, &rv) {
-                return Err(Self::fail(format!("{path}/refDirection"), "frameAxis"));
+                return Err(Self::fail(At(path, "refDirection"), "frameAxis"));
             }
             f.insert("axis".to_string(), json(&a));
             f.insert("refDirection".to_string(), json(&r));
         }
         Ok(Value::Object(f))
     }
+}
+
+/// The profile that an op sweeps, evaluated.
+struct Swept {
+    /// Its record.
+    record: Value,
+    /// Its outline, as its own frame places it.
+    outline: Outline,
+    /// The ears of a `polygon`, as [`Record::ears`] keeps them.
+    ears: Option<Arc<polygon::Cap>>,
 }
 
 /// The material partition (`spec/hashes-records.md`, Material partition).
@@ -2249,6 +2333,63 @@ fn partition(records: &RecordSet) -> Value {
 #[cfg(test)]
 mod meter_tests {
     use super::*;
+    use crate::expr::{NameKind, TypeEnv};
+
+    /// `concat` counts 3 nodes in `limitCost`, whatever it joins, so the scan watchdog counts the
+    /// text: 62,500,000 code points an instance, ASCII text not at all.
+    #[test]
+    fn the_scan_watchdog_counts_the_text_that_concat_joins() {
+        let mut scope = Scope::new();
+        scope.declare("s", NameKind::Derived).unwrap();
+        let mut env = TypeEnv::new();
+        env.value("s", Type::String);
+        let counted = |text: &str, s: &str| {
+            let node = lower(&Value::String(text.into()), &scope).unwrap();
+            let typed = typecheck(&node, &env).unwrap().unwrap();
+            let mut values = Values::new();
+            values.value("s", Val::String(s.into()));
+            let mut points = Vec::new();
+            let value = evaluate_tracking(&typed, &values, &mut |event| {
+                if let Charge::Text(n) = event {
+                    points.push(n);
+                }
+                Ok(())
+            });
+            (value.map_err(|e| e.code), points)
+        };
+        let string = |s: &str| -> Result<Val, EvalErrorCode> { Ok(Val::String(s.into())) };
+        let twice = r#"= concat(s, "a", s)"#;
+        assert_eq!(counted(twice, "bc"), (string("bcabc"), vec![]));
+        // `e` and a combining acute, twice: 5 code points joined, 3 in NFC.
+        let composed = string("\u{e9}a\u{e9}");
+        assert_eq!(counted(twice, "e\u{301}"), (composed, vec![5]));
+        // Four code points make one of NFC, so 16,384 may still give the 4,096 of `limitString`. More
+        // cannot, and are neither joined nor counted.
+        let s = "\u{3b1}\u{313}\u{300}\u{345}".repeat(1_024);
+        let longest = string(&"\u{1f82}".repeat(4_096));
+        let four = counted("= concat(s, s, s, s)", &s);
+        assert_eq!(four, (longest, vec![16_384]));
+        let five = counted(r#"= concat(s, s, s, s, "a")"#, &s);
+        assert_eq!(five, (Err(EvalErrorCode::LimitString), vec![]));
+
+        let packages = BTreeMap::new();
+        let mut reads = Reads {
+            packages: &packages,
+            prefix: Prefix::default(),
+            tables: BTreeSet::new(),
+        };
+        let mut meter = Meter::new(None, None);
+        let most = 1_000_000_000 / TEXT_UNITS;
+        assert_eq!(most, 62_500_000);
+        // A derived value pays when it is computed, not where it is read.
+        let mut deferred = BTreeMap::from([("d".into(), vec![Charge::Text(most)])]);
+        meter.scan(&Charge::Text(most - 1)).unwrap();
+        let mut apply = |charge| meter.apply(charge, &mut deferred, &mut reads);
+        apply(Charge::Read("d".into())).unwrap();
+        apply(Charge::Text(1)).unwrap();
+        assert!(apply(Charge::Text(1)).is_err());
+        assert!(meter.stopped());
+    }
 
     #[test]
     fn at_the_list_byte_limit_a_diamond_charges_the_dependency_once() {

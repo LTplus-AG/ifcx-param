@@ -66,7 +66,8 @@ pub struct Diagnostic {
     /// A watchdog left the instance pending (`spec/limits.md`, Watchdogs): no failure and not
     /// unsupported.
     pub pending: bool,
-    /// The registry code; `None` for a failed check and a pending instance.
+    /// The registry code; `None` for a check that is false and a pending instance. Beside
+    /// [`Diagnostic::check`] it is the code of the error that reached the check.
     pub code: Option<&'static str>,
     /// The field path of the member where the failure arose, `#/derived/area/expr`.
     pub path: Option<String>,
@@ -318,8 +319,9 @@ impl Flex {
         &self.derived
     }
 
-    /// Each root check evaluated: whether it holds. A warning that fails is here and not in
-    /// [`Flex::diagnostics`]. A check that reaches an unsupported construct is left out.
+    /// Each root check evaluated: whether it holds. A check of severity `warning` that is false
+    /// is here and not in [`Flex::diagnostics`]. A check that reaches an unsupported construct is
+    /// left out.
     pub fn checks(&self) -> &BTreeMap<String, bool> {
         &self.checks
     }
@@ -530,6 +532,15 @@ impl Diagnostic {
                 check: Some(format!("{site}#/checks/{}", crate::definition::token(id))),
                 ..Self::new(Some("evaluation"), None, message)
             }],
+            // The members of the error that reached the check, beside `check`.
+            Failure::CheckError { site, id, error } => Self::evaluation(error)
+                .into_iter()
+                .map(|d| Self {
+                    check: Some(format!("{site}#/checks/{}", crate::definition::token(id))),
+                    message: message.clone(),
+                    ..d
+                })
+                .collect(),
             Failure::Evaluation {
                 code,
                 path,

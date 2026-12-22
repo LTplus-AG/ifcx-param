@@ -139,10 +139,10 @@ expression in `docs/examples` through the printer. `tests/eval.rs` checks which 
 wins when several could, and what a mismatch between `Values` and the types gives;
 `tests/definition.rs` checks the slice's load bounds and evaluation errors and pins record,
 partition and `sourceHash` digests the reference emitter computed, on every CI target;
-`tests/bake.rs` bakes the example carriers' handles and basin: the handles, evaluated through their use
-site, have the stored mesh, outputDigest and derived record, the basin's envelopes, ports
-and dependencies match, and its `Body` digest, which predates the mesh rules, is pinned; it also
-checks limitOutput, rounding, ports and the bake order;
+`tests/bake.rs` bakes the example carriers' handles, basins and elbow: the handles, evaluated through
+their use site, have the stored mesh, outputDigest and derived record; every product of
+`catalog-products.ifcx` gives its stored nodes, paths, digests and `sourceHash`; the derived record of
+a basin matches; it also checks limitOutput, rounding, ports and the bake order;
 `tests/memory.rs` bakes and writes two instances near the byte limit, and takes a document's digest,
 under a cap on the memory they allocate;
 `tests/memory_keys.rs` loads tables of many rows and many repeated `keys` under one;

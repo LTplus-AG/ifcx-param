@@ -252,6 +252,7 @@ jobs:
           node tools/check-settable.mjs ../../spec/settable-attributes.json .
           node tools/check-export.mjs .
           node tools/check-acceptance.mjs .
+          python3 tools/validate-ifc-test.py
       - name: Reference definitions
         working-directory: docs/examples
         run: |

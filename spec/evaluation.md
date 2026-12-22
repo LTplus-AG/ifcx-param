@@ -149,8 +149,8 @@ failure as the instance's error and MUST NOT let anything evaluated after it cha
 leaves the instance pending, and a tool stops at the trip: an evaluation error later in the
 canonical order is not reported ([E3](#decisions)).
 In a flex case, `expect.error` is the code of that failure, or `meshUnresolved`, which a case may
-name although its kind is load (Annex C item 51); a failed check has no code, so the case
-expects `error` absent unless a `limitLookup`, `limitListBytes` or `limitValueBytes` took the check's place
+name although its kind is load (Annex C item 51); a failed check raises no code, whatever its
+[diagnostic](#diagnostics) carries, so the case expects `error` absent unless a `limitLookup`, `limitListBytes` or `limitValueBytes` took the check's place
 ([E1](#decisions); [Canonical order](#canonical-order) items 2 and 3;
 [Flex cases](../docs/spec-sketch.md#flex-cases)).
 
@@ -199,8 +199,8 @@ free text and is not compared.
 | Member | Present | Value |
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
-| `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error other than a failed check or a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`), except that `kernelBoolean` on the `union` that an op named by an `of` stands for ([Procedural records](hashes-records.md#procedural-records), Annex C item 124) is at that op itself, which has no `of` (provisional, Annex C item 132); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
+| `code` | always, except for a check that is false | a [registry](error-codes.md) code |
+| `path` | an evaluation error, one that reached the failed check included (provisional, Annex C item 185), other than a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`), except that `kernelBoolean` on the `union` that an op named by an `of` stands for ([Procedural records](hashes-records.md#procedural-records), Annex C item 124) is at that op itself, which has no `of` (provisional, Annex C item 132); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; provisional, Annex C item 135) | the node's path and the key |
@@ -212,8 +212,10 @@ whole expansion, and the limit is a validation error that also carries `node`. A
 `limitListBytes` or `limitValueBytes` that reaches the failing check is reported in its place ([Canonical
 order](#canonical-order) items 2 and 3) ([E1](#decisions); `limitValueBytes` provisional, Annex C item 160).
 A [file vector](limits.md#file-vectors) holds `limitValueBytes` in a check of a nested definition; no vector
-holds another yet. A failed check that no such limit replaces carries `kind` `evaluation` and `check` alone;
-an error that reached it is not reported. A validation error of the file, such as an intake limit,
+holds another yet. A failed check that no such limit replaces carries `kind` `evaluation` and `check`. A check that is
+false carries nothing else. One that an evaluation error reached, such as `divisionByZero`, also carries the `code`, `path`
+and `at` that error has by the rows above, so `code` beside `check` tells a check that cannot be
+computed from one that is false (provisional, Annex C item 185). A validation error of the file, such as an intake limit,
 carries `kind` and `code` alone, except that `schemaDiffers` also carries `attribute`, the key whose
 descriptor differs; no node holds it. A validation error found by evaluating a type node, other than a
 limit metered per instance, also carries `node` and `attribute`, the attribute being the value key,

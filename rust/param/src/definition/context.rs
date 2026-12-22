@@ -79,7 +79,7 @@ pub(super) fn cuts_value(cuts: &[Cut]) -> Result<Value, Failure> {
             let mut row_vals = Vec::with_capacity(4);
             for cell in row {
                 if !cell.is_finite() {
-                    return Err(Run::fail("#/inputs".into(), "nonFinite"));
+                    return Err(Run::fail("#/inputs", "nonFinite"));
                 }
                 row_vals.push(Value::Number(if cell == 0.0 { 0.0 } else { cell }));
             }

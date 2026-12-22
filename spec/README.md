@@ -53,8 +53,8 @@ node tools/schemas.mjs                  # regenerates the canonical definition s
 
 `tools/vectors.mjs` checks that the files in [vectors/](vectors/) match what `tools/geometry.mjs`,
 the reference computation of the mesh, frame and identity rules, gives; with `--write` it
-regenerates them. It also checks that the example elbow, basin bowl and handle `Body` meshes follow
-the mesh rules, that a `block` keeps its bounds, and that every profile kind, extruded and
+regenerates them. It also checks that the example elbow, basin bowl and tail, and handle `Body` meshes
+follow the mesh rules, that a `block` keeps its bounds, and that every profile kind, extruded and
 revolved, gives a closed, outward mesh. Its `sin` and `cos` are `tools/trig.mjs`, a port of the
 pinned functions that it checks against `rust/param/tests/vectors/math.txt`. It runs a tenth of
 `tools/frame-axes.mjs`, the search for the worst frame axes that rounding makes; run that file alone

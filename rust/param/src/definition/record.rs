@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use super::bake::Placement;
 use crate::jcs::{write_value, Length, Value};
+use crate::kernel::polygon::Cap;
 
 /// The frames of a record or of a shared child, innermost first: each evaluated `at`, as
 /// `{"origin": [...], "axis"?: [...], "refDirection"?: [...]}`. A clone shares them.
@@ -162,6 +163,10 @@ pub(super) struct Record {
     pub(super) frames: Frames,
     /// The operands of a boolean, none until they are known.
     pub(super) operands: Option<Vec<Record>>,
+    /// The ears of a `polygon` profile that caps the solid, before the profile's own frame places
+    /// it, as evaluation found and charged them. Bake meshes this record and each copy of it that
+    /// a boolean holds with them, so it does not search again. Not part of the JSON.
+    pub(super) ears: Option<Arc<Cap>>,
 }
 
 impl Record {
@@ -243,6 +248,7 @@ impl Clone for Record {
             members: self.members.clone(),
             frames: self.frames.clone(),
             operands,
+            ears: self.ears.clone(),
         }
     }
 }
