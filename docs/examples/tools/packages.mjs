@@ -8,6 +8,7 @@
 // a definition's tables, `packageErrors` those of a package by itself, and `catalogErrors` those of a
 // package that loads by itself, checked against a definition version.
 import { own } from './canon.mjs';
+import { displayUnitFault } from './display-unit.mjs';
 import { VALUE_TYPES, quantity, si, unitOf, valueTest } from './units.mjs';
 
 // `limitTable` (limits.md): rows, and rows times columns.
@@ -106,8 +107,14 @@ function table({ keys, columns, rows, accessories = {} }, enums, at, errors) {
       targets.add(property);
     }
     if (role !== 'lookup' && role !== 'property') continue;
-    if (isObject(type) ? enums === null || enums.has(type.enum) : Object.hasOwn(VALUE_TYPES, type)) typed.add(id);
-    else errors.add(pointer(...at, 'columns', id, 'type'), 'not a value type');
+    if (!(isObject(type) ? enums === null || enums.has(type.enum) : Object.hasOwn(VALUE_TYPES, type))) {
+      errors.add(pointer(...at, 'columns', id, 'type'), 'not a value type');
+      continue;
+    }
+    typed.add(id);
+    const { displayUnit } = columns[id];
+    const fault = role === 'property' && displayUnit !== undefined ? displayUnitFault(displayUnit, type) : null;
+    if (fault) errors.add(pointer(...at, 'columns', id, 'displayUnit'), fault);
   }
   for (const id of sorted(accessories)) if (!seen.has(`article ${id}`)) errors.add(pointer(...at, 'accessories', id), 'no article column names this accessory');
   for (const row of Object.keys(rows)) if (!ID.test(row)) errors.add(pointer(...at, 'rows', row), 'a row id outside the id grammar');

@@ -18,6 +18,7 @@ const LITERAL = 'A default, range, step or allowed value is a typed literal such
 const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
 const EXPECTED = 'An expected value is a typed literal such as {"q": "0.76", "u": "m"} (or 3, true, "text", {"enum": "E", "member": "m"}): a quantity as the decimal of the evaluated double in SI, a dimensionless one with the unit 1, {"q": "0.35", "u": "1"}. A bare number is an integer.';
 const ACCESSORY = 'An accessory is {"input", "label"} under its id in `accessories`. Its article number, GTIN and text are columns of the package, with a cell for each row: "lampNo": {"role": "article", "accessory": "lamp"}. Each accessory has one `article` column, and may have one `gtin` and one `text` column.';
+const DISPLAY_UNIT = 'A displayUnit is the unit an editor shows a quantity in, and has the dimension of the value: "mm" or "cm" for a length, "kPa" for a pressure, "1" for a dimensionless number. Leave it out on an integer, which is a count, and on anything else that is no quantity.';
 const IFC_PROPERTY = 'An ifcProperty is {"set", "name"}, the standard IFC property this value is, such as {"set": "Pset_ElectricalDeviceCommon", "name": "RatedCurrent"}. The set begins with Pset_, and no two inputs or properties name the same set and name.';
 const PIN = 'Compute the digest with param_pin and put the pinned document in the bundle.';
 
@@ -33,6 +34,7 @@ const LOAD_AT = [
   ['/inputs/*/type', 'A type is a quantity ("length", "angle", "area", "volume", "mass", "power", "temperatureDifference", "pressure", "time", "volumetricFlow", "voltage", "current" or "dimensionless"), "integer", "boolean", "string", "material", {"enum": "<name>"} or a slot.'],
   ['/inputs/*/part', 'A part is min, max, x, y or z: the end of a range or the coordinate of a point that this input takes from the property its uri names.'],
   ['/inputs/*/ifcProperty/**', IFC_PROPERTY],
+  ['/inputs/*/displayUnit', DISPLAY_UNIT],
   ['/inputs/*', `An input needs a type, and a default unless it is optional. ${ID}`],
   ['/derived/*/expr', EXPRESSION],
   ['/derived/*', `A derived value is {"type", "expr"}. ${ID}`],
@@ -46,6 +48,8 @@ const LOAD_AT = [
   ['/rows/*', ROW, isNoId],
   ['/tables/*/columns/*/property', TARGET],
   ['/columns/*/property', TARGET],
+  ['/tables/*/columns/*/displayUnit', DISPLAY_UNIT],
+  ['/columns/*/displayUnit', DISPLAY_UNIT],
   ['/tables/*/**', 'A table has columns and rows, or package and digest, or catalog. Every row has a cell for each column, of the type of the column; null is an empty cell. A column of an input that has a default takes no empty cell: write the value, also where it is the default.'],
   ['/rows/*/*', 'A cell is a literal of the type of its column; null is an empty cell. A column of an input that has a default takes no empty cell: write the value, also where it is the default. A row that sets the input of an accessory to true gives the accessory an article number.'],
   ['/representations/*/ops/*/of/**', 'of names ops of the same representation entry by id, in the same repeat body or switch case.'],
@@ -59,6 +63,7 @@ const LOAD_AT = [
   ['/interface/ports/*/*/when', `An optional port member may be {"expr", "when"}: when is a boolean, and the member is left out where it is false. ${EXPRESSION}`],
   ['/interface/*/**', `Only the members of its kind are allowed here. ${EXPRESSION}`],
   ['/properties/*/ifcProperty/**', IFC_PROPERTY],
+  ['/properties/*/displayUnit', DISPLAY_UNIT],
   ['/properties/*/when', `A property may be {"expr", "displayUnit", "ifcProperty", "when"}: when is a boolean, and the property is not written where it is false. ${EXPRESSION}`],
   ['/properties/*', PROPERTY, isReserved],
   ['/properties/**', EXPRESSION],

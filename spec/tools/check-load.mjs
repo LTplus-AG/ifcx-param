@@ -48,7 +48,8 @@
 // 11. `load` at a `targetView` is expected exactly where docs/examples/tools/lower.mjs finds a baked child
 //    name with a `/` or that another entry could give too (item 151).
 // 12. `load` at an `ifcProperty` or a member of it is expected exactly where
-//    docs/examples/tools/ifc-property.mjs finds one (item 177).
+//    docs/examples/tools/ifc-property.mjs finds one (item 177), and at the `displayUnit` of an input or a property
+//    exactly where display-unit.mjs there does (item 198); check 6 covers the columns.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -61,6 +62,7 @@ import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, nfcErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
 import { ifcPropertyErrors } from '../../docs/examples/tools/ifc-property.mjs';
+import { displayUnitErrors } from '../../docs/examples/tools/display-unit.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
 import { childNameErrors, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { enumBindingError, slotCandidateError } from '../../docs/examples/tools/evaluate.mjs';
@@ -133,6 +135,7 @@ const TARGET = /^(?:\/tables\/[^/]+)?\/columns\/[^/]+\/property$/;
 const SIZE = /^\/interface\/ports\/[^/]+\/size$/;
 // An `ifcProperty`, or a member of it. `load` at one is expected exactly where ifc-property.mjs finds it.
 const IFC_PROPERTY = /^\/(?:inputs|properties)\/[^/]+\/ifcProperty(?:\/[^/]+)?$/;
+const DISPLAY_UNIT = /^\/(?:inputs|properties)\/[^/]+\/displayUnit$/;
 const token = (k) => k.replace(/~/g, '~0').replace(/\//g, '~1');
 // Every op at or under `v`, profiles too, as [op, pointer].
 const opsIn = (v, at) => {
@@ -304,6 +307,8 @@ for (const c of bundle.cases) {
   ok(isDeepStrictEqual(listed, ports), `case ${id}: the errors of closed sets, cable fields and port sizes are ${JSON.stringify(ports)}`);
   const standard = ifcPropertyErrors(c.document).map(({ path }) => `#${path}`).sort();
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && IFC_PROPERTY.test(d.path.slice(1))).map((d) => d.path), standard), `case ${id}: load at an ifcProperty exactly at ${JSON.stringify(standard)}`);
+  const shown = displayUnitErrors(c.document).map(({ path }) => `#${path}`).sort();
+  ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && DISPLAY_UNIT.test(d.path.slice(1))).map((d) => d.path), shown), `case ${id}: load at a displayUnit exactly at ${JSON.stringify(shown)}`);
   if (!isPackage(c.document)) {
     const texts = [...nfcErrors(c.document).values()].map(({ path }) => path).sort();
     ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notNfc' && !d.path.startsWith('#/tables/')).map((d) => d.path), texts.filter((p) => !p.startsWith('#/tables/'))), `case ${id}: notNfc exactly at ${JSON.stringify(texts)}`);

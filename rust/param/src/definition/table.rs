@@ -341,6 +341,11 @@ fn read(
                             let cells = waiting.enums.entry(e.clone()).or_default();
                             cells.columns.push(at);
                         }
+                        // The schema refuses one on a lookup column.
+                        if role == Some("property") {
+                            let at = format!("{path}/columns/{}", token(id));
+                            loader.display_unit(c.get_member("displayUnit"), &ty, &at);
+                        }
                         kinds.insert(
                             id.clone(),
                             ColKind::Typed {

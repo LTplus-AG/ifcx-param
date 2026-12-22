@@ -134,7 +134,7 @@ pattern on the ids they constrain; a loader checks every id.
 | Quantity | `{q, u}`; `q` an exact decimal, `u` a named or compound [unit](types-numerics.md#units), or `1` for a dimensionless value; in an input's `default`, `range`, `step`, `allowed` and `steps`, a [unit its type lists](types-numerics.md#units-of-an-inputs-literals); a `step` positive |
 | Integer | within ±(2^53 − 1); an integer `step` positive |
 | Localised text | an object keyed by BCP 47 language tags, each value a string; `label`, `description`, `message` and `disclaimer` are localised texts everywhere (item 74, decided) |
-| `displayUnit` | a named or compound unit, or `1` |
+| `displayUnit` | a named or compound unit, or `1`; of the [value's dimension](types-numerics.md#the-unit-a-value-is-shown-in) |
 | `ifcProperty` | exactly `{set, name}`; `set` begins with `Pset_` and goes on, `name` is not empty and does not begin with `=` (Annex C item 177) |
 
 The unit pattern, the units of each declared type and the base units of a dimension follow
@@ -310,7 +310,8 @@ rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7
 value kind and bound of each `ifc` value; cell values
 against their column types, an `input` column's against its input's type,
 [units](types-numerics.md#units-of-an-inputs-literals) and value test (the localised-text key pattern also admits objects such as
-`{"uri": ...}` in a numeric column); a `successor` naming an existing row; single-valued column roles and `property` targets used twice, and a target that is a property of the definition; unique key tuples
+`{"uri": ...}` in a numeric column); a `successor` naming an existing row; a `displayUnit` standing on a quantity
+and [having its dimension](types-numerics.md#the-unit-a-value-is-shown-in); single-valued column roles and `property` targets used twice, and a target that is a property of the definition; unique key tuples
 within a table; a `key` on a `repeat` that holds a `use` or `element`; whether a record's `portsDigest` is
 the digest of its `ports` ([Port digest](hashes-records.md#port-digest)); and every resource limit,
 [`limitName`](limits.md#names) included, which a loader counts after NFC.
