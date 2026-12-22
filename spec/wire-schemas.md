@@ -5,7 +5,9 @@ This file and the schemas in [schemas/](schemas/) are normative for v1.0 in the 
 [spec sketch](../docs/spec-sketch.md) gives Part 1. Rows for later releases follow the status of
 the sketch's Parts 2 and 3: they fix member names and kinds, not meaning. Points this file
 relies on are in [Annex C](../docs/spec-sketch.md#annex-c-open-items), decided or open; this file
-names their numbers. MUST and
+names their numbers. One schema in that folder is excluded:
+[host-exchange-0.schema.json](schemas/host-exchange-0.schema.json) is the draft
+[host exchange contract](../docs/host-exchange.md), not part of v1.0 and not normative. MUST and
 MUST NOT are used as in the sketch's conventions.
 
 ## Files

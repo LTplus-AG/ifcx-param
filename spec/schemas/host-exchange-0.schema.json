@@ -16,7 +16,7 @@
         "package": { "$ref": "urn:ifcx-param:schema:package:1" },
         "meshes": { "$ref": "#/$defs/meshes" },
         "types": {
-          "description": "Row id of the package to the digest of that type's mesh.",
+          "description": "Row id of the package to the digest of that type's mesh, shown with every instance-scoped input at its default.",
           "type": "object",
           "minProperties": 1,
           "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
@@ -25,6 +25,7 @@
         "losses": {
           "description": "What the host holds and the message does not. Empty states that nothing was lost.",
           "type": "array",
+          "maxItems": 10000,
           "items": { "$ref": "#/$defs/loss" }
         }
       }
@@ -55,11 +56,12 @@
       "description": "Mesh digest to mesh object. It holds every supplied mesh the message names.",
       "type": "object",
       "minProperties": 1,
+      "maxProperties": 10000,
       "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest" },
       "additionalProperties": { "$ref": "#/$defs/mesh" }
     },
     "mesh": {
-      "description": "A supplied mesh (docs/spec-sketch.md, Supplied meshes): points in metres in the object frame, three indices per triangle.",
+      "description": "A supplied mesh (docs/spec-sketch.md, Supplied meshes): points in metres, three indices per triangle. The frame is the object frame for a mesh that types names and the op's local frame for one that a mesh op names.",
       "type": "object",
       "required": ["points", "faceVertexIndices"],
       "additionalProperties": false,
@@ -81,11 +83,11 @@
           "enum": ["constraint", "hosting", "identity", "logic", "material", "nesting", "parameter", "port", "representation", "type"]
         },
         "path": {
-          "description": "A JSON Pointer into this message, as a URI fragment: the part the loss is about.",
+          "description": "# and a JSON Pointer into this message, not percent-encoded: the part the loss is about.",
           "type": "string",
           "pattern": "^#(?:/(?:[^~/]|~[01])*)+$"
         },
-        "message": { "description": "Text for a person. Never parsed.", "type": "string", "minLength": 1 }
+        "message": { "description": "Text for a person. Never parsed.", "type": "string", "minLength": 1, "maxLength": 4096 }
       }
     },
     "values": {
@@ -94,23 +96,17 @@
       "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
       "additionalProperties": {
         "anyOf": [
-          { "$ref": "#/$defs/scalar" },
+          { "type": ["number", "boolean", "string"] },
           { "$ref": "urn:ifcx-param:schema:common:1#/$defs/materialLiteral" },
           { "$ref": "#/$defs/slotValue" }
         ]
       }
     },
-    "scalar": { "type": ["number", "boolean", "string"] },
     "slotValue": {
+      "description": "A slot value; its values take the same forms, a material or a nested slot value included.",
       "$ref": "urn:ifcx-param:schema:common:1#/$defs/pinRef",
       "unevaluatedProperties": false,
-      "properties": {
-        "values": {
-          "type": "object",
-          "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
-          "additionalProperties": { "$ref": "#/$defs/scalar" }
-        }
-      }
+      "properties": { "values": { "$ref": "#/$defs/values" } }
     }
   }
 }
