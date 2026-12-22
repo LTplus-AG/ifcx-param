@@ -103,6 +103,8 @@ const BASIN = `${PARAM}value::org.example::sanitary.wall-basin::`;
 const ELBOW = `${PARAM}value::org.example::pipe.copper-elbow::`;
 const LATER = 'its derived record is of ifcx-param/2.0, which this exporter does not know';
 const LONG = 'Grüße '.repeat(60).trim();
+// The storey of this name, as STEP writes it, and that it contains one element.
+const CONTAINS = (name) => new RegExp(`#(\\d+)=IFCBUILDINGSTOREY\\('[^']*',\\$,'${name.replaceAll('\\', '\\\\')}',[^]*=IFCRELCONTAINEDINSPATIALSTRUCTURE\\([^;]*,\\(#\\d+\\),#\\1\\);`);
 const material = (file, code) => file.data.find((n) => n.attributes?.['bsi::ifc::material']?.code === code);
 
 export const CASES = [
@@ -116,24 +118,33 @@ export const CASES = [
     const parent = occurrence('Basin_1'); parent.attributes['usd::xformop'].transform[2] = [0, 0, -1, 0];
     move('Elbow_1', parent, 'outlet'); record(parent).dependencies.uses = { outlet: record(parent).dependencies.definition };
   } },
-  { name: 'no storey above some occurrences', edit({ project, move, add, place, at }) {
+  { name: 'no storey above some occurrences', losses: ['is in no storey of the file: it is written in a storey that the export makes'], edit({ project, move, add, place, at }) {
     const site = add(project, 'Site_1', '0f0f0f0f-0000-5000-8000-000000000001', { ...place('IfcSite'), 'usd::xformop': at(10, 20, 0) });
     const building = add(site, 'Building_1', '0f0f0f0f-0000-5000-8000-000000000002', place('IfcBuilding'));
     move('Basin_2', project); move('Basin_3', site); move('Elbow_1', building);
   } },
-  // Level_0 and Building_2 are named first and stand last in `data`.
-  { name: 'first storey by the order of the children', has: [/#(\d+)=IFCBUILDINGSTOREY\('[^']*',\$,'Level_0',[^]*=IFCRELCONTAINEDINSPATIALSTRUCTURE\([^;]*,\(#\d+\),#\1\);/], edit({ project, move, add, place }) {
-    add(project, 'Level_0', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcBuildingStorey'));
-    const { Level_1, Level_0, ...rest } = project.children; project.children = { Level_0, Level_1, ...rest }; move('Basin_2', project);
+  // Level_0 is named after Level_1 and stands last in `data`.
+  { name: 'first storey by name', losses: ['is written in the storey Level_0, '], has: [CONTAINS('Level_0')], edit({ project, move, add, place }) {
+    add(project, 'Level_0', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcBuildingStorey')); move('Basin_2', project);
   } },
-  // `10` before `11`, and both before `-1`, whose name is not digits only.
-  { name: 'first building by the order of the children', has: [/#(\d+)=IFCBUILDINGSTOREY\('[^']*',\$,'10',[^]*=IFCRELCONTAINEDINSPATIALSTRUCTURE\([^;]*,\(#\d+\),#\1\);/], edit({ project, move, add, place }) {
+  // `10` before `2`, in the building that is named last.
+  { name: 'first building by name', losses: ['is written in the storey 10, '], has: [CONTAINS('10')], edit({ project, move, add, place }) {
     const site = add(project, 'Site_1', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcSite'));
-    add(site, 'Building_1', '0f0f0f0f-0000-5000-8000-000000000002', place('IfcBuilding'));
-    const second = add(site, 'Building_2', '0f0f0f0f-0000-5000-8000-000000000003', place('IfcBuilding'));
-    const { Building_1, Building_2 } = site.children; site.children = { Building_2, Building_1 };
-    for (const [i, name] of ['-1', '11', '10'].entries()) add(second, name, `0f0f0f0f-0000-5000-8000-00000000000${i + 4}`, place('IfcBuildingStorey'));
+    const second = add(site, 'Building_2', '0f0f0f0f-0000-5000-8000-000000000002', place('IfcBuilding')); add(second, '1', '0f0f0f0f-0000-5000-8000-000000000003', place('IfcBuildingStorey'));
+    const first = add(site, 'Building_1', '0f0f0f0f-0000-5000-8000-000000000004', place('IfcBuilding'));
+    for (const [i, name] of ['2', '10'].entries()) add(first, name, `0f0f0f0f-0000-5000-8000-00000000000${i + 5}`, place('IfcBuildingStorey'));
     move('Basin_2', project);
+  } },
+  // By code points U+FF21 is before U+1F3E0, whose first unit in UTF-16 is D83C.
+  { name: 'first storey by code points', losses: ['is written in the storey \uff21, '], has: [CONTAINS('\\X2\\FF21\\X0\\')], edit({ project, move, add, place }) {
+    const building = add(project, 'Building_1', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcBuilding'));
+    for (const [i, name] of ['\u{1f3e0}', '\uff21'].entries()) add(building, name, `0f0f0f0f-0000-5000-8000-00000000000${i + 2}`, place('IfcBuildingStorey'));
+    move('Basin_2', building);
+  } },
+  // The storey Z in the group A, which is not written, before the storey B.
+  { name: 'first storey below a node that is not written', losses: ['a node with no class is not written', 'is written in the storey Z, '], has: [CONTAINS('Z')], edit({ project, move, add, place }) {
+    const building = add(project, 'Building_1', '0f0f0f0f-0000-5000-8000-000000000001', place('IfcBuilding')); add(building, 'B', '0f0f0f0f-0000-5000-8000-000000000002', place('IfcBuildingStorey'));
+    add(add(building, 'A', '0f0f0f0f-0000-5000-8000-000000000003', {}), 'Z', '0f0f0f0f-0000-5000-8000-000000000004', place('IfcBuildingStorey')); move('Basin_2', building);
   } },
   { name: 'every level with a placement', edit({ project, storey, add, place, at }) {
     delete project.children.Level_1; storey.attributes['usd::xformop'] = at(0, 0, 3.2);

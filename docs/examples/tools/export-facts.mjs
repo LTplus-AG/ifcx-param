@@ -116,19 +116,19 @@ export function exportFacts(file, schema, left = []) {
   // A row-vector transform below another one; either can be missing.
   const below = (m, n) => (m && n ? m.map(([x, y, z], i) => [0, 1, 2].map((k) => x * n[0][k] + y * n[1][k] + z * n[2][k] + (i === 3 ? n[3][k] : 0))) : m ?? n);
   const reached = new Set();
-  const walk = (node, place, parent, outer) => {
+  const walk = (node, place, parent, outer, way = []) => {
     for (const [name, path] of Object.entries(node.children)) {
       const child = nodes.get(path); const cls = code(child); if (!child || reached.has(path)) continue;
       const { [`${P}definition`]: a, [`${P}mesh`]: b, 'bsi::ifc::material': c, [MESH]: d } = child.attributes; if (cls === undefined && [a, b, c, d].some((v) => v !== undefined)) continue;
       reached.add(path); const matrix = below(child.attributes['usd::xformop']?.transform, outer);
       if (LEVELS.includes(cls)) {
-        const next = { cls, anchor: path, guid: id(path), name, node: child, matrix, places: [], elements: [] };
+        const next = { cls, anchor: path, guid: id(path), name, node: child, matrix, way: [...way, name], places: [], elements: [] };
         place.places.push(next); walk(child, next);
       } else if (CLASSES[cls]) {
         const typeNode = typeNodeOf(child);
         const o = { node: child, matrix, name, cls: plain(cls), guid: id(path), place, parent, made: Boolean(parent) && makes(parent, name), typeNode, type: typeNode?.all[`${P}ref`] && typeNode, children: [] };
         occurrences.push(o); parent?.children.push(o); walk(child, place, o);
-      } else walk(child, place, parent, matrix);
+      } else walk(child, place, parent, matrix, [...way, name]);
     }
   };
   walk(project, root);
@@ -161,11 +161,16 @@ export function exportFacts(file, schema, left = []) {
     place.places.forEach(fill);
   };
   fill(root);
-  const every = (cls, place = root) => [...(place.cls === cls ? [place] : []), ...place.places.flatMap((p) => every(cls, p))];
+  // The places in a place, by the code points of the names that lead to them, and the synthesized ones after them.
+  const points = (s) => Array.from(s, (c) => c.codePointAt(0));
+  const compare = (a, b, order) => { for (let i = 0; i < a.length && i < b.length; i++) { const d = order(a[i], b[i]); if (d) return d; } return a.length - b.length; };
+  const inside = (place) => place.places.toSorted((a, b) => (a.synthesized ? 1 : 0) - (b.synthesized ? 1 : 0)
+    || (a.synthesized ? 0 : compare(a.way, b.way, (s, t) => compare(points(s), points(t), (x, y) => x - y))));
+  const every = (cls, place = root) => [...(place.cls === cls ? [place] : []), ...inside(place).flatMap((p) => every(cls, p))];
   const storeyOf = (place) => {
     if (place.cls === 'IfcBuildingStorey') return place;
     const building = place.cls === 'IfcBuilding' ? place : every('IfcBuilding')[0] ?? missing(every('IfcSite')[0] ?? missing(root));
-    return building.places.find((p) => p.cls === 'IfcBuildingStorey') ?? missing(building);
+    return inside(building).find((p) => p.cls === 'IfcBuildingStorey') ?? missing(building);
   };
   for (const o of occurrences) { const storey = o.made || storeyOf(o.place); if (!o.made && !o.out) storey.elements.push(o.guid); }
   for (const b of every('IfcBuilding')) if (!b.places.some((p) => p.cls === 'IfcBuildingStorey')) missing(b);
