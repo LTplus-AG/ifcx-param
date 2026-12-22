@@ -2396,7 +2396,7 @@ impl Loader<'_> {
     }
 
     /// Reports the `displayUnit` `stated` of a value at `path` that is no quantity or has another
-    /// dimension (`spec/types-numerics.md`, The unit a value is shown in; provisional, Annex C item
+    /// dimension (`spec/types-numerics.md`, The unit a value is shown in; Annex C item
     /// 198). The schema's check reports one that is no unit.
     fn display_unit(&mut self, stated: Option<&Value>, ty: &Type, path: &str) {
         let Some(Value::String(u)) = stated else {
