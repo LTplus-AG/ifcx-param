@@ -50,7 +50,7 @@ const VECTORS: &[Vectors] = vectors![
     ("meshes.json", Meshes, 114, 114),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 20, 20),
-    ("resolution.json", Resolution, 285, 285),
+    ("resolution.json", Resolution, 291, 291),
     ("transforms.json", Transforms, 39, 39),
 ];
 

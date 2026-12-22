@@ -45,7 +45,9 @@ Chosen option: "material inputs and set types".
   ([Annex C](../spec-sketch.md#annex-c-open-items) items 47 and 117). Amended 2026-12-11: the
   records of one part name one material; a record whose part already holds another, `{ref}`
   against `{uri}` or two different values, is the evaluation error `partMaterial` at its path
-  (Annex C item 47).
+  (Annex C item 47). Amended 2026-12-22 (maintainer): only drawn solids count for the split and
+  for `partMaterial`; an operand of a boolean and a solid that `emit: false` hides do not (Annex C
+  item 129).
 * (v1.2) `layerSet` is an input type, not a value type for derived values or table columns:
   layers listed exterior first, each with name, material, thickness and function (`core`,
   `finish`, `insulation`, `membrane`). `sweepLayers` sweeps one rectangle per layer along a

@@ -9,9 +9,9 @@ decision-makers: Louis Trümpler
 **Release:** v1.0.
 
 The specification text is licensed CC BY 4.0 and reference code MPL-2.0; both are decided. Every
-other default below is a recommendation, not yet decided. None of this has had legal review. We
-have not established contributor rights, the grant's effect or compatibility with buildingSMART
-contribution terms.
+other default below is a recommendation, not yet decided, unless a dated amendment says otherwise.
+None of this has had legal review. We have not established contributor rights, the grant's effect or
+compatibility with buildingSMART contribution terms.
 
 ## Context and Problem Statement
 
@@ -41,6 +41,12 @@ listing". The grant is recommended on a definition and required on a data packag
   evaluated geometry and parameter values be embedded, modified and redistributed in
   project deliverables without attribution, provided as is. It would not cover commercial
   catalog columns such as article numbers, GTINs or texts.
+  Amended 2026-12-22 (maintainer): the previous sentence no longer holds. Catalog fields, such as
+  article numbers, GTINs and texts, may travel inside project data; the grant does not permit
+  extracting them from project data to build a catalog. The reason is that an exporter must keep
+  these fields ([Catalog fields](../spec-sketch.md#ifcx-carrier)), so under a full exclusion every
+  conforming handover file would hold content nobody has permission to pass on. The terms still
+  have to be written into the grant and cleared by the legal review.
 * A data package without `licence` or `outputGrant`, or a document in which either is `null`, is a
   load error
   ([Definition documents](../spec-sketch.md#definition-documents)). Amended 2026-12-07
