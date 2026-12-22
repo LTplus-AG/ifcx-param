@@ -12,7 +12,7 @@ use std::fmt;
 
 use super::eval::Trace;
 use super::slot::Form;
-use super::{Bake, BakeError, Context, Definition, Evaluation, Failure, Host, Resolve};
+use super::{Bake, BakeError, Catalogs, Context, Definition, Evaluation, Failure, Host, Resolve};
 use crate::carrier::{Composition, NodeFailure};
 use crate::document::{Document, Flex};
 use crate::jcs::Value;
@@ -174,7 +174,8 @@ impl fmt::Display for InstanceFailure {
 
 impl std::error::Error for InstanceFailure {}
 
-/// The evaluation of one file: the budget its flex cases and top-level instances share.
+/// The evaluation of one file: the budget its flex cases and top-level instances share, and the
+/// catalog packages its type nodes pin, each read once.
 ///
 /// The per-file wall time is the host's, since this crate reads no clock. A host that runs out
 /// of time drops the iterator [`FileRun::evaluate`] returns, which leaves the instances it has not
@@ -184,6 +185,8 @@ impl std::error::Error for InstanceFailure {}
 pub struct FileRun {
     meter: FileMeter,
     stopped: Option<FileStop>,
+    /// The catalog packages the type nodes pin, each read once.
+    catalogs: Catalogs,
 }
 
 impl FileRun {
@@ -202,6 +205,7 @@ impl FileRun {
                 exceeded: Cell::new(None),
             },
             stopped: None,
+            catalogs: Catalogs::default(),
         }
     }
 
@@ -303,6 +307,7 @@ impl FileRun {
         }
         let mut trace = Trace {
             file,
+            catalogs: Some(&self.catalogs),
             ..Trace::default()
         };
         let host = Host::new(resolver);

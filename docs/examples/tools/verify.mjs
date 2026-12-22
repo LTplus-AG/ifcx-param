@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
-  lower, propExpr, releaseAllows, catalogErrors, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
+  lower, propExpr, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -306,6 +306,7 @@ export function verify(file) {
       if (ok(cdoc, `use site ${name} of ${n.path} pins an embedded definition`)) { uses[name] = evaluationDigest(cdoc); usePins[name] = cref.digest; }
     }
     ok(same(rec.dependencies?.uses, usePins), `dependencies.uses ${n.path}`);
+    checkTables(doc, A, n.path);
     const pk = resolvePackages(doc, ` for ${n.path}`);
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
@@ -370,6 +371,17 @@ export function verify(file) {
   // Type nodes: catalog fields, classification and rows. `manufacturer` and `uri` are required; the other fields
   // are present exactly when their source is.
   for (const p of typeNodes) attempt(`type node ${p}`, () => checkTypeNode(p));
+  // Each inline table with `input` columns, and the pinned package of a catalog table, holds a row of
+  // the node's values. A type node that leaves one of them open to its occurrences is not checked. A
+  // generated child pins no package.
+  function checkTables(doc, A, at, isType) {
+    const { given } = nodeValues(doc, A);
+    for (const [name, t] of Object.entries(doc.tables || {})) {
+      const rows = t.catalog ? docs.get(A['ifcxparam::catalog']?.digest) : t;
+      if (!rows?.rows || !comparedInputs(doc, rows).length || (isType && leavesOpen(doc, rows, given))) continue;
+      ok(matchingRows(doc, rows, given).length, `the values of ${at} are a row of table ${name}`);
+    }
+  }
   function checkTypeNode(p) {
     const A = nodes.get(p)?.attributes || {};
     const doc = pinned(A);
@@ -404,6 +416,7 @@ export function verify(file) {
       ok(cat.package === undefined && cat.digest === undefined, `no catalog package pin without a catalog table ${p}`);
       if (table) { columns = table.columns; row = own(table.rows, A['ifcxparam::row']); }
     }
+    checkTables(doc, A, `type node ${p}`, true);
     if (A['ifcxparam::row'] === undefined) row = {};
     if (!ok(row, `row ${A['ifcxparam::row']} exists ${p}`)) return;
     const present = (v) => (v === null || v === undefined ? undefined : v);

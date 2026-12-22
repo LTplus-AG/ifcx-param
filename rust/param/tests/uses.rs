@@ -88,11 +88,42 @@ fn bindings_are_typed_as_the_nested_inputs() {
         with(r#", "values": {"depth": "= w"}"#),
         [format!("load {at}/depth")]
     );
-    // The parent cannot name the nested enum, so a binding of one waits.
     assert_eq!(
         with(r#", "values": {"side": "= 1"}"#),
-        [format!("unsupported {at}/side")]
+        [format!("load {at}/side")]
     );
+}
+
+/// The parent cannot name the nested enum. The binding of an input of one is of an enum of the
+/// parent, each member id of which is a member of the nested enum (Annex C item 150).
+#[test]
+fn a_nested_enum_input_takes_an_enum_of_the_parent() {
+    let with = |members: &str, value: &str| {
+        let extra = format!(r#", "values": {{"side": "{value}"}}"#);
+        let root = definition("root", &format!("[{}]", use_op("u", "leaf", &extra)))
+            .replace("Side", "Way")
+            .replace(r#"["left", "right"]"#, members);
+        load(&root, &[leaf()]).err().unwrap_or_default()
+    };
+    let refused = ["load #/representations/0/ops/0/values/side"];
+    // Labels, codes and order do not count, nor does a member the nested enum has more.
+    for members in [
+        r#"["left", "right"]"#,
+        r#"[{"id": "right", "code": "R", "label": {"en": "Right"}}, "left"]"#,
+        r#"["left"]"#,
+    ] {
+        for value in ["= side", "= Way.left", "= if(n == 1, side, Way.left)"] {
+            assert_eq!(with(members, value), [""; 0], "{members} {value}");
+        }
+    }
+    // The enum counts, not the member: `up` is no member of the nested one.
+    let wide = r#"["left", "right", "up"]"#;
+    for value in ["= side", "= Way.left"] {
+        assert_eq!(with(wide, value), refused, "{value}");
+    }
+    for value in ["= \\\"left\\\"", "= n", "= w", "= true", "= mat"] {
+        assert_eq!(with(r#"["left", "right"]"#, value), refused, "{value}");
+    }
 }
 
 #[test]

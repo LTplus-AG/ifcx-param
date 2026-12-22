@@ -61,15 +61,6 @@ pub enum BakeError {
         /// The field path of the record.
         path: String,
     },
-    /// A baked child name that two partition entries share, or that holds `/`, which an
-    /// `outputDigest` key cannot (`record-1.schema.json`). Annex C item 56 settles only the
-    /// envelope names (a load error), so this is provisional and has no registry code.
-    ChildName {
-        /// The child name.
-        name: String,
-        /// Which of the cases it is.
-        reason: &'static str,
-    },
     /// The evaluation's own records and partition disagree, or a record is one bake cannot
     /// read: a bug in this crate, never a property of the definition.
     Internal(String),
@@ -82,7 +73,6 @@ impl fmt::Display for BakeError {
             Self::LimitOutput => f.write_str("limitOutput"),
             Self::Rejected { path, reason } => write!(f, "kernelBoolean at {path}: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
-            Self::ChildName { name, reason } => write!(f, "baked child name {name}: {reason}"),
             Self::Internal(what) => write!(f, "internal error: {what}"),
         }
     }
@@ -156,7 +146,7 @@ impl BakeError {
     /// The `ifcxparam::stale` marker a writer sets after this failure, as
     /// [`Failure::marker`](super::Failure::marker):
     /// `failed` with the registry code. `None` for a pending bake, which writes nothing, and for a
-    /// failure with no registry code yet.
+    /// bug in the crate.
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Evaluation { code, .. } => Some(marker("failed", code)),
@@ -211,16 +201,6 @@ impl Evaluation {
         budget: &mut Budget<'_>,
     ) -> Result<Bake, BakeError> {
         let records = self.records();
-        let slash = members(Some(self.partition()))
-            .map(|(name, _)| (name.clone(), "it holds '/'"))
-            .find(|(name, _)| name.contains('/'));
-        let shared = self
-            .collision
-            .clone()
-            .map(|name| (name, "two partition entries share it"));
-        if let Some((name, reason)) = shared.or(slash) {
-            return Err(BakeError::ChildName { name, reason });
-        }
         if let Some(path) = self.own_mesh_difference() {
             let code = "meshDifference";
             return Err(BakeError::Evaluation { code, path });

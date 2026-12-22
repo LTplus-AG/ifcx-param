@@ -11,8 +11,9 @@
 //! values against that definition and evaluates it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use crate::definition::Failure;
+use crate::definition::{Failure, LoadErrors};
 use crate::jcs::Value;
 use crate::schema::pattern;
 
@@ -44,7 +45,7 @@ pub struct NodeError {
     pub kind: &'static str,
     /// The registry code.
     pub code: &'static str,
-    /// For a value test at step 4, `#/inputs/<id>`.
+    /// For a value test at step 4, `#/inputs/<id>`, and for `rowNoMatch` `#/tables/<name>`.
     pub path: Option<String>,
     /// The path of the node that holds the key as an own attribute.
     pub node: String,
@@ -52,6 +53,9 @@ pub struct NodeError {
     pub attribute: String,
     /// JSON Pointer within a stored slot value when the failing member is nested.
     pub pointer: Option<String>,
+    /// For `rowNoMatch`, when `node` does not hold every value the table compares: the node that
+    /// supplies the first of the others, and its key.
+    pub inherited: Option<(String, String)>,
 }
 
 impl NodeError {
@@ -63,6 +67,7 @@ impl NodeError {
             node: node.to_string(),
             attribute: attribute.to_string(),
             pointer: None,
+            inherited: None,
         }
     }
 }
@@ -76,6 +81,8 @@ pub enum NodeFailure {
     NotEvaluable(Vec<NodeError>),
     /// A value an own key of the occurrence holds failed its value test at step 4.
     Value(Box<NodeError>),
+    /// The catalog package the type node pins did not load: the instance is not evaluable.
+    Catalog(CatalogError),
     /// Evaluation failed.
     Evaluation(Failure),
     /// The composition pins another definition, or another version, than the one asked to
@@ -83,9 +90,24 @@ pub enum NodeFailure {
     OtherDefinition(String),
 }
 
+/// Why the catalog package a type node pins did not load (`spec/evaluation.md`, Data packages).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct CatalogError {
+    /// The path of the node that holds the pin, [`CATALOG`], as an own attribute.
+    pub node: String,
+    /// Its load errors, one list for every occurrence of the type node. The pointer is into the
+    /// package, and a package that is `unresolved` or `pinMismatch` has none.
+    pub errors: Arc<LoadErrors>,
+}
+
 impl std::fmt::Display for NodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} on {} {}", self.code, self.node, self.attribute)
+        write!(f, "{} on {} {}", self.code, self.node, self.attribute)?;
+        match &self.inherited {
+            Some((node, key)) => write!(f, ", with {key} from {node}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -97,6 +119,10 @@ impl std::fmt::Display for NodeFailure {
                 errors.iter().try_for_each(|e| write!(f, " {e};"))
             }
             Self::Value(e) => write!(f, "{e}, at {}", e.path.as_deref().unwrap_or("")),
+            Self::Catalog(CatalogError { node, errors }) => {
+                write!(f, "the catalog package of {node} does not load:")?;
+                errors.iter().try_for_each(|e| write!(f, " {e};"))
+            }
             Self::Evaluation(failure) => failure.fmt(f),
             Self::OtherDefinition(pin) => write!(f, "the composition pins {pin}"),
         }
@@ -234,6 +260,22 @@ pub(crate) fn pinned(v: &Value) -> Option<&str> {
             Some(d)
         }
         _ => None,
+    }
+}
+
+/// The `package` and `digest` a well-formed `ifcxparam::catalog` pins, or `None` when it has
+/// neither: an object with both, a pin and a document digest, or without either. `Err` for any
+/// other value.
+pub(crate) fn catalog_pin(v: &Value) -> Result<Option<(&str, &str)>, ()> {
+    let Value::Object(m) = v else { return Err(()) };
+    match (m.get("package"), m.get("digest")) {
+        (None, None) => Ok(None),
+        (Some(Value::String(p)), Some(Value::String(g)))
+            if pattern::pin(p) && pattern::digest(g) =>
+        {
+            Ok(Some((p, g)))
+        }
+        _ => Err(()),
     }
 }
 

@@ -15,6 +15,7 @@ impl core::fmt::Display for ifcx_param::carrier::CompositionError
 pub fn ifcx_param::carrier::CompositionError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::carrier::CompositionError
 #[non_exhaustive] pub enum ifcx_param::carrier::NodeFailure
+pub ifcx_param::carrier::NodeFailure::Catalog(ifcx_param::carrier::CatalogError)
 pub ifcx_param::carrier::NodeFailure::Evaluation(ifcx_param::definition::Failure)
 pub ifcx_param::carrier::NodeFailure::NotEvaluable(alloc::vec::Vec<ifcx_param::carrier::NodeError>)
 pub ifcx_param::carrier::NodeFailure::OtherDefinition(alloc::string::String)
@@ -29,6 +30,16 @@ pub fn ifcx_param::carrier::NodeFailure::fmt(&self, f: &mut core::fmt::Formatter
 impl core::fmt::Display for ifcx_param::carrier::NodeFailure
 pub fn ifcx_param::carrier::NodeFailure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::carrier::NodeFailure
+#[non_exhaustive] pub struct ifcx_param::carrier::CatalogError
+pub ifcx_param::carrier::CatalogError::errors: alloc::sync::Arc<ifcx_param::definition::LoadErrors>
+pub ifcx_param::carrier::CatalogError::node: alloc::string::String
+impl core::clone::Clone for ifcx_param::carrier::CatalogError
+pub fn ifcx_param::carrier::CatalogError::clone(&self) -> ifcx_param::carrier::CatalogError
+impl core::cmp::PartialEq for ifcx_param::carrier::CatalogError
+pub fn ifcx_param::carrier::CatalogError::eq(&self, other: &ifcx_param::carrier::CatalogError) -> bool
+impl core::fmt::Debug for ifcx_param::carrier::CatalogError
+pub fn ifcx_param::carrier::CatalogError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::carrier::CatalogError
 pub struct ifcx_param::carrier::Composition<'n>
 impl<'n> ifcx_param::carrier::Composition<'n>
 pub fn ifcx_param::carrier::Composition<'n>::new(nodes: &'n alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::carrier::Node>, instance: &'n str) -> core::result::Result<Self, ifcx_param::carrier::CompositionError>
@@ -52,6 +63,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::carrier::Node
 #[non_exhaustive] pub struct ifcx_param::carrier::NodeError
 pub ifcx_param::carrier::NodeError::attribute: alloc::string::String
 pub ifcx_param::carrier::NodeError::code: &'static str
+pub ifcx_param::carrier::NodeError::inherited: core::option::Option<(alloc::string::String, alloc::string::String)>
 pub ifcx_param::carrier::NodeError::kind: &'static str
 pub ifcx_param::carrier::NodeError::node: alloc::string::String
 pub ifcx_param::carrier::NodeError::path: core::option::Option<alloc::string::String>
@@ -71,9 +83,6 @@ pub const ifcx_param::carrier::REF: &str
 pub const ifcx_param::carrier::ROW: &str
 pub mod ifcx_param::definition
 #[non_exhaustive] pub enum ifcx_param::definition::BakeError
-pub ifcx_param::definition::BakeError::ChildName
-pub ifcx_param::definition::BakeError::ChildName::name: alloc::string::String
-pub ifcx_param::definition::BakeError::ChildName::reason: &'static str
 pub ifcx_param::definition::BakeError::Evaluation
 pub ifcx_param::definition::BakeError::Evaluation::code: &'static str
 pub ifcx_param::definition::BakeError::Evaluation::path: alloc::string::String
@@ -282,6 +291,11 @@ impl core::clone::Clone for ifcx_param::definition::Catalog
 pub fn ifcx_param::definition::Catalog::clone(&self) -> ifcx_param::definition::Catalog
 impl core::fmt::Debug for ifcx_param::definition::Catalog
 pub fn ifcx_param::definition::Catalog::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ifcx_param::definition::Catalogs(_)
+impl core::default::Default for ifcx_param::definition::Catalogs
+pub fn ifcx_param::definition::Catalogs::default() -> ifcx_param::definition::Catalogs
+impl core::fmt::Debug for ifcx_param::definition::Catalogs
+pub fn ifcx_param::definition::Catalogs::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ifcx_param::definition::Context
 pub ifcx_param::definition::Context::base: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Context::cuts: alloc::vec::Vec<ifcx_param::definition::Cut>
@@ -317,6 +331,7 @@ pub fn ifcx_param::definition::Definition::evaluate_in(&self, values: &alloc::co
 pub fn ifcx_param::definition::Definition::evaluate_with(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate_node(&self, composition: &ifcx_param::carrier::Composition<'_>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::carrier::NodeFailure>
+pub fn ifcx_param::definition::Definition::evaluate_node_in(&self, composition: &ifcx_param::carrier::Composition<'_>, profile: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve, catalogs: &ifcx_param::definition::Catalogs) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::carrier::NodeFailure>
 pub fn ifcx_param::definition::Definition::evaluate_node_with(&self, composition: &ifcx_param::carrier::Composition<'_>, profile: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::carrier::NodeFailure>
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::load(bytes: &str) -> core::result::Result<Self, ifcx_param::definition::LoadErrors>
@@ -334,6 +349,7 @@ impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::body_key(&self, representation: &str) -> core::option::Option<&str>
 pub fn ifcx_param::definition::Evaluation::body_key_preimage(&self, representation: &str) -> core::option::Option<&ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::generated_children(&self, parent_path: &str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::identity::GeneratedChild>
+pub fn ifcx_param::definition::Evaluation::other_row(&self) -> core::option::Option<&ifcx_param::definition::OtherRow>
 pub fn ifcx_param::definition::Evaluation::partition(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::ports(&self) -> core::option::Option<&ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::properties(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
@@ -435,6 +451,17 @@ pub fn ifcx_param::definition::Meshes::default() -> ifcx_param::definition::Mesh
 impl core::fmt::Debug for ifcx_param::definition::Meshes
 pub fn ifcx_param::definition::Meshes::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Meshes
+#[non_exhaustive] pub struct ifcx_param::definition::OtherRow
+pub ifcx_param::definition::OtherRow::row: alloc::string::String
+pub ifcx_param::definition::OtherRow::table: alloc::string::String
+impl core::clone::Clone for ifcx_param::definition::OtherRow
+pub fn ifcx_param::definition::OtherRow::clone(&self) -> ifcx_param::definition::OtherRow
+impl core::cmp::Eq for ifcx_param::definition::OtherRow
+impl core::cmp::PartialEq for ifcx_param::definition::OtherRow
+pub fn ifcx_param::definition::OtherRow::eq(&self, other: &ifcx_param::definition::OtherRow) -> bool
+impl core::fmt::Debug for ifcx_param::definition::OtherRow
+pub fn ifcx_param::definition::OtherRow::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::OtherRow
 pub struct ifcx_param::definition::Package
 impl ifcx_param::definition::Package
 pub fn ifcx_param::definition::Package::check(&self, definition: &ifcx_param::definition::Definition) -> core::result::Result<ifcx_param::definition::Catalog, ifcx_param::definition::LoadErrors>

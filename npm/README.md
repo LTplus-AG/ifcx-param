@@ -124,6 +124,8 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   `param_preview` warn of a bare number, other than 0, for a length or another quantity in `values`:
   it is read in SI, so `700` is 700 m. Write the unit, `{"q": "700", "u": "m"}` or
   `{"q": "700", "u": "mm"}`. Inside a slot value a quantity is always the number in SI.
+  They also warn of a string inside a slot value that is not in NFC: it is compared as it is stored, so
+  it equals no text of a definition or a table, even one that looks the same.
 - A member this evaluator does not cover gives `ok: false` and `unsupported` in place of the result.
   A wrong argument or a patch that does not apply gives `problems`, each with a path.
 - Give `doc` as text to have a member name written twice refused: an object has lost the first one

@@ -34,10 +34,10 @@ Chosen option: "material inputs and set types".
   its layers, not across writers.
 * Every solid op and `element` takes `material`. Baked children are split per part: an op
   whose `material` is a bare reference to a material input belongs to the part named
-  after that input (`Body.frameMaterial`); any other expression needs an explicit `part`.
+  after that input (`Body.frameMaterial`). No v1.0 expression gives a material, so any other `material`
+  is a load error, with a `part` or without (provisional, 2026-12-22, item 147).
   A representation that resolves to one part is stored unsplit under its own identifier.
-  Each part inherits its material node. Amended 2026-12-07 (maintainer): any other `material`
-  without a `part` is a load error, a solid with neither `material` nor `part` takes the object's, one
+  Each part inherits its material node. Amended 2026-12-07 (maintainer): a solid with neither `material` nor `part` takes the object's, one
   with a `part` and no `material` is a load error, and a representation whose own solids mix split and unsplit is a load error, while a mix that
   arises only through the records a non-shared `use` merges in, pinned or slot-selected, is the evaluation error
   `mixedPartition`; a part whose material is a

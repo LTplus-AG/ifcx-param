@@ -69,6 +69,7 @@ mod package;
 mod ports;
 mod report;
 mod resolve;
+mod row_index;
 mod settable;
 mod slot;
 mod step4;
@@ -88,7 +89,7 @@ pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 pub use context::{Context, Cut, Handedness};
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
-pub use eval::{Evaluation, Failure, ValidationError};
+pub use eval::{Evaluation, Failure, OtherRow, ValidationError};
 pub use file::{
     check_schemas, FileLimit, FileLimits, FileRun, FileStop, Given, Instance, InstanceFailure,
     SchemaIssue,
@@ -97,7 +98,7 @@ pub use mesh::Meshes;
 pub(crate) use nest::Host;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
-pub use package::{Catalog, Package};
+pub use package::{Catalog, Catalogs, Package};
 pub use ports::{check_ports, PortIssue};
 pub(crate) use report::declaration;
 use report::Found;
@@ -301,8 +302,9 @@ pub struct Definition {
     pin: String,
     /// Its IFC `class`, which a slot's carrier checks compare.
     class: String,
-    /// The inputs the `use` ops naming each slot input bind, in any branch, for `slotBound`.
-    slot_bound: BTreeMap<String, BTreeSet<String>>,
+    /// What the `use` ops naming each slot input bind, in any branch, for `slotBound` and the enum
+    /// part of `slotRequires`.
+    slot_bound: BTreeMap<String, slot::Bound>,
     /// Whether it or a definition it uses by `ref`, at any depth, has a slot input, so that
     /// step 4 resolves slot values and walks their candidates.
     reaches_slots: bool,
@@ -351,8 +353,7 @@ pub struct Definition {
     key: String,
     /// The inline tables, whose rows value resolution compares a type node with.
     rows: Vec<Rows>,
-    /// The package family its catalog table names.
-    catalog: Option<String>,
+    catalog: Option<CatalogTable>,
     /// The release its `language` names, such as `"1.0"`.
     release: &'static str,
     /// The supplied meshes the load was given, which a `mesh` op places.
@@ -362,11 +363,18 @@ pub struct Definition {
 /// An inline table's rows as value resolution compares them (`spec/value-resolution.md`, Rows).
 #[derive(Debug, Clone)]
 struct Rows {
+    name: String,
     must_match: bool,
-    /// The `input` columns compared under `mustMatchRow`: those of neither a material nor a slot.
-    compared: BTreeSet<String>,
-    /// Each row's cells in those columns, in stored form; a `null` cell is left out.
-    rows: BTreeMap<String, BTreeMap<String, Value>>,
+    index: row_index::RowIndex,
+}
+
+/// A definition's catalog table, whose rows are those of the package a type node pins.
+#[derive(Debug, Clone)]
+struct CatalogTable {
+    name: String,
+    /// The package family it names.
+    family: String,
+    must_match: bool,
 }
 
 struct Derived {
@@ -1064,8 +1072,8 @@ struct Loader<'r> {
     alone: bool,
     /// For a lookup package, checked once for all that pin it: what it leaves to each definition.
     waiting: Option<table::Waiting>,
-    /// The package family the first catalog table names.
-    catalog: Option<String>,
+    /// The first catalog table.
+    catalog: Option<CatalogTable>,
     /// The evaluation and document digests of each pinned lookup package that loaded.
     packages: BTreeMap<String, (String, String)>,
     /// The inline and pinned tables that loaded, whose `lookup` columns `lookup` reads.
@@ -1098,8 +1106,13 @@ struct Loader<'r> {
     use_past: Option<cost::Past>,
     /// The expression nodes lowered so far as Cost(d) counts them.
     weight: u64,
-    /// The inputs the `use` ops naming each slot input bind, in any branch, for `slotBound`.
-    slot_bound: BTreeMap<String, BTreeSet<String>>,
+    /// What the `use` ops naming each slot input bind, in any branch, for `slotBound` and the enum
+    /// part of `slotRequires`.
+    slot_bound: BTreeMap<String, slot::Bound>,
+    /// The first member id of an enum here that an enum of a nested definition lacks, by the enum's
+    /// name here, the address of that definition and the name there, so that each pair is compared
+    /// once.
+    enum_lacks: BTreeMap<(String, usize, String), Option<String>>,
     /// For Cost(d): the part of `weight` each graph slot's own members hold.
     own_weight: BTreeMap<usize, u64>,
 }
@@ -1262,6 +1275,7 @@ impl Loader<'_> {
                     }
                     entries.extend(self.entry(entry, &path, &inputs));
                 }
+                self.child_names(list);
             }
             Some(_) => self.report(invalid("/representations", "not an array")),
         }
@@ -1484,6 +1498,7 @@ impl Loader<'_> {
     /// has loaded. A candidate that does not resolve is not checked here: evaluation resolves it
     /// again and reports it.
     fn slot_defaults(&mut self, inputs: &BTreeMap<String, Input>) {
+        let mut compared = slot::Compared::new();
         for (id, input) in inputs {
             let (Some(spec), Some(value)) = (&input.slot, &input.slot_default) else {
                 continue;
@@ -1496,7 +1511,9 @@ impl Loader<'_> {
                 return;
             }
             let bound = self.slot_bound.get(id);
-            let found = slot::check(spec, value, &candidate, bound);
+            let named = (&value.pin, &*candidate);
+            let lacks = slot::lacks_member(spec, bound, (0, &self.enums), named, &mut compared);
+            let found = slot::check(spec, value, &candidate, bound, lacks.as_deref());
             for (code, message, pointer) in found {
                 let path = format!("{at}{}", pointer.unwrap_or_default());
                 self.report(coded(code, &path, message));
@@ -1809,7 +1826,11 @@ impl Loader<'_> {
                 if self.catalog.is_some() {
                     self.report(invalid(&path, "a second catalog table"));
                 } else if let Some(Value::String(family)) = t.get("catalog") {
-                    self.catalog = Some(family.clone());
+                    self.catalog = Some(CatalogTable {
+                        name: name.to_string(),
+                        family: family.clone(),
+                        must_match: t.get("mustMatchRow") == Some(&Value::Bool(true)),
+                    });
                 }
             } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"]) {
                 let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
@@ -1865,6 +1886,7 @@ impl Loader<'_> {
                 self.report(invalid(&format!("{path}/mustMatchRow"), "not a boolean"));
             }
             let must_match = table.must_match == Some(&Value::Bool(true));
+            let mut index = row_index::RowIndex::default();
             let mut of = BTreeMap::new();
             for (column, c) in table.columns {
                 if table::role_of(c) != Some("input") {
@@ -1872,7 +1894,7 @@ impl Loader<'_> {
                 }
                 match inputs.get(column) {
                     Some(input) => {
-                        of.insert(column.as_str(), input);
+                        of.insert(column.as_str(), (input, index.column(column, input)));
                     }
                     None if self.broken.contains(column) => {}
                     None => {
@@ -1881,37 +1903,31 @@ impl Loader<'_> {
                     }
                 }
             }
-            let mut rows = BTreeMap::new();
             for (row, cells) in table.rows {
                 if self.stopped(&path) {
                     return out;
                 }
-                let mut stored = BTreeMap::new();
+                let mut set = Vec::new();
                 // Only the cells a row holds, so a table past `limitTable` costs its text.
                 if let (Value::Object(cells), false) = (cells, of.is_empty()) {
                     for (column, cell) in cells {
-                        let Some(input) = of.get(column.as_str()) else {
+                        let Some((input, place)) = of.get(column.as_str()) else {
                             continue;
                         };
                         let at = || format!("{path}/rows/{}/{}", token(row), token(column));
                         let value = table::input_cell(cell, input, &self.scope, at);
-                        // Only a table that must match keeps its cells.
-                        if let (Some(Some(v)), true) = (self.keep(value), must_match) {
-                            stored.insert(column.clone(), eval::json(&v));
+                        if let (Some(Some(v)), Some(place)) = (self.keep(value), *place) {
+                            set.push((place, index.number(place, &v)));
                         }
                     }
                 }
-                rows.insert(row.clone(), stored);
+                index.row(row, set);
             }
-            let compared = of
-                .into_iter()
-                .filter(|(_, input)| !matches!(input.ty, Type::Material | Type::Slot))
-                .map(|(column, _)| column.to_string())
-                .collect();
+            index.finish();
             out.push(Rows {
+                name: table.name.to_string(),
                 must_match,
-                compared,
-                rows,
+                index,
             });
         }
         out
@@ -2272,6 +2288,46 @@ impl Loader<'_> {
         self.expr(v, path, &Type::List(vec![want; n].into()))
     }
 
+    /// Refuses the entries whose baked child name could not be stored or be taken twice (provisional,
+    /// Annex C item 151). A name is `<identifier>[@<view>][.<part>]` and a part is an input id, here or
+    /// in a nested definition. So only a view can bring in a `/`, and two names are equal only where
+    /// one entry's view is another's, a dot and an id.
+    fn child_names(&mut self, entries: &[Value]) {
+        let view = |entry: &Value| match (
+            entry.get_member("identifier"),
+            entry.get_member("targetView"),
+        ) {
+            (Some(Value::String(i)), Some(Value::String(v))) if structural(v) => {
+                Some((i.clone(), v.clone()))
+            }
+            _ => None,
+        };
+        let views: Vec<Option<(String, String)>> = entries.iter().map(view).collect();
+        let known: BTreeSet<(&str, &str)> = views
+            .iter()
+            .flatten()
+            .map(|(i, v)| (i.as_str(), v.as_str()))
+            .collect();
+        for (n, view) in views.iter().enumerate() {
+            let Some((identifier, view)) = view else {
+                continue;
+            };
+            let message = match view.rsplit_once('.') {
+                _ if view.contains('/') => "a baked child name holds no '/'".to_string(),
+                Some((other, part))
+                    if is_id(part) && known.contains(&(identifier.as_str(), other)) =>
+                {
+                    format!("the baked child of part {part} of the view {other:?} would have the same name")
+                }
+                _ => continue,
+            };
+            self.report(invalid(
+                &format!("/representations/{n}/targetView"),
+                message,
+            ));
+        }
+    }
+
     fn entry(&mut self, v: &Value, path: &str, inputs: &BTreeMap<String, Input>) -> Option<Entry> {
         let m = self.keep(obj(v, path))?;
         let mut later = false;
@@ -2596,9 +2652,9 @@ impl Loader<'_> {
             self.report(invalid(&p("part"), "not a structural string"));
         }
         // A solid with a `part` and no `material` is a load error, and one with neither takes
-        // the object's material: its records have no `part` (Annex C item 47). A slice limit of
-        // that decided rule: the slice evaluates only a bare material input reference, which
-        // also names the part, so any other material is unsupported.
+        // the object's material: its records have no `part` (Annex C item 47). No v1.0
+        // expression gives a material, so a `material` is a bare reference to a material input,
+        // which also names the part (Annex C item 147).
         let material = match get("material") {
             None if part.is_some() => {
                 self.report(invalid(&p("material"), "a part without a material"));
@@ -2616,9 +2672,9 @@ impl Loader<'_> {
                     Some(Some(names[0].clone()))
                 }
                 Some(_) => {
-                    self.report(unsupported(
+                    self.report(invalid(
                         &p("material"),
-                        "a material that is not a bare material input reference",
+                        "not a bare reference to a material input",
                     ));
                     None
                 }
@@ -2701,15 +2757,13 @@ impl Loader<'_> {
             ));
             return None;
         };
-        if m.contains_key("emit") {
-            self.report(unsupported(&format!("{path}/emit"), "emit on a profile"));
-        }
+        // No `emit`: a profile is never drawn on its own (provisional, Annex C item 148).
         // A polygon has no `origin`: its points place it.
         let origin: &[&str] = if op == "polygon" { &[] } else { &["origin"] };
         self.only(
             m,
             &[
-                &["op", "id", "label", "description", "when", "at", "emit"],
+                &["op", "id", "label", "description", "when", "at"],
                 origin,
                 lengths,
             ]
@@ -2751,12 +2805,14 @@ impl Loader<'_> {
 
     /// A frame (an op's `at`, a port's `frame`): `origin`, `axis` and `refDirection`, each
     /// optional, `axis` and `refDirection` both or neither (Annex C item 72): one alone is a load
-    /// error at the missing one. `rotate` is 1.3: a load error in an earlier document. From 1.3
+    /// error at the missing one. A frame written as one expression is 1.2, since no earlier type is
+    /// a frame (provisional, Annex C item 149). `rotate` is 1.3: a load error in an earlier document. From 1.3
     /// the frame's own members are typed (the schema's member set), `rotate`'s get name and
     /// release checks only, then the frame is unsupported.
     fn frame(&mut self, v: &Value, path: &str) -> Option<Frame> {
         if self.expression(v) {
-            self.report(unsupported(path, "a frame written as an expression"));
+            let e = self.beyond("1.2", path, "a frame written as an expression");
+            self.report(e);
             return None;
         }
         let m = self.keep(obj(v, path))?;
@@ -3113,7 +3169,7 @@ fn instance_read(
 /// A key's own solids are those of its entries, in `representations` order and depth first in
 /// document order, through `group`, `switch` and `repeat`; a `use` adds none of them, since a
 /// mix it merges in is the evaluation error `mixedPartition`. Only drawn solids count: an operand,
-/// an op with `emit: false` and what either holds do not (provisional, Annex C item 129). An op
+/// an op with `emit: false` and what either holds do not (Annex C item 129, ruled 2026-12-22). An op
 /// that failed to load, and what it holds, is skipped.
 fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
     let mut split_of: BTreeMap<&str, bool> = BTreeMap::new();

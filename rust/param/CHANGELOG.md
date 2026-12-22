@@ -58,6 +58,22 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `definition`: a `CABLE` port may state `voltageType`, a string expression that gives `AC`, `DC` or
   `ACDC` (provisional, Annex C item 70). A literal outside the set is the load error `load`, a computed
   value the evaluation error `portVoltageType`, a new code. The derived record stores it.
+- `definition`: a `material` that is not a bare reference to a material input is always the load error
+  `load`, with a `part` or without (provisional, Annex C item 147). An `if` over two material inputs was
+  refused as mistyped before, so the definitions that load are the same.
+- **Breaking:** `definition`: `emit` on a profile is the load error `load` at that member, in an envelope too
+  (provisional, Annex C item 148). It was `LoadError::Unsupported`.
+- **Breaking:** `definition`: a frame written as one expression, as an op's `at` or a port's `frame`, is the load
+  error `load` in a document of 1.0 or 1.1 (provisional, Annex C item 149). It was `LoadError::Unsupported`,
+  and is from 1.2.
+- `definition`: a `use` binds a nested enum input to an expression of an enum of the parent, whose member ids are
+  all members of the nested enum (provisional, Annex C item 150). Any other binding of one is the load error
+  `load`. A slot candidate whose enum lacks a member of an enum that a `use` of the slot binds is
+  `slotRequires`.
+- **Breaking:** `definition`: a `targetView` that gives a baked child name with a `/`, or the name that a part of
+  another entry could take, is the load error `load` at that member (provisional, Annex C item 151). Such a
+  definition loaded and evaluated before, and `bake` failed where the children had records.
+  `BakeError::ChildName` is gone, since no definition that loads can raise it.
 - **Breaking:** `definition`: a derived record with `ports` also has `portsDigest`, the digest of the ports as
   stored (`spec/hashes-records.md`, Port digest; provisional, Annex C item 146). `hash::ports_digest` and
   `hash::ports_preimage` give it. The `ifcxparam::derived` descriptor of the core schema gains the optional
@@ -69,6 +85,24 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   pins and does both (`spec/evaluation.md`, Data packages). They give a `Catalog`, whose rows are
   indexed by the values of their `input` cells. A package outside the family the definition's
   catalog table names is the load error `catalogFamily`, a new code.
+- `definition`: value resolution finds the row of a type node that pins a catalog package in that
+  package, and compares it under the `mustMatchRow` of the definition's catalog table
+  (`spec/value-resolution.md`, Rows). It was `Failure::Unsupported`. The package is resolved and
+  loaded whether or not the node names a row; its load errors are `NodeFailure::Catalog`, a new
+  variant with a `CatalogError`. `Definition::evaluate_node_in` takes a `Catalogs`, which keeps the
+  packages read, as a `FileRun` does.
+- **Breaking:** `definition`: an `ifcxparam::catalog` with only one of `package` and `digest`, or with
+  one that is no pin or no document digest, is the validation error `valueType`.
+- **Breaking:** `definition`: a table with `input` columns checks itself in value resolution
+  (`spec/value-resolution.md`, Tables that check themselves; Annex C item 83). A type node or an
+  occurrence whose input values match no row is the validation error `rowNoMatch`, a new code. A type node
+  that gives no value for an instance-scoped input of the table is not checked, but each of its
+  occurrences is (provisional, Annex C item 157). `NodeError::path` names the table, and
+  `NodeError::inherited`, a new field, the node that supplies a compared value the checked node does not
+  hold. In an inline table of a nested definition it is an evaluation error, in a flex case too. A type node that pins no package under a definition with a catalog table, and an
+  occurrence of one without a type node, is `catalogMissing`, a new code (provisional, Annex C item 154).
+- `definition`: `Evaluation::other_row`, an `OtherRow`, is the warning on an occurrence whose values
+  match another row than its type node names (provisional, Annex C item 155). It has no code.
 - `definition`: an inline table may mix every column role, and an `input` column of a material or slot
   loads. Both were `LoadError::Unsupported`.
 - **Breaking:** `definition`: a second catalog table, a second column with one metadata role in a
@@ -189,6 +223,10 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - npm: `ifcx-param-mcp` runs the tools in a worker thread and stops a call after 30 s with a tool
   error. `--time-limit <seconds>` changes the limit. A wasm trap no longer ends the server: the next
   call gets a new thread. Its flex cases stop after two thirds of the limit instead of 120 s.
+- npm: `param_flex` and `param_preview` warn of a string inside a slot value that is not in NFC, and
+  the hints for `lookupMiss` and `rowNoMatch` name that cause. A writer stores strings, keys and pins in
+  NFC, and the crate compares and hashes them as stored (`spec/value-resolution.md`, Stored values;
+  provisional, Annex C item 156).
 - npm: `createTools` takes `casesMs`, the wall time the flex cases of one call have. The default is
   120 s as before.
 - `definition`: a frame's `axis` and `refDirection` may be 2^-44 rad (3.3 × 10^-12 deg) from a right

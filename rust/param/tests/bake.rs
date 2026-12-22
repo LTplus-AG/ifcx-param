@@ -642,65 +642,6 @@ fn cut_out_envelopes_bake_beside_the_body() {
     }
 }
 
-/// A child name with `/`, which an outputDigest key cannot hold, does not bake (provisional).
-#[test]
-fn unusable_child_names_do_not_bake() {
-    let (_, given, profile) =
-        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
-    let mut doc = document("example.org/hardware/lever-handle@1.0.0");
-    let Some(Value::Object(entry)) =
-        get_mut(&mut doc, &["representations"]).and_then(|e| match e {
-            Value::Array(a) => a.first_mut(),
-            _ => None,
-        })
-    else {
-        panic!("an entry")
-    };
-    entry.insert("targetView".into(), Value::String("PLAN/VIEW".into()));
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    assert_eq!(
-        eval.bake(&mut NoKernel),
-        Err(BakeError::ChildName {
-            name: "Body@PLAN/VIEW".into(),
-            reason: "it holds '/'"
-        })
-    );
-}
-
-/// Two representation entries that give one child name do not bake (provisional).
-#[test]
-fn colliding_representations_do_not_bake() {
-    // `Body@v` splits into `Body@v.accent` and `Body@v.material`; `Body@v.material` is a
-    // second entry's own name.
-    let (mut doc, given, profile) = accented_handle();
-    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
-        panic!("representations")
-    };
-    let mut second = entries[0].clone();
-    if let (Value::Object(a), Value::Object(b)) = (&mut entries[0], &mut second) {
-        a.insert("targetView".into(), Value::String("v".into()));
-        b.insert("targetView".into(), Value::String("v.material".into()));
-        let rose = match b.get("ops") {
-            Some(Value::Array(ops)) => ops.first().cloned(),
-            _ => None,
-        };
-        let mut rose = rose.expect("the rose");
-        if let Value::Object(r) = &mut rose {
-            r.insert("id".into(), Value::String("rose2".into()));
-        }
-        b.insert("ops".into(), Value::Array(vec![rose]));
-    }
-    entries.push(second);
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    assert_eq!(
-        eval.bake(&mut NoKernel),
-        Err(BakeError::ChildName {
-            name: "Body@v.material".into(),
-            reason: "two partition entries share it"
-        })
-    );
-}
-
 /// `Clearance` is reserved for envelopes (Annex C item 56): a `Clearance` entry beside them is
 /// a load error at its identifier, so no part can take an envelope's child name.
 #[test]

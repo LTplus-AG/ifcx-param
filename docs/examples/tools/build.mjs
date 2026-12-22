@@ -133,7 +133,8 @@ function fmt(x, ind = '') {
   if (Array.isArray(x)) return '[\n' + x.map((v) => next + fmt(v, next)).join(',\n') + '\n' + ind + ']';
   return '{\n' + Object.entries(x).map(([k, v]) => next + JSON.stringify(k) + ': ' + fmt(v, next)).join(',\n') + '\n' + ind + '}';
 }
-const write = (f, j) => { const s = fmt(j) + '\n'; if (JSON.stringify(JSON.parse(s)) !== JSON.stringify(j)) throw new Error('layout changed data'); writeFileSync(`${EX}/${f}`, s); };
+// A writer stores text in NFC (spec/value-resolution.md, Stored values).
+const write = (f, j) => { const s = fmt(j) + '\n'; if (s !== s.normalize('NFC')) throw new Error(`${f} holds text not in NFC`); if (JSON.stringify(JSON.parse(s)) !== JSON.stringify(j)) throw new Error('layout changed data'); writeFileSync(`${EX}/${f}`, s); };
 
 // Envelope boxes, baked only when the effective bake profile includes Clearance.
 const invisible = { 'usd::usdgeom::visibility': { visibility: 'invisible' } };

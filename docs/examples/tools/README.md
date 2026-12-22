@@ -110,7 +110,7 @@ IFC bound. An `ifc` expression whose typing is pending is not checked further. I
 twice in the shared namespace or one named `handedness`, `true` or `false`, a `repeat` index equal
 to a shared name or `handedness`, an input without a default that is not optional, a `use` or
 `element` without `id`, a `use` without exactly one of `ref` and `slot`, a keyless `repeat` whose
-body holds a `use` or `element`, a cycle among derived values and datums or among op `of` references, an
+body holds a `use` or `element`, a `material` that is not a bare reference to a material input, a `part` without a `material`, a `targetView` that gives a baked child name with a `/` or the name of a part of another entry, a cycle among derived values and datums or among op `of` references, an
 `ifc.type` that reads an instance-scoped input or a context, directly or through derived values and datums, a
 lambda anywhere but as a direct argument of `map` or as a lambda's body (pending), a parenthesised lambda
 variable (which shadows an enum name in its body), an object key that is not NFC, an expression deeper than 256 nodes, expression text or a
@@ -188,7 +188,7 @@ paths and project child names, canonical form and identity fields, and that each
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded
 definition, with the context each case states, and its slot defaults against a candidate the file
-embeds: its class, the inputs and ports the slot requires, and the `values` (names, types, units, and
+embeds: its class, the inputs and ports the slot requires, the enum members its uses pass, and the `values` (names, types, units, and
 no input that a `use` of the slot binds), with the [codes](../../../spec/value-resolution.md#slots-and-nested-values)
 `slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType` and `enumMember`; every baked node's `outputDigest`, content path and
 non-empty mesh; baked child edges against each record's `outputDigest` map, in both directions;

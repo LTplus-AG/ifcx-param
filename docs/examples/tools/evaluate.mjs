@@ -329,23 +329,46 @@ export const slotValueErrors = (candidate, values) => Object.entries(values || {
   const code = t === undefined ? 'undeclaredKey' : t === 'material' || t.slot ? 'valueType' : literalError(candidate, t, v);
   return code ? [{ code, pointer: `/values/${k}` }] : [];
 });
+// Why the binding `node`, in the scope of `doc`, passes no member of the enum `name` of `nested`
+// (value-resolution.md, Slots and nested values; Annex C item 150): `type` when it has no enum of `doc`
+// as its type, `member` when that enum has an id that the nested one lacks, or null. Labels and codes
+// do not count.
+export function enumBindingError(doc, node, nested, name) {
+  let type;
+  try { type = typeOf(node, doc); } catch { return 'type'; }
+  if (type === null) throw new Error("not judged, the tools cannot work out the binding's type");
+  if (type.enum === undefined) return 'type';
+  const ids = new Set((own(nested.enums, name) ?? []).map((m) => m.id));
+  return doc.enums[type.enum].every((m) => ids.has(m.id)) ? null : 'member';
+}
+// The bindings of the `use` ops of `doc` that name the slot input `id`, whatever branch holds them, as
+// [nested input id, node].
+export function slotBindings(doc, id) {
+  const out = [];
+  const visit = (x) => {
+    if (x === null || typeof x !== 'object') return;
+    if (x.op === 'use' && x.slot === id) out.push(...Object.entries(x.values ?? {}));
+    Object.values(x).forEach(visit);
+  };
+  visit(doc.representations);
+  return out;
+}
+// `slotClass` or `slotRequires` where `candidate` does not fit the slot input `id` of `doc`, or null.
+export function slotCandidateError(doc, id, candidate) {
+  const { class: cls, requires: { inputs = {}, ports = [] } = {} } = doc.inputs[id].type.slot;
+  if (candidate.class !== cls) return 'slotClass';
+  return Object.entries(inputs).some(([k, t]) => jcs(own(candidate.inputs, k)?.type ?? null) !== jcs(t))
+    || ports.some((k) => own(candidate.interface?.ports, k) === undefined)
+    || slotBindings(doc, id).some(([k, node]) => own(inputs, k)?.enum && enumBindingError(doc, node, candidate, inputs[k].enum) === 'member') ? 'slotRequires' : null;
+}
 // The carrier checks of the default `value` of the slot input `id` of `doc` against its `candidate`
 // (value-resolution.md, Slots and nested values): at most one of `slotClass` and `slotRequires`, then
 // at most one code for each member of `values`, in name order, `slotBound` alone where it applies. A
 // list of {code, pointer?}.
 export function slotDefaultErrors(doc, id, candidate, value) {
-  const { class: cls, requires = {} } = doc.inputs[id].type.slot;
-  const lacks = Object.entries(requires.inputs ?? {}).some(([k, t]) => jcs(own(candidate.inputs, k)?.type ?? null) !== jcs(t))
-    || (requires.ports ?? []).some((k) => own(candidate.interface?.ports, k) === undefined);
-  const whole = candidate.class !== cls ? [{ code: 'slotClass' }] : lacks ? [{ code: 'slotRequires' }] : [];
-  // The inputs that any `use` of this slot binds, whatever branch holds it.
-  const bound = new Set();
-  const visit = (x) => {
-    if (x === null || typeof x !== 'object') return;
-    if (x.op === 'use' && x.slot === id) Object.keys(x.values ?? {}).forEach((k) => bound.add(k));
-    Object.values(x).forEach(visit);
-  };
-  visit(doc.representations);
+  const code = slotCandidateError(doc, id, candidate);
+  const whole = code ? [{ code }] : [];
+  const bound = new Set(slotBindings(doc, id).map(([k]) => k));
   const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return [...whole, ...members.flatMap(([k, v]) => (bound.has(k) ? [{ code: 'slotBound', pointer: `/values/${k}` }] : slotValueErrors(candidate, { [k]: v })))];
 }

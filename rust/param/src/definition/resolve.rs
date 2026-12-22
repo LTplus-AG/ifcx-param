@@ -6,13 +6,18 @@
 //! composed nodes, then the resolution table, then evaluation with the values it resolves.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::eval::{Failure, Trace};
 use super::{
+    row_index::RowIndex,
     slot::{Form, SlotValue},
-    step4, token, Definition, Host, Resolve,
+    step4, token, Catalog, Catalogs, Definition, Host, LoadError, OtherRow, Resolve,
 };
-use crate::carrier::{pinned, Composed, Composition, NodeError, NodeFailure, CATALOG, REF, ROW};
+use crate::carrier::{
+    catalog_pin, pinned, CatalogError, Composed, Composition, NodeError, NodeFailure, CATALOG, REF,
+    ROW,
+};
 use crate::definition::Evaluation;
 use crate::expr::Type;
 use crate::jcs::Value;
@@ -27,7 +32,9 @@ impl Definition {
     /// their value tests; any failure leaves the instance not evaluable, with every validation
     /// error found. Each input then resolves to the occurrence's own key (an instance-scoped one,
     /// or any without a type node), else the type node's key, else its default. A value an own
-    /// key holds is tested at step 4, in input id order, and a failure names that key. Use [`Definition::evaluate_node_with`] when a slot requires a resolver.
+    /// key holds is tested at step 4, in input id order, and a failure names that key. Use
+    /// [`Definition::evaluate_node_with`] when a slot or the type node's catalog package requires a
+    /// resolver.
     pub fn evaluate_node(
         &self,
         composition: &Composition<'_>,
@@ -36,7 +43,9 @@ impl Definition {
         self.evaluate_node_with(composition, profile, &|_: &str, _: &str| None)
     }
 
-    /// As [`Definition::evaluate_node`], resolving the candidates of stored and default slots.
+    /// As [`Definition::evaluate_node`], resolving the candidates of stored and default slots and the
+    /// catalog package the type node pins. Each call reads and checks the whole package again: use
+    /// [`Definition::evaluate_node_in`] for more than one occurrence, or a [`FileRun`](super::FileRun).
     pub fn evaluate_node_with(
         &self,
         composition: &Composition<'_>,
@@ -45,6 +54,23 @@ impl Definition {
     ) -> Result<Evaluation, NodeFailure> {
         let host = Host::new(resolver);
         self.evaluate_node_traced(composition, profile, &host, &mut Trace::default())
+    }
+
+    /// As [`Definition::evaluate_node_with`], with the catalog packages `catalogs` holds, which
+    /// takes those it does not hold yet.
+    pub fn evaluate_node_in(
+        &self,
+        composition: &Composition<'_>,
+        profile: &[String],
+        resolver: &dyn Resolve,
+        catalogs: &Catalogs,
+    ) -> Result<Evaluation, NodeFailure> {
+        let mut trace = Trace {
+            catalogs: Some(catalogs),
+            ..Trace::default()
+        };
+        let host = Host::new(resolver);
+        self.evaluate_node_traced(composition, profile, &host, &mut trace)
     }
 
     /// As [`Definition::evaluate_node`], filling `trace`.
@@ -59,7 +85,13 @@ impl Definition {
         if pin != self.pin {
             return Err(NodeFailure::OtherDefinition(pin.to_string()));
         }
-        let Resolved { values, own } = Resolver::new(self, composition).resolve(host)?;
+        let read = Catalogs::default();
+        let catalogs = trace.catalogs.unwrap_or(&read);
+        let Resolved {
+            values,
+            own,
+            other_row,
+        } = Resolver::new(self, composition, catalogs).resolve(host)?;
         let slot_location = |id: &str| {
             let attr = format!("ifcxparam::slot::{}::{id}", self.key);
             let holder = if composition.occurrence.own.contains_key(attr.as_str()) {
@@ -92,6 +124,7 @@ impl Definition {
                     node: composition.instance.to_string(),
                     attribute: own[path].clone(),
                     pointer: None,
+                    inherited: None,
                 }))
             }
             Failure::SlotMember {
@@ -108,6 +141,7 @@ impl Definition {
                     node,
                     attribute,
                     pointer: Some(pointer),
+                    inherited: None,
                 }))
             }
             Failure::Validation(errors) => NodeFailure::NotEvaluable(
@@ -122,11 +156,16 @@ impl Definition {
                             node,
                             attribute,
                             pointer: e.pointer,
+                            inherited: None,
                         }
                     })
                     .collect(),
             ),
             f => NodeFailure::Evaluation(f),
+        })
+        .map(|mut evaluation| {
+            evaluation.other_row = other_row;
+            evaluation
         })
     }
 }
@@ -137,11 +176,23 @@ struct Resolved {
     values: BTreeMap<String, Value>,
     /// The key of each value an own key supplies, by its step-4 path `#/inputs/<id>`.
     own: BTreeMap<String, String>,
+    other_row: Option<OtherRow>,
+}
+
+/// A table whose rows are known: an inline table, or the catalog table with those of a package.
+struct Table<'t> {
+    name: &'t str,
+    must_match: bool,
+    index: &'t RowIndex,
+    /// Whether the type node leaves an instance-scoped input the table compares without a value, so
+    /// that only its occurrences are checked.
+    open: bool,
 }
 
 /// The checks of one occurrence against one definition, gathering their validation errors.
 struct Resolver<'d, 'c, 'n> {
     def: &'d Definition,
+    catalogs: &'d Catalogs,
     instance: &'n str,
     occurrence: &'c Composed<'n>,
     type_node: Option<(&'n str, &'c Composed<'n>)>,
@@ -154,9 +205,10 @@ struct Resolver<'d, 'c, 'n> {
 }
 
 impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
-    fn new(def: &'d Definition, c: &'c Composition<'n>) -> Self {
+    fn new(def: &'d Definition, c: &'c Composition<'n>, catalogs: &'d Catalogs) -> Self {
         Resolver {
             def,
+            catalogs,
             instance: c.instance,
             occurrence: &c.occurrence,
             type_node: c.type_node.as_ref().map(|(name, t)| (*name, t)),
@@ -203,9 +255,54 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             .type_node
             .map(|(_, t)| t.conflicts.iter().map(|(_, k)| *k).collect())
             .unwrap_or_default();
+        let def = self.def;
+        let package;
+        let mut tables: Vec<Table> = (def.rows.iter())
+            .map(|t| Table {
+                name: &t.name,
+                must_match: t.must_match,
+                index: &t.index,
+                open: false,
+            })
+            .collect();
+        // The table of the row the type node names, and its place there.
+        let mut named = None;
+        if self.type_node.is_none() && def.catalog.is_some() {
+            self.report("catalogMissing", self.instance, CATALOG);
+        }
         if let Some((name, t)) = self.type_node {
             self.check_keys(&t.attrs, |k| t.holder[k], false)?;
-            self.rows(name, t, &removed)?;
+            package = self.catalog(t, host)?;
+            match (&def.catalog, &package) {
+                // The row is one of the package, which a type node without a pin leaves open.
+                (Some(_), None) => {
+                    if !removed.contains(CATALOG) {
+                        let holder = t.holder.get(CATALOG).copied().unwrap_or(name);
+                        self.report("catalogMissing", holder, CATALOG);
+                    }
+                }
+                (Some(table), Some(package)) => {
+                    let products = Table {
+                        name: &table.name,
+                        must_match: table.must_match,
+                        index: &package.index,
+                        open: false,
+                    };
+                    let row = self.rows(name, t, &removed, &[&products]);
+                    let at = tables.partition_point(|t| t.name < products.name);
+                    named = row.map(|(_, row)| (at, row));
+                    tables.insert(at, products);
+                }
+                (None, _) => {
+                    named = self.rows(name, t, &removed, &tables.iter().collect::<Vec<_>>());
+                }
+            }
+            for table in &mut tables {
+                table.open = table.index.inputs().any(|id| {
+                    let key = format!("{}{id}", self.value_prefix);
+                    def.inputs[id].instance && !t.attrs.contains_key(key.as_str())
+                });
+            }
             // The type's own slot values are checked even when an occurrence overrides them.
             let slots: BTreeMap<_, _> = t
                 .attrs
@@ -233,6 +330,9 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                     self.report(code, t.holder[key.as_str()], &key);
                 }
             }
+            let prefix = self.value_prefix.clone();
+            let held = |id: &str| t.attrs.get(format!("{prefix}{id}").as_str()).copied();
+            self.check_tables(&tables, name, &t.own, held);
         }
         let occ = self.occurrence;
         let instance = self.instance;
@@ -279,9 +379,78 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                 self.report("missingMaterial", node, &key);
             }
         }
-        match self.errors.is_empty() {
-            true => Ok(Resolved { values, own }),
-            false => Err(NodeFailure::NotEvaluable(self.errors)),
+        let held = |id: &str| values.get(id);
+        self.check_tables(&tables, instance, &occ.own, held);
+        if !self.errors.is_empty() {
+            return Err(NodeFailure::NotEvaluable(self.errors));
+        }
+        let other_row = named.and_then(|(table, row)| {
+            let Table { name, index, .. } = tables[table];
+            let rows = index.matching_set(held);
+            let first = rows.first().filter(|_| rows.binary_search(&row).is_err())?;
+            Some(OtherRow {
+                table: name.to_string(),
+                row: index.id(*first).to_string(),
+            })
+        });
+        Ok(Resolved {
+            values,
+            own,
+            other_row,
+        })
+    }
+
+    /// Checks the values `node`, the type node or the occurrence, resolves to against each table
+    /// (`spec/value-resolution.md`, Tables that check themselves): `held` gives the stored value of an
+    /// input, `None` for its default, and `own` the keys the node holds itself. An occurrence is
+    /// checked when one of those is a value the table compares, or when no type node was.
+    fn check_tables<'v>(
+        &mut self,
+        tables: &[Table],
+        node: &str,
+        own: &BTreeMap<&str, &Value>,
+        held: impl Fn(&str) -> Option<&'v Value>,
+    ) {
+        let row_codes = ["rowUnknown", "rowAmbiguous", "rowMismatch"];
+        if self.errors.iter().any(|e| row_codes.contains(&e.code)) {
+            return;
+        }
+        let on_type = node != self.instance;
+        let wrong: BTreeSet<String> = (self.errors.iter())
+            .filter(|e| e.code != "rowNoMatch")
+            .map(|e| e.attribute.clone())
+            .collect();
+        for table in tables {
+            let mut keys =
+                (table.index.inputs()).map(|id| (id, format!("{}{id}", self.value_prefix)));
+            let first = (table.index.inputs())
+                .map(|id| format!("{}{id}", self.value_prefix))
+                .find(|key| own.contains_key(key.as_str()));
+            let checked = match on_type {
+                true => !table.open,
+                false => first.is_some() || table.open || self.type_node.is_none(),
+            };
+            if table.index.inputs().next().is_none() || !checked {
+                continue;
+            }
+            // An own value that fails its value test is the evaluation error of step 4.
+            let fails = |id: &str| held(id).is_some_and(|v| self.def.value_test(id, v).is_some());
+            if keys.any(|(id, key)| wrong.contains(&key) || fails(id)) {
+                continue;
+            }
+            if table.index.matching_set(&held).is_empty() {
+                let mut e =
+                    NodeError::validation("rowNoMatch", node, first.as_deref().unwrap_or(REF));
+                e.path = Some(format!("#/tables/{}", token(table.name)));
+                // Whatever the node does not hold itself comes through its type node, if any.
+                e.inherited = self.type_node.and_then(|(_, t)| {
+                    (table.index.inputs())
+                        .map(|id| format!("{}{id}", self.value_prefix))
+                        .filter(|key| !own.contains_key(key.as_str()))
+                        .find_map(|key| Some((t.holder.get(key.as_str())?.to_string(), key)))
+                });
+                self.errors.push(e);
+            }
         }
     }
 
@@ -297,7 +466,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             let node = holder(k);
             let malformed = match k {
                 ROW => !matches!(v, Value::String(_)),
-                CATALOG => !matches!(v, Value::Object(_)),
+                CATALOG => catalog_pin(v).is_err(),
                 REF => pinned(v).is_none(),
                 _ => false,
             };
@@ -339,61 +508,70 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
         Ok(())
     }
 
-    /// The type node's row (`spec/value-resolution.md`, Rows, V1): found in exactly one inline
-    /// table, and under `mustMatchRow` each `input` column's cell matching the composed value
-    /// key. A catalog package's rows are unsupported.
+    /// The catalog package the type node pins, if it pins one, or why it does not load.
+    fn catalog(
+        &self,
+        t: &Composed<'n>,
+        host: &Host<'_>,
+    ) -> Result<Option<Arc<Catalog>>, NodeFailure> {
+        let pin = t.attrs.get(CATALOG).map(|v| catalog_pin(v));
+        let Some(Ok(Some((package, digest)))) = pin else {
+            return Ok(None);
+        };
+        let found = self.catalogs.get(self.def, package, digest, host);
+        found.map(Some).map_err(|errors| match &errors[0] {
+            LoadError::Pending { .. } => {
+                NodeFailure::Evaluation(Failure::Pending { path: "#".into() })
+            }
+            LoadError::Unsupported { path, what } if errors.total() == 0 => {
+                unsupported(format!("#{path}"), what)
+            }
+            _ => NodeFailure::Catalog(CatalogError {
+                node: t.holder[CATALOG].to_string(),
+                errors,
+            }),
+        })
+    }
+
+    /// The type node's row (`spec/value-resolution.md`, Rows, V1): found in exactly one of `tables`,
+    /// and under `mustMatchRow` each `input` column's cell matching the composed value key. Gives the
+    /// table's place in `tables` and the row's in it, when it is.
     fn rows(
         &mut self,
         type_name: &str,
         t: &Composed<'n>,
         removed: &BTreeSet<&str>,
-    ) -> Result<(), NodeFailure> {
+        tables: &[&Table],
+    ) -> Option<(usize, u32)> {
         let Some(Value::String(row)) = t.attrs.get(ROW) else {
-            return Ok(());
+            return None;
         };
-        if let Some(Value::Object(c)) = t.attrs.get(CATALOG) {
-            if c.contains_key("package") {
-                return Err(unsupported(
-                    "#/tables".into(),
-                    "the rows of a catalog package",
-                ));
+        let mut found = (tables.iter().enumerate())
+            .filter_map(|(at, table)| Some((at, table.index.find(row)?)));
+        let code = match (found.next(), found.next()) {
+            (Some((at, place)), None) => {
+                let table = tables[at];
+                if table.must_match {
+                    let prefix = &self.value_prefix;
+                    let held = |id: &str| t.attrs.get(format!("{prefix}{id}").as_str()).copied();
+                    let keys: Vec<String> = (table.index.mismatches(place, held))
+                        .map(|id| format!("{prefix}{id}"))
+                        .collect();
+                    for key in keys {
+                        let holder = t.holder.get(key.as_str()).copied();
+                        // A key a conflict removed is not compared.
+                        if holder.is_some() || !removed.contains(key.as_str()) {
+                            self.report("rowMismatch", holder.unwrap_or(type_name), &key);
+                        }
+                    }
+                }
+                return Some((at, place));
             }
-        }
-        let holder = t.holder[ROW];
-        let mut tables = self
-            .def
-            .rows
-            .iter()
-            .filter(|table| table.rows.contains_key(row));
-        let table = match (tables.next(), tables.next()) {
-            (None, _) => {
-                self.report("rowUnknown", holder, ROW);
-                return Ok(());
-            }
-            (Some(_), Some(_)) => {
-                self.report("rowAmbiguous", holder, ROW);
-                return Ok(());
-            }
-            (Some(table), None) => table,
+            (None, _) => "rowUnknown",
+            (Some(_), Some(_)) => "rowAmbiguous",
         };
-        if !table.must_match {
-            return Ok(());
-        }
-        let cells = &table.rows[row.as_str()];
-        for column in &table.compared {
-            let cell = cells.get(column);
-            let key = format!("{}{column}", self.value_prefix);
-            let held = t.attrs.get(key.as_str());
-            if held.is_none() && removed.contains(key.as_str()) {
-                continue;
-            }
-            // A quantity compares as its double, which `==` takes as JSON numbers.
-            if cell != held.copied() {
-                let node = t.holder.get(key.as_str()).copied().unwrap_or(type_name);
-                self.report("rowMismatch", node, &key);
-            }
-        }
-        Ok(())
+        self.report(code, t.holder[ROW], ROW);
+        None
     }
 }
 

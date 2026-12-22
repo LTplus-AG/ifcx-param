@@ -467,6 +467,32 @@ test('a row may pin the candidate of a slot', () => {
   }
 });
 
+test('a string of a slot value that is not in NFC gives a warning, and misses the row it looks like', () => {
+  const rows = { A: { label: 'caf\u00e9', size: mm(100) } };
+  const child = evaluator.load({
+    ...source({
+      inputs: { label: { type: 'string', default: 'caf\u00e9' } },
+      tables: { t: { keys: ['label'], columns: { label: { role: 'lookup', type: 'string' }, size: { role: 'lookup', type: 'length' } }, rows } },
+      derived: { size: { type: 'length', expr: '= lookup(t, [label], "size", "exact")' } }, ...body(block({ x: ['= 0 mm', '= size'] })),
+    }),
+    id: 'example.org/test/child', class: 'IfcDiscreteAccessory',
+  });
+  assert.ok(child.ok, JSON.stringify(child));
+  const text = child.document.canonical;
+  const ref = { definition: 'example.org/test/child@1.0.0', digest: evaluator.digest(text).digest };
+  const doc = source({
+    inputs: { s: { type: { slot: { class: 'IfcDiscreteAccessory', requires: {} } }, optional: true }, name: { type: 'string', default: 'a' } },
+    ...body({ op: 'use', id: 'part', slot: 's', when: '= isSet(s)' }),
+  });
+  const tools = toolsOver([text]);
+  const run = (label, name = 'a') => tools.param_preview({ doc, values: { s: { ...ref, values: { label } }, name } });
+  // The evaluator puts a literal of the definition's own input in NFC, so that one needs no warning.
+  assert.equal(ok(run('caf\u00e9', 'e\u0301')).warnings, undefined);
+  const r = run('cafe\u0301');
+  assert.deepEqual([r.ok, codes(r), r.warnings.map((w) => w.path)], [false, ['lookupMiss'], ['/values/s/values/label']]);
+  assert.match(r.diagnostics[0].hint, /NFC/);
+});
+
 test('param_cases runs every case of the examples in scope', () => {
   for (const name of names) {
     const { ok: loads } = t.param_check({ doc: read(name) });

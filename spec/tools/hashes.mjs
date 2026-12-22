@@ -74,6 +74,18 @@ handle110.inputs.projection.default = { q: '70', u: 'mm' };
 // The elbow's lookup package, metadata-only release.
 const dims101 = clone(dims); Object.assign(dims101, { version: '1.0.1', licence: 'CC-BY-4.0' });
 
+// The basin's catalog package with another article number, GTIN and status for its row B600, and the
+// type node of that row repinned to it.
+const articles = embedded(catalog, 'example.org/sanitary/wall-basin-catalog');
+const rearticled = clone(articles.doc); rearticled.version = '2026.1.1';
+const NEW_ARTICLE = { articleNumber: 'WB-600-451', gtin: '9520000006013', status: 'discontinued' };
+for (const [id, { role }] of Object.entries(rearticled.columns)) {
+  const field = { article: 'articleNumber', gtin: 'gtin', status: 'status' }[role];
+  if (field) rearticled.rows.B600[id] = NEW_ARTICLE[field];
+}
+const b600Repinned = clone(attrs(catalog, P.b600));
+Object.assign(b600Repinned['ifcxparam::catalog'], NEW_ARTICLE, { package: pin(rearticled), digest: sha(jcs(rearticled)) });
+
 // A definition holding every metadata location the evaluation digest removes, and entries of id-keyed
 // maps named `label` and `description`, which stay (Annex C item 45).
 // An unused package must still target its declaring definition. Keep its document
@@ -357,6 +369,8 @@ const documents = [
   docCase('lever handle 1.1.0, a default changed', jcs(handle110)),
   docCase('elbow dimensions package 1.0.0 (docs/examples/pipe-elbow-dims.json)', dimsText),
   docCase('elbow dimensions package 1.0.1, metadata only', jcs(dims101)),
+  docCase('basin catalog package 2026.1.0 (catalog-products.ifcx)', articles.text),
+  docCase('basin catalog package 2026.1.1, a new article number, GTIN and status', jcs(rearticled)),
   docCase('handle pair, 1.0.0 and 1.1.0 at two sites', jcs(pairVersions)),
   docCase('handle pair, 1.0.0 at both sites', jcs(pairSame)),
   docCase('handle pair, 1.0.0 and 1.0.1 at two sites', jcs(pairRepin)),
@@ -416,6 +430,7 @@ const GIVEN_65 = { drop: 25000, delay: 90, flow: si({ q: '1.1', u: 'm3/h' }), su
 const VALUES_65 = Object.fromEntries(Object.entries(GIVEN_65).map(([id, v]) => [`ifcxparam::value::${definitionKey(valueTypes.id)}::${id}`, v]));
 const inputs = [
   inputsCase('basin B600 occurrence (catalog-products.ifcx)', basin, attrs(catalog, P.b600), attrs(catalog, P.basin1)),
+  inputsCase('basin B600 occurrence, its type node repinned to a package with a new article number', basin, b600Repinned, attrs(catalog, P.basin1)),
   inputsCase('basin B500 occurrence (catalog-products.ifcx)', basin, attrs(catalog, P.b500), attrs(catalog, P.basin3)),
   inputsCase('elbow occurrence (catalog-products.ifcx)', elbow, attrs(catalog, P.elbowType), attrs(catalog, P.elbow1)),
   inputsCase('inherited type value and an own instance value', projection, typeNode(projection), occOwn),
@@ -486,6 +501,18 @@ const meshHider = lowerMeshes('mesh-hider', { extended: flag(false) }, [
   meshOp('spare', { emit: false }), meshOp('extra', { when: '= extended' }),
   { id: 'fitting', op: 'use', shared: true, emit: false, ref: ref(fitting), values: { capped: '= extended' } },
 ], { spare: spareMesh, extra: extraMesh });
+// A nested enum input bound to an enum of the parent, whose ids are among the nested ones (Annex C item 150).
+const handBlock = (n) => ({ op: 'block', x: unit, y: unit, z: [{ q: '0', u: 'm' }, { q: n, u: 'm' }] });
+const flap = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/flap', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  enums: { Hand: ['left', 'right', 'both'] }, inputs: { hand: { type: { enum: 'Hand' }, default: { enum: 'Hand', member: 'both' } } },
+  representations: [{ identifier: 'Body', ops: [{ op: 'switch', on: '= hand', cases: { left: handBlock('1'), right: handBlock('2'), both: handBlock('3') } }] }],
+}).doc;
+const wicket = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/wicket', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  enums: { Side: [{ id: 'right', label: { en: 'Hinged right' } }, 'left'] }, inputs: { side: { type: { enum: 'Side' }, default: { enum: 'Side', member: 'left' } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'leaf', op: 'use', ref: ref(flap), values: { hand: '= side' } }] }],
+}).doc;
 // A definition with a mesh in each of two entries, and those that use it: `meshSharer` draws it as
 // a shared child, which lists both meshes itself; `meshHolder` merges its `Body` only; and two hide
 // `meshSharer`, so that neither it nor the shared child below it has a record.
@@ -506,6 +533,8 @@ documents.push(
   docCase('mesh cover', jcs(meshCover)),
   docCase('mesh shared cover', jcs(meshSharedCover)),
   docCase('nested elbow', jcs(bend)),
+  docCase('a nested enum input', jcs(flap)),
+  docCase('a nested enum input bound to an enum of the parent', jcs(wicket)),
   docCase('repinned elbow', jcs(elbowDims101)),
   docCase('projection 1.0.1', jcs(projection101)),
   docCase('bracket', jcs(bracket)),
@@ -533,6 +562,7 @@ const PAIRED = [
 const mapValues = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
+  sourceCase('basin B600, its type node repinned to a package with a new article number', basin, { values: storedValues(b600Repinned, bk), profile }),
   sourceCase('basin B500, tapHoleOffset unset (catalog-products.ifcx)', basin, { values: B5, profile }),
   sourceCase('elbow, a lookup package (catalog-products.ifcx)', elbow, { values: E, profile, packages: { dims: dimsEval } }),
   sourceCase('elbow, package repinned to a metadata-only release', elbowDims101, { values: E, profile, packages: { dims: digestOf(packageEvaluationProjection(dims101)) } }),
@@ -560,6 +590,7 @@ const source = [
   sourceCase('two supplied meshes, one placed twice', meshPlacer, { values: {}, profile: { representations: ['Body'] } }),
   sourceCase('supplied meshes hidden, not reached and in a hidden shared child', meshHider, { values: {}, profile: { representations: ['Body'] }, uses: { fitting: evalOf(fitting) } }),
   ...PAIRED.map(([name, d, uses, asked]) => sourceCase(name, d, { values: {}, profile: asked, stated: true, uses: mapValues(uses, evalOf) })),
+  sourceCase('a nested enum input bound to an enum of the parent', wicket, { values: { side: 'right' }, profile: { representations: ['Body'] }, uses: { leaf: evalOf(flap) } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
     { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
 ];
@@ -721,6 +752,11 @@ const scenarios = [
     ['packages', 'catalog columns and accessories removed, an emptied row kept', 'an article and a GTIN changed', 'same'],
     ['sourceHash', 'elbow, a lookup package (catalog-products.ifcx)', 'elbow, package repinned to a metadata-only release', 'same'],
   ] },
+  { name: 'a new article number, GTIN and status in a catalog package', compare: [
+    ['documents', 'basin catalog package 2026.1.0 (catalog-products.ifcx)', 'basin catalog package 2026.1.1, a new article number, GTIN and status', 'differ'],
+    ['inputsHash', 'basin B600 occurrence (catalog-products.ifcx)', 'basin B600 occurrence, its type node repinned to a package with a new article number', 'same'],
+    ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600, its type node repinned to a package with a new article number', 'same'],
+  ] },
   { name: 'bake profiles', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600, project bake profile Body only', 'differ'],
     ['sourceHash', 'elbow, a lookup package (catalog-products.ifcx)', 'elbow, project bake profile Body only', 'same'],
@@ -831,7 +867,7 @@ const REQUIRED = {
 // Each document a vector reads, by document digest: its pin, and its evaluation digest (a
 // definition's) or its package evaluation digest (a package's).
 const READ = new Map([
-  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, meshPlacer, meshHider, fitting,
+  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, flap, wicket, meshPlacer, meshHider, fitting,
     meshPair, meshSharer, meshHolder, meshCover, meshSharedCover]
     .map((d) => [sha(jcs(d)), { doc: d, pin: pin(d), digest: evalOf(d) }]),
   ...[dims, dims101].map((p) => [sha(jcs(p)), { pin: pin(p), digest: digestOf(packageEvaluationProjection(p)) }]),
@@ -1176,6 +1212,9 @@ if (failed) { console.error('regenerate with: node tools/hashes.mjs --write, and
 // Past this point each file on disk equals what the tools build, so the checks read those values.
 const n = selfCheck(hashes, records);
 carrierCheck();
+// The reference emitter throws for what it does not read, and so writes no wrong record.
+const refusesOp = (more) => { try { emitRecords({ ...wicket, inputs: {}, representations: [{ identifier: 'Body', ops: [{ ...flap.representations[0].ops[0].cases.left, ...more }] }] }, {}, profile); return false; } catch (e) { return /does not implement a frame with rotate|frame written as an expression|a part without a material/.test(e.message); } };
+ok(!refusesOp({ at: {} }) && [{ at: { rotate: {} } }, { at: { op: 'ref', args: ['f'] } }, { part: 'p' }].every(refusesOp), 'the emitter refuses a rotated frame, a frame written as an expression and a part without a material');
 const caught = mutationCheck(hashes, records);
 for (const p of problems) console.log('FAIL ' + p);
 console.log(`${n} hash cases, ${records.examples.length} record examples, ${caught}/${MUTATIONS.length} mutations caught, ${problems.length} failures`);

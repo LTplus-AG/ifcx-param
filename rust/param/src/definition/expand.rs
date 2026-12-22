@@ -15,10 +15,12 @@
 //! the scope are put together, each after the ops it names, and take the places they stand in
 //! (provisional, Annex C items 124 to 126).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::eval::{json, under, Failure, Run, Trace};
+use super::row_index;
 use super::step4::Origin;
 use super::token;
 use super::{Definition, Fate, Member, Op, OpKind, Solid, Target};
@@ -586,6 +588,8 @@ impl<'d> Run<'d> {
         // every binding has evaluated (`spec/evaluation.md`, step 6: bindings, then value tests),
         // each with the `at` it lifts to a run further up.
         let mut failed = BTreeMap::new();
+        // The values set, for the inline tables of the definition.
+        let mut set_keys = BTreeMap::new();
         // The nested slot inputs bound to a slot here whose value is a `default`, here or
         // further up, so a test of its member is reported `at` that `default` member.
         let mut passed = BTreeMap::new();
@@ -640,6 +644,10 @@ impl<'d> Run<'d> {
                 }
                 _ => {}
             }
+            if !def.rows.is_empty() {
+                let key = row_index::key(Some(&json(&v))).map(Cow::Owned);
+                set_keys.extend(key.map(|k| (input.as_str(), k)));
+            }
             values.input(input, Some(v));
         }
         // The slot value's `values`, which its carrier checks passed in step 4 and no binding
@@ -687,12 +695,35 @@ impl<'d> Run<'d> {
                 bound.extend(stored.map(|(input, v)| (input.as_str(), v.clone())));
             }
             materials.extend(read.materials.iter().cloned());
+            let keys = read.keys.iter();
+            set_keys.extend(keys.map(|(input, k)| (input.as_str(), Cow::Borrowed(k))));
             values = values.with_set(&read.inputs);
         }
         // An input set by neither reads its default, which passed its test at load.
         if let Some((failure, lifted)) = failed.into_values().next() {
             self.lifted = lifted;
             return Err(failure);
+        }
+        // Then each inline table checks the values (`spec/value-resolution.md`, Tables that check
+        // themselves). A catalog table has no package here, since a `use` pins none.
+        let mut tables = def
+            .rows
+            .iter()
+            .filter(|t| t.index.inputs().next().is_some());
+        let reads: usize = (tables.clone())
+            .map(|t| t.index.reads(set_keys.len()))
+            .sum();
+        // Each table counts, one with nothing to compare too.
+        if !self.meter.compare(def.rows.len() + reads) {
+            return Err(Failure::Pending {
+                path: op.path.clone(),
+            });
+        }
+        if let Some(table) = tables.find(|t| !t.index.holds(&set_keys)) {
+            return Err(Run::fail(
+                under(&site, &format!("#/tables/{}", token(&table.name))),
+                "rowNoMatch",
+            ));
         }
         let mut stored = BTreeMap::new();
         if let (true, Some((nodes, n))) = (shared || self.sites.is_some(), reached) {

@@ -11,15 +11,18 @@
 //! passes both is a [`Catalog`], its rows indexed by the values of their `input` cells, so that
 //! finding a row does not scan the table.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::report::Found;
+use super::row_index::RowIndex;
 use super::{
-    after, coded, eval, invalid, names, nest, obj, release_of, str_member, table, token,
-    Definition, Host, Input, LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
+    after, coded, invalid, names, nest, obj, release_of, str_member, table, token, Definition,
+    Host, Input, LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
 };
-use crate::expr::{norm, Scope, Type, Val};
-use crate::hash::digest;
+use crate::expr::{Scope, Type};
+use crate::hash::{digest, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
 use crate::schema::check_package;
 
@@ -101,9 +104,9 @@ impl Package {
         }
         let mut found = Found::default();
         match &definition.catalog {
-            Some(family) if in_family(&id(&self.pin), family) => {}
-            Some(family) => {
-                let message = format!("outside the package family {family}");
+            Some(table) if in_family(&id(&self.pin), &table.family) => {}
+            Some(table) => {
+                let message = format!("outside the package family {}", table.family);
                 found.push(coded("catalogFamily", "/id", message));
             }
             None => {
@@ -122,7 +125,7 @@ impl Package {
         let columns = obj(self.doc.get_member("columns").unwrap_or(&Value::Null), "")?;
         let rows = obj(self.doc.get_member("rows").unwrap_or(&Value::Null), "")?;
         let mut kinds = BTreeMap::new();
-        let mut compared = Vec::new();
+        let mut index = RowIndex::default();
         for (column, c) in columns {
             let at = format!("/columns/{}", token(column));
             if table::role_of(c) == Some("input") {
@@ -130,11 +133,10 @@ impl Package {
                     found.push(invalid(&at, "an input column that names no input"));
                     continue;
                 };
-                let place = (!matches!(input.ty, Type::Material | Type::Slot)).then(|| {
-                    compared.push(Compared::new(column, input));
-                    compared.len() - 1
-                });
-                kinds.insert(column.as_str(), Kind::Input(input, place));
+                kinds.insert(
+                    column.as_str(),
+                    Kind::Input(input, index.column(column, input)),
+                );
             } else if let Some(Type::Enum(e)) = c.get_member("type").and_then(Type::declared) {
                 if definition.enums.contains_key(&e) {
                     kinds.insert(column.as_str(), Kind::Enum(e));
@@ -160,15 +162,12 @@ impl Package {
             // Declared by the definition's load, so it fits.
             let _ = scope.declare_enum(name, members.iter().map(String::as_str));
         }
-        let unset: Vec<u32> = compared.iter().map(|c| c.null).collect();
-        let mut index: BTreeMap<Vec<u32>, Vec<u32>> = BTreeMap::new();
-        let mut row_ids = Vec::with_capacity(rows.len());
         for (row, cells) in rows {
             if host.is_some_and(Host::exhausted) {
                 let path = format!("/rows/{}", token(row));
                 return Err(LoadError::Pending { path }.into());
             }
-            let mut tuple = unset.clone();
+            let mut set = Vec::new();
             for (column, cell) in obj(cells, "")? {
                 let Some(kind) = kinds.get(column.as_str()) else {
                     continue;
@@ -185,7 +184,7 @@ impl Package {
                     Kind::Input(input, place) => {
                         match (table::input_cell(cell, input, &scope, at), *place) {
                             (Ok(Some(value)), Some(place)) => {
-                                tuple[place] = compared[place].number(&value);
+                                set.push((place, index.number(place, &value)));
                             }
                             (Ok(_), _) => {}
                             (Err(e), _) => found.push(e),
@@ -193,18 +192,15 @@ impl Package {
                     }
                 }
             }
-            let place = u32::try_from(row_ids.len()).expect("limitTable bounds the rows");
-            index.entry(tuple).or_default().push(place);
-            row_ids.push(row.clone());
+            index.row(row, set);
         }
         if !found.is_empty() {
             return Err(found.finish());
         }
+        index.finish();
         Ok(Catalog {
             pin: self.pin.clone(),
             digest: self.digest.clone(),
-            compared,
-            row_ids,
             index,
         })
     }
@@ -219,8 +215,8 @@ fn in_family(id: &str, family: &str) -> bool {
 
 /// What the definition says of a column's cells.
 enum Kind<'d> {
-    /// Its input and, when its values are compared, its place in a row's tuple.
-    Input(&'d Input, Option<usize>),
+    /// Its input and, when its values are compared, its place in the row index.
+    Input(&'d Input, Option<u32>),
     Enum(String),
 }
 
@@ -230,13 +226,7 @@ enum Kind<'d> {
 pub struct Catalog {
     pin: String,
     digest: String,
-    /// The `input` columns in name order, those of materials and slots left out.
-    compared: Vec<Compared>,
-    /// The row ids, in order.
-    row_ids: Vec<String>,
-    /// The rows of each tuple of cell values, by their place in `row_ids`. A value is its number
-    /// in its column, so a long string that many rows hold is kept once.
-    index: BTreeMap<Vec<u32>, Vec<u32>>,
+    pub(super) index: RowIndex,
 }
 
 impl Catalog {
@@ -255,64 +245,140 @@ impl Catalog {
     /// cell stands for the input's default, or for unset without one. Columns of material and
     /// slot inputs are not compared.
     pub fn rows(&self, values: &BTreeMap<String, Value>) -> impl Iterator<Item = &str> {
-        let tuple: Option<Vec<u32>> = self
-            .compared
-            .iter()
-            .map(|c| c.numbers.get(&key(values.get(&c.input))?).copied())
-            .collect();
-        tuple
-            .and_then(|t| self.index.get(&t))
-            .into_iter()
-            .flatten()
-            .map(|&place| self.row_ids[place as usize].as_str())
+        let found = self.index.matching(|input| values.get(input));
+        found.iter().map(move |row| self.index.id(*row))
     }
 }
 
-/// The values the cells of one `input` column take, numbered as they are found.
-#[derive(Debug, Clone)]
-struct Compared {
-    input: String,
-    numbers: BTreeMap<Key, u32>,
-    /// The number of a `null` cell's value.
-    null: u32,
+/// The name of the document of a digest, `None` when it has none, or why it does not parse.
+type Name = Result<Option<String>, LoadErrors>;
+
+/// The bytes of catalogs a [`Catalogs`] holds. A file that pins more reads some again.
+const MAX_HELD: usize = 268_435_456;
+
+/// The catalog packages the type nodes of a file pin, each read once, for
+/// [`Definition::evaluate_node_in`]. It holds what each pin resolved to, so a host makes a new one
+/// when what its [`Resolve`] finds changes. About 256 MB of catalogs are held at most.
+#[derive(Debug, Default)]
+pub struct Catalogs(RefCell<Held>);
+
+#[derive(Debug, Default)]
+struct Held {
+    /// The pins, `<id>@<version>` and digest, that found their document, or why another did not.
+    pins: BTreeMap<(String, String), Result<(), Arc<LoadErrors>>>,
+    /// By digest once a resolver gave the document of that digest, so a pin of another name is no
+    /// reason to parse it again.
+    names: BTreeMap<String, Name>,
+    /// By the document digest of the definition and the digest of the package.
+    catalogs: BTreeMap<(String, String), Result<Arc<Catalog>, Arc<LoadErrors>>>,
+    /// About how many bytes `catalogs` takes.
+    size: usize,
 }
 
-impl Compared {
-    fn new(column: &str, input: &Input) -> Self {
-        let default = input.default.as_ref().map(Val::from_lit);
-        let null = key(default.as_ref().map(eval::json).as_ref()).unwrap_or(Key::Unset);
-        Self {
-            input: column.to_string(),
-            numbers: BTreeMap::from([(null, 0)]),
-            null: 0,
+impl Catalogs {
+    /// As [`Definition::catalog`], each package read once for a definition version.
+    pub(super) fn get(
+        &self,
+        definition: &Definition,
+        package: &str,
+        digest: &str,
+        host: &Host<'_>,
+    ) -> Result<Arc<Catalog>, Arc<LoadErrors>> {
+        let pin = (package.to_string(), digest.to_string());
+        let key = (definition.document_digest.clone(), digest.to_string());
+        let known = {
+            let held = self.0.borrow();
+            match held.pins.get(&pin) {
+                Some(Err(errors)) => return Err(Arc::clone(errors)),
+                Some(Ok(())) => {
+                    if let Some(known) = held.catalogs.get(&key) {
+                        return known.clone();
+                    }
+                }
+                None => {}
+            }
+            held.names.get(digest).cloned()
+        };
+        // Nothing is borrowed while the host and the check run.
+        let mut name = known;
+        let pending = |e: &LoadErrors| matches!(e[..], [LoadError::Pending { .. }, ..]);
+        let found = match find(package, digest, host, &mut name) {
+            Err(errors) if pending(&errors) => return Err(Arc::new(errors)),
+            found => found.map_err(Arc::new),
+        };
+        {
+            let mut held = self.0.borrow_mut();
+            if let Some(name) = name {
+                held.names.insert(digest.to_string(), name);
+            }
+            let outcome = found.as_ref().map(|_| ()).map_err(Arc::clone);
+            held.pins.insert(pin, outcome);
         }
-    }
-
-    fn number(&mut self, value: &Val) -> u32 {
-        let key = key(Some(&eval::json(value))).expect("an input's value is a scalar");
-        let next = u32::try_from(self.numbers.len()).expect("limitTable bounds the rows");
-        *self.numbers.entry(key).or_insert(next)
+        let (doc, bytes) = found?;
+        let read = check(definition, doc, &bytes, host);
+        let read = read.map(Arc::new).map_err(Arc::new);
+        let size = match &read {
+            Ok(catalog) => catalog.index.size(),
+            Err(errors) if pending(errors) => return read,
+            Err(errors) => errors.size(),
+        };
+        let held = &mut *self.0.borrow_mut();
+        if held.size.saturating_add(size) > MAX_HELD {
+            held.catalogs.clear();
+            held.size = 0;
+        }
+        held.size += size;
+        held.catalogs.insert(key, read.clone());
+        read
     }
 }
 
-/// A stored value as rows compare it: a number by its bits, `-0` as `0`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Key {
-    Unset,
-    Boolean(bool),
-    Number(u64),
-    String(String),
+/// The document `package` and `digest` pin, parsed, and its bytes. `name` is what is known of the
+/// document of `digest`, and is set once a resolver gives it.
+fn find(
+    package: &str,
+    digest: &str,
+    host: &Host<'_>,
+    name: &mut Option<Name>,
+) -> Result<(Value, String), LoadErrors> {
+    if host.exhausted() {
+        let path = String::new();
+        return Err(LoadError::Pending { path }.into());
+    }
+    let bytes = host
+        .resolve(package, digest)
+        .ok_or_else(|| coded("unresolved", "", package))?;
+    let mismatch = || LoadErrors::from(coded("pinMismatch", "", package));
+    match name {
+        Some(Err(errors)) => return Err(errors.clone()),
+        Some(Ok(known)) if known.as_deref() != Some(package) => return Err(mismatch()),
+        _ => {}
+    }
+    let doc = parse_document(&bytes).map_err(|e| LoadErrors::from(LoadError::from_json(e)));
+    let own = match &doc {
+        Ok(doc) => value_digest(doc).as_deref() == Ok(digest),
+        Err(_) => crate::hash::digest(bytes.as_bytes()) == digest,
+    };
+    let found = doc.as_ref().map(nest::pin_of).map_err(Clone::clone);
+    let named = matches!(&found, Ok(Some(found)) if found == package);
+    if own {
+        *name = Some(found);
+    }
+    // Another document than the one pinned is not read further.
+    match (doc?, own && named) {
+        (doc, true) => Ok((doc, bytes)),
+        _ => Err(mismatch()),
+    }
 }
 
-/// `value` as rows compare it, or `None` when no cell can equal it.
-fn key(value: Option<&Value>) -> Option<Key> {
-    Some(match value {
-        None => Key::Unset,
-        Some(Value::Bool(b)) => Key::Boolean(*b),
-        Some(Value::Number(n)) => Key::Number(norm(*n).to_bits()),
-        Some(Value::String(s)) => Key::String(s.clone()),
-        Some(Value::Null | Value::Array(_) | Value::Object(_)) => return None,
-    })
+/// The catalog package in `doc`, checked by itself and against `definition`.
+fn check(
+    definition: &Definition,
+    doc: Value,
+    bytes: &str,
+    host: &Host<'_>,
+) -> Result<Catalog, LoadErrors> {
+    Package::load_parsed(doc, bytes, Some(host))?.check_with(definition, Some(host))
 }
 
 impl Loader<'_> {
@@ -350,6 +416,7 @@ impl Definition {
     ///
     /// Each call reads and checks the whole package again, so a host keeps the [`Catalog`] of each
     /// package and definition version it meets, and does not call this for each type node.
+    /// [`Catalogs`] does so for the evaluation of nodes.
     pub fn catalog(
         &self,
         package: &str,
@@ -357,20 +424,7 @@ impl Definition {
         resolver: &dyn Resolve,
     ) -> Result<Catalog, LoadErrors> {
         let host = &Host::new(resolver);
-        if host.exhausted() {
-            let path = String::new();
-            return Err(LoadError::Pending { path }.into());
-        }
-        let bytes = host
-            .resolve(package, digest)
-            .ok_or_else(|| coded("unresolved", "", package))?;
-        let doc = parse_document(&bytes).map_err(LoadError::from_json)?;
-        // Another document than the one pinned is not read further.
-        if nest::pin_of(&doc).as_deref() != Some(package)
-            || crate::hash::value_digest(&doc).as_deref() != Ok(digest)
-        {
-            return Err(coded("pinMismatch", "", package).into());
-        }
-        Package::load_parsed(doc, &bytes, Some(host))?.check_with(self, Some(host))
+        let (doc, bytes) = find(package, digest, host, &mut None)?;
+        check(self, doc, &bytes, host)
     }
 }

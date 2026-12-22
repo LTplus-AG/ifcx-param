@@ -160,7 +160,10 @@ const cases = [
   ['property column value changed on the B600 type', 'caught', (f) => { typeRow(f, 'B600').attributes['bsi::ifc::prop::Description'] = 'other'; }],
   ['package width cell differs from the type value, mustMatchRow true', 'caught', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
-  ['package width cell differs from the type value, mustMatchRow false', 'ignored', (f) => {
+  ['package width cell differs from the type value, mustMatchRow false, and another row has it', 'ignored', (f) => {
+    editBasin(f, (d) => { d.tables.sizes.mustMatchRow = false; });
+    editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B601 = structuredClone(d.rows.B600); d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
+  ['package width cell differs from the type value, mustMatchRow false, and no row has it', 'caught', (f) => {
     editBasin(f, (d) => { d.tables.sizes.mustMatchRow = false; });
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
   ['bake profile without Clearance while envelopes stay baked', 'caught', (f) => {
@@ -605,6 +608,13 @@ const direct = [
       && ev({ context: { constructor: {} } }, { op: 'isBound', args: [ref('constructor')] }, {}) === false
       && throws(() => ev({ tables: {} }, { op: 'lookup', args: [ref('constructor'), { op: 'list', args: [] }, lit('v'), lit('exact')] }))
       && verify(f).lines.includes(`FAIL row constructor exists ${typeRow(f, 'constructor').path}`); }],
+  ['a type node that leaves a width open is checked against no row; each of its occurrences is', () => {
+    const f = structuredClone(original);
+    editBasin(f, (d) => { d.inputs.width.scope = 'instance'; d.tables.sizes.mustMatchRow = false; d.version = '1.0.1'; });
+    delete typeRow(f, 'B500').attributes[P + 'value::org.example::sanitary.wall-basin::width'];
+    const misses = () => verify(f).lines.filter((l) => /^FAIL the values of .* are a row of table sizes$/.test(l));
+    const placed = misses(); dropRowOccurrences(f, 'B500');
+    return placed.length > 0 && !placed.some((l) => l.includes('type node')) && !misses().length; }],
   ['only a spec evaluation error fails a check; a tool limitation propagates; a check failed by an error compares as failed in a flex case', () => {
     const check = (expr) => ({ inputs: { u: { type: 'length', optional: true } }, checks: { c: { severity: 'warning', expr } } });
     const unset = check({ op: '>', args: [ref('u'), { op: 'lit', args: [0, { m: 1 }] }] });
@@ -1006,6 +1016,29 @@ const direct = [
       && w({ language: 'ifcx-param/1.1', datums: { a: { plane: 'x', at: '= 0 m' } } }).length === 0 && w({}).length === 0
       && [...V10_SOURCES, ...LATER_SOURCES]
         .every((f) => lower(JSON.parse(readFileSync(`${EX}/${f}`, 'utf8'))).warnings.length === 0); }],
+  ['a material is a bare reference to a material input: an if over two of them, a string and another input are load errors, with a part or without', () => {
+    const mat = { type: 'material', default: { uri: 'https://example.org/a' } };
+    const d = (material, more = {}) => ({ language: 'ifcx-param/1.0', inputs: { a: mat, b: mat, c: { type: 'boolean', default: true } },
+      derived: { q: { type: 'length', expr: '= 1 m' } }, representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: '= 1', max: 1, body: { op: 'block', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]', ...(material && { material }), ...more } }] }] });
+    return !throws(() => lower(d())) && rejects(d(undefined, { part: 'p' }), /has a part and no material/) && ['= if(c, a, b)', '= c', '= q', '= i', 'a'].every((m) => [{}, { part: 'p' }].every((more) => rejects(d(m, more), /is not a bare reference to a material input/)))
+      && !throws(() => lower(d('= a'))) && !throws(() => lower(d('= a', { part: 'p' }))); }],
+  ['a profile takes no emit, true or false, in an extrude and in a cutOut envelope', () => {
+    const d = (p, e = {}) => ({ language: 'ifcx-param/1.0', inputs: {}, representations: [{ identifier: 'Body', ops: [{ op: 'extrude', depth: '= 1 m', emit: false, profile: { op: 'circle', radius: '= 1 m', ...p } }] }],
+      interface: { envelopes: { hole: { kind: 'cutOut', op: 'extrude', depth: '= 1 m', profile: { op: 'circle', radius: '= 1 m', ...e } } } } });
+    return !throws(() => lower(d({}))) && [[{ emit: true }], [{ emit: false }], [{}, { emit: false }]].every((x) => rejects(d(...x), /circle member emit is in no release/)); }],
+  ['a frame written as one expression is a load error before v1.2: the at of an op, a profile and an envelope, and the frame of a port', () => {
+    const iv = '= [0 m, 1 m]'; const d = (language, at) => [
+      { representations: [{ identifier: 'Body', ops: [{ op: 'block', x: iv, y: iv, z: iv, at }] }] },
+      { representations: [{ identifier: 'Body', ops: [{ op: 'extrude', depth: '= 1 m', profile: { op: 'circle', radius: '= 1 m', at } }] }] },
+      { representations: [{ identifier: 'Body', ops: [{ op: 'group', at, ops: [] }] }] },
+      { interface: { envelopes: { e: { kind: 'installation', op: 'block', x: iv, y: iv, z: iv, at } } } },
+      { interface: { ports: { p: { frame: at, domain: 'PIPE', flow: 'SINK', size: '= 1 m' } } } }].map((m) => ({ language, inputs: { c: { type: 'boolean', default: true } }, ...m }));
+    return ['= c', ['= 0 m', '= 0 m', '= 0 m'], '= if(c, [0 m, 0 m, 0 m], [1 m, 0 m, 0 m])'].every((at) => ['1.0', '1.1'].every((r) => d(`ifcx-param/${r}`, at).every((x) => rejects(x, /form frameExpression needs ifcx-param\/1\.2/))) && d('ifcx-param/1.2', at).every((x) => !throws(() => lower(x))))
+      && d('ifcx-param/1.0', {}).every((x) => !throws(() => lower(x))); }],
+  ['a baked child name holds no / and is the name of one child: a view with a /, and one that is another entry\'s view, a dot and an id, are load errors', () => {
+    const d = (...views) => ({ inputs: {}, representations: views.map((v) => ({ identifier: 'Body', ...(v && { targetView: v }), ops: [] })) });
+    return [['PLAN/VIEW'], ['a', 'a.b'], ['a.b', 'a'], ['a.b', 'a.b.c']].every((v) => rejects(d(...v), /gives a baked child name/))
+      && [['a', 'a.b.c', '', 'a.1', 'a.b-c', 'a.', 'b.a'], ['a.b', 'a.c', 'a.b']].every((v) => !throws(() => lower(d(...v)))); }],
   ['a frame or mirror plane of the wrong shape is a load error in every release, `rotate` before v1.3, and an enum member needs an id', () => {
     const b = { op: 'block', id: 'b', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };
     const o = '= [0 m, 0 m, 0 m]'; const rot = { origin: o, rotate: { axis: '= [0, 0, 1]', angle: '= 10 deg' } };

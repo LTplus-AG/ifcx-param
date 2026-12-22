@@ -11,8 +11,8 @@
 //! compose, waits on the subset.
 
 use super::*;
-use crate::carrier::{Composition, CompositionError, Node, NodeError, NodeFailure};
-use crate::definition::{Failure, Host, Resolve, Trace};
+use crate::carrier::{Composition, CompositionError, Node, NodeError, NodeFailure, CATALOG};
+use crate::definition::{Failure, Host, LoadError, OtherRow, Resolve, Trace};
 use crate::document::{checks_json, Diagnostic, Document};
 use crate::schema::pattern::decimal;
 
@@ -36,6 +36,13 @@ const EXPECT: Shape = Shape::Object(
         ("values", Shape::Map(&Shape::Any)),
         ("uses", Shape::Map(&Shape::Map(&Shape::Any))),
         ("checks", Shape::Map(&Shape::Str)),
+        (
+            "otherRow",
+            Shape::Object(
+                &[("path", Shape::Str), ("row", Shape::Str)],
+                &["path", "row"],
+            ),
+        ),
         ("diagnostic", DIAGNOSTIC),
         ("diagnostics", Shape::List(&DIAGNOSTIC)),
     ],
@@ -68,7 +75,10 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
     let expect = get(case, "expect").unwrap_or(&Value::Null);
     let status = string(get(expect, "status")).unwrap_or_default();
     let (members, required): (&[&str], _) = match status {
-        "current" => (&["status", "values", "uses", "checks"], "values"),
+        "current" => (
+            &["status", "values", "uses", "checks", "otherRow"],
+            "values",
+        ),
         "failed" => (&["status", "diagnostic", "values", "checks"], "diagnostic"),
         "notEvaluable" => (&["status", "diagnostics"], "diagnostics"),
         _ => return Outcome::Fail(format!("an expect status {status:?}")),
@@ -185,9 +195,16 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
         (Err(NodeFailure::Evaluation(Failure::Pending { .. })), _) => {
             return Ok(Outcome::NotYet(NotYet::Limit))
         }
-        (Ok(_), "current") => current(expect, &values, &mut trace)?,
+        (Ok(evaluation), "current") => {
+            current(expect, &values, &mut trace)?;
+            other_row(expect, evaluation.other_row())?;
+        }
         (Err(NodeFailure::NotEvaluable(errors)), "notEvaluable") => {
             let got: Vec<Value> = errors.iter().map(node_error).collect();
+            same_diagnostics(&got, get(expect, "diagnostics"))?;
+        }
+        (Err(NodeFailure::Catalog(e)), "notEvaluable") => {
+            let got: Vec<Value> = e.errors.iter().map(|x| catalog_error(&e.node, x)).collect();
             same_diagnostics(&got, get(expect, "diagnostics"))?;
         }
         // A load error step 6 finds, `meshUnresolved`, leaves the instance not evaluable.
@@ -254,6 +271,40 @@ fn node_error(e: &NodeError) -> Value {
     Value::Object(m)
 }
 
+/// Compares the warning of an occurrence whose values are another row's, which `expect` always
+/// tells.
+fn other_row(expect: &Value, got: Option<&OtherRow>) -> Result<(), String> {
+    let got = got.map(|o| {
+        Value::Object(BTreeMap::from([
+            (
+                "path".into(),
+                Value::String(format!("#/tables/{}", o.table)),
+            ),
+            ("row".into(), Value::String(o.row.clone())),
+        ]))
+    });
+    match got.as_ref() == get(expect, "otherRow") {
+        true => Ok(()),
+        false => Err(format!("otherRow: {got:?}")),
+    }
+}
+
+/// A load error of the catalog package that `node` pins, as `spec/evaluation.md` writes it (Data
+/// packages).
+fn catalog_error(node: &str, e: &LoadError) -> Value {
+    let code = e.registry_code();
+    let mut m = BTreeMap::from([
+        ("kind".to_string(), Value::String("load".into())),
+        ("code".to_string(), Value::String(code.into())),
+        ("node".to_string(), Value::String(node.into())),
+        ("attribute".to_string(), Value::String(CATALOG.into())),
+    ]);
+    if !["unresolved", "pinMismatch"].contains(&code) {
+        m.insert("path".into(), Value::String(format!("#{}", e.path())));
+    }
+    Value::Object(m)
+}
+
 /// Compares a current case's values and uses.
 fn current(expect: &Value, values: &Value, trace: &mut Trace) -> Result<(), String> {
     same("values", values, get(expect, "values"))?;
@@ -315,7 +366,10 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
             }),
             _,
         ) => return Ok(Outcome::NotYet(NotYet::Definition)),
-        (Ok(_), "current") => current(expect, &values, &mut trace)?,
+        (Ok(evaluation), "current") => {
+            current(expect, &values, &mut trace)?;
+            other_row(expect, evaluation.other_row())?;
+        }
         // A value refused, or a load error step 6 finds, `meshUnresolved`, leaves the instance
         // not evaluable.
         (Err(f @ (Failure::Validation(_) | Failure::Load { .. })), "notEvaluable") => {

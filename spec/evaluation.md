@@ -92,7 +92,8 @@ in parallel. Three rules fix what it observes:
    * `use`: `at`, then for a shared `use` in an operand `sharedOperand` (provisional, Annex C
      item 128), then for a slot `use` its slot, read at the `slot` member (an unset slot is
      `unsetInput`), then each binding of `values` in input id order, then the value tests of the
-     nested inputs in input id order, then the nested definition's steps 5 and 6 in this order, at
+     nested inputs in input id order, then the [tables](value-resolution.md#tables-that-check-themselves)
+     of the nested definition in name order, then its steps 5 and 6 in this order, at
      its use site. For a non-shared `use`, step 6 runs over only the nested entries with the key of
      the entry that holds the `use` ([Procedural records](hashes-records.md#procedural-records),
      ruled 2026-12-11); a shared `use`'s child is its own instance, so step 6 runs over every entry
@@ -299,7 +300,9 @@ Every error has kind `load` and, but for `catalogFamily` and the limits, the cod
 is `#` and a pointer into the package, such as `#/rows/B600/width`; the
 [load report](#load-report) applies to each step. Where a type node pins the package, the diagnostic also
 carries that `node` and the `attribute` `ifcxparam::catalog`. A package that does not resolve
-(`unresolved`), or is not the one the pin and digest name (`pinMismatch`), has no `path`. A pinned
+(`unresolved`), or is not the one the pin and digest name (`pinMismatch`), has no `path`. The
+occurrences of that type node are not evaluable, and these errors alone are reported, as for a slot's
+candidate (provisional, Annex C item 152). A pinned
 lookup package is part of the load of the definition that pins it, whose table is the path of a
 package that does not resolve or parse, breaks its schema, holds a string or member name not in NFC,
 is no lookup package for that definition or has a later `language` than it; a cell keeps its place below the table, as
@@ -374,16 +377,19 @@ named here:
 
 A runner resolves every pin by its `<id>@<version>` among `definitions` and `packages` and checks no
 digest of a definition; each is `sha256-` and 64 zeros. The digest of a data package is its own, since a
-load compares it. Step 2 is otherwise outside these vectors.
+load and a type node's pin compare it: a package that `packages` does not hold is `unresolved`. Step 2 is
+otherwise outside these vectors.
 
 `expect` is one of:
 
-* `{"status": "current", "values", "uses"?, "checks"?}`: the instance evaluates without failure.
+* `{"status": "current", "values", "uses"?, "checks"?, "otherRow"?}`: the instance evaluates without
+  failure.
 * `{"status": "failed", "diagnostic", "values"?, "checks"?}`: the instance fails with exactly that
   diagnostic.
 * `{"status": "notEvaluable", "diagnostics"}`: value resolution finds exactly these validation
   errors, compared as a set; or step 6 finds `meshUnresolved`, one diagnostic of kind `load` at
-  the `mesh` op's `digest`.
+  the `mesh` op's `digest`; or the package the type node pins does not load, with its
+  [load errors](#data-packages).
 
 `values` holds every declared input of the root, and `uses` every expanded use site, keyed by its use site as a field path writes it, each mapped to
 the values of the definition there: both in the form of the `sourceHash` `values` member
@@ -392,7 +398,9 @@ a material as its node path (a material that a flex case does not set, or that a
 binds nor sets, as its default URI, and so any such URI a binding passes on:
 [V5](value-resolution.md#decisions), under which `childValue` compares such a URI with the URI of a
 shared child's stored material node), a slot as `{definition: "<id>", values}` and an unset input as `null`.
-`checks` maps a root check id to `"pass"` or `"fail"` and is compared when present.
+`checks` maps a root check id to `"pass"` or `"fail"` and is compared when present. `otherRow` is the
+warning of [Tables that check themselves](value-resolution.md#tables-that-check-themselves), rule 6:
+`{path, row}`, the table and the first matching row. It is always compared, absent meaning no warning.
 
 **Numbers.** A binary64 value in `attributes`, `values`, `uses` and a stored slot value's `values`
 is written `{"real": "<decimal>"}`, an exact decimal that rounds once to that double, so no JSON
@@ -423,6 +431,7 @@ ways, so a schema validator's choice of failures does not enter a case:
 - a port `domain`, `flow` or `system` or a `keyKind` is outside its [closed set](../docs/spec-sketch.md#closed-sets-of-a-port),
   which the case expects at that member;
 - a port of another domain than `CABLE` has a cable field, which the case expects at that field;
+- a profile has an `emit`, which the case expects at that member;
 - a value in a flex case's `expect.derived` or `expect.properties` is a bare number that is no safe
   integer, an AST node, `null` or a list, which the case expects at that value;
 - such a value is a `{q, u}` with one member missing, unknown or malformed, which the case expects at
@@ -436,6 +445,6 @@ representation, and every `ifc` error of [Settable IFC attributes](settable-attr
 `load` at an attribute that is not settable, whose literal is not a member of its enumeration or
 whose value is not of its kind, and `ifcBound` at a literal outside its IFC bound and nowhere
 else, every error of a closed set and every literal `portSize`, every cable field on a port that is not `CABLE` or of another
-type than the field's, every error at the `of` of a `difference` or `union`, and every error of a data package or
+type than the field's, every `material` that is not a bare reference to a material input, every `emit` of a profile, every frame written as an expression before 1.2, every binding of a nested enum input that is refused, every slot `default` whose candidate does not fit, every `targetView` whose baked child name holds a `/` or could be taken twice, every error at the `of` of a `difference` or `union`, and every error of a data package or
 below `/tables`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
 outcome.

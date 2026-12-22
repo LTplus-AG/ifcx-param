@@ -167,6 +167,51 @@ fn a_slot_default_is_checked_against_its_candidate() {
     );
 }
 
+/// Every member of an enum of the parent that a use of the slot passes, in any branch, is a member of
+/// the candidate's: at load for a slot default, and at the key for a value given (Annex C item 150).
+#[test]
+fn a_candidate_takes_each_enum_member_a_use_passes() {
+    let slot =
+        r#"{"slot": {"class": "IfcDoor", "requires": {"inputs": {"side": {"enum": "Side"}}}}}"#;
+    let root = |members: &str, default: &str, binding: &str| {
+        let ops = format!(
+            r#"[{{"op": "use", "id": "u", "slot": "s", "when": "= w > 5 m", "values": {{"side": "{binding}"}}}}]"#
+        );
+        holder("root", slot, default, &ops).replacen(
+            r#""inputs""#,
+            &format!(r#""enums": {{"Way": {members}}}, "inputs""#),
+            1,
+        )
+    };
+    let (narrow, wide) = (r#"["right"]"#, r#"["right", "up"]"#);
+    let default = slot_value("door", "");
+    let bundle = [door()];
+    assert_eq!(
+        errors(&root(narrow, &default, "= Way.right"), &bundle),
+        [""; 0]
+    );
+    assert_eq!(
+        errors(&root(wide, &default, "= Way.right"), &bundle),
+        ["slotRequires #/inputs/s/default"]
+    );
+    // Without a default the binding loads, and one of another type does not.
+    assert_eq!(errors(&root(wide, "", "= Way.right"), &bundle), [""; 0]);
+    assert_eq!(
+        errors(&root(narrow, "", "= 1"), &bundle),
+        ["load #/representations/0/ops/0/values/side"]
+    );
+    let given = format!(r#"{{"s": {}}}"#, slot_value("door", ""));
+    evaluate(&root(narrow, "", "= Way.right"), &bundle, &given).expect("evaluates");
+    assert_eq!(
+        evaluate(&root(wide, "", "= Way.right"), &bundle, &given).err(),
+        Some(Failure::Validation(vec![invalid(
+            "slotRequires",
+            "s",
+            None
+        )]))
+    );
+}
+
 /// A slot default whose candidate does not resolve, or resolves to another definition, is not
 /// checked at load: evaluation resolves it again.
 #[test]
@@ -715,6 +760,32 @@ fn a_cycle_through_a_passed_candidate_names_its_key() {
     }
 }
 
+/// A slot value that a `use` by `ref` passes on takes the enum members that the nested definition's own
+/// use binds: `slotRequires` on the key that holds it (Annex C item 150).
+#[test]
+fn a_passed_candidate_takes_each_enum_member_the_nested_use_passes() {
+    let slot =
+        r#"{"slot": {"class": "IfcDoor", "requires": {"inputs": {"side": {"enum": "Side"}}}}}"#;
+    let relay = |members: &str| {
+        let ops = r#"[{"op": "use", "id": "u", "slot": "s", "values": {"side": "= Way.right"}}]"#;
+        let enums = format!(r#""enums": {{"Way": {members}}}, "inputs""#);
+        holder("relay", slot, "", ops).replacen(r#""inputs""#, &enums, 1)
+    };
+    let ops = format!(
+        r#"[{{"op": "use", "id": "r", "values": {{"s": "= s"}},
+            "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}}}}]"#
+    );
+    let root = holder("root", slot, "", &ops);
+    let given = format!(r#"{{"s": {}}}"#, slot_value("door", ""));
+    let with = |members: &str| {
+        let bundle = [door(), ("relay", relay(members))];
+        evaluate(&root, &bundle, &given).err()
+    };
+    assert_eq!(with(r#"["right"]"#), None);
+    let lacks = Failure::Validation(vec![invalid("slotRequires", "s", None)]);
+    assert_eq!(with(r#"["right", "up"]"#), Some(lacks));
+}
+
 /// A slot value nested in a member of another is a value of its own: its `slotClass` at the
 /// member's pointer stands beside the member's own `slotBound`.
 #[test]
@@ -989,13 +1060,14 @@ fn a_malformed_default_pin_fails_at_its_member() {
 /// is not evaluable.
 #[test]
 fn an_unsupported_candidate_is_unsupported() {
-    let hidden = r#"{"op":"extrude","id":"u","depth":"=1 m","profile":{"op":"circle","radius":"=1 m","emit":false}}"#;
-    let waits = ("c", holder("c", WALL, "", &format!("[{hidden}]")));
-    let root = holder("root", WALL, "", "[]");
+    let later = |text: String| text.replace("ifcx-param/1.0", "ifcx-param/1.2");
+    let clipped = r#"{"op":"extrude","id":"u","depth":"=1 m","profile":{"op":"circle","radius":"=1 m"},"clips":"=true"}"#;
+    let waits = ("c", later(holder("c", WALL, "", &format!("[{clipped}]"))));
+    let root = later(holder("root", WALL, "", "[]"));
     let given = format!(r#"{{"s": {}}}"#, slot_value("c", ""));
     match evaluate(&root, std::slice::from_ref(&waits), &given).err() {
         Some(Failure::Unsupported { path, .. }) => {
-            assert_eq!(path, "s#/representations/0/ops/0/profile/emit")
+            assert_eq!(path, "s#/representations/0/ops/0/clips")
         }
         other => panic!("{other:?}"),
     }
@@ -1008,7 +1080,8 @@ fn an_unsupported_candidate_is_unsupported() {
         .collect();
     assert_eq!(found, [(None, Some("unsupported"))]);
     let broken = r#"{"op": "use", "id": "v", "slot": "zz"}"#;
-    let broken = ("c", holder("c", WALL, "", &format!("[{hidden}, {broken}]")));
+    let ops = format!("[{clipped}, {broken}]");
+    let broken = ("c", later(holder("c", WALL, "", &ops)));
     assert_eq!(
         evaluate(&root, &[broken], &given).err(),
         Some(slot_failure("load", "s", Some("s"), None))

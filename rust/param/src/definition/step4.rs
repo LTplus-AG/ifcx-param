@@ -190,6 +190,8 @@ pub(super) fn walk<'d>(
         nested: BTreeMap::new(),
         members: BTreeMap::new(),
         checked: BTreeSet::new(),
+        lacks: BTreeMap::new(),
+        compared: slot::Compared::new(),
     };
     let given = given
         .into_iter()
@@ -252,6 +254,11 @@ struct Walker<'d, 'r> {
     /// The carrier checks done: the number of the definition, the slot input, and the numbers of
     /// the slot value in effect and of its origin.
     checked: BTreeSet<(usize, String, usize, Option<usize>)>,
+    /// What [`slot::lacks_member`] says, by the number of the definition, the slot input and the
+    /// candidate.
+    lacks: BTreeMap<(usize, String, Pin), Option<String>>,
+    /// The enums it compared, across the slot inputs.
+    compared: slot::Compared,
 }
 
 impl<'d> Walker<'d, '_> {
@@ -341,17 +348,26 @@ impl<'d> Walker<'d, '_> {
     ) -> Vec<slot::Finding> {
         let value = &*passed.value;
         let bound = def.slot_bound.get(id);
-        let Some(same) = passed.same else {
-            return slot::check(spec, value, facts, bound);
-        };
         let (number, _) = self.definition(def);
-        let at = (number, id.to_string(), same, place.map(|p| p.number));
-        if !self.checked.insert(at) {
-            return Vec::new();
+        if let Some(same) = passed.same {
+            let at = (number, id.to_string(), same, place.map(|p| p.number));
+            if !self.checked.insert(at) {
+                return Vec::new();
+            }
         }
+        let (parent, named) = ((number, &def.enums), (&value.pin, facts));
+        let compared = &mut self.compared;
+        let lacks = self
+            .lacks
+            .entry((number, id.to_string(), value.pin.clone()))
+            .or_insert_with(|| slot::lacks_member(spec, bound, parent, named, compared))
+            .as_deref();
+        let Some(same) = passed.same else {
+            return slot::check(spec, value, facts, bound, lacks);
+        };
         let members = self.members.entry(same);
         let members = members.or_insert_with(|| Rc::new(slot::members(value, facts)));
-        slot::checked(spec, value, facts, bound, members)
+        slot::checked(spec, value, facts, bound, lacks, members)
     }
 
     /// The node of `def` with `given` set from above, added when it is new, unless that passes
