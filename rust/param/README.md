@@ -49,7 +49,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   takes a `Catalogs`, which keeps each package read for a definition version, as a `FileRun` does;
   `Definition::evaluate_node_with` reads the package on each call. Input values that are no row of a
   table with `input` columns are `rowNoMatch`, and `Evaluation::other_row` warns of an occurrence that is
-  another row than its type node names. Only reads
+  another row than its type node names. `Document::type_nodes` gives the rows of the inline tables or of a
+  catalog package, each as the type node a writer writes from it (`TypeNode`): one row in time that does
+  not depend on the size of its table, or all of them in order. The accessories of a stored type node are not
+  checked against its row yet. Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
   placement frames and separate evaluation, including its outputs and nested children, and
@@ -170,7 +173,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 |---|---|---|---|
 | `Lowering` | `lowering.json` | `spec/grammar-and-lowering.md`, Test vectors | every case: the AST, then a print and relower round trip; or a load error |
 | `Expressions` | `numerics.json`, `builtins.json` | `spec/types-numerics.md` and `spec/builtins.md`, Vectors | every case: the result type and value, a load error, or an evaluation error with a registry code |
-| `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | every flex case whose definition is in the slice subset, and every node case whose composition and value resolution the crate also supports: status, values, `uses`, checks, the diagnostic, and a node case's diagnostics as a set |
+| `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | every flex case whose definition is in the slice subset, every node case whose composition and value resolution the crate also supports, and every row case: status, values, `uses`, checks, the attributes of a type node, the diagnostic, and a node or row case's diagnostics as a set |
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | every case: use site, child name, path preimage, path and GlobalId from the parent path and steps; the key an error names; the GlobalId of a path |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | every case: axes, placed points and stored placements bit for bit, a frame's error code and path |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | every case: rounding, segment counts, each op baked as a definition and its points and triangles compared bit for bit, an error's code and path |

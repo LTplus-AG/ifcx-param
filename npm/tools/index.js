@@ -9,9 +9,9 @@
 import { examples, registry } from '../pkg/tool-data.js';
 import { bounded, size } from './bounded.js';
 import { bounds } from './bounds.js';
-import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObject, own, parse, problem, refuse, reported, stringify, token, tokens, withDocument, withParsed } from './document.js';
+import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObject, own, parse, problem, refuse, reported, short, stringify, token, tokens, withDocument, withParsed } from './document.js';
 import { fragmentsFor, hintFor } from './hints.js';
-import { frameWarnings } from './lint.js';
+import { frameWarnings, nameWarnings } from './lint.js';
 import { MAX_OPS, patch } from './patch.js';
 import { bareExpected, bareNumbers, notNfc, rejectedValues } from './values.js';
 
@@ -60,20 +60,68 @@ function checkLoaded(env, loaded, json) {
   const { diagnostics, total, left } = rejectedValues(loaded, json, Date.now() + env.casesMs, MAX_CASE);
   const message = `the values of this case and those after it are not checked: the cases before took ${env.casesMs / 1000} s`;
   const atDefaults = (part) => loaded.flex({}, { part, maxBytes: MAX_RESULT });
+  const canonical = JSON.parse(loaded.canonical);
+  const names = nameWarnings(canonical, each(own(canonical, 'tables')).flatMap(([name, t]) => (own(t, 'columns') ? [[`#/tables/${token(name)}`, t.columns]] : [])));
   const warnings = [
     ...(left === undefined ? [] : [{ path: `#/flex/${left}`, message }]),
+    ...names.warnings,
     ...frameWarnings(json, atDefaults, (digest) => env.bundle().entries.get(digest).json),
   ];
   return {
     ok: !total, diagnostics,
     ...(warnings.length && { warnings }),
-    ...(total > diagnostics.length && { truncated: { '/diagnostics': total } }),
+    ...cutLists({ '/diagnostics': [diagnostics, total], '/warnings': [warnings, warnings.length + names.total - names.warnings.length] }),
   };
+}
+
+/** `truncated` with the total of each list of `lists`, `[list, total]` by its place, that holds fewer. */
+function cutLists(lists) {
+  const cut = Object.entries(lists).filter(([, [list, total]]) => total > list.length);
+  return cut.length ? { truncated: Object.fromEntries(cut.map(([at, [, total]]) => [at, total])) } : {};
+}
+
+/** The check of the data package `json` by itself and for the definition of the bundle its `for`
+ * names. */
+function checkPackage(env, { text, json }) {
+  const wanted = own(json, 'for');
+  const found = [...env.bundle().entries].filter(([, e]) => e.kind === 'definition' && e.json.id === wanted);
+  const at = (code, message, hint) => ({ diagnostic: { ...(code !== 'unsupported' && { kind: 'load' }), code, path: '#/for' }, message, hint });
+  if (!found.length) {
+    const { skipped } = env.bundle();
+    const message = typeof wanted === 'string' ? `the bundle holds no definition ${short(wanted)}` : 'the package names no definition';
+    const hint = 'Put the definition that `for` names, by its id without a version, in the bundle of the tools.';
+    return { ok: false, diagnostics: [at('unresolved', message, hint)], ...(skipped.length && { skipped }) };
+  }
+  if (found.length > 1) {
+    const message = `the bundle holds ${found.length} definitions ${short(wanted)}: a package is checked against one, so give a bundle that holds only that one`;
+    return { ...problem('/doc', message), candidates: found.map(([digest, { pin: definition }]) => ({ definition, digest })) };
+  }
+  const [[, entry]] = found;
+  const { text: definition, pin: name } = entry;
+  const loaded = env.bundle().load(definition);
+  if (!loaded.ok) {
+    // Their paths are those of another document, so each stands at the member that names it.
+    const [[error], [member]] = [loaded.diagnostics, loaded.unsupported ?? []];
+    const of = { ok: false, definition: name };
+    if (error) return { ...of, diagnostics: [at('unresolved', `the definition ${name} is in the bundle and does not load: ${error.message}`, 'Check the definition on its own with param_check, which gives each of its errors at its place, and correct it first.')] };
+    if (member) return { ...of, diagnostics: [], unsupported: [at('unsupported', `the definition ${name} holds a member this evaluator does not cover yet, at ${short(member.diagnostic.path)}: ${member.message}`, 'The package is not at fault, and nothing is checked yet. This evaluator cannot check it against that definition.')] };
+    return { ...of, ...reported(loaded) };
+  }
+  const result = freeing(loaded.document, (document) => document.checkPackage(text, { maxBytes: MAX_RESULT }));
+  if (!result.ok) return { ok: false, definition: name, ...reported(result) };
+  // The rows of a lookup package are written on no node.
+  const { warnings, total } = result.catalog ? nameWarnings(entry.json, [['#', json.columns]], true) : { warnings: [], total: 0 };
+  return { ok: true, definition: name, diagnostics: [], ...(warnings.length && { warnings }), ...cutLists({ '/warnings': [warnings, total] }) };
 }
 
 function check(env, { doc }) {
   const parsed = parse(env.evaluator, doc);
   if (parsed.failure) return parsed.failure;
+  if (own(parsed.json, 'kind') === 'package') {
+    const { json } = parsed;
+    const result = checkPackage(env, parsed);
+    return result.unsupported ? result : { ...result, summary: Object.fromEntries(['columns', 'rows', 'accessories'].map((k) => [k, count(own(json, k))])) };
+  }
   const result = withParsed(env, parsed, (loaded, json) => checkLoaded(env, loaded, json));
   // `unsupported` stands in place of the result.
   return result.unsupported ? result : { ...result, summary: summary(parsed.json) };
@@ -115,81 +163,29 @@ function edit(env, { doc, ops, check: checked = true }) {
   };
 }
 
-/** Whether `a` and `b` are the same value of `type` in the definition `doc`: a quantity in SI, the
- * same double. Evaluation reports an `a` of another type, so that counts as the same here. */
-function same(evaluator, doc, type, a, b) {
-  const probe = {
-    form: 'source', kind: 'definition', id: 'example.org/probe', version: '1.0.0', language: doc.language, representations: [],
-    ...(doc.enums && { enums: doc.enums }),
-    inputs: { v: { type, optional: true } }, derived: { d: { type, expr: '= v' } },
-  };
-  const loaded = evaluator.load(probe);
-  if (!loaded.ok) throw new Error(`the probe does not load: ${JSON.stringify(loaded.diagnostics)}`);
-  return freeing(loaded.document, (document) => {
-    const [x, y] = [a, b].map((v) => JSON.stringify(document.flex({ v }).derived.d));
-    return x === undefined || x === y;
-  });
+/** The catalog package of the bundle that holds the row `row` of the definition `doc`, as
+ * `{catalog: {package, digest}}`, without one when none of its tables is a catalog's, or the refusal.
+ * A package is of a catalog table when it is written for the definition and its id is the family's the
+ * table names, or below it on whole path segments (spec sketch, Data packages). */
+function holder(bundle, doc, row) {
+  const [name, table] = each(own(doc, 'tables')).find(([, t]) => own(t, 'catalog') !== undefined) ?? [];
+  // The load reports one that is no string.
+  if (typeof table?.catalog !== 'string') return {};
+  const inFamily = (id) => id === table.catalog || id.startsWith(`${table.catalog}/`);
+  const family = [...bundle().entries].filter(([, { kind, json }]) => kind === 'package' && json.for === own(doc, 'id') && inFamily(json.id));
+  if (!family.length) {
+    const message = `the bundle holds no catalog package ${table.catalog} for ${own(doc, 'id')}`;
+    return refuse({ kind: 'load', code: 'unresolved', path: `#/tables/${token(name)}` }, message);
+  }
+  const found = family.filter(([, { json }]) => own(json.rows, row) !== undefined).map(([digest, { pin }]) => ({ package: pin, digest }));
+  if (found.length === 1) return { catalog: found[0] };
+  const invalid = (code, message) => refuse({ kind: 'validation', code, attribute: 'ifcxparam::row' }, message);
+  if (!found.length) return invalid('rowUnknown', `no package of ${table.catalog} in the bundle holds the row ${row}`);
+  const message = `${found.length} packages hold the row ${row}: a type node pins one, so give a bundle that holds only that one`;
+  return { ...invalid('rowAmbiguous', message), candidates: found };
 }
 
-/** Whether `value` fails `mustMatchRow` against the cell of input `id`. Material and slot cells
- * are not compared, nor an input in instance scope, which an occurrence may override. */
-function mismatch(evaluator, doc, id, value, cell) {
-  const input = own(own(doc, 'inputs'), id);
-  // Evaluation reports a catalog column that names no input.
-  if (!input || input.scope === 'instance' || input.type === 'material' || own(input.type, 'slot') !== undefined) return false;
-  return cell === null || !same(evaluator, doc, input.type, value, cell);
-}
-
-/** The tables that may hold a row of the table `name`: itself when it is inline, and else the
- * catalog packages in the bundle written for this definition, whose id is the family's the table
- * names, or below it on whole path segments (spec sketch, Data packages). */
-function holders(bundle, doc, name, table) {
-  const catalog = own(table, 'catalog');
-  if (catalog === undefined) return [{ at: `#/tables/${token(name)}`, table }];
-  const inFamily = (id) => id === catalog || id.startsWith(`${catalog}/`);
-  return [...bundle().entries]
-    .filter(([, { kind, json }]) => kind === 'package' && json.for === doc.id && inFamily(json.id))
-    .map(([digest, { pin, json }]) => ({ at: `#/tables/${token(name)}`, package: pin, digest, table: json }));
-}
-
-/** The values the `input` columns of row `row` set, `{values}`, or the refusal
- * (spec/value-resolution.md, Rows). */
-function rowValues({ evaluator, bundle }, doc, row, values) {
-  const found = [];
-  const missing = [];
-  for (const [name, table] of each(own(doc, 'tables'))) {
-    const candidates = holders(bundle, doc, name, table);
-    if (!candidates.length) missing.push(name);
-    for (const { table: holder, ...place } of candidates) {
-      const cells = own(own(holder, 'rows'), row);
-      const columns = each(own(holder, 'columns')).filter(([, c]) => own(c, 'role') === 'input');
-      if (cells !== undefined && columns.length) found.push({ place, cells, columns, must: table.mustMatchRow === true });
-    }
-  }
-  const invalid = (code, attribute, message) => refuse({ kind: 'validation', code, attribute }, message);
-  if (found.length > 1) {
-    const message = `${found.length} tables or packages hold the row ${row}: a type node pins one, so give a bundle that holds only that one`;
-    return { ...invalid('rowAmbiguous', 'ifcxparam::row', message), candidates: found.map((f) => f.place) };
-  }
-  if (!found.length && missing.length) {
-    const message = `the bundle holds no catalog package ${doc.tables[missing[0]].catalog} for ${doc.id}`;
-    return refuse({ kind: 'load', code: 'unresolved', path: `#/tables/${token(missing[0])}` }, message);
-  }
-  if (!found.length) return invalid('rowUnknown', 'ifcxparam::row', `no table holds the row ${row}`);
-  const [{ cells, columns, must }] = found;
-  const set = [];
-  for (const [id] of columns) {
-    const cell = own(cells, id) ?? null;
-    if (must && Object.hasOwn(values, id) && mismatch(evaluator, doc, id, values[id], cell)) {
-      return invalid('rowMismatch', id, `the table says mustMatchRow, and the row writes ${id} as ${JSON.stringify(cell)}`);
-    }
-    // An empty cell writes no value, and its input has no default, so the input is unset.
-    if (cell !== null) set.push([id, cell]);
-  }
-  return { values: Object.fromEntries(set) };
-}
-
-/** Evaluates `doc` with a row's values, then `values`, over the defaults, and passes the `part`
+/** Evaluates `doc` with the values of the row's type node and `values` over the defaults, and passes the `part`
  * of the instance to `use`. `representations` gives the profile for the loaded document. */
 function evaluate(env, { doc, values = {}, context = {}, row }, part, representations, use) {
   const other = Object.keys(context).find((k) => k !== 'handedness');
@@ -200,20 +196,27 @@ function evaluate(env, { doc, values = {}, context = {}, row }, part, representa
   if (given.failure) return given.failure;
   const warnings = [...bareNumbers(parsed.json, given.json), ...notNfc(given.json)];
   const warned = (result) => (warnings.length ? { ...result, warnings } : result);
-  let all = given.json;
-  if (row !== undefined) {
-    // Read from the loaded document, and before the load below, which needs the pins of its cells.
-    const fromRow = withParsed(env, parsed, (loaded) => rowValues(env, JSON.parse(loaded.canonical), row, all));
-    if (!fromRow.values) return warned(fromRow);
-    all = { ...fromRow.values, ...all };
-  }
+  const place = row === undefined ? {} : holder(env.bundle, parsed.json, row);
   return warned(withParsed(env, parsed, (loaded) => {
+    if (place.ok === false) return place;
+    let all = given.json;
+    if (row !== undefined) {
+      const node = loaded.typeNode(row, all, { catalog: place.catalog, part: 'values', maxBytes: MAX_RESULT });
+      if (!node.ok) return { ok: false, ...reported(node) };
+      all = node.values;
+      // The values that no occurrence is known to have are the defaults here.
+      for (const [table, open] of Object.entries(node.unchecked)) {
+        const inputs = open.join(', ');
+        warnings.push({ path: `#/tables/${token(table)}`, message: `this table did not check the values: the row leaves ${inputs} open, which each occurrence sets for itself. Give ${inputs} in \`values\` to check one` });
+      }
+    }
     const profile = { representations: representations(loaded), handedness: context.handedness };
     const flex = loaded.flex(all, { ...profile, part, maxBytes: MAX_RESULT });
     // An expression reached a member past the evaluator's scope.
     if (flex.unsupported.length) return { ok: false, ...reported(flex) };
     return use(flex, () => JSON.parse(loaded.canonical));
-  }, JSON.stringify(all)));
+  // With the package that holds the row, and the documents its cells pin.
+  }, JSON.stringify([given.json, place.catalog])));
 }
 
 function flex(env, args) {
@@ -409,7 +412,7 @@ const INSTANCE = {
   doc: DOC,
   values: { type: 'object', description: 'Input ids to values over the defaults, each a typed literal as a flex case writes it: {"q": "900", "u": "mm"}, 3, true, "text", {"enum": "E", "member": "m"}, or a material\'s URI. A bare number for a quantity is read in SI (700 is 700 m), with a warning. Inside a slot value a quantity is always that number.' },
   context: { type: 'object', properties: { handedness: { enum: ['normal', 'mirrored'] } }, description: 'The evaluation context.' },
-  row: { type: 'string', description: 'A row id of a table with input columns, inline or in the catalog package: its values apply under `values`.' },
+  row: { type: 'string', description: 'A row id of an inline table, or of the catalog package of a definition with a catalog table: its values apply under `values`, and both together must be a row of each table.' },
 };
 
 const TOOLS = [
@@ -417,7 +420,7 @@ const TOOLS = [
     query: { type: 'string', description: 'Words that each listed example must contain.' },
     id: { type: 'string', description: 'The id of one example, to get its document.' },
   }],
-  ['param_check', 'validate', check, 'Check a definition and return every diagnostic: its registry code, field path, offsets in UTF-16 code units for an error inside expression text (start and end in the string at pointer), and a repair hint. This includes the values of flex cases that an input refuses, unless the case expects that evaluation error. `warnings`, which does not change `ok`, names cases not checked in time and an origin that does not fit the `frameConvention`.', { doc: DOC }, ['doc']],
+  ['param_check', 'validate', check, 'Check a definition, or a data package whose definition is in the bundle, and return every diagnostic: its registry code, field path, offsets in UTF-16 code units for an error inside expression text (start and end in the string at pointer), and a repair hint. This includes the values of flex cases that an input refuses, unless the case expects that evaluation error. `warnings`, which does not change `ok`, names cases not checked in time, an origin that does not fit the `frameConvention` and properties that an IFC export gives one name.', { doc: { ...DOC, description: `${DOC.description} Or a data package.` } }, ['doc']],
   ['param_edit', 'read', edit, 'Apply a JSON Patch (RFC 6902) to a definition and return the edited document, checked. The operations apply in order, all or none. A patch pointer is a field path without its leading "#". Nothing is saved.', {
     doc: DOC,
     ops: { type: 'array', items: { type: 'object' }, maxItems: MAX_OPS, description: 'The operations: add, remove, replace, move, copy, test.' },

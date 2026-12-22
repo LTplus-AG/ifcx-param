@@ -12,9 +12,13 @@ import { VALUE_TYPES, quantity, si, unitOf, valueTest } from './units.mjs';
 
 // `limitTable` (limits.md): rows, and rows times columns.
 const MAX_ROWS = 10_000; const MAX_CELLS = 1_000_000;
-// The roles one column of a table may have, counted over the product's columns: an accessory's
-// columns (Annex C item 69) will count for each accessory on their own.
+// The roles one column of a table may have, counted over the product's columns and over those of each
+// accessory on their own (Annex C item 172).
 const SINGLE = ['article', 'gln', 'gtin', 'status', 'successor', 'text', 'validFrom', 'validTo'];
+// The keys a `property` column may write (Annex C item 170): a copy of the pattern in the wire schemas,
+// which spec/tools/check.mjs keeps equal, so that the examples run on their own.
+export const PROPERTY_TARGET = '^(?!(?:ifcxparam|usd)::|bsi::(?!ifc::prop::[\\s\\S])|bsi::ifc::prop::TypeName$)(?:[^=]|$)';
+const TARGET = new RegExp(PROPERTY_TARGET, 'u');
 const LANGUAGE = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 const HTTPS = /^https:\/\/[^\s/?#@\\"<>^`{|}]+(?:[/?#][^\s\\]*)?$/i;
 
@@ -83,24 +87,29 @@ const pastLimit = (columns, rows) => {
 };
 
 // The rules of one table, at `at`, but for its `input` columns; `enums` as for literalFault.
-function table({ keys, columns, rows }, enums, at, errors) {
+function table({ keys, columns, rows, accessories = {} }, enums, at, errors) {
   const width = Object.keys(columns).length; const height = Object.keys(rows).length;
   if (pastLimit(columns, rows)) errors.add(pointer(...at), `${height} rows and ${height * width} cells`, 'limitTable');
   (keys ?? []).forEach((k, i) => { if (own(columns, k)?.role !== 'lookup') errors.add(pointer(...at, 'keys', i), 'a key column that is not a lookup column'); });
   const seen = new Set(); const targets = new Set(); const typed = new Set();
   for (const id of sorted(columns)) {
-    const { role, type } = columns[id];
-    if (SINGLE.includes(role) && seen.has(role)) errors.add(pointer(...at, 'columns', id, 'role'), `a second ${role} column`);
-    seen.add(role);
+    const { role, type, accessory } = columns[id];
+    // A role has no space.
+    const field = accessory === undefined ? role : `${role} ${accessory}`;
+    if (SINGLE.includes(role) && seen.has(field)) errors.add(pointer(...at, 'columns', id, 'role'), `a second ${role} column`);
+    seen.add(field);
+    if (accessory !== undefined && !Object.hasOwn(accessories, accessory)) errors.add(pointer(...at, 'columns', id, 'accessory'), `no accessory ${accessory}`);
     if (role === 'property') {
       const { property } = columns[id];
       if (targets.has(property)) errors.add(pointer(...at, 'columns', id, 'property'), 'a second column of one property');
+      if (!TARGET.test(property)) errors.add(pointer(...at, 'columns', id, 'property'), 'a key a writer writes itself');
       targets.add(property);
     }
     if (role !== 'lookup' && role !== 'property') continue;
     if (isObject(type) ? enums === null || enums.has(type.enum) : Object.hasOwn(VALUE_TYPES, type)) typed.add(id);
     else errors.add(pointer(...at, 'columns', id, 'type'), 'not a value type');
   }
+  for (const id of sorted(accessories)) if (!seen.has(`article ${id}`)) errors.add(pointer(...at, 'accessories', id), 'no article column names this accessory');
   for (const row of Object.keys(rows)) if (!ID.test(row)) errors.add(pointer(...at, 'rows', row), 'a row id outside the id grammar');
   for (const [row, cells] of Object.entries(rows)) for (const [id, cell] of Object.entries(cells)) {
     const column = own(columns, id); const path = pointer(...at, 'rows', row, id);
@@ -165,6 +174,13 @@ function inputColumns(doc, enums, { columns, rows }, at, errors) {
   }
 }
 
+// The `property` columns that write a property the definition `doc` itself declares.
+function declaredTargets(doc, { columns }, at, errors) {
+  for (const [id, c] of Object.entries(columns)) {
+    if (c.role === 'property' && Object.hasOwn(doc.properties ?? {}, c.property)) errors.add(pointer(...at, 'columns', id, 'property'), 'a property the definition itself writes');
+  }
+}
+
 export function inlineTableErrors(doc) {
   const errors = report(); const enums = enumsOf(doc); let catalog = false;
   for (const name of sorted(doc.tables)) {
@@ -173,6 +189,7 @@ export function inlineTableErrors(doc) {
     if (!isTable(t)) continue;
     wholeTable(t, enums, ['tables', name], errors);
     inputColumns(doc, enums, t, ['tables', name], errors);
+    declaredTargets(doc, t, ['tables', name], errors);
   }
   return errors.list();
 }
@@ -224,6 +241,7 @@ export function catalogErrors(pkg, doc) {
   if (family === undefined || !inFamily(pkg.id, family)) errors.add('#/id', `not in the package family ${family}`, 'catalogFamily');
   const enums = enumsOf(doc);
   inputColumns(doc, enums, pkg, [], errors);
+  declaredTargets(doc, pkg, [], errors);
   if (release(pkg) > release(doc)) errors.add('#/language', `${pkg.language} is later than the definition's language`);
   for (const [id, { type }] of Object.entries(pkg.columns)) {
     if (!isObject(type)) continue;
@@ -233,11 +251,33 @@ export function catalogErrors(pkg, doc) {
       if (cell !== null && literalFault(type, cell, enums, false)) errors.add(pointer('rows', row, id), `not a member of ${type.enum}`);
     }
   }
+  // The column of each accessory's article number.
+  const numbers = new Map(Object.entries(pkg.columns).filter(([, c]) => c.role === 'article' && c.accessory !== undefined).map(([id, c]) => [c.accessory, id]));
   for (const [id, { input }] of Object.entries(pkg.accessories ?? {})) {
     const named = own(doc.inputs, input);
-    if (named?.type !== 'boolean' || (named.scope ?? 'type') !== 'type') errors.add(pointer('accessories', id, 'input'), 'names no boolean, type-scoped input');
+    if (named?.type !== 'boolean' || (named.scope ?? 'type') !== 'type') { errors.add(pointer('accessories', id, 'input'), 'names no boolean, type-scoped input'); continue; }
+    if (!Object.hasOwn(pkg.columns, input)) continue;
+    // A row that selects the accessory itself offers it; a default can still be switched off beside the row.
+    for (const [row, cells] of Object.entries(pkg.rows)) {
+      if (own(cells, input) === true && (own(cells, numbers.get(id)) ?? null) === null) errors.add(pointer('rows', row, numbers.get(id)), `row ${row} sets ${input} and gives accessory ${id} no number`);
+    }
   }
   return errors.list();
+}
+
+// The accessories of package `pkg` that a type node with `values`, stored values by input id, selects
+// (spec-sketch.md, Accessories): `accessories`, each with its fields in the row's `cells`, and `missing`, the
+// inputs that select one the row gives no article number. `field` maps a role to the member it gives.
+export function selectedAccessories(doc, { accessories = {}, columns }, cells, values, field) {
+  const selected = {}; const missing = [];
+  for (const id of sorted(accessories)) {
+    const { input } = accessories[id];
+    if ((own(values, input) ?? own(doc.inputs, input)?.default) !== true) continue;
+    const fields = Object.entries(columns).filter(([column, { accessory }]) => accessory === id && (own(cells, column) ?? null) !== null)
+      .map(([column, { role }]) => [field[role], cells[column]]);
+    if (fields.some(([name]) => name === 'articleNumber')) selected[id] = Object.fromEntries(fields); else missing.push(input);
+  }
+  return { accessories: selected, missing: [...new Set(missing)].sort() };
 }
 
 // The inputs a table's rows are compared by (value-resolution.md, Tables that check themselves):

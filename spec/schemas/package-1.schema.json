@@ -20,16 +20,16 @@
     "keys": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/keys" },
     "migrations": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/migrations" },
     "accessories": {
+      "description": "An accessory's article number, GTIN and text are in the columns that name it as their `accessory` (Annex C item 172).",
       "type": "object",
+      "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
       "additionalProperties": {
         "type": "object",
-        "required": ["input", "article"],
+        "required": ["input"],
         "additionalProperties": false,
         "properties": {
           "input": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
-          "article": { "type": "string" },
-          "gtin": { "type": "string" },
-          "text": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/localisedText" }
+          "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" }
         }
       }
     },

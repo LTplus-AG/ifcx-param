@@ -79,8 +79,8 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   through value resolution. `property`, `article`, `gtin`, `gln`, `status` (`active`,
   `discontinued`), `successor`, `validFrom`, `validTo` and `text` columns never affect
   evaluation; v1.0 evaluation reads no `property` column. Packages carry no prices. An optional
-  accessory carries its own article number and GTIN: a catalog package's `accessories` names, for
-  each, the boolean type-scoped input that selects it, and a writer copies the selected ones into
+  accessory carries its own article number and GTIN, in columns that name it: a catalog package's
+  `accessories` gives, for each, the boolean type-scoped input that selects it, and a writer copies the selected ones into
   `ifcxparam::catalog` ([Accessories](../spec-sketch.md#tables-and-data-packages)). Input, column and property types come from one
   value-type table (length to enum) that gives each a dimension and IFCX quantity kind, with
   units from the [unit table](../../spec/types-numerics.md#named-units). A `successor` in another package is

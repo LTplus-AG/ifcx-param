@@ -17,6 +17,10 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   `size` or `height` of zero or below, no longer loads or evaluates, and a stored record with such a port
   is invalid. Correct the definition or the input value, repin the definition if it changed, and evaluate
   again.
+- An accessory of a catalog package has its article number, GTIN and text in columns, one value for each
+  row. Move `article`, `gtin` and `text` of each entry of `accessories` to a column of that role with
+  `"accessory": "<id>"`, fill it in every row that offers the accessory, publish the package as a new
+  version, and repin the type nodes that name it.
 - A derived record with `ports` needs a `portsDigest`, which 0.4.0 did not write. Evaluate such objects
   again and write their records anew.
 - A row of a table, inline or in a data package, whose cell is `null` or left out for an input with a default
@@ -108,6 +112,32 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   occurrence of one without a type node, is `catalogMissing`, a new code (provisional, Annex C item 154).
 - `definition`: `Evaluation::other_row`, an `OtherRow`, is the warning on an occurrence whose values
   match another row than its type node names (provisional, Annex C item 155). It has no code.
+- `document`: `Document::type_nodes` gives the rows of the inline tables or of a catalog package, each as
+  the type node a writer writes from it (`docs/spec-sketch.md`, Expanding a type node, steps 1 to 5).
+  `TypeNodes::row` gives one row and `TypeNodes::all` all of them in id order. A `TypeNode` holds the
+  attributes and the values by input id. Values given beside a row are checked with it: `rowMismatch`
+  under `mustMatchRow`, and `rowNoMatch` where no row of a table has them. The `values` of a slot cell are
+  checked against its candidate, which the resolver finds (provisional, Annex C item 169). A definition
+  without a `manufacturer` or `uri` gives `catalogField`, a new code (provisional, Annex C item 171);
+  `TypeNodes::values` gives the values of its rows.
+- **Breaking:** `definition`: a `property` column whose target is an `ifcxparam::` or `usd::` key,
+  a `bsi::` key other than `bsi::ifc::prop::<name>`, or `bsi::ifc::prop::TypeName`, or a property the
+  definition declares, is a load error at its `property`, in a package too (provisional, Annex C item 170).
+  A publisher gives the column another key.
+- **Breaking:** `definition`: an entry of a package's `accessories` is `{input, label?}`, and a column of the
+  role `article`, `gtin` or `text` names the accessory it belongs to as `accessory`, so the article
+  number may differ per row (provisional, Annex C item 172). An `article`, `gtin` or `text` in the entry is
+  the load error `load` at that member, and so are an accessory without an `article` column, an accessory
+  id outside the id grammar and a column that names no accessory. So is, at the article cell, a row whose
+  own cell selects an accessory without an article number (item 173). The second columns of one role
+  count for the product and for each accessory on their own.
+- `document`: `Document::check_package` checks a data package for a loaded definition before anything pins
+  it, in any JSON layout. `TypeNodes::unchecked` names the tables that leave the check of a row's values
+  to an occurrence, since an instance-scoped input they compare has no value.
+- `document`: `Document::type_nodes` writes the accessories that the values select into
+  `ifcxparam::catalog`. One that the row gives no article number is the validation error
+  `accessoryNotOffered`, a new code (provisional, Annex C item 173). The accessories of a stored type
+  node are not checked against its row yet.
 - `definition`: an inline table may mix every column role, and an `input` column of a material or slot
   loads. Both were `LoadError::Unsupported`.
 - **Breaking:** `definition`: a second catalog table, a second column with one metadata role in a
@@ -130,6 +160,7 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `hash::evaluation_projection`: a slot value in a table cell reduces its pin to the id.
 - `definition`: value resolution looks for a type node's row in every inline table, as
   `spec/value-resolution.md` says, those with only `lookup` columns included.
+- `conformance`: a `Resolution` case may expand a row into a type node.
 - `conformance`: a `Load` or `Limits` case may hold a data package, and a `Resolution` or
   `FileLimits` file `packages`.
 - `conformance`: `limits.json` runs 115/115 and `file-limits.json` 106/106, with new cases for
@@ -248,6 +279,14 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - npm: `ifcx-param-mcp` runs the tools in a worker thread and stops a call after 30 s with a tool
   error. `--time-limit <seconds>` changes the limit. A wasm trap no longer ends the server: the next
   call gets a new thread. Its flex cases stop after two thirds of the limit instead of 120 s.
+- npm: `document.typeNode` gives the type node of a row, as `Document::type_nodes` does.
+- **Breaking:** npm: `param_flex` and `param_preview` read a `row` as the crate does (`document.typeNode`).
+  - `values` that make the row's values those of no row are `rowNoMatch`, without `mustMatchRow` too.
+  - A definition with a catalog table takes its rows from packages only, not from its inline tables. A
+    package that does not load for the definition gives its load errors: an `input` column that names no input
+    was `undeclaredKey` when the row set it and is `load`.
+  - An inline table without `input` columns holds rows too, so a row id it shares with another table is
+    `rowAmbiguous`. `candidates` lists packages only.
 - npm: `param_flex` and `param_preview` warn of a string inside a slot value that is not in NFC, and
   the hints for `lookupMiss` and `rowNoMatch` name that cause. A writer stores strings, keys and pins in
   NFC, and the crate compares and hashes them as stored (`spec/value-resolution.md`, Stored values;

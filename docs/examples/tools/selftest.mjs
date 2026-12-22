@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, portsPreimage, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, portsPreimage, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
 import { ifcErrors } from './types.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
@@ -81,14 +81,19 @@ const editDoc = (f, id, fn) => { const n = docNode(f, id); const d = getDoc(n); 
 // Edit the wall-basin definition, repin it and restamp both hashes.
 const narrowExpr = { op: '<', args: [{ op: 'ref', args: ['width'] }, { op: 'lit', args: [0.6, { length: 1 }] }] };
 const editBasin = (f, fn) => { editDoc(f, 'example.org/sanitary/wall-basin', fn); restamp(f, { source: true }); };
-// Give the basin a boolean `wasteSet` input with the given scope, and the catalog an accessory it selects.
-const wasteSet = (scope) => (f) => {
-  editBasin(f, (d) => { d.inputs.wasteSet = { type: 'boolean', default: false, scope }; d.version = '1.0.1'; });
-  accessory('wasteSet')(f);
+// Give the basin a boolean `wasteSet` input with the given scope, and the catalog an accessory it selects;
+// `given` with the input's default true, the accessory in the catalog fields of B600, whose row offers `article`.
+const wasteSet = (scope, { default: on = false, article, given } = {}) => (f) => {
+  editBasin(f, (d) => { d.inputs.wasteSet = { type: 'boolean', default: on, scope }; d.version = '1.0.1'; });
+  accessory('wasteSet', article)(f);
+  if (!on) return;
+  typeRow(f, 'B500').attributes[P + 'catalog'].accessories = { waste: { articleNumber: 'WS-500' } };
+  if (given) typeRow(f, 'B600').attributes[P + 'catalog'].accessories = { waste: { articleNumber: given } };
 };
 // Release the basin catalog with one accessory selected by `input`.
-const accessory = (input) => (f) => editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => {
-  d.accessories = { waste: { input, article: 'WS-1' } }; d.version = '2026.1.1';
+const accessory = (input, article = 'WS-600') => (f) => editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => {
+  d.accessories = { waste: { input } }; d.columns.wasteNo = { role: 'article', accessory: 'waste' }; d.version = '2026.1.1';
+  for (const [row, no] of [['B500', 'WS-500'], ['B600', article]]) d.rows[row].wasteNo = no;
 });
 // Write the recomputed inputsHash (and, when asked, sourceHash) into every record.
 function restamp(f, { source = false } = {}) {
@@ -129,6 +134,10 @@ const cases = [
   ['catalog accessory selected by an input the definition lacks', 'caught', accessory('wasteSet')],
   ['catalog accessory selected by a boolean, type-scoped input', 'ignored', wasteSet('type')],
   ['catalog accessory selected by a boolean, instance-scoped input', 'caught', wasteSet('instance')],
+  ['an accessory selected by default, with the article number of its row', 'ignored', wasteSet('type', { default: true, given: 'WS-600' })],
+  ['an accessory selected and not in the catalog fields', 'caught', wasteSet('type', { default: true }), /catalog accessories/],
+  ['an accessory with the article number of another row', 'caught', wasteSet('type', { default: true, given: 'WS-500' }), /catalog accessories/],
+  ['an accessory selected that the row does not offer', 'caught', wasteSet('type', { default: true, article: null }), /the row offers each accessory selected/],
   ['article change repinned but the copied field left stale', 'caught', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.articleNumber = 'WB-600-451'; d.version = '2026.1.1'; }); }],
   ['label edited in the embedded definition, no repin', 'caught', (f) => {
@@ -887,17 +896,18 @@ const direct = [
     { inputs: {}, id: 'Example.org/x' }, { inputs: {}, classification: [{ system: 'ETIM', code: 'EC1', uri: 'file:///etc/passwd' }] },
     { inputs: {}, classification: [{ system: 'ETIM' }] }, { inputs: {}, uri: 'https://user@example.org/x' },
   ].every((d) => throws(() => lower(d))) && lower({ inputs: {}, id: 'example.org/a/b', version: '1.0.0-rc.1' }).doc.version === '1.0.0-rc.1'],
-  ['package accessories load rules: a map of {input id, article, gtin?, text?}; an id is a string', () => {
+  ['package accessories load rules: a map of {input id, label?}, each with one article column; an id is a string', () => {
     const pkg = JSON.parse(readFileSync(`${EX}/pipe-elbow-dims.json`, 'utf8'));
-    const load = (accessories) => lower({ ...pkg, accessories });
-    const bad = ['junk', { a: 5 }, { a: { article: 'A' } }, { a: { input: null, article: 'A' } }, { a: { input: ['finish'], article: 'A' } },
-      { a: { input: 'Finish-1', article: 'A' } }, { a: { input: 'finish', article: 1 } }, { a: { input: 'finish', article: 'A', gtin: 1 } },
-      { a: { input: 'finish', article: 'A', text: 5 } }, { a: { input: 'finish', article: 'A', text: {} } },
-      { a: { input: 'finish', article: 'A', text: null } }, { a: { input: 'finish', article: 'A', text: { en: 5 } } }, { a: { input: 'finish', article: 'A', text: { 'en_US!': 'x' } } }, { a: { input: 'finish', article: 'A', extra: 1 } }];
+    const no = { role: 'article', accessory: 'a' };
+    const load = (accessories, columns = { no }) => lower({ ...pkg, accessories, columns: { ...pkg.columns, ...columns } });
+    const bad = ['junk', { a: 5 }, { a: {} }, { a: { input: null } }, { a: { input: ['finish'] } }, { a: { input: 'Finish-1' } },
+      ...[5, {}, null, { en: 5 }, { 'en_US!': 'x' }].map((label) => ({ a: { input: 'finish', label } })),
+      { a: { input: 'finish', article: 'A' } }, { a: { input: 'finish', extra: 1 } }, { a: { input: 'finish' }, 'b-1': { input: 'finish' } }];
+    const columns = [{}, { no, second: no }, { no: { role: 'gtin', accessory: 'a' } }, { no, other: { role: 'text', accessory: 'b' } }];
     const opId = (id) => ({ inputs: {}, representations: [{ identifier: 'Body', ops: [{ id, op: 'block', x: [0, 1], y: [0, 1], z: [0, 1] }] }] });
-    return bad.every((x) => throws(() => load(x))) && [null, ['box']].every((id) => throws(() => lower(opId(id))))
+    return bad.every((x) => throws(() => load(x))) && columns.every((x) => throws(() => load({ a: { input: 'finish' } }, x))) && [null, ['box']].every((id) => throws(() => lower(opId(id))))
       && lower(opId('box')).doc.representations[0].ops[0].id === 'box'
-      && load({ a: { input: 'finish', article: 'A', gtin: '1', text: { en: 'Bracket' } } }).doc.accessories.a.article === 'A'; }],
+      && load({ a: { input: 'finish', label: { en: 'Bracket' } } }, { no, code: { ...no, role: 'gtin' }, own: { role: 'article' } }).doc.accessories.a.input === 'finish'; }],
   ['a JSON text with a duplicate member name is found; the example files have none', () =>
     duplicateKey('{"a": {"b": 1, "c": [{"d": 1}, {"d": 2}], "b": 2}}') === 'b' && duplicateKey('{"a": [{"x": 1}, {"x": 1}]}') === null
     && ['catalog-products.ifcx', 'casement-in-wall.ifcx'].every((f) => duplicateKey(readFileSync(`${EX}/${f}`, 'utf8')) === null)],
@@ -1385,6 +1395,19 @@ const direct = [
       && few(of({ type: 'length', allowed: counted(ids.map((_, i) => mm(i))) }, (i) => mm(i + 1)), 1)
       && few(of({ type: 'length', steps: counted(steps) }, (i) => mm(2 * i + 1)), 0)
       && few(of({ type: { enum: 'E' } }, (i) => ({ enum: 'E', member: ids[i] }), { E: counted(ids.slice(1)) }), 1); }],
+  ['each row of the example files expands into the type node stored for it, but for what the writer adds', () => {
+    let nodes = 0;
+    return [original, casement].every((f) => f.data.filter((n) => n.attributes?.[P + 'row'] !== undefined).every(({ attributes: a }) => {
+      const pinned = (id) => { const { attributes } = docNode(f, id.split('@')[0]); return { doc: getDoc({ attributes }), digest: sha(attributes[P + 'definition']) }; };
+      const definition = pinned(a[P + 'ref'].definition); const pin = a[P + 'catalog'].package;
+      const keys = Object.entries(a).map(([k, v]) => [k.split('::').at(-1), v]);
+      // The writer gives the node of each material and the slot values the row leaves to it.
+      const given = Object.fromEntries(keys.filter(([id]) => own(definition.doc.inputs, id)?.type === 'material' || own(definition.doc.inputs, id)?.type?.slot));
+      const { attributes = {} } = expandRow(definition, a[P + 'row'], given, pin && pinned(pin), (d) => pinned(d).doc);
+      const added = ['bsi::ifc::class', P + 'ifc', ...Object.keys(definition.doc.properties)];
+      nodes++;
+      return jcs(attributes) === jcs(Object.fromEntries(Object.entries(a).filter(([k]) => !added.includes(k))));
+    })) && nodes === 3; }],
   ['a cell that is no literal and holds a string not in NFC is one error, at the string', () => {
     const at = (s) => packageErrors({ columns: { s: { role: 'status' } }, rows: { r: { s } } }).map((e) => e.path).join();
     return at({ en: 'e\u0301' }) === '#/rows/r/s/en' && at({ en: '\u00e9' }) === '#/rows/r/s' && at('e\u0301') === '#/rows/r/s'; }],

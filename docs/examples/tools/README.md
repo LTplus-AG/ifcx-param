@@ -19,7 +19,7 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 | `booleans.mjs` | The load rules on the `of` of a `difference` or `union`, and the ids of the ops consumed. `lower.mjs` has no nested definitions, so it does not look into a `use`. |
 | `frames.mjs` | The `frameAxis` tests of a frame: a direction has a length, and two are at right angles within the bound. `spec/tools/geometry.mjs` takes them from here. |
 | `ports.mjs` | The closed sets of a port's `domain`, `flow`, `system` and `voltageType`, of `keyKind` and of an input's `part`, a copy that `spec/tools/check.mjs` keeps equal to the wire schema's, and `portPhases`, `portSize` and `portVoltageType`; the rule that a required `size` has no `when`; the preimage of a record's `portsDigest` and the check of its ports that needs no definition. |
-| `packages.mjs` | The load rules of tables and data packages that the wire schemas do not state: those of a definition's tables, of a package by itself and of a package against its definition ([Data packages](../../../spec/evaluation.md#data-packages)). |
+| `packages.mjs` | The load rules of tables and data packages that the wire schemas do not state: those of a definition's tables, of a package by itself and of a package against its definition ([Data packages](../../../spec/evaluation.md#data-packages)). Its pattern for the key of a `property` column is a copy that `spec/tools/check.mjs` keeps equal to the wire schema's. |
 | `records.mjs` | Evaluation projections, hash preimages, baked nodes, the ifcx-param key table. |
 | `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports, `ifc` attributes. Its evaluation errors carry their code from the [registry](../../../spec/error-codes.md); its flex runner still reports an error reaching a port, a property or an `ifc.occurrence` attribute as `evaluation`. `/` evaluates its left operand before its divisor, as AST order requires ([Evaluation order](../../../spec/evaluation.md#evaluation-order)), so of a failing dividend and a zero divisor the dividend's error is the one raised. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
 | `mesh.mjs` | Illustrative mesh helpers and envelope boxes. The elbow and the basin bowl follow the [mesh rules](../../../spec/ops.md#meshes); the basin's tail predates them ([status](../../../spec/ops.md#status-of-the-meshes)). |
@@ -120,7 +120,7 @@ table or a package, two rows with one key tuple (rows with a `null` key cell tak
 and `nearest` or `range` without one numeric key column, or a key column that is not a `lookup`
 column. There it also rejects, as `packages.mjs` finds them, more rows or cells than `limitTable`, a
 row id outside the id grammar, a cell of no column, a second column of one metadata role or of one
-property, and an `article`, `gtin`, `gln`, `text`, `status`, `validFrom`, `validTo` or `successor`
+property, a `property` column whose key the writer sets itself or the definition declares, and an `article`, `gtin`, `gln`, `text`, `status`, `validFrom`, `validTo` or `successor`
 cell of another form; a `successor` without a `#` names a row of the same table. It
 also rejects a `form` other than `source` and `canonical`, a `kind` other than `definition` and `package`, a package in source form or without `for`, a `null` `licence` or
 `outputGrant`, a `repeat` index that is not a name (`true` and `false` included), a `lit` holding
@@ -145,8 +145,9 @@ the same comparison.
 
 The tools do not implement the `mesh` op or `allowed` and `steps`; lowering
 rejects each of them. It takes a `cutOut` envelope, which `build.mjs` and `verify.mjs` do not bake:
-they fail on a definition that has one. Lowering checks the shape of a package's `accessories`,
-and no tool writes them into `ifcxparam::catalog`.
+they fail on a definition that has one. Lowering checks a package's `accessories`
+and the columns that name them. `expandRow` writes the selected ones into `ifcxparam::catalog` and
+`verify.mjs` compares them; `build.mjs` does not write them, since no example has one.
 
 Lowering does not check: whether an accessory's `input` names a boolean, type-scoped input of the
 package's `for` definition (`verify.mjs` checks it, and the package's `input` cells, per package and definition pair a type node

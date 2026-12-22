@@ -734,6 +734,20 @@ function runFlex(c) {
   return evaluateInstance(doc, vals, sorted(c.flex.values), holders);
 }
 
+// A row case: the type node a writer writes from the row (spec-sketch.md, Expanding a type node). The digest
+// of its definition is written as the zeros every pin of one has here.
+function runRow(c) {
+  const doc = defOf(c.definition); const { id, package: pin, values = {} } = c.row;
+  const refused = Object.entries(values).flatMap(([k, lit]) => (own(doc.inputs, k) ? refusals(doc, k, lit) : [{ code: 'undeclaredKey' }]).map((e) => ({ kind: 'validation', attribute: k, ...e })));
+  const pkg = pin && { doc: own(packages, pin), digest: c.row.digest };
+  const failing = pin ? catalogLoad(doc, { package: pin, digest: c.row.digest }) : [];
+  if (failing.length) return { status: 'notEvaluable', diagnostics: failing.map((e) => ({ kind: 'load', code: e.code, attribute: `${PARAM}catalog`, ...(e.path && { path: e.path }) })) };
+  if (refused.length) return { status: 'notEvaluable', diagnostics: refused };
+  const given = Object.fromEntries(Object.entries(values).map(([k, lit]) => [k, literal(doc.inputs[k], lit)]));
+  const { diagnostics, attributes, values: all } = lib.expandRow({ doc, digest: `sha256-${'0'.repeat(64)}` }, id, given, pkg, (d) => own(defs, d));
+  return diagnostics ? { status: 'notEvaluable', diagnostics } : { status: 'written', attributes, values: all };
+}
+
 // A slot `default` passes the carrier checks, which are load checks of its definition: its candidate fits
 // the slot, and its `values` are literals of the candidate's inputs, held to the units of those inputs'
 // own literals (types-numerics.md, Units of an input's literals).
@@ -744,9 +758,9 @@ for (const [pin, doc] of Object.entries(defs)) for (const [id, inp] of Object.en
 
 const ids = new Set();
 // The members a case and its `expect` may have (evaluation.md, Vectors).
-const CASE = { nodes: ['id', 'section', 'note', 'nodes', 'instance', 'expect'], flex: ['id', 'section', 'note', 'definition', 'flex', 'expect'] };
-const EXPECT = { current: ['status', 'values', 'uses', 'checks', 'otherRow'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'] };
-const REQUIRED = { current: (e) => e.values !== undefined, failed: (e) => isPlainObject(e.diagnostic), notEvaluable: (e) => Array.isArray(e.diagnostics) };
+const CASE = { nodes: ['id', 'section', 'note', 'nodes', 'instance', 'expect'], flex: ['id', 'section', 'note', 'definition', 'flex', 'expect'], row: ['id', 'section', 'note', 'definition', 'row', 'expect'] };
+const EXPECT = { current: ['status', 'values', 'uses', 'checks', 'otherRow'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'], written: ['status', 'attributes', 'values'] };
+const REQUIRED = { current: (e) => e.values !== undefined, failed: (e) => isPlainObject(e.diagnostic), notEvaluable: (e) => Array.isArray(e.diagnostics), written: (e) => isPlainObject(e.attributes) };
 const DIAG = ['kind', 'code', 'path', 'at', 'check', 'node', 'attribute', 'pointer'];
 const only = (o, allowed) => isPlainObject(o) && Object.keys(o).every((k) => allowed.includes(k));
 const sameSet = (a, b) => isDeepStrictEqual(a.map(jcs).sort(), b.map(jcs).sort());
@@ -755,19 +769,25 @@ for (const c of bundle.cases) {
   ok(!ids.has(c.id), `${name}: duplicate id`); ids.add(c.id);
   const [file, anchor] = String(c.section).split('#');
   ok(anchors(file).has(anchor), `${name}: section ${c.section} names no heading`);
-  const shape = c.nodes !== undefined ? 'nodes' : 'flex';
-  if (!ok(only(c, CASE[shape]) && (shape === 'nodes' ? c.instance !== undefined : c.definition !== undefined && only(c.flex, ['values'])), `${name}: members ${Object.keys(c)} do not form one subject`)) continue;
+  const shape = c.nodes !== undefined ? 'nodes' : c.row !== undefined ? 'row' : 'flex';
+  const formed = {
+    nodes: () => c.instance !== undefined,
+    flex: () => c.definition !== undefined && only(c.flex, ['values']),
+    row: () => c.definition !== undefined && only(c.row, ['id', 'package', 'digest', 'values']) && typeof c.row.id === 'string' && (c.row.package === undefined) === (c.row.digest === undefined),
+  };
+  if (!ok(only(c, CASE[shape]) && formed[shape](), `${name}: members ${Object.keys(c)} do not form one subject`)) continue;
   const ds = c.expect?.diagnostic ? [c.expect.diagnostic] : Array.isArray(c.expect?.diagnostics) ? c.expect.diagnostics : [];
-  const wellFormed = typeof c.expect?.status === 'string' && only(c.expect, Object.hasOwn(EXPECT, c.expect.status) ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
+  const wellFormed = (shape === 'row' ? ['written', 'notEvaluable'] : ['current', 'failed', 'notEvaluable']).includes(c.expect?.status) && typeof c.expect?.status === 'string' && only(c.expect, Object.hasOwn(EXPECT, c.expect.status) ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
   if (!ok(wellFormed, `${name}: expect has unknown or missing members`)) continue;
   // `unsupported` is in the registry but is no expected outcome: a case that meets it does not pass.
   for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code) && d.code !== 'unsupported', `${name}: code ${d.code} is ${MARKER_REASONS.has(d.code) ? 'a marker reason, which no diagnostic carries' : 'not an expected code of error-codes.md'}`);
   let got; let want;
-  try { want = unwrap(c.expect); got = shape === 'nodes' ? runNodes(c) : runFlex(c); } catch (e) {
+  try { want = unwrap(c.expect); got = { nodes: runNodes, flex: runFlex, row: runRow }[shape](c); } catch (e) {
     ok(false, `${name}: ${e instanceof Unsupported ? 'unsupported: ' : ''}${e.message}`); continue;
   }
   if (!ok(got.status === want.status, `${name}: expected ${want.status}, got ${got.status} ${jcs(got.diagnostic ?? got.diagnostics ?? null)}`)) continue;
   if (want.status === 'notEvaluable') { ok(sameSet(got.diagnostics, want.diagnostics), `${name}: diagnostics ${jcs(got.diagnostics)}`); continue; }
+  if (want.status === 'written') ok(isDeepStrictEqual(got.attributes, want.attributes), `${name}: attributes ${jcs(got.attributes)}`);
   if (want.status === 'failed') ok(isDeepStrictEqual(got.diagnostic, want.diagnostic), `${name}: diagnostic ${jcs(got.diagnostic)}`);
   if (want.status === 'current' || want.values !== undefined) ok(isDeepStrictEqual(got.values, want.values), `${name}: values ${jcs(got.values)}`);
   if (want.status === 'current') ok(isDeepStrictEqual(got.uses, want.uses ?? {}), `${name}: uses ${jcs(got.uses)}`);

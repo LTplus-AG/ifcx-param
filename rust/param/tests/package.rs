@@ -557,6 +557,27 @@ fn the_errors_of_a_package_stand_at_every_table_that_pins_it() {
 
     // Two versions with other enums, one of which the package does not fit.
     let right = sizes(&format!(r#"{{"a": {{"k": 1, "f": {ash}}}}}"#));
+    // As `check_package` finds them, before a table pins it.
+    for (enums, errors) in [
+        (FINISH, &[] as &[&str]),
+        (only_oak, &["load #/rows/a/f"]),
+        ("{}", &["load #/columns/f/type"]),
+    ] {
+        let doc = Document::load(&rack("1.0.0", enums, &[], &[])).expect("loads");
+        let found: Vec<String> = match doc.check_package(&right, &Asked::default()) {
+            Ok(catalog) => {
+                assert!(catalog.is_none());
+                Vec::new()
+            }
+            Err(errors) => (errors.iter())
+                .map(|d| {
+                    let path = d.path.as_deref().unwrap_or_default();
+                    format!("{} {path}", d.code.unwrap_or_default())
+                })
+                .collect(),
+        };
+        assert_eq!(found, errors, "{enums}");
+    }
     let mut both = host(&right);
     let nested = rack("2.0.0", only_oak, &pins(&right, 2), &[]);
     both.docs.insert("example.org/rack@2.0.0".into(), nested);

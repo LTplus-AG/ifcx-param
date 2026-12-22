@@ -522,6 +522,26 @@ impl<'a> core::fmt::Debug for ifcx_param::definition::Stamp<'a>
 pub fn ifcx_param::definition::Stamp<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for ifcx_param::definition::Stamp<'a>
 impl<'a> core::marker::StructuralPartialEq for ifcx_param::definition::Stamp<'a>
+#[non_exhaustive] pub struct ifcx_param::definition::TypeNode
+pub ifcx_param::definition::TypeNode::attributes: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
+pub ifcx_param::definition::TypeNode::values: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
+impl core::clone::Clone for ifcx_param::definition::TypeNode
+pub fn ifcx_param::definition::TypeNode::clone(&self) -> ifcx_param::definition::TypeNode
+impl core::cmp::PartialEq for ifcx_param::definition::TypeNode
+pub fn ifcx_param::definition::TypeNode::eq(&self, other: &ifcx_param::definition::TypeNode) -> bool
+impl core::fmt::Debug for ifcx_param::definition::TypeNode
+pub fn ifcx_param::definition::TypeNode::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::TypeNode
+pub struct ifcx_param::definition::TypeNodes<'d>
+impl ifcx_param::definition::TypeNodes<'_>
+pub fn ifcx_param::definition::TypeNodes<'_>::all<'s>(&'s self, resolver: &'s dyn ifcx_param::definition::Resolve) -> impl core::iter::traits::iterator::Iterator<Item = (&'s str, core::result::Result<ifcx_param::definition::TypeNode, alloc::vec::Vec<ifcx_param::document::Diagnostic>>)> + 's
+pub fn ifcx_param::definition::TypeNodes<'_>::row(&self, id: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::TypeNode, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
+pub fn ifcx_param::definition::TypeNodes<'_>::unchecked(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<alloc::string::String>>
+pub fn ifcx_param::definition::TypeNodes<'_>::values(&self, id: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
+impl<'d> core::clone::Clone for ifcx_param::definition::TypeNodes<'d>
+pub fn ifcx_param::definition::TypeNodes<'d>::clone(&self) -> ifcx_param::definition::TypeNodes<'d>
+impl<'d> core::fmt::Debug for ifcx_param::definition::TypeNodes<'d>
+pub fn ifcx_param::definition::TypeNodes<'d>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ifcx_param::definition::ValidationError
 pub ifcx_param::definition::ValidationError::code: &'static str
 pub ifcx_param::definition::ValidationError::input: alloc::string::String
@@ -582,6 +602,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::document::Diagnostic
 pub struct ifcx_param::document::Document
 impl ifcx_param::document::Document
 pub fn ifcx_param::document::Document::canonical(&self) -> &str
+pub fn ifcx_param::document::Document::check_package(&self, text: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<core::option::Option<ifcx_param::definition::Catalog>, ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::document::Document::definition(&self) -> &ifcx_param::definition::Definition
 pub fn ifcx_param::document::Document::describe(&self) -> ifcx_param::jcs::Value
 pub fn ifcx_param::document::Document::flex(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String]) -> ifcx_param::document::Flex
@@ -591,6 +612,7 @@ pub fn ifcx_param::document::Document::form(&self) -> ifcx_param::document::Form
 pub fn ifcx_param::document::Document::load(text: &str) -> core::result::Result<Self, ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::document::Document::load_with(text: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::document::Document::to_source(&self, resolver: &dyn ifcx_param::definition::Resolve) -> core::option::Option<ifcx_param::jcs::Value>
+pub fn ifcx_param::document::Document::type_nodes(&self, package: core::option::Option<(&str, &str)>, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, resolver: &dyn ifcx_param::definition::Resolve, catalogs: &ifcx_param::definition::Catalogs) -> core::result::Result<ifcx_param::definition::TypeNodes<'_>, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
 impl ifcx_param::document::Document
 pub fn ifcx_param::document::Document::case_count(&self) -> usize
 pub fn ifcx_param::document::Document::run_case(&self, index: usize, resolver: &dyn ifcx_param::definition::Resolve, max: usize) -> core::option::Option<ifcx_param::jcs::Value>

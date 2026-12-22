@@ -11,8 +11,8 @@
 //! compose, waits on the subset.
 
 use super::*;
-use crate::carrier::{Composition, CompositionError, Node, NodeError, NodeFailure, CATALOG};
-use crate::definition::{Failure, Host, LoadError, OtherRow, Resolve, Trace};
+use crate::carrier::{Composition, CompositionError, Node, NodeError, NodeFailure, CATALOG, REF};
+use crate::definition::{Catalogs, Failure, Host, LoadError, OtherRow, Resolve, Trace};
 use crate::document::{checks_json, Diagnostic, Document};
 use crate::schema::pattern::decimal;
 
@@ -45,6 +45,7 @@ const EXPECT: Shape = Shape::Object(
         ),
         ("diagnostic", DIAGNOSTIC),
         ("diagnostics", Shape::List(&DIAGNOSTIC)),
+        ("attributes", Shape::Map(&Shape::Any)),
     ],
     &["status"],
 );
@@ -58,6 +59,18 @@ const CASE: Shape = Shape::Object(
         (
             "flex",
             Shape::Object(&[("values", Shape::Map(&Shape::Any))], &["values"]),
+        ),
+        (
+            "row",
+            Shape::Object(
+                &[
+                    ("id", Shape::Str),
+                    ("package", Shape::Str),
+                    ("digest", Shape::Str),
+                    ("values", Shape::Map(&Shape::Any)),
+                ],
+                &["id"],
+            ),
         ),
         ("nodes", Shape::Map(&Shape::Any)),
         ("instance", Shape::Str),
@@ -81,6 +94,7 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
         ),
         "failed" => (&["status", "diagnostic", "values", "checks"], "diagnostic"),
         "notEvaluable" => (&["status", "diagnostics"], "diagnostics"),
+        "written" => (&["status", "attributes", "values"], "attributes"),
         _ => return Outcome::Fail(format!("an expect status {status:?}")),
     };
     if get(expect, required).is_none() {
@@ -92,9 +106,13 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
     {
         return Outcome::Fail(format!("expect.{k} is not a member of a {status} case"));
     }
-    match get(case, "nodes") {
-        Some(nodes) => node_case(file, case, nodes),
-        None => flex(file, case),
+    if get(case, "nodes").is_none() && get(case, "flex").is_some() == get(case, "row").is_some() {
+        return Outcome::Fail("a case with a definition needs exactly one of flex and row".into());
+    }
+    match (get(case, "nodes"), get(case, "row")) {
+        (Some(nodes), _) => node_case(file, case, nodes),
+        (None, Some(row)) => type_node(file, case, row),
+        (None, None) => flex(file, case),
     }
     .unwrap_or_else(Outcome::Fail)
 }
@@ -384,6 +402,56 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     }
     if let Some(want) = get(expect, "checks") {
         same("checks", &checks_json(&trace.checks), Some(want))?;
+    }
+    Ok(Outcome::Pass)
+}
+
+/// A row case: the type node [`Document::type_nodes`] gives for its row, compared with `expect`. The
+/// digest of its definition is written as the zeros every pin of one has in the bundle.
+fn type_node(file: &Value, case: &Value, row: &Value) -> Result<Outcome, String> {
+    let bundle = Bundle::of(file)?;
+    let pin = string(get(case, "definition")).unwrap_or_default();
+    let doc = match load(&bundle, pin)? {
+        Ok(doc) => doc,
+        Err(outcome) => return Ok(outcome),
+    };
+    let package = match (string(get(row, "package")), string(get(row, "digest"))) {
+        (Some(package), Some(digest)) => Some((package, digest)),
+        (None, None) => None,
+        _ => return Err("a row with one of package and digest".into()),
+    };
+    let catalogs = Catalogs::default();
+    let id = string(get(row, "id")).unwrap_or_default();
+    let node = doc
+        .type_nodes(package, &owned(get(row, "values")), &bundle, &catalogs)
+        .and_then(|rows| rows.row(id, &bundle));
+    let expect = get(case, "expect").unwrap_or(&Value::Null);
+    let status = string(get(expect, "status")).unwrap_or_default();
+    match (node, status) {
+        (Ok(node), "written") => {
+            let mut attributes = node.attributes;
+            if let Some(Value::Object(pin)) = attributes.get_mut(REF) {
+                let zeros = format!("sha256-{}", "0".repeat(64));
+                pin.insert("digest".into(), Value::String(zeros));
+            }
+            let attributes = Value::Object(attributes);
+            same("attributes", &attributes, get(expect, "attributes"))?;
+            if let Some(want) = get(expect, "values") {
+                same("values", &Value::Object(node.values), Some(want))?;
+            }
+        }
+        (Err(errors), "notEvaluable") => {
+            let got: Vec<Value> = errors
+                .iter()
+                .filter_map(|d| get(&d.to_json(), "diagnostic").cloned())
+                .collect();
+            same_diagnostics(&got, get(expect, "diagnostics"))?;
+        }
+        (Ok(_), _) => return Err(format!("gives a type node, expected {status}")),
+        (Err(errors), _) => {
+            let messages: Vec<_> = errors.iter().map(|d| d.message.as_str()).collect();
+            return Err(format!("{}, expected {status}", messages.join("; ")));
+        }
     }
     Ok(Outcome::Pass)
 }

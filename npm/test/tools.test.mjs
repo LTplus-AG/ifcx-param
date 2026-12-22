@@ -107,6 +107,11 @@ test('param_check passes the examples in scope and says unsupported for the rest
   let unsupported = 0;
   for (const name of names) {
     const c = t.param_check({ doc: read(name) });
+    // Its definition is of a later release, so the bundle leaves it out.
+    if (name === 'interior-door-catalog.json') {
+      assert.deepEqual([codes(c), c.skipped.some((s) => s.name === 'interior-door.json')], [['unresolved'], true]);
+      continue;
+    }
     assert.deepEqual(c.diagnostics, [], name);
     assert.equal(c.ok, c.unsupported === undefined, name);
     if (c.ok) continue;
@@ -222,7 +227,8 @@ test('param_check points into a slot value of a flex case', () => {
 });
 
 test('the examples give no finding and no warning in their flex cases', () => {
-  for (const name of names) {
+  // The definition of this package is not in the bundle (above).
+  for (const name of names.filter((n) => n !== 'interior-door-catalog.json')) {
     const c = t.param_check({ doc: read(name) });
     assert.deepEqual([c.diagnostics, c.warnings], [[], undefined], name);
   }
@@ -408,14 +414,18 @@ test('param_flex refuses what the definition does not take', () => {
 });
 
 test('a row is found in one table, and mustMatchRow holds its values', () => {
-  const sizes = (extra, rows = { A: { w: mm(700) }, N: { w: mm(700), n: null } }) => ({ columns: { n: { role: 'input' }, w: { role: 'input' } }, rows, ...extra });
+  const sizes = (extra, rows = { A: { w: mm(700) }, B: { w: mm(500) }, N: { w: mm(700), n: null } }) => ({ columns: { n: { role: 'input' }, w: { role: 'input' } }, rows, ...extra });
   const doc = (tables) => source({ inputs: { n: { type: 'length', optional: true }, w: { type: 'length', default: mm(500) } }, tables, properties: { 'org.example::prop::W': '= if(isSet(n), n, w)' } });
   const w = (r) => ok(r).properties['org.example::prop::W'];
   assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A' })), 0.7);
   assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'N' })), 0.7, 'an empty cell leaves the input unset');
   assert.deepEqual(codes(t.param_flex({ doc: doc({ one: sizes({}, { A: { w: null } }) }), row: 'A' })), ['load'], 'an empty cell of an input with a default');
-  assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(550) } })), 0.55, 'a value goes over the row');
+  assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(500) } })), 0.5, 'a value goes over the row');
+  const none = t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(550) } });
+  assert.deepEqual(none.diagnostics.map((e) => e.diagnostic), [{ kind: 'validation', code: 'rowNoMatch', attribute: 'w', path: '#/tables/one' }], 'and must be of some row');
   assert.deepEqual(codes(t.param_flex({ doc: doc({ one: sizes(), two: sizes() }), row: 'A' })), ['rowAmbiguous']);
+  const lookup = { columns: { l: { role: 'lookup', type: 'length' } }, rows: { L: { l: mm(1) } } };
+  assert.equal(w(t.param_flex({ doc: doc({ one: sizes(), two: lookup }), row: 'L' })), 0.5, 'a row that sets no input');
   const must = doc({ one: sizes({ mustMatchRow: true }) });
   assert.deepEqual(codes(t.param_flex({ doc: must, row: 'A', values: { w: mm(701) } })), ['rowMismatch']);
   assert.equal(w(t.param_flex({ doc: must, row: 'A', values: { w: { u: 'm', q: '0.7' } } })), 0.7, 'compared in SI');
@@ -449,7 +459,139 @@ test('a catalog row comes from a package of the family written for the definitio
   const two = run([pack('example.org/cat/a', row), pack('example.org/cat/a', row, { version: '1.1.0' })]);
   assert.deepEqual([codes(two), two.candidates.map((c) => c.package)], [['rowAmbiguous'], ['example.org/cat/a@1.0.0', 'example.org/cat/a@1.1.0']]);
   const undeclared = pack('example.org/cat/a', { A: { z: mm(1) } }, { columns: { z: { role: 'input' } } });
-  assert.deepEqual(codes(run([undeclared], { values: { z: mm(1) } })), ['undeclaredKey']);
+  const broken = run([undeclared]).diagnostics.map((e) => e.diagnostic);
+  assert.deepEqual(broken, [{ kind: 'load', code: 'load', path: '#/columns/z', attribute: 'ifcxparam::catalog' }]);
+  // The rows of a catalog table are those of its packages, whatever an inline table holds.
+  const mixed = { ...doc, tables: { ...doc.tables, i: { columns: { l: { role: 'lookup', type: 'length' } }, rows: { L: { l: mm(1) } } } } };
+  assert.deepEqual(codes(toolsOver([split[0]]).param_flex({ doc: mixed, row: 'L' })), ['rowUnknown']);
+});
+
+test('param_check checks a data package against its definition in the bundle', () => {
+  const doc = JSON.stringify(source({
+    enums: { Finish: ['oak'] }, inputs: { w: { type: 'length', default: mm(500) }, lit: { type: 'boolean', default: false } },
+    tables: { c: { catalog: 'example.org/cat/a' } },
+  }));
+  const good = pack('example.org/cat/a', { A: { w: mm(700), no: 'L-1' } }, {
+    columns: { w: { role: 'input' }, no: { role: 'article', accessory: 'lamp' } }, accessories: { lamp: { input: 'lit' } },
+  });
+  const one = toolsOver([doc]);
+  const at = (r) => [r.ok, (r.diagnostics ?? []).map((e) => `${e.diagnostic.code} ${e.diagnostic.path}`).join()];
+  const r = ok(one.param_check({ doc: good }));
+  assert.deepEqual([r.definition, r.summary, r.warnings], ['example.org/test/box@1.0.0', { columns: 2, rows: 1, accessories: 1 }, undefined]);
+  assert.deepEqual(one.param_check({ doc: JSON.parse(good) }), r, 'in any layout');
+  const wrong = pack('example.org/cat/b', { A: { w: 700 } }, { accessories: { lamp: { input: 'lit', article: 'L-1' } } });
+  // By itself first: what the definition says waits for a package that has no error of its own.
+  assert.deepEqual(at(one.param_check({ doc: wrong })), [false, 'load #/accessories/lamp/article']);
+  assert.match(one.param_check({ doc: wrong }).diagnostics[0].hint, /"accessory": "lamp"/);
+  assert.deepEqual(at(one.param_check({ doc: pack('example.org/cat/b', { A: { w: 700 } }) })), [false, 'catalogFamily #/id,load #/rows/A/w']);
+  const none = toolsOver([]).param_check({ doc: good });
+  assert.deepEqual(at(none), [false, 'unresolved #/for']);
+  assert.match(none.diagnostics[0].hint, /bundle/);
+  const long = toolsOver([]).param_check({ doc: pack('example.org/cat/a', {}, { for: `example.org/${'x'.repeat(300)}` }) }).diagnostics[0];
+  assert.ok(long.message.length < 320 && long.message.endsWith('…(312)'), long.message);
+  const two = toolsOver([doc, doc.replace('"version":"1.0.0"', '"version":"1.1.0"')]).param_check({ doc: good });
+  assert.deepEqual([two.ok, two.problems.length, two.candidates.map((c) => c.definition)], [false, 1, ['example.org/test/box@1.0.0', 'example.org/test/box@1.1.0']]);
+  // Its faults are told at the member that names it. Only a canonical one is in the bundle unread.
+  const canonical = evaluator.load(doc);
+  const broken = toolsOver([canonical.document.canonical.replace('"default":false', '"default":1')]).param_check({ doc: good });
+  canonical.document.free();
+  assert.deepEqual([at(broken), broken.definition], [[false, 'unresolved #/for'], 'example.org/test/box@1.0.0']);
+  assert.match(broken.diagnostics[0].message, /is in the bundle and does not load/);
+  assert.match(broken.diagnostics[0].hint, /param_check/);
+  const lookup = (type, cell) => pack('example.org/dims', { A: { k: 1, v: cell } }, { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' }, v: { role: 'lookup', type } } });
+  assert.equal(ok(one.param_check({ doc: lookup('length', mm(1)) })).warnings, undefined);
+  assert.equal(ok(one.param_check({ doc: lookup({ enum: 'Finish' }, { enum: 'Finish', member: 'oak' }) })).warnings, undefined);
+  assert.deepEqual(at(one.param_check({ doc: lookup({ enum: 'Finish' }, { enum: 'Finish', member: 'elm' }) })), [false, 'load #/rows/A/v']);
+  assert.deepEqual(at(one.param_check({ doc: lookup({ enum: 'Wood' }, { enum: 'Wood', member: 'oak' }) })), [false, 'load #/columns/v/type']);
+  assert.deepEqual(at(one.param_check({ doc: lookup('length', 1) })), [false, 'load #/rows/A/v']);
+  assert.equal(ok(one.param_edit({ doc: good, ops: [{ op: 'replace', path: '/rows/A/no', value: 'L-2' }] })).check.ok, true);
+  assert.ok(t.param_check({ doc: read('wall-basin-catalog.json') }).ok);
+  assert.ok(t.param_check({ doc: read('pipe-elbow-dims.json') }).ok);
+});
+
+test('param_check warns of properties an export gives one name', () => {
+  const column = (property) => ({ role: 'property', type: 'integer', property, uri: 'https://example.org/count' });
+  const inputs = { width: { type: 'length', default: mm(500) }, height: { type: 'length', default: mm(900), scope: 'instance' } };
+  const doc = source({
+    inputs, properties: { 'org.example::prop::Size': { expr: '= width' }, 'org.example::other::Size': { expr: '= width' }, 'org.example::prop::height': { expr: '= width' } },
+    tables: { c: { catalog: 'example.org/cat/a' }, t: { columns: { a: column('org.example::prop::width'), b: column('org.example::prop::Count'), c: column('org.example::other::Count'), d: column('org.example::x::Size') }, rows: {} } },
+  });
+  const { warnings } = ok(t.param_check({ doc }));
+  assert.deepEqual(warnings.map((w) => w.path), ['#/properties/org.example::prop::Size', '#/properties/org.example::prop::height', ...['a', 'c', 'd'].map((c) => `#/tables/t/columns/${c}/property`)]);
+  assert.match(warnings[1].message, /as it does the input height/);
+  assert.match(warnings[3].message, /as it does the property org\.example::prop::Count/);
+  // On the type node there is no value of an instance-scoped input.
+  const columns = { a: column('org.example::prop::width'), b: column('org.example::prop::Height'), c: column('org.example::prop::Depth') };
+  const checked = ok(toolsOver([JSON.stringify(doc)]).param_check({ doc: pack('example.org/cat/a', {}, { columns }) }));
+  assert.deepEqual(checked.warnings.map((w) => w.path), ['#/columns/a/property']);
+  assert.equal(ok(t.param_check({ doc: source({ inputs, properties: { 'bsi::ifc::prop::Width': { expr: '= width' } } }) })).warnings, undefined);
+
+  // A property that is the input of its name holds the same value; under another expression it does not.
+  const paths = (members) => ok(t.param_check({ doc: source({ inputs, ...members }) })).warnings?.map((w) => w.path);
+  assert.equal(paths({ properties: { 'org.example::prop::width': '= width', 'org.example::prop::height': { expr: '= height', when: '= width > 1 m' } } }), undefined);
+  assert.deepEqual(paths({ properties: { 'org.example::prop::width': '= 2 * width' } }), ['#/properties/org.example::prop::width']);
+  assert.deepEqual(paths({ properties: { 'org.example::prop::width': '= width', 'org.example::x::width': '= width' } }), ['#/properties/org.example::x::width']);
+  // A property that reads an instance-scoped input or the handedness is on the instance, and a cell on the type node.
+  const beside = (expr, when) => paths({
+    derived: { h: { type: 'length', expr: '= height' }, side: { type: 'string', expr: '= handedness' } },
+    properties: { 'org.example::prop::Size': { expr, ...(when && { when }) } },
+    tables: { t: { columns: { a: column('org.example::x::Size') }, rows: {} } },
+  });
+  for (const [expr, when] of [['= height'], ['= 2 * h'], ['= side'], ['= width', '= h > 1 m']]) assert.equal(beside(expr, when), undefined, expr);
+  assert.deepEqual(beside('= width'), ['#/tables/t/columns/a/property']);
+  const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`c${i}`, column(`org.example::p${i}::${'n'.repeat(300)}`)]));
+  const cut = ok(t.param_check({ doc: source({ inputs, tables: { t: { columns: many, rows: {} } } }) }));
+  assert.deepEqual([cut.warnings.length, cut.truncated], [16, { '/warnings': 19 }]);
+  assert.ok(cut.warnings.every((w) => w.message.length < 1000));
+});
+
+test('param_flex says which table an open input leaves unchecked', () => {
+  const inputs = { w: { type: 'length', default: mm(500) }, h: { type: 'length', optional: true, scope: 'instance' } };
+  const table = (ids, rows) => ({ columns: Object.fromEntries(ids.map((id) => [id, { role: 'input' }])), rows });
+  const doc = source({ inputs, tables: { sizes: table(['w', 'h'], { A: { w: mm(700), h: mm(800) }, B: { w: mm(800) } }) } });
+  assert.equal(ok(t.param_flex({ doc, row: 'A' })).warnings, undefined);
+  const open = ok(t.param_flex({ doc, row: 'B' })).warnings;
+  assert.deepEqual(open.map((w) => w.path), ['#/tables/sizes']);
+  assert.match(open[0].message, /leaves h open/);
+  assert.deepEqual(codes(t.param_flex({ doc, row: 'B', values: { h: mm(900) } })), ['rowNoMatch'], 'row B has no h');
+  // The table of heights compares nothing the row sets.
+  const two = source({ inputs, tables: { heights: table(['h'], { low: { h: mm(800) } }), sizes: table(['w'], { A: { w: mm(700) } }) } });
+  assert.deepEqual(ok(t.param_flex({ doc: two, row: 'A' })).warnings.map((w) => w.path), ['#/tables/heights']);
+  assert.equal(ok(t.param_flex({ doc: two, row: 'A', values: { h: mm(800) } })).warnings, undefined);
+  assert.deepEqual(codes(t.param_flex({ doc: two, row: 'A', values: { h: mm(850) } })), ['rowNoMatch']);
+});
+
+test('a row gives the type node that the example file stores for it', () => {
+  const text = read('wall-basin-catalog.json');
+  const r = evaluator.load(basin, [text]);
+  assert.ok(r.ok, JSON.stringify(r));
+  const stored = JSON.parse(read('catalog-products.ifcx')).data.map((n) => n.attributes ?? {}).filter((a) => a['ifcxparam::row']);
+  assert.equal(stored.length, 2);
+  for (const attributes of stored) {
+    const { package: pin, digest } = attributes['ifcxparam::catalog'];
+    const material = attributes['ifcxparam::value::org.example::sanitary.wall-basin::material'];
+    const node = r.document.typeNode(attributes['ifcxparam::row'], { material }, { catalog: { package: pin, digest } });
+    const { 'bsi::ifc::class': _, 'bsi::ifc::prop::Width': width, 'bsi::ifc::prop::Depth': depth, 'ifcxparam::ifc': ifc, ...rest } = attributes;
+    assert.ok(width && depth && ifc, 'what the writer adds');
+    assert.deepEqual(node.attributes, rest);
+    assert.equal(node.values.width, width);
+  }
+  const { ok: written, diagnostics } = r.document.typeNode('B600');
+  assert.deepEqual([written, diagnostics[0].diagnostic], [false, { kind: 'validation', code: 'catalogMissing', attribute: 'ifcxparam::catalog' }]);
+  assert.throws(() => r.document.typeNode('B600', 1), /values: not a JSON object/);
+  r.document.free();
+
+  // Without its manufacturer and URI it has the values of the row, but no type node.
+  const { manufacturer: _, uri: __, ...draft } = JSON.parse(basin);
+  const incomplete = evaluator.load(JSON.stringify(draft), [text]);
+  assert.ok(incomplete.ok, JSON.stringify(incomplete));
+  const { package: pin, digest } = stored[0]['ifcxparam::catalog'];
+  const catalog = { package: pin, digest };
+  const refused = incomplete.document.typeNode('B600', {}, { catalog });
+  assert.deepEqual(refused.diagnostics.map((d) => [d.diagnostic.code, d.diagnostic.pointer]), [['catalogField', '/manufacturer'], ['catalogField', '/uri']]);
+  const { ok: passes, values, attributes } = incomplete.document.typeNode('B600', {}, { catalog, part: 'values' });
+  assert.deepEqual([passes, values.width, attributes], [true, 0.6, undefined]);
+  incomplete.document.free();
 });
 
 test('a row may pin the candidate of a slot', () => {
@@ -496,7 +638,8 @@ test('a string of a slot value that is not in NFC gives a warning, and misses th
 
 test('param_cases runs every case of the examples in scope', () => {
   for (const name of names) {
-    const { ok: loads } = t.param_check({ doc: read(name) });
+    // A data package has no cases, though param_check checks one.
+    const loads = JSON.parse(read(name)).kind === 'definition' && t.param_check({ doc: read(name) }).ok;
     const r = t.param_cases({ doc: read(name) });
     assert.equal(r.ok, loads, `${name}: ${JSON.stringify(r).slice(0, 500)}`);
     if (loads) assert.equal(r.cases.length, (JSON.parse(read(name)).flex ?? []).length);
@@ -681,7 +824,11 @@ test('a hint depends on the place', () => {
   const [list] = hintFor('load', '#/flex/0/expect/geometry').split('. ');
   assert.deepEqual(list.replace('The members of expect are ', '').split(/, | and /).sort(), Object.keys(members).sort());
   assert.equal(hintFor('load', 'handle:sash1#/inputs/a/default'), hintFor('load', '#/inputs/a/default'));
+  for (const at of ['#/tables/t/columns/c/property', '#/columns/c/property']) assert.match(hintFor('load', at), /key of your own domain/);
   for (const at of ['#/tables/t/rows/B-600', '#/rows/B-600']) assert.match(hintFor('load', at), /`article` or `gtin` column/);
+  // The form of an accessory before its article number was a column.
+  for (const at of ['#/accessories/lamp/article', '#/accessories/lamp', '#/columns/lampNo/accessory']) assert.match(hintFor('load', at), /"lampNo": \{"role": "article", "accessory": "lamp"\}/);
+  assert.notEqual(hintFor('load', '#/accessories/lamp/input'), hintFor('load', '#/accessories/lamp'));
   // A row whose key tuple another row has is an error at the same place, with a good id.
   assert.equal(hintFor('load', '#/rows/B600'), general);
   assert.equal(hintFor('load', '#/tables/t/rows/B600'), hintFor('load', '#/tables/t/rows/B600/w'));
@@ -943,6 +1090,11 @@ test('a malformed bundle file is left out, whichever member is wrong', () => {
     assert.deepEqual(r.skipped.map((s) => s.name), ['bad'], text);
   }
   for (const text of odd) toolsOver([{ name: 'odd', text }, good]).param_flex({ doc, row: 'A' });
+  // A catalog that is no family is an error of the definition, whatever the row.
+  for (const catalog of [5, null, {}, []]) {
+    const refused = toolsOver([good]).param_flex({ doc: { ...doc, tables: { c: { catalog } } }, row: 'A' });
+    assert.deepEqual([refused.ok, codes(refused)], [false, ['load']], JSON.stringify(catalog));
+  }
   // A mesh whose canonical bytes pass the limit, which the evaluator throws on.
   const big = `{"faceVertexIndices":[0,1,2],"points":[${Array(250_000).fill('[1e20,1e20,0]').join()}]}`;
   const { digest } = evaluator.digest(big);

@@ -544,18 +544,52 @@ impl<'r> Candidates<'r> {
     }
 }
 
+/// What the candidates that the slot cells of a table's rows name declare. Each is read once, and
+/// none loads.
+#[derive(Default)]
+pub(super) struct Declared {
+    read: BTreeMap<Pin, Result<Arc<Facts>, NotLoaded>>,
+    held: Held,
+}
+
+impl Declared {
+    /// What the candidate `pin` names declares, or why it is not read.
+    pub(super) fn of(&mut self, pin: &Pin, host: &Host<'_>) -> Result<Arc<Facts>, NotLoaded> {
+        if let Some(known) = self.read.get(pin) {
+            return known.clone();
+        }
+        if host.exhausted() {
+            return Err(NotLoaded::Pending);
+        }
+        let mut nest = Nest::new(host);
+        std::mem::swap(&mut nest.held, &mut self.held);
+        let read = match nest.read(pin) {
+            Some(doc) => Ok(Arc::new(Facts::of_document(&doc))),
+            None => Err(nest.unread(pin)),
+        };
+        std::mem::swap(&mut nest.held, &mut self.held);
+        self.read.insert(pin.clone(), read.clone());
+        read
+    }
+}
+
 impl Nest<'_> {
+    /// Why [`Nest::read`] gave no document for `pin`.
+    fn unread(&self, pin: &Pin) -> NotLoaded {
+        NotLoaded::Code(match self.loaded.get(pin) {
+            Some(Nested::PinMismatch(_)) => "pinMismatch",
+            Some(Nested::Failed(codes, _)) => codes.first().copied().unwrap_or("load"),
+            _ => "unresolved",
+        })
+    }
+
     /// The definition `pin` names, loaded as the root, or as it loaded before.
     fn load_root(&mut self, pin: &Pin) -> Result<Arc<Definition>, NotLoaded> {
         if let Some(Nested::Loaded(def)) = self.loaded.get(pin) {
             return Ok(Arc::clone(def));
         }
         let Some(doc) = self.read(pin) else {
-            return Err(NotLoaded::Code(match self.loaded.get(pin) {
-                Some(Nested::PinMismatch(_)) => "pinMismatch",
-                Some(Nested::Failed(codes, _)) => codes.first().copied().unwrap_or("load"),
-                _ => "unresolved",
-            }));
+            return Err(self.unread(pin));
         };
         self.root = Some(pin.0.clone());
         let refs = ref_pins(&doc);

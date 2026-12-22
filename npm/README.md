@@ -44,6 +44,14 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
 - `flex` with `part: 'values'` or `part: 'geometry'` returns that part only, and `maxBytes` there, in
   `runCase` and in `load` cuts each list and map at about that many bytes, with `truncated` as the
   [tools](#tools) give it.
+- `document.typeNode(row, values, { catalog })` gives the type node a writer writes from a table's row, as
+  `{ ok: true, attributes, values }`: its attributes in stored form, and the values of the row and those given
+  beside it, which `flex` takes. A definition with a `catalog` table needs `catalog`, the
+  `{ package, digest }` that pins the package, and the package among the `documents` of `load`. The writer adds
+  the class, the evaluated properties, `ifcxparam::ifc`, the key of every material input not given as `{ ref }`,
+  and the key of each slot input it resolves itself. `ok: true` does not say that the type node may be written: a
+  value given beside the row can be outside its range or off its step, so pass `values` to `flex` first. A
+  definition without `manufacturer` or `uri` gives `catalogField`; `part: 'values'` gives its values all the same.
 - `document.caseCount` and `document.runCase(i)` run the definition's own flex cases and compare
   each bit for bit with what it expects.
 - `document.canonical` is the canonical form in stored bytes, and `document.source()` the source
@@ -91,7 +99,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 | Tool | Result, besides `ok` |
 |---|---|
 | `param_examples` | `examples`; with `id`, that row and its `doc` as stored |
-| `param_check` | `diagnostics`, `summary`; `warnings` when it ran out of time |
+| `param_check` | `diagnostics`, `summary`; `warnings` when there are any; for a data package `definition`, the one it was checked against |
 | `param_edit` | `doc` in the type it was given, `applied`, `check`. `ok` says the patch applied, `check.ok` that the edited document is clean |
 | `param_flex` | `derived`, `checks`, `properties`, `ports`, `outputs`, `diagnostics`, `sourceHash`; `warnings` when there are any |
 | `param_cases` | `summary`: the number of `cases`, `passed`, `failed` and `pending`; `cases`: `index`, `pass`, `expected`, `actual`, `mismatches`, and `warnings` for a quantity expected as a bare number |
@@ -109,6 +117,16 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   fails. `param_cases` compares the rest. After 120 s, or the `casesMs` given to `createTools`, it
   stops: `warnings` names the first case not checked, and `ok` and `diagnostics` are those of the
   cases before it.
+- `param_check` checks a data package by itself and against the definition its `for` names, which must be
+  in the bundle once: with two versions of it there, `problems` says so and `candidates` lists them. Each
+  path is in the package, and a definition that does not load or is out of scope is reported at `#/for`. A
+  package outside the family of the definition's catalog table is checked as a lookup package when it has
+  `keys` and `lookup` columns and no `input` column.
+- `param_check` warns of a property whose name in an IFC export, the last segment of its key, is that of
+  another property or of an input: two of one name in one property set are an export error. The
+  `property` columns of tables and catalog packages count, beside what a type node holds. A property that
+  is only the input of its name, `= width` under `org.example::prop::width`, gives no warning. At most 16
+  are listed, and `truncated` then gives the total at `/warnings`.
 - `param_check` lints a definition with a `frameConvention` at its defaults, with at most one warning,
   at `#/frameConvention`. When the centrelines of all its ports, two or more, meet in one point, the
   origin should be that point, and when they share one line, on it. Otherwise it should be on a
@@ -141,9 +159,14 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   `truncated` and the values that differ kept first, cases that pass leave half the room to those that do not, and `summary` counts them all.
 - `param_flex` and `param_preview` take the values of `row`, then `values`, over the defaults.
   `context` binds `handedness` only, and `outputs` is empty, until the evaluator covers more.
-- A row is found in the inline tables, or in a catalog package of the bundle written `for` the
-  definition whose id starts with the `catalog` id. Where two packages hold it, two versions of one
-  included, the result is `rowAmbiguous` with the `candidates`.
+- `row` gives the values of its type node, as `document.typeNode` does. They must be those of a row of
+  each table with `input` columns, `values` included: another combination is `rowNoMatch`. A table that
+  compares an instance-scoped input the row leaves open checks nothing until `values` gives one, and
+  `warnings` names it. Without `row`, no table is checked.
+- A row is found in the inline tables, or for a definition with a `catalog` table in a package of the
+  bundle, and nowhere else. The package is written `for` the definition and its id is the
+  `catalog` id or below it. One that does not load gives its load errors. Where two packages hold the
+  row, two versions of one included, the result is `rowAmbiguous` with the `candidates`.
 - `param_preview` bounds are those of the exact solids, in mm; `upperBound` marks them where a
   `difference` removes material. No kernel runs: a `difference` or `union` gives its record, and
   whether a kernel rejects it (`kernelBoolean`), runs out of its work budget or finds it empty shows

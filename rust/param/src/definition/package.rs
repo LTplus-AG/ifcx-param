@@ -12,11 +12,12 @@
 //! finding a row does not scan the table.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::report::Found;
 use super::row_index::RowIndex;
+use super::type_node::RowCells;
 use super::{
     after, coded, invalid, names, nest, obj, release_of, str_member, table, token, Definition,
     Host, Input, LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
@@ -114,18 +115,21 @@ impl Package {
                 found.push(coded("catalogFamily", "/id", message));
             }
         }
-        let language = match self.doc.get_member("language") {
-            Some(Value::String(language)) => language.as_str(),
-            _ => "",
-        };
-        if after(release_of(language), definition.release) {
-            let message = format!("{language} is later than the definition's language");
-            found.push(invalid("/language", message));
+        if let Some(e) = self.later(definition) {
+            found.push(e);
         }
         let columns = obj(self.doc.get_member("columns").unwrap_or(&Value::Null), "")?;
         let rows = obj(self.doc.get_member("rows").unwrap_or(&Value::Null), "")?;
+        let properties: BTreeSet<&str> = (definition.outputs.iter())
+            .filter_map(|o| o.property.as_deref())
+            .collect();
         let mut kinds = BTreeMap::new();
         let mut index = RowIndex::default();
+        let accessories = match self.doc.get_member("accessories") {
+            Some(Value::Object(accessories)) => Some(accessories),
+            _ => None,
+        };
+        let mut held = RowCells::new(columns, accessories);
         for (column, c) in columns {
             let at = format!("/columns/{}", token(column));
             if table::role_of(c) == Some("input") {
@@ -137,7 +141,12 @@ impl Package {
                     column.as_str(),
                     Kind::Input(input, index.column(column, input)),
                 );
-            } else if let Some(Type::Enum(e)) = c.get_member("type").and_then(Type::declared) {
+                continue;
+            }
+            if table::target_of(c).is_some_and(|key| properties.contains(key)) {
+                found.push(table::declared_target(&at));
+            }
+            if let Some(Type::Enum(e)) = c.get_member("type").and_then(Type::declared) {
                 if definition.enums.contains_key(&e) {
                     kinds.insert(column.as_str(), Kind::Enum(e));
                 } else {
@@ -145,15 +154,28 @@ impl Package {
                 }
             }
         }
-        if let Some(Value::Object(accessories)) = self.doc.get_member("accessories") {
-            for (accessory, a) in accessories {
-                let input = match a.get_member("input") {
-                    Some(Value::String(input)) => definition.inputs.get(input),
-                    _ => None,
-                };
-                if !input.is_some_and(|i| i.ty == Type::Boolean && !i.instance) {
-                    let at = format!("/accessories/{}/input", token(accessory));
-                    found.push(invalid(&at, "names no boolean, type-scoped input"));
+        // The column of each accessory's article number: the package loads by itself, so it has one.
+        let numbers: BTreeMap<&str, &String> = (columns.iter())
+            .filter(|(_, c)| table::role_of(c) == Some("article"))
+            .filter_map(|(id, c)| Some((table::accessory_of(c)?, id)))
+            .collect();
+        // It with the `input` column that selects the accessory, if there is one.
+        let mut offers = Vec::new();
+        for (accessory, a) in accessories.into_iter().flatten() {
+            let input = match a.get_member("input") {
+                Some(Value::String(input)) => definition.inputs.get(input),
+                _ => None,
+            };
+            if !input.is_some_and(|i| i.ty == Type::Boolean && !i.instance) {
+                let at = format!("/accessories/{}/input", token(accessory));
+                found.push(invalid(&at, "names no boolean, type-scoped input"));
+                continue;
+            }
+            if let (Some(Value::String(input)), Some(number)) =
+                (a.get_member("input"), numbers.get(accessory.as_str()))
+            {
+                if columns.contains_key(input) {
+                    offers.push((input, *number));
                 }
             }
         }
@@ -171,6 +193,7 @@ impl Package {
                 let path = format!("/rows/{}", token(row));
                 return Err(LoadError::Pending { path }.into());
             }
+            held.push(cells);
             let mut set = Vec::new();
             let cells = obj(cells, "")?;
             let mut written = 0;
@@ -200,6 +223,15 @@ impl Package {
                 }
             }
             table::empty_cells(&mut found, "", row, cells, &needed, written);
+            for (input, number) in &offers {
+                let offered = !matches!(cells.get(*number), None | Some(Value::Null));
+                if cells.get(*input) == Some(&Value::Bool(true)) && !offered {
+                    let at = format!("/rows/{}/{}", token(row), token(number));
+                    let message =
+                        format!("row {row} sets {input} and gives this accessory no number");
+                    found.push(invalid(&at, message));
+                }
+            }
             index.row(row, set);
         }
         if !found.is_empty() {
@@ -210,7 +242,37 @@ impl Package {
             pin: self.pin.clone(),
             digest: self.digest.clone(),
             index,
+            cells: held,
         })
+    }
+}
+
+impl Package {
+    /// The error of a `language` later than that of `definition`.
+    fn later(&self, definition: &Definition) -> Option<LoadError> {
+        let language = match self.doc.get_member("language") {
+            Some(Value::String(language)) => language.as_str(),
+            _ => "",
+        };
+        after(release_of(language), definition.release).then(|| {
+            let message = format!("{language} is later than the definition's language");
+            invalid("/language", message)
+        })
+    }
+
+    /// Whether it has the form of a lookup package and is none of the catalog table of `definition`.
+    fn is_lookup(&self, definition: &Definition) -> bool {
+        let id = self.pin.rsplit_once('@').map_or("", |(id, _)| id);
+        let catalog = definition.catalog.as_ref();
+        let has = |member| self.doc.get_member(member).is_some();
+        let lookup = match self.doc.get_member("columns") {
+            Some(Value::Object(columns)) => table::is_lookup_table(columns),
+            _ => false,
+        };
+        lookup
+            && has("keys")
+            && !has("accessories")
+            && !catalog.is_some_and(|t| in_family(id, &t.family))
     }
 }
 
@@ -235,6 +297,8 @@ pub struct Catalog {
     pin: String,
     digest: String,
     pub(super) index: RowIndex,
+    /// What its rows write on a type node.
+    pub(super) cells: RowCells,
 }
 
 impl Catalog {
@@ -326,7 +390,7 @@ impl Catalogs {
         let read = check(definition, doc, &bytes, host);
         let read = read.map(Arc::new).map_err(Arc::new);
         let size = match &read {
-            Ok(catalog) => catalog.index.size(),
+            Ok(catalog) => catalog.index.size() + catalog.cells.size(),
             Err(errors) if pending(errors) => return read,
             Err(errors) => errors.size(),
         };
@@ -410,12 +474,43 @@ impl Loader<'_> {
         if let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
             (top.get("columns"), top.get("rows"))
         {
-            table::load(self, top.get("keys"), columns, rows, "");
+            let accessories = match top.get("accessories") {
+                Some(Value::Object(accessories)) => Some(accessories),
+                _ => None,
+            };
+            table::load(self, top.get("keys"), columns, accessories, rows, "");
         }
     }
 }
 
 impl Definition {
+    /// As [`Document::check_package`](crate::document::Document::check_package).
+    pub(crate) fn check_package(
+        &self,
+        text: &str,
+        host: &Host<'_>,
+    ) -> Result<Option<Catalog>, LoadErrors> {
+        let doc = parse_document(text).map_err(LoadError::from_json)?;
+        let bytes = canonical_string(&doc).map_err(|e| invalid("", e.to_string()))?;
+        let package = Package::load_parsed(doc, &bytes, Some(host))?;
+        let own = self.pin.rsplit_once('@').map(|(id, _)| id);
+        let of = match package.doc.get_member("for") {
+            Some(Value::String(of)) => Some(of.as_str()),
+            _ => None,
+        };
+        if own == of && package.is_lookup(self) {
+            let mut found = table::enum_errors(&package.doc, &self.enums, host)?;
+            if let Some(e) = package.later(self) {
+                found.push(e);
+            }
+            return match found.is_empty() {
+                true => Ok(None),
+                false => Err(found.finish()),
+            };
+        }
+        package.check_with(self, Some(host)).map(Some)
+    }
+
     /// Resolves the catalog package a type node pins as `package` (`<id>@<version>`) with
     /// `digest`, and checks it by itself and against this definition. The empty path stands for
     /// a package that does not resolve (`unresolved`) or is another than the one pinned

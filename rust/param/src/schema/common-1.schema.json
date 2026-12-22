@@ -41,6 +41,11 @@
       "type": "string",
       "pattern": "^(?:[^=]|$)"
     },
+    "propertyTarget": {
+      "description": "The property key a `property` column writes on the type node. No column writes a key that this specification gives a node itself, or a `bsi::` key other than a property (Annex C item 170).",
+      "type": "string",
+      "pattern": "^(?!(?:ifcxparam|usd)::|bsi::(?!ifc::prop::[\\s\\S])|bsi::ifc::prop::TypeName$)(?:[^=]|$)"
+    },
     "portDomain": {
       "description": "The closed set of a port's domain (Annex C item 42).",
       "enum": ["CABLE", "CABLECARRIER", "DUCT", "PIPE"]
@@ -223,11 +228,13 @@
       "properties": {
         "role": { "enum": ["input", "lookup", "property", "article", "gtin", "gln", "status", "successor", "validFrom", "validTo", "text"] },
         "type": { "$ref": "#/$defs/derivedType" },
-        "property": { "$ref": "#/$defs/structuralString" },
+        "property": { "$ref": "#/$defs/propertyTarget" },
         "uri": { "$ref": "#/$defs/httpsUri" },
-        "displayUnit": { "$ref": "#/$defs/unit" }
+        "displayUnit": { "$ref": "#/$defs/unit" },
+        "accessory": { "description": "The accessory of the package whose field the column holds (Annex C item 172).", "$ref": "#/$defs/id" }
       },
       "allOf": [
+        { "if": { "required": ["accessory"] }, "then": { "properties": { "role": { "enum": ["article", "gtin", "text"] } } } },
         { "if": { "properties": { "role": { "const": "lookup" } } }, "then": { "required": ["type"], "not": { "anyOf": [{ "required": ["property"] }, { "required": ["uri"] }, { "required": ["displayUnit"] }] } } },
         { "if": { "properties": { "role": { "const": "property" } } }, "then": { "required": ["type", "property", "uri"] } },
         { "if": { "properties": { "role": { "not": { "enum": ["lookup", "property"] } } } }, "then": { "not": { "anyOf": [{ "required": ["type"] }, { "required": ["property"] }, { "required": ["uri"] }, { "required": ["displayUnit"] }] } } }

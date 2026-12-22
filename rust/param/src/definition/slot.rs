@@ -534,6 +534,24 @@ pub(super) fn members(value: &SlotValue, candidate: &Facts) -> BTreeMap<String, 
     found.collect()
 }
 
+/// The `values` of `value` in stored form, as `candidate` declares its inputs, or what [`members`]
+/// finds when it does not take them all.
+pub(super) fn stored_values(
+    value: &SlotValue,
+    candidate: &Facts,
+) -> Result<BTreeMap<String, Value>, BTreeMap<String, Code>> {
+    let refused = members(value, candidate);
+    if !refused.is_empty() {
+        return Err(refused);
+    }
+    let stored = value.values.iter().filter_map(|(id, v)| {
+        let ty = candidate.inputs.get(id)?.as_ref()?;
+        let v = read(v, ty, value.form, &candidate.enums).ok()?;
+        Some((id.clone(), super::eval::json(&v)))
+    });
+    Ok(stored.collect())
+}
+
 /// [`check`] with what [`members`] found, so that a slot value is read once.
 pub(super) fn checked(
     spec: &SlotSpec,

@@ -650,7 +650,7 @@ impl Definition {
     }
 
     /// The enums, the only names a typed literal reads.
-    fn enum_scope(&self) -> Scope {
+    pub(super) fn enum_scope(&self) -> Scope {
         let mut scope = Scope::new();
         for (name, members) in &self.enums {
             // Declared at load, so they fit the grammar.
@@ -1090,7 +1090,7 @@ impl Definition {
     /// enums in `scope`, and for a material input its URI, as `{uri}` or a bare string. `None`
     /// when `id` names no input or `v` is no such value: it is then given as written, and
     /// evaluation takes it as stored or, in a flex case, rejects it.
-    fn stored_flex_value(&self, scope: &Scope, id: &str, v: &Value) -> Option<Value> {
+    pub(super) fn stored_flex_value(&self, scope: &Scope, id: &str, v: &Value) -> Option<Value> {
         match (&self.inputs.get(id)?.ty, v) {
             (Type::Material, v) => material_uri(v).map(reference),
             // A member of the input's enum that it does not declare: stored as its id, so that
@@ -1248,7 +1248,7 @@ fn material_text<'m>(materials: &'m BTreeMap<String, Arc<Value>>, id: &str) -> O
     }
 }
 
-fn material_uri(v: &Value) -> Option<&str> {
+pub(super) fn material_uri(v: &Value) -> Option<&str> {
     match v {
         Value::String(uri) => Some(uri),
         Value::Object(m) if m.len() == 1 => match m.get("uri") {

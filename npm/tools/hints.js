@@ -9,11 +9,13 @@
 /** The id grammar (spec sketch, Definition documents). */
 const ID = 'An id is a letter, then letters, digits or _ (`frameWidth`, not `frame-width`), and not `true` or `false`.';
 const ROW = 'A row id is a letter, then letters, digits or _, and not `true` or `false`. Put an article number or a GTIN in the `article` or `gtin` column, and give the row an id such as `B600` or `r4005176123456`.';
+const TARGET = 'A property column writes one property of the type node, and no other column the same one. Take a key of your own domain, such as org.example::prop::Weight. No column writes an ifcxparam:: or usd:: key, a bsi:: key other than bsi::ifc::prop::<name>, bsi::ifc::prop::TypeName, or a key in the properties of the definition.';
 const isNoId = (token) => !/^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$/.test(token);
 const NFC = 'Text that looks right may not be in NFC: a string stored in a file or in a slot value is compared as it is, so store it in NFC.';
 const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text. A dimensionless one has the unit 1: {"q": "0.35", "u": "1"}.';
 const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
 const EXPECTED = 'An expected value is a typed literal such as {"q": "0.76", "u": "m"} (or 3, true, "text", {"enum": "E", "member": "m"}): a quantity as the decimal of the evaluated double in SI, a dimensionless one with the unit 1, {"q": "0.35", "u": "1"}. A bare number is an integer.';
+const ACCESSORY = 'An accessory is {"input", "label"} under its id in `accessories`. Its article number, GTIN and text are columns of the package, with a cell for each row: "lampNo": {"role": "article", "accessory": "lamp"}. Each accessory has one `article` column, and may have one `gtin` and one `text` column.';
 const PIN = 'Compute the digest with param_pin and put the pinned document in the bundle.';
 
 /** The hint for the code `load` at a location pattern, `*` standing for one token and a last
@@ -32,10 +34,16 @@ const LOAD_AT = [
   ['/derived/*', `A derived value is {"type", "expr"}. ${ID}`],
   ['/checks/*', `A check is {"expr", "severity": "error" or "warning", "message": {"en": ...}}, its expr a boolean. ${EXPRESSION}`],
   ['/enums/*/**', `An enum is a list of members, each an id or {"id", "label"}. ${ID}`],
+  ['/accessories/*/input', 'An accessory is selected by a boolean input of the definition whose scope is type.'],
+  ['/accessories/**', ACCESSORY],
+  ['/columns/*/accessory', ACCESSORY],
+  ['/tables/*/columns/*/accessory', 'Only a data package has accessories. Put the rows into a package and name it with a catalog table.'],
   ['/tables/*/rows/*', ROW, isNoId],
   ['/rows/*', ROW, isNoId],
+  ['/tables/*/columns/*/property', TARGET],
+  ['/columns/*/property', TARGET],
   ['/tables/*/**', 'A table has columns and rows, or package and digest, or catalog. Every row has a cell for each column, of the type of the column; null is an empty cell. A column of an input that has a default takes no empty cell: write the value, also where it is the default.'],
-  ['/rows/*/*', 'A cell is a literal of the type of its column; null is an empty cell. A column of an input that has a default takes no empty cell: write the value, also where it is the default.'],
+  ['/rows/*/*', 'A cell is a literal of the type of its column; null is an empty cell. A column of an input that has a default takes no empty cell: write the value, also where it is the default. A row that sets the input of an accessory to true gives the accessory an article number.'],
   ['/representations/*/ops/*/of/**', 'of names ops of the same representation entry by id, in the same repeat body or switch case.'],
   ['/representations/*/ops/**', `An op takes only the members of its kind. ${EXPRESSION}`],
   ['/interface/ports/*/domain', 'A port domain is CABLE, CABLECARRIER, DUCT or PIPE, in upper case.'],
@@ -188,6 +196,8 @@ const HINTS = {
   rowAmbiguous: ['Give rows of different tables different ids.'],
   rowMismatch: ['Leave out the values the row sets, or give the same ones: the table says mustMatchRow.'],
   rowNoMatch: ['Give a combination of input values that one row of the table holds, defaults included. A row that only another catalog package holds needs a type node that pins that package. ' + NFC],
+  catalogField: ['Give the definition a `manufacturer` and a `uri`: every type node copies both into ifcxparam::catalog.'],
+  accessoryNotOffered: ['The row has no article number for an accessory that this input selects. Set the input to false, choose a row that offers the accessory, or give the row an article number in a new version of the package.'],
   catalogMissing: ['Pin the package the row comes from on the type node: `package` and `digest` in ifcxparam::catalog. An occurrence without a type node cannot pin one.'],
   slotClass: ['Choose a candidate of the IFC class the slot asks for.'],
   slotRequires: ['Choose a candidate that declares every input and port the slot requires, and whose enums have every member of the enums that a use of the slot binds to them.'],
