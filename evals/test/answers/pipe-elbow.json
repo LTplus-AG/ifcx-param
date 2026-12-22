@@ -1,0 +1,55 @@
+{
+ "choices": {
+  "pipe d": {
+   "18": {"values": {"size": {"enum": "Size", "member": "d18"}}},
+   "22": {"values": {"size": {"enum": "Size", "member": "d22"}}},
+   "28": {"values": {"size": {"enum": "Size", "member": "d28"}}},
+   "35": {"values": {"size": {"enum": "Size", "member": "d35"}}},
+   "54": {"values": {"size": {"enum": "Size", "member": "d54"}}}
+  },
+  "angle": {
+   "90": {"values": {"bend": {"q": "90", "u": "deg"}}},
+   "45": {"values": {"bend": {"q": "45", "u": "deg"}}},
+   "30": {"values": {"bend": {"q": "30", "u": "deg"}}}
+  }
+ },
+ "doc": {
+  "form": "source",
+  "kind": "definition",
+  "language": "ifcx-param/1.0",
+  "id": "example.org/fittings/press-bend",
+  "version": "1.0.0",
+  "class": "IfcPipeFitting",
+  "manufacturer": "Example Fittings Ltd",
+  "enums": {"Size": [{"id": "d18"}, {"id": "d22"}, {"id": "d28"}, {"id": "d35"}, {"id": "d54"}]},
+  "inputs": {
+   "size": {"type": {"enum": "Size"}, "default": {"enum": "Size", "member": "d28"}},
+   "bend": {"type": "angle", "default": {"q": "90", "u": "deg"}, "range": [{"q": "30", "u": "deg"}, {"q": "90", "u": "deg"}], "step": {"q": "15", "u": "deg"}}
+  },
+  "tables": {
+   "sizes": {"keys": ["size"], "columns": {"size": {"role": "lookup", "type": {"enum": "Size"}}, "d": {"role": "lookup", "type": "length"}, "s": {"role": "lookup", "type": "length"}, "r": {"role": "lookup", "type": "length"}, "l": {"role": "lookup", "type": "length"}, "no90": {"role": "lookup", "type": "string"}, "no45": {"role": "lookup", "type": "string"}, "no30": {"role": "lookup", "type": "string"}}, "rows": {"r18": {"size": {"enum": "Size", "member": "d18"}, "d": {"q": "18", "u": "mm"}, "s": {"q": "1.0", "u": "mm"}, "r": {"q": "27", "u": "mm"}, "l": {"q": "22", "u": "mm"}, "no90": "61180", "no45": "61184", "no30": ""}, "r22": {"size": {"enum": "Size", "member": "d22"}, "d": {"q": "22", "u": "mm"}, "s": {"q": "1.2", "u": "mm"}, "r": {"q": "33", "u": "mm"}, "l": {"q": "24", "u": "mm"}, "no90": "61220", "no45": "61224", "no30": ""}, "r28": {"size": {"enum": "Size", "member": "d28"}, "d": {"q": "28", "u": "mm"}, "s": {"q": "1.2", "u": "mm"}, "r": {"q": "42", "u": "mm"}, "l": {"q": "25", "u": "mm"}, "no90": "61280", "no45": "61284", "no30": "61283"}, "r35": {"size": {"enum": "Size", "member": "d35"}, "d": {"q": "35", "u": "mm"}, "s": {"q": "1.5", "u": "mm"}, "r": {"q": "53", "u": "mm"}, "l": {"q": "28", "u": "mm"}, "no90": "61350", "no45": "61354", "no30": "61353"}, "r54": {"size": {"enum": "Size", "member": "d54"}, "d": {"q": "54", "u": "mm"}, "s": {"q": "1.5", "u": "mm"}, "r": {"q": "81", "u": "mm"}, "l": {"q": "37", "u": "mm"}, "no90": "61540", "no45": "61548", "no30": "61543"}}}
+  },
+  "derived": {
+   "d": {"type": "length", "expr": "= lookup(sizes, [size], \"d\", \"exact\")"},
+   "s": {"type": "length", "expr": "= lookup(sizes, [size], \"s\", \"exact\")"},
+   "r": {"type": "length", "expr": "= lookup(sizes, [size], \"r\", \"exact\")"},
+   "l": {"type": "length", "expr": "= lookup(sizes, [size], \"l\", \"exact\")"},
+   "tangent": {"type": "length", "expr": "= r * tan(bend / 2)"},
+   "reach": {"type": "length", "expr": "= tangent + l"},
+   "articleNo": {"type": "string", "expr": "= if(bend == 90 deg, lookup(sizes, [size], \"no90\", \"exact\"), if(bend == 45 deg, lookup(sizes, [size], \"no45\", \"exact\"), if(bend == 30 deg, lookup(sizes, [size], \"no30\", \"exact\"), \"\")))"}
+  },
+  "checks": {"made": {"expr": "= articleNo != \"\"", "severity": "error", "message": {"en": "This bend is not made"}}},
+  "representations": [
+   {"identifier": "Body", "ops": [{"id": "inlet", "op": "extrude", "profile": {"op": "circleHollow", "radius": "= d / 2", "wall": "= s", "origin": ["= 0 mm", "= 0 mm"]}, "at": {"origin": ["= -reach", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 0, 1]}, "depth": "= l"}, {"id": "arc", "op": "revolve", "profile": {"op": "circleHollow", "radius": "= d / 2", "wall": "= s", "origin": ["= r", "= 0 mm"]}, "at": {"origin": ["= -tangent", "= r", "= 0 mm"], "axis": [-1, 0, 0], "refDirection": [0, -1, 0]}, "angle": "= bend"}, {"id": "outlet", "op": "extrude", "profile": {"op": "circleHollow", "radius": "= d / 2", "wall": "= s", "origin": ["= 0 mm", "= 0 mm"]}, "at": {"origin": ["= tangent * cos(bend)", "= tangent * sin(bend)", "= 0 mm"], "axis": ["= cos(bend)", "= sin(bend)", 0], "refDirection": [0, 0, 1]}, "depth": "= l"}]}
+  ],
+  "interface": {
+   "ports": {"a": {"frame": {"origin": ["= -reach", "= 0 mm", "= 0 mm"], "axis": [-1, 0, 0], "refDirection": [0, 0, 1]}, "domain": "PIPE", "flow": "SOURCEANDSINK", "size": "= d"}, "b": {"frame": {"origin": ["= reach * cos(bend)", "= reach * sin(bend)", "= 0 mm"], "axis": ["= cos(bend)", "= sin(bend)", 0], "refDirection": [0, 0, 1]}, "domain": "PIPE", "flow": "SOURCEANDSINK", "size": "= d"}}
+  },
+  "ifc": {"type": {"PredefinedType": "BEND"}},
+  "flex": [
+   {"values": {}, "expect": {"derived": {"articleNo": "61280"}}},
+   {"values": {"size": {"enum": "Size", "member": "d54"}, "bend": {"q": "45", "u": "deg"}}, "expect": {"derived": {"articleNo": "61548"}}},
+   {"values": {"size": {"enum": "Size", "member": "d18"}, "bend": {"q": "30", "u": "deg"}}, "expect": {"checks": {"made": "fail"}, "geometry": "none"}}
+  ]
+ }
+}

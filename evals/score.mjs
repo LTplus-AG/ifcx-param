@@ -10,13 +10,20 @@ import { quantity } from '../docs/examples/tools/units.mjs';
 import { bounds as boundsOf, place } from '../npm/tools/bounds.js';
 import { Bundle, child, isObject, tokens } from '../npm/tools/document.js';
 import { createTools } from '../npm/tools/index.js';
+import { scoreProduct } from './products.mjs';
 
-/** What `score` asks: the tools by name, over `bundle`, `solids`, and the canonical form. */
+/** What `score` asks: the tools by name, over `bundle`, `solids`, the records of the Body, and the canonical form. */
 export function scorer(evaluator, bundle) {
   const files = new Bundle(evaluator, bundle);
   return {
     tools: Object.fromEntries(createTools(evaluator, { bundle }).map((t) => [t.name, t.call])),
     solids: (doc, values) => solids(files, doc, values),
+    records: (doc, values) => {
+      const { document } = files.load(JSON.stringify(doc));
+      const { records } = document.flex(values);
+      document.free();
+      return records?.representations?.Body ?? [];
+    },
     canonical: (doc) => {
       const { document } = files.load(JSON.stringify(doc));
       const json = JSON.parse(document.canonical);
@@ -244,9 +251,12 @@ export function findingMatches(reply, expected) {
  * - `own`, where `task.own` is set: the document still holds the cases `own.given` and at least
  *   `own.more` others, and all of them pass.
  *
- * The result's `own` counts the document's own cases for every task.
+ * The result's `own` counts the document's own cases for every task. A task with a `product` has rules of
+ * its own (products.mjs).
  */
-export function score({ tools, solids: solidsOf, canonical }, task, reply) {
+export function score(scoring, task, reply) {
+  if (task.product) return scoreProduct(scoring, task, reply);
+  const { tools, solids: solidsOf, canonical } = scoring;
   const parts = {};
   const notes = [];
   if (task.finding) parts.finding = findingMatches(reply, task.finding);

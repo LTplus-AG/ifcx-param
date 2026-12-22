@@ -56,8 +56,9 @@ and boundary vectors cover the limits whose cases fit in a vector file
   that places them counts towards the per-file instance and vertices-baked limits, reused or not; a flex case a per-file
   limit interrupts gives no result (item 64).
   Amended 2026-12-18 (maintainer): a reused placement also charges the per-instance limits
-  (`limitLookup`, `limitRecords`, `limitFrames`, `limitRecordText`, `limitValueBytes`, `limitOutput`) at every use
-  site, so reuse is never visible in a result (item 64).
+  (`limitLookup`, `limitRecords`, `limitOutput`) at every use site, so reuse is never visible in a
+  result (item 64). Provisional, 2026-12-22: so do `limitFrames`, `limitRecordText` and
+  `limitValueBytes`, added since (items 144 and 158 to 160).
 * Clarified 2026-12-11 (maintainer). Per-instance limits sum over the top-level instance
   and all expanded uses, including shared children. File-wide accounting belongs to whole-file
   evaluation.

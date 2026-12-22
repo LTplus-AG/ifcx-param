@@ -4,8 +4,9 @@
 
 // The tasks of the M1a eval (docs/authoring-plan.md, Corpus, skill and evals). Each is
 // `{id, prompt, attempts, heldOut?, target?, start?, only?, inputs?, between?, cases?, form?, own?,
-// finding?}` as score.mjs reads it; `heldOut` lists the examples `param_examples` must not serve while it runs.
+// finding?, product?}` as score.mjs reads it; `heldOut` lists the examples `param_examples` must not serve while it runs.
 import { readFileSync } from 'node:fs';
+import { productTasks } from './products.mjs';
 import { buildSeeds, flexPath } from './seeds.mjs';
 
 const read = (path) => readFileSync(new URL(`../docs/examples/${path}`, import.meta.url), 'utf8');
@@ -88,7 +89,7 @@ function explain() {
 export function buildTasks(evaluator) {
   const { seeds, bundle } = buildSeeds(evaluator);
   return {
-    tasks: [author(), feature(), ...seeds.map(repair), ...explain()],
+    tasks: [author(), ...productTasks(), feature(), ...seeds.map(repair), ...explain()],
     bundle: [...bundle, { name: 'copper-elbow-dims.json', text: read('pipe-elbow-dims.json') }],
   };
 }

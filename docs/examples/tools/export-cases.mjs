@@ -5,13 +5,13 @@
 // Edits of catalog-products.ifcx that make an exporter write what the example itself does not have. Each case is
 // {name, edit, errors, losses, has, without}: `edit(tools)` changes the file, the next two are the messages an export
 // reports, as text they contain, `has` is text or patterns that the export contains, and `without` those it does not.
-// `same` says that the export is that of the example. A list holds for both schemas,
-// `{IFC4: ..., IFC4X3_ADD2: ...}` for one each.
+// `same` says that the export is that of the example, `bakedOnly` that an evaluating exporter writes something else.
+// A list holds for both schemas, `{IFC4: ..., IFC4X3_ADD2: ...}` for one each.
 import { readFileSync } from 'node:fs';
-import { digestOf, globalId, ID_NS, jcs, sha, uuidv5 } from './canon.mjs';
+import { definitionKey, digestOf, globalId, ID_NS, jcs, sha, uuidv5 } from './canon.mjs';
 import { lower } from './lower.mjs';
 import { portsPreimage } from './ports.mjs';
-import { bakedNode, inputsHash, PARAM } from './records.mjs';
+import { bakedNode, evaluationDigest, inputsHash, packageEvaluationProjection, PARAM, sourcePreimage } from './records.mjs';
 
 const CLASS = 'bsi::ifc::class';
 const at = (x, y, z) => ({ transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [x, y, z, 1]] });
@@ -74,13 +74,19 @@ export function applyCase(original, { edit }) {
     keepStamp: (o) => stale.push(o),
   };
   edit(tools);
+  const documents = new Map(file.data.flatMap((n) => { const text = n.attributes?.[`${PARAM}definition`]; return text === undefined ? [] : [[sha(text), JSON.parse(text)]]; }));
+  // The digest of what an evaluator reads, by which it knows that the record still fits.
+  const sourceHash = (doc, read, { dependencies: { uses, packages }, context, cuts }) => {
+    const pinned = (pins, digest) => Object.fromEntries(Object.entries(pins).map(([name, pin]) => [name, digest(documents.get(pin))]));
+    const key = (kind, id) => read[`${PARAM}${kind}::${definitionKey(doc.id)}::${id}`]; const values = Object.fromEntries(Object.keys(doc.inputs).map((id) => [id, key('value', id) ?? key('slot', id)]));
+    return digestOf(sourcePreimage(doc, { values, uses: pinned(uses, evaluationDigest), packages: pinned(packages, (d) => digestOf(packageEvaluationProjection(d))), profile: project.attributes[`${PARAM}bakeProfile`], context, cuts }));
+  };
   for (const o of file.data) {
     const r = o.attributes?.[`${PARAM}derived`]; if (!r || stale.includes(o)) continue;
     // The values are those of the type at the edge named after the class, its own over those of its base; the pin comes through any edge.
     const compose = (n) => ({ ...Object.assign({}, ...Object.values(n?.inherits ?? {}).map((path) => compose(node(path)))), ...n?.attributes });
     const read = { ...compose(node(o.inherits?.[edgeOf(o.attributes[CLASS].code)])), ...o.attributes }; const pin = read[`${PARAM}ref`] = compose(o)[`${PARAM}ref`];
-    const text = file.data.map((n) => n.attributes?.[`${PARAM}definition`]).find((t) => t && sha(t) === pin.digest);
-    if (text) r.inputsHash = inputsHash(read, JSON.parse(text));
+    const doc = documents.get(pin.digest); if (doc) Object.assign(r, { inputsHash: inputsHash(read, doc), sourceHash: sourceHash(doc, read, r) });
     if (r.ports) r.portsDigest = digestOf(portsPreimage(r.ports));
   }
   // Leaves out the nodes that nothing refers to any more.
@@ -94,6 +100,7 @@ export function applyCase(original, { edit }) {
 }
 
 const BASIN = `${PARAM}value::org.example::sanitary.wall-basin::`;
+const ELBOW = `${PARAM}value::org.example::pipe.copper-elbow::`;
 const LATER = 'its derived record is of ifcx-param/2.0, which this exporter does not know';
 const LONG = 'Grüße '.repeat(60).trim();
 const material = (file, code) => file.data.find((n) => n.attributes?.['bsi::ifc::material']?.code === code);
@@ -103,8 +110,9 @@ export const CASES = [
   // and its first triangles, (0, 2, 1) and (0, 3, 2) from 0, turned over.
   { name: 'mirrored occurrence', has: ['IFCCARTESIANPOINTLIST3D(((-0.3,-0.45,0.16),', '=IFCCARTESIANPOINT((0.,-0.225,0.45999999999999996));', '((1,2,3),(1,3,4),'], edit({ occurrence }) { occurrence('Basin_1').attributes['usd::xformop'].transform[0] = [-1, 0, 0, 0]; } },
   // The elbow's own transform is read in the mirrored parent: its place (4.5, 0.2, 0.3), its second point (0.013731, -0.042, 0.002731)
-  // and the reference direction (0, 0, 1) of its port p1 have z negated.
-  { name: 'mirrored parent of a generated child', has: ['=IFCCARTESIANPOINT((4.5,0.2,-0.3));', ',(0.013731,-0.042,-0.002731),', /=IFCCARTESIANPOINT\(\(0\.,-0\.041999999999999996,0\.\)\);\n#\d+=IFCDIRECTION\(\(0\.,-1\.,0\.\)\);\n#\d+=IFCDIRECTION\(\(0\.,0\.,-1\.\)\);/], edit({ occurrence, move, record }) {
+  // and the reference direction (0, 0, 1) of its port p1 have z negated. The definition of the basin has no `use` that makes an
+  // elbow, so an evaluation of it does not give this record.
+  { name: 'mirrored parent of a generated child', bakedOnly: true, has: ['=IFCCARTESIANPOINT((4.5,0.2,-0.3));', ',(0.013731,-0.042,-0.002731),', /=IFCCARTESIANPOINT\(\(0\.,-0\.041999999999999996,0\.\)\);\n#\d+=IFCDIRECTION\(\(0\.,-1\.,0\.\)\);\n#\d+=IFCDIRECTION\(\(0\.,0\.,-1\.\)\);/], edit({ occurrence, move, record }) {
     const parent = occurrence('Basin_1'); parent.attributes['usd::xformop'].transform[2] = [0, 0, -1, 0];
     move('Elbow_1', parent, 'outlet'); record(parent).dependencies.uses = { outlet: record(parent).dependencies.definition };
   } },
@@ -127,8 +135,8 @@ export const CASES = [
     const [ceramic, copper] = ['CERAMIC', 'COPPER'].map((code) => material(file, code).path);
     for (const name of ['Basin_1', 'Basin_2']) bake(occurrence(name), { 'Body.bowl': { from: 'Body', material: ceramic }, 'Body.tail': { from: 'Clearance.installation', material: copper }, 'Clearance.functional': { from: 'Clearance.functional' } });
   } },
-  // Only the bowl has a material, so the tail stays without one.
-  { name: 'part without a material', losses: ['Body.tail names no material, so it gets none'], has: [/IFCMATERIALCONSTITUENTSET\(\$,\$,\(#\d+\)\)/], edit({ occurrence, bake, file }) {
+  // Only the bowl has a material edge, so the tail stays without one.
+  { name: 'part without a material', losses: ['Body.tail gets no material: the file does not say which it has'], has: [/IFCMATERIALCONSTITUENTSET\(\$,\$,\(#\d+\)\)/], edit({ occurrence, bake, file }) {
     for (const name of ['Basin_1', 'Basin_2']) bake(occurrence(name), { 'Body.bowl': { from: 'Body', material: material(file, 'CERAMIC').path }, 'Body.tail': { from: 'Clearance.installation' } });
   } },
   // One basin of the type is copper, so the material goes on each basin, and the type's own edge has no place.
@@ -142,11 +150,45 @@ export const CASES = [
   { name: 'type material that one occurrence has', losses: ['its material edge is not written: its occurrences have other materials'], edit({ occurrence, typeOf, bake, file }) {
     typeOf(occurrence('Basin_1')).inherits = { material: material(file, 'CERAMIC').path }; bake(occurrence('Basin_2'), { Body: { from: 'Body', material: material(file, 'COPPER').path } });
   } },
-  // The body has no material, so only the value of the input names one, and another dictionary has the same code.
-  { name: 'material that nothing is associated with', losses: ['the material COPPER is not written', 'by its code COPPER can also mean', 'its child other, '], edit({ occurrence, bake, file, typeOf }) {
-    bake(occurrence('Elbow_1'), { Body: { from: 'Body' } });
+  // The part has no edge, as a writer leaves it when the material is that of the default, and the value names a node with
+  // the URI of the default: the export is that of the example.
+  { name: 'part at the default material of its definition', same: true, edit({ occurrence, bake }) { bake(occurrence('Elbow_1'), { Body: { from: 'Body' } }); } },
+  // The one solid that is drawn, a difference of two of copper, names no material, so the body has that of the element.
+  { name: 'boolean without a material of copper operands', losses: ['the material COPPER is not written'], without: ["=IFCMATERIAL('COPPER'"], edit({ occurrence, define, bake, file }) {
+    const elbow = occurrence('Elbow_1'); elbow.inherits.material = material(file, 'CERAMIC').path; bake(elbow, { Body: { from: 'Body' } });
+    define(elbow, (doc) => {
+      const mm = (...list) => ({ op: 'list', args: list.map((v) => ({ op: 'lit', args: [v / 1000, { m: 1 }] })) }); const copper = { op: 'ref', args: ['material'] };
+      doc.representations = [{ identifier: 'Body', ops: [{ id: 'outside', op: 'block', x: mm(0, 50), y: mm(0, 50), z: mm(0, 50), material: copper }, { id: 'inside', op: 'block', x: mm(10, 40), y: mm(10, 40), z: mm(-10, 60), material: copper },
+        { id: 'pipe', op: 'difference', of: ['outside', 'inside'] }] }];
+    });
+  } },
+  // The other basins still have the material node, so only the report of the body says that this one has lost it. That of
+  // the element is another one.
+  { name: 'part at a default that no node has', losses: ['Body gets no material: the file has no node', 'its material edge is not written: its parts have materials of their own'], edit({ occurrence, define, bake, file }) {
+    occurrence('Basin_1').inherits.material = material(file, 'COPPER').path;
+    const kept = Object.fromEntries(['Clearance.functional', 'Clearance.installation'].map((name) => [name, { from: name }])); bake(occurrence('Basin_1'), { Body: { from: 'Body' }, ...kept });
+    define(occurrence('Basin_1'), (doc) => { doc.inputs.material.default = { uri: 'https://example.org/materials/STONEWARE' }; });
+  } },
+  // One of the two blocks is not there, which only an evaluation can tell, and both materials have a node.
+  { name: 'body whose solids name two materials', bakedOnly: true, losses: ['Body gets no material: its solids name several materials, and the file does not say which', 'the material COPPER is not written'], without: ["=IFCMATERIAL('COPPER'"], edit({ occurrence, typeOf, define, bake, file }) {
+    const elbow = occurrence('Elbow_1'); bake(elbow, { Body: { from: 'Body' } });
+    typeOf(elbow).attributes[`${ELBOW}other`] = { ref: material(file, 'CERAMIC').path };
+    define(elbow, (doc) => {
+      doc.inputs.other = { type: 'material', default: { uri: material(file, 'CERAMIC').attributes['bsi::ifc::material'].uri } };
+      const mm = (...list) => ({ op: 'list', args: list.map((v) => ({ op: 'lit', args: [v / 1000, { m: 1 }] })) }); const block = (id, input, rest) => ({ id, op: 'block', x: mm(0, 50), y: mm(0, 50), z: mm(0, 50), material: { op: 'ref', args: [input] }, ...rest });
+      doc.representations = [{ identifier: 'Body', ops: [block('pipe', 'material'), block('foot', 'other', { when: { op: 'lit', args: [false] } })] }];
+    });
+  } },
+  // A part has a name only if its solids have a material, so without the definition too it does not take that of the element.
+  { name: 'parts with names and no definition', losses: ['Body.a gets no material: the file does not say which it has', 'Body.b gets no material', 'its material edge is not written: its parts have materials of their own', 'the definition is not in the file', 'pipe.copper-elbow::material: its value has no IFC type', 'the material COPPER is not written'], edit({ occurrence, typeOf, project, bake, file }) {
+    const elbow = occurrence('Elbow_1'); elbow.inherits.material = material(file, 'CERAMIC').path; bake(elbow, { 'Body.a': { from: 'Body' }, 'Body.b': { from: 'Body' } });
+    delete project.children[`definition:${typeOf(elbow).attributes[`${PARAM}ref`].digest.slice(7)}`];
+  } },
+  // The body has no material and the value of the input names one that is not the default, but has the same code.
+  { name: 'material that nothing is associated with', losses: ['Body gets no material: the file has no node', 'the material COPPER is not written', 'by its code COPPER can also mean', 'its child other, '], edit({ occurrence, bake, file, typeOf }) {
+    bake(occurrence('Elbow_1'), { Body: { from: 'Body' } }); const type = typeOf(occurrence('Elbow_1')); type.children = { other: material(file, 'COPPER').path };
     file.data.push({ path: '0f0f0f0f-0000-5000-8000-000000000004', attributes: { 'bsi::ifc::material': { code: 'COPPER', uri: 'https://example.org/materials/COPPER' } } });
-    typeOf(occurrence('Elbow_1')).children = { other: '0f0f0f0f-0000-5000-8000-000000000004' };
+    type.attributes[`${ELBOW}material`] = { ref: '0f0f0f0f-0000-5000-8000-000000000004' };
   } },
   { name: 'cable port', edit({ occurrence, record }) {
     const { ports } = record(occurrence('Elbow_1')); const [frame] = Object.values(ports).map((p) => p.frame);
@@ -247,6 +289,7 @@ export const CASES = [
     delete type.attributes[`${PARAM}ref`]; type.inherits = { a, b };
   } },
   { name: 'value of the type on an occurrence', errors: ['::width is a value of the type and stands on the occurrence (typeOverride)'], without: ["'Basin_1'"], edit({ occurrence }) { occurrence('Basin_1').attributes[`${BASIN}width`] = 0.8; } },
+  { name: 'occurrence with another pin than its type', errors: ['its ifcxparam::ref is not that of its type (typeOverride)'], without: ["'Basin_1'"], edit({ occurrence, typeOf }) { occurrence('Basin_1').attributes[`${PARAM}ref`] = typeOf(occurrence('Elbow_1')).attributes[`${PARAM}ref`]; } },
   { name: 'ids with a slash', losses: ['the port drain/waste is not written: its id has a /', 'the accessory trap/a is not written: its id has a /'], has: ["'trap'"], without: ['drain/waste', 'trap/a'], edit({ occurrence, record, typeOf }) {
     for (const name of ['Basin_1', 'Basin_2']) { const { ports } = record(occurrence(name)); ports['drain/waste'] = ports.waste; delete ports.waste; }
     typeOf(occurrence('Basin_1')).attributes[`${PARAM}catalog`].accessories = { trap: { articleNumber: 'WB-T-32' }, 'trap/a': { articleNumber: 'WB-T-33' } };

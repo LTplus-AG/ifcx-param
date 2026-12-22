@@ -3,8 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // Counts what the intake limits count (limits.md, Intake vectors) in the bytes of an IFCX file, in
-// one pass and without parsing it into values. It shares no code with tools/intake.mjs, which
-// checks its own arithmetic against these counts.
+// one pass and without parsing it into values. tools/intake.mjs runs this counter and checks its own
+// arithmetic against these counts; the counter takes nothing from it.
 //   node tools/intake-count.mjs <file.ifcx>...    prints the counts of each file
 // It expects a file that is JSON in UTF-8 and does not check that; an embedded mesh may be any text.
 
