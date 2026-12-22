@@ -424,10 +424,10 @@ measured, without its expression nodes, which N(o) counts, rounded to a whole un
 carries the work of its outline and of the extruded mesh, so `extrude` weighs 1 itself and `revolve` what a turn of
 90 deg adds. The numbers come from [the op bench](../rust/op-bench/README.md)
 ([research note 13](../docs/research/13-op-cost-weights.md)) and are provisional until v1.0
-([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). The weights of `difference` and
-`union` are placeholders until a kernel can be measured. Those of `circle` and `circleHollow` were measured
-at 16 points a ring, as 334 and 645, and doubled with the points (Annex C item 14). They stay so until the
-bench has run again.
+([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). The weight of `difference` and
+`union` is the evaluator's own part, without the kernel's work: `limitOutput` counts the meshes a kernel
+gets and gives, and the kernel has a budget of its own. Both weigh the least there is: a boolean of two
+blocks costs the evaluator less than the two blocks alone, whose meshes it then does not write.
 
 The weights leave out what grows with the points of one mesh: a wider turn, more points of a `polygon`, a
 larger supplied mesh. `limitOutput` bounds that work.
@@ -446,8 +446,8 @@ larger supplied mesh. `limitOutput` bounds that work.
 | `union` | 1 |
 | `rectangle` | 68 |
 | `rectangleHollow` | 141 |
-| `circle` | 668 |
-| `circleHollow` | 1290 |
+| `circle` | 669 |
+| `circleHollow` | 1339 |
 | `polygon` | 55 |
 
 What a placement reads again, E(d) and M(o), counts:

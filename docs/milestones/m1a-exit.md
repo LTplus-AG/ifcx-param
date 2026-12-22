@@ -8,7 +8,7 @@ pull requests [below](#m1a-pull-requests).
 
 - ifc-lite does not yet apply the limits that a reader checks before it parses an IFCX file. Their
   conformance cases exist; the work comes with ifc-lite's move to `ifcx-param` 0.5.0;
-- the op weights of `difference` and `union` and the watchdog values are placeholders;
+- the watchdog values are placeholders;
 - the extension shape checks and the removal of a child in ifc-lite are not complete;
 - the cells that say **Pending** wait for a run or a merge and hold no result yet.
 
@@ -94,7 +94,6 @@ Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
 | Limits applied before parsing, and duplicate member names, tested with [intake.json](../../spec/vectors/intake.json) | ifc-lite 0.5.0 |
 | Children removed with `null` ([#14459](https://github.com/LTplus-AG/ifc-lite/issues/14459)) | ifc-lite 0.5.0 |
 | Extension shape checks ([ADR 0001](../adr/0001-ifcx-extension-namespace.md)): **partly met**. The crate checks the stored values, slot values, `ref`, `row` and `catalog` of a node, with cases for `valueType`, `enumMember`, `undeclaredKey` and the others in [resolution.json](../../spec/vectors/resolution.json). ifc-lite checks the pin, undeclared keys, `*Type` edges and the baked bodies when it reads a file. It does not check a stored value's type before an evaluation, nor the members of the derived record beyond those it reads. | ifc-lite 0.5.0 |
-| Op weights of `difference` and `union`, a placeholder of 1 until a kernel is measured (Annex C item 22, [Op weights](../../spec/limits.md#op-weights)) | this repository |
 | Watchdog values (Annex C item 16): [Limits](../../spec/limits.md#watchdogs-and-per-file-limits) has placeholders. The crate enforces the kernel steps and its own bound on lookup scans, and gives a hook for the rest, which the npm package uses for memory | kernel steps: this repository; memory and wall time: ifc-lite 0.5.0 |
 
 ## Open into later work

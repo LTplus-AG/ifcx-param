@@ -401,8 +401,7 @@ the M0 exit criteria were run is in the [M0 exit record](milestones/m0-exit.md).
     inherited values, nested versions per use site, data packages and bake profiles.
 11. **Worked example vectors.** Records and material partition for the basin and the elbow.
 12. **Expression and structure limits.** Counting rules and the static recurrence with
-    provisional numbers; vectors generated from the table. The op weights are measured; those of the booleans
-    follow with the kernel in M1a.
+    provisional numbers; vectors generated from the table. The op weights are measured.
 13. **RFC 8785 canonicaliser** in Rust and TypeScript, gated on one shared vector file. The
     TypeScript one merged in ifc-lite #12778; the Rust one is `ifcx_param::jcs`, which passes a
     copy of that file and a number corpus checked against V8.
@@ -480,7 +479,12 @@ Before v1.0:
 
 * the ifc-lite kernel adapter: whether a union that `union_with_conformity` reports as
   non-conforming counts as degraded, and a test of operands that the kernel's snap flattens
-  ([Geometry through the public API](#geometry-through-the-public-api)).
+  ([Geometry through the public API](#geometry-through-the-public-api));
+* a code `recordShape` for a derived record with a member that is missing, unknown, of a later release
+  than its `language` or outside its type, before `portShape` ([Derived
+  record](../spec/hashes-records.md#derived-record)). `pointer` names the first such member in name order.
+  The crate gets the check, in the first release after 0.5.0, and `hashes.json` the cases. Until then
+  only the [record schema](../spec/schemas/record-1.schema.json) refuses all of these.
 
 For v1.1 (M2):
 
