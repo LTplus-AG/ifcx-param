@@ -39,7 +39,7 @@ import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { booleanDepth, ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors } from '../../docs/examples/tools/types.mjs';
-import { catalogErrors, inlineTableErrors, packageErrors } from '../../docs/examples/tools/packages.mjs';
+import { catalogErrors, inlineTableErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
 
 const [VECTORS] = process.argv.slice(2);
@@ -92,7 +92,7 @@ const pinError = (doc, { package: pin, digest }, documents) => {
   if (!isPackage(pkg)) return 'unresolved';
   if (digestOf(pkg) !== digest) return 'pinMismatch';
   const lookup = Object.values(pkg.columns).map((c) => c.role);
-  return pkg.for === doc.id && pkg.keys && !pkg.accessories && lookup.includes('lookup') && !lookup.includes('input') && !packageErrors(pkg).length ? null : 'load';
+  return pkg.for === doc.id && release(pkg) <= release(doc) && pkg.keys && !pkg.accessories && lookup.includes('lookup') && !lookup.includes('input') && !packageErrors(pkg).length ? null : 'load';
 };
 // The errors of a case's document that the rules of tables and data packages give, as `code path`.
 const tableErrors = ({ document: doc, definition, bundle: documents }) => {

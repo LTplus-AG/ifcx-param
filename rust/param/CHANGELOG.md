@@ -37,7 +37,9 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - **Breaking:** `definition`: in a table or package, a row id outside the id grammar, a second
   `property` column of one property, and an `input` cell that fails its input's range, step,
   `allowed` or `steps` are load errors; so is a catalog package of a later release than its
-  definition. A cell of a slot input holds a slot value.
+  definition, and at its table a pinned lookup package of a later one. A cell of a slot input holds
+  a slot value.
+- `definition`: `keys` that name one column many times cost no memory for each row.
 - `hash::evaluation_projection`: a slot value in a table cell reduces its pin to the id.
 - `definition`: value resolution looks for a type node's row in every inline table, as
   `spec/value-resolution.md` says, those with only `lookup` columns included.

@@ -77,6 +77,8 @@ function stripColumns(t) {
       for (const row of Object.values(t.rows || {})) delete row[cid];
     }
   }
+  // The pin of a slot value in a cell that is left reduces to its id.
+  for (const row of Object.values(t.rows || {})) for (const [id, cell] of Object.entries(row)) if (isSlotValue(cell)) row[id] = slotSource(cell);
 }
 // Members whose value maps ids (or property, attribute and column names) to entries. A key of such
 // a map is an entry, never a member, so an entry named `label` or `description` stays (Annex C item 45).
@@ -127,8 +129,6 @@ export function evaluationProjection(doc) {
   for (const t of Object.values(d.tables || {})) {
     if (t.package) { t.package = stripPin(t.package); delete t.digest; }
     stripColumns(t);
-    // Of the cells a definition may hold, only a slot value has a `definition`.
-    for (const row of Object.values(t.rows || {})) for (const [id, cell] of Object.entries(row)) if (isSlotValue(cell)) row[id] = slotSource(cell);
   }
   const ops = (x) => {
     if (Array.isArray(x)) return x.forEach(ops);

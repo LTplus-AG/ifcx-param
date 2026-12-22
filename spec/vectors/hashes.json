@@ -4975,6 +4975,79 @@
       },
       "bytes": "{\"columns\":{\"h\":{\"role\":\"lookup\",\"type\":\"length\"},\"w\":{\"role\":\"lookup\",\"type\":\"length\"}},\"for\":\"example.org/test/projection\",\"form\":\"canonical\",\"id\":\"example.org/test/projection-dims\",\"keys\":[\"w\"],\"kind\":\"package\",\"language\":\"ifcx-param/1.0\",\"rows\":{\"r1\":{\"h\":{\"q\":\"2\",\"u\":\"m\"},\"w\":{\"q\":\"1\",\"u\":\"m\"}},\"r2\":{}}}",
       "digest": "sha256-b871a0a9beb33c524e8e8eeb672263a46ebec9a8fa8bc3f50118a3efb80561a5"
+    },
+    {
+      "name": "a slot value in a package's input cell, its pin reduced to the id",
+      "document": {
+        "form": "canonical",
+        "kind": "package",
+        "id": "example.org/test/brackets",
+        "version": "1.0.0",
+        "for": "example.org/test/bracket-rows",
+        "language": "ifcx-param/1.0",
+        "licence": "CC0-1.0",
+        "outputGrant": "ifcx-param-output-1.0",
+        "label": {
+          "en": "Sizes"
+        },
+        "columns": {
+          "bracket": {
+            "role": "input"
+          }
+        },
+        "rows": {
+          "a": {
+            "bracket": {
+              "definition": "example.org/test/bracket@1.0.0",
+              "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097"
+            }
+          },
+          "b": {
+            "bracket": {
+              "definition": "example.org/test/bracket@1.0.1",
+              "digest": "sha256-44bb891ddd464edc13c7779301eccd4210fa75b254c7c7103f7ff643743c347a",
+              "values": {
+                "depth": {
+                  "q": "25",
+                  "u": "mm"
+                }
+              }
+            }
+          }
+        }
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "package",
+        "id": "example.org/test/brackets",
+        "for": "example.org/test/bracket-rows",
+        "language": "ifcx-param/1.0",
+        "columns": {
+          "bracket": {
+            "role": "input"
+          }
+        },
+        "rows": {
+          "a": {
+            "bracket": {
+              "definition": "example.org/test/bracket"
+            }
+          },
+          "b": {
+            "bracket": {
+              "definition": "example.org/test/bracket",
+              "values": {
+                "depth": {
+                  "q": "25",
+                  "u": "mm"
+                }
+              }
+            }
+          }
+        }
+      },
+      "bytes": "{\"columns\":{\"bracket\":{\"role\":\"input\"}},\"for\":\"example.org/test/bracket-rows\",\"form\":\"canonical\",\"id\":\"example.org/test/brackets\",\"kind\":\"package\",\"language\":\"ifcx-param/1.0\",\"rows\":{\"a\":{\"bracket\":{\"definition\":\"example.org/test/bracket\"}},\"b\":{\"bracket\":{\"definition\":\"example.org/test/bracket\",\"values\":{\"depth\":{\"q\":\"25\",\"u\":\"mm\"}}}}}}",
+      "digest": "sha256-530dc0b4dd66f061e803794627e9bf8557d7c8090bdfe02058489190aecd7e7e"
     }
   ],
   "meshes": [

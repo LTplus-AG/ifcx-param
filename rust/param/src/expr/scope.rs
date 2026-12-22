@@ -69,7 +69,15 @@ pub struct Scope {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Namespace {
     names: BTreeMap<String, NameKind>,
-    enums: BTreeMap<String, Vec<String>>,
+    enums: BTreeMap<String, Members>,
+}
+
+/// The member ids of an enum as declared, and their positions in the order of the ids, for a
+/// search: a table may name a member in each of its cells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Members {
+    ids: Vec<String>,
+    order: Vec<usize>,
 }
 
 /// A repeat index and the enclosing ones. Dropping, comparing and printing walk the chain in a
@@ -168,6 +176,12 @@ impl Scope {
                 format!("enum member id {bad:?} of {name} is outside the id grammar"),
             ));
         }
+        let mut order: Vec<usize> = (0..members.len()).collect();
+        order.sort_by(|a, b| members[*a].cmp(&members[*b]));
+        let members = Members {
+            ids: members,
+            order,
+        };
         Arc::make_mut(&mut self.shared)
             .enums
             .insert(name.to_string(), members);
@@ -227,7 +241,15 @@ impl Scope {
 
     /// The member ids of a declared enum.
     pub fn enum_members(&self, name: &str) -> Option<&[String]> {
-        self.shared.enums.get(name).map(Vec::as_slice)
+        self.shared.enums.get(name).map(|m| m.ids.as_slice())
+    }
+
+    /// Whether `name` is a declared enum and `member` one of its ids.
+    pub(crate) fn is_member(&self, name: &str, member: &str) -> bool {
+        self.shared.enums.get(name).is_some_and(|m| {
+            let at = |i: &usize| m.ids[*i].as_str().cmp(member);
+            m.order.binary_search_by(at).is_ok()
+        })
     }
 
     fn check_new(&self, name: &str) -> Result<(), Error> {

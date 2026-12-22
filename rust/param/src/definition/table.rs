@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::slot::{Form, SlotValue};
 use super::{
-    coded, expr_error, invalid, later_type, obj, token, utf16_order, Input, LoadError, Loader,
-    Member,
+    after, coded, expr_error, invalid, later_type, obj, release_of, token, utf16_order, Input,
+    LoadError, Loader, Member,
 };
 use crate::expr::{
     input_literal, is_id, lower, Column, Lit, NodeKind, Row, Scope, Table, Type, Val,
@@ -489,6 +489,14 @@ pub(super) fn package(
     {
         return Err(invalid(path, "not a lookup package for this definition"));
     }
+    if let (Some(Value::String(own)), Some(Value::String(definition))) =
+        (doc.get_member("language"), root.get_member("language"))
+    {
+        if after(release_of(own), release_of(definition)) {
+            let message = format!("the package's {own} is later than the definition's language");
+            return Err(invalid(path, message));
+        }
+    }
     Ok(doc)
 }
 
@@ -519,7 +527,9 @@ impl Loader<'_> {
 }
 
 /// Find the first repeated complete tuple. Numbers compare as normalized SI doubles.
-/// An ordered set avoids a quadratic scan over up to 10,000 rows.
+/// An ordered set avoids a quadratic scan over up to 10,000 rows. A key named twice adds nothing
+/// to a tuple, so the tuples hold the distinct ones: `limitTable` bounds those, and nothing the
+/// length of `keys`.
 pub(crate) fn duplicate_key(keys: &[String], rows: &[Row]) -> Option<usize> {
     #[derive(Eq, PartialEq, Ord, PartialOrd)]
     enum Key<'a> {
@@ -543,9 +553,10 @@ pub(crate) fn duplicate_key(keys: &[String], rows: &[Row]) -> Option<usize> {
     if keys.is_empty() {
         return None;
     }
-    let mut seen = std::collections::BTreeSet::new();
+    let keys: BTreeSet<&String> = keys.iter().collect();
+    let mut seen = BTreeSet::new();
     rows.iter().position(|row| {
-        let tuple: Option<Vec<_>> = keys.iter().map(|k| row.get(k).map(key)).collect();
+        let tuple: Option<Vec<_>> = keys.iter().map(|k| row.get(*k).map(key)).collect();
         tuple.is_some_and(|t| !seen.insert(t))
     })
 }

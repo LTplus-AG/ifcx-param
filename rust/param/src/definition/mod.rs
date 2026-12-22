@@ -683,6 +683,11 @@ fn count(node: &Node) -> usize {
     }
 }
 
+/// The release a `language` such as `ifcx-param/1.0` names.
+fn release_of(language: &str) -> &str {
+    language.strip_prefix("ifcx-param/").unwrap_or(language)
+}
+
 /// Whether release `since` comes after `release`; both are `major.minor`.
 fn after(since: &str, release: &str) -> bool {
     let parse = |r: &str| {
@@ -1143,7 +1148,7 @@ impl Loader<'_> {
             ));
             return Err(self.finish().into());
         };
-        self.release = &known["ifcx-param/".len()..];
+        self.release = release_of(known);
         const READ: &[&str] = &[
             "form",
             "kind",

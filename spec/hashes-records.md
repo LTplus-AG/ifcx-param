@@ -73,6 +73,8 @@ one, arises only in a stored slot value; the vectors "holder" hold one. The vect
 `licence`, `outputGrant`, `migrations`, `label`, `description` and `accessories`, and without every
 column whose role is not `input` or `lookup`, with its cells. Each row keeps its id even when no
 cell remains: the vector "catalog columns and accessories removed, an emptied row kept" ends with `"r2": {}`.
+A slot value in a cell keeps `definition` as the id and drops `digest`, as in a definition: the
+vector "a slot value in a package's input cell, its pin reduced to the id".
 
 ## Stamp
 

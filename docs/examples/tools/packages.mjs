@@ -8,7 +8,7 @@
 // a definition's tables, `packageErrors` those of a package by itself, and `catalogErrors` those of a
 // package that loads by itself, checked against a definition version.
 import { own } from './canon.mjs';
-import { VALUE_TYPES, quantity, rangeStepError, si, unitOf } from './units.mjs';
+import { VALUE_TYPES, quantity, si, unitOf, valueTest } from './units.mjs';
 
 // `limitTable` (limits.md): rows, and rows times columns.
 const MAX_ROWS = 10_000; const MAX_CELLS = 1_000_000;
@@ -24,7 +24,8 @@ const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
 const only = (x, ...members) => isObject(x) && Object.keys(x).sort().join() === members.sort().join();
 const pointer = (...steps) => '#' + steps.map((s) => '/' + String(s).replace(/~/g, '~0').replace(/\//g, '~1')).join('');
 const sorted = (o) => Object.keys(o ?? {}).sort();
-const memberIds = (members) => (members ?? []).map((m) => (typeof m === 'string' ? m : m.id));
+// The member ids of each enum of `doc`, by its name: read once, not for each cell.
+const enumsOf = (doc) => new Map(Object.entries(doc.enums ?? {}).map(([name, members]) => [name, new Set(Array.isArray(members) ? members.map((m) => (typeof m === 'string' ? m : m?.id)) : [])]));
 
 // Collects errors, one per code and path.
 function report() {
@@ -35,13 +36,13 @@ function report() {
   };
 }
 
-// Why `cell` is no literal of value type `type`, as a code, or null. `enums` is null for a package
+// Why `cell` is no literal of value type `type`, as a code, or null. `enums` is that of enumsOf, or null for a package
 // by itself, whose enums are its definition's; `listed` holds a quantity to the units an input's
 // literals take.
 function literalFault(type, cell, enums, listed) {
   if (isObject(type)) {
     if (!only(cell, 'enum', 'member') || cell.enum !== type.enum) return 'load';
-    return enums === null || memberIds(own(enums, type.enum)).includes(cell.member) ? null : 'load';
+    return enums === null || enums.get(type.enum)?.has(cell.member) ? null : 'load';
   }
   if (type === 'integer') return Number.isSafeInteger(cell) ? null : 'load';
   if (type === 'boolean' || type === 'string') return typeof cell === type ? null : 'load';
@@ -92,7 +93,7 @@ function table({ keys, columns, rows }, enums, at, errors) {
       targets.add(property);
     }
     if (role !== 'lookup' && role !== 'property') continue;
-    if (isObject(type) ? enums === null || Object.hasOwn(enums, type.enum) : Object.hasOwn(VALUE_TYPES, type)) typed.add(id);
+    if (isObject(type) ? enums === null || enums.has(type.enum) : Object.hasOwn(VALUE_TYPES, type)) typed.add(id);
     else errors.add(pointer(...at, 'columns', id, 'type'), 'not a value type');
   }
   for (const row of Object.keys(rows)) if (!ID.test(row)) errors.add(pointer(...at, 'rows', row), 'a row id outside the id grammar');
@@ -105,8 +106,10 @@ function table({ keys, columns, rows }, enums, at, errors) {
   }
 }
 // The second row, in name order, of the first key tuple two rows share, for a table without errors.
-function duplicateRow({ keys, rows }) {
-  if (!Array.isArray(keys)) return undefined;
+// A key named twice adds nothing to a tuple, and nothing bounds the length of `keys`.
+function duplicateRow({ keys: named, rows }) {
+  if (!Array.isArray(named)) return undefined;
+  const keys = [...new Set(named)];
   const tuples = new Set();
   return Object.keys(rows).sort().find((row) => {
     const tuple = keys.map((k) => own(rows[row], k) ?? null);
@@ -130,36 +133,36 @@ const isSlotLiteral = (x) => isObject(x) && typeof x.definition === 'string' && 
 
 // The `input` columns of a table against the inputs of `doc`: each cell is a literal of its input
 // and passes the input's range, step, `allowed` or `steps`.
-function inputColumns(doc, { columns, rows }, at, errors) {
+function inputColumns(doc, enums, { columns, rows }, at, errors) {
   const inputs = new Map();
   for (const [id, c] of Object.entries(columns)) {
     if (c.role !== 'input') continue;
     const input = own(doc.inputs, id);
-    if (input) inputs.set(id, input); else errors.add(pointer(...at, 'columns', id), 'an input column that names no input');
+    if (input) inputs.set(id, { type: input.type, test: valueTest(input) }); else errors.add(pointer(...at, 'columns', id), 'an input column that names no input');
   }
   for (const [row, cells] of Object.entries(rows)) for (const [id, cell] of Object.entries(cells)) {
     const input = inputs.get(id);
     if (!input || cell === null) continue;
-    const { type } = input; let fault; let what = "not a literal of the input's type";
+    const { type, test } = input; let fault; let what = "not a literal of the input's type";
     // A material's cell holds a URI, and a slot's a slot value, whose candidate the type node's
     // carrier checks read.
     if (type === 'material') fault = only(cell, 'uri') && typeof cell.uri === 'string' && HTTPS.test(cell.uri) ? null : 'load';
     else if (isObject(type) && type.slot) fault = isSlotLiteral(cell) ? null : 'load';
     else if (!isObject(type) && !Object.hasOwn(VALUE_TYPES, type)) fault = 'load';
-    else fault = literalFault(type, cell, doc.enums ?? {}, true);
-    if (!fault && VALUE_TYPES[type] && (VALUE_TYPES[type].dim || type === 'integer') && rangeStepError(input, si(cell))) { fault = 'load'; what = "a cell that fails its input's range, step or allowed list"; }
+    else fault = literalFault(type, cell, enums, true);
+    if (!fault && VALUE_TYPES[type] && (VALUE_TYPES[type].dim || type === 'integer') && test(si(cell))) { fault = 'load'; what = "a cell that fails its input's range, step or allowed list"; }
     if (fault) errors.add(pointer(...at, 'rows', row, id), what, fault);
   }
 }
 
 export function inlineTableErrors(doc) {
-  const errors = report(); let catalog = false;
+  const errors = report(); const enums = enumsOf(doc); let catalog = false;
   for (const name of sorted(doc.tables)) {
     const t = doc.tables[name];
     if (Object.hasOwn(t, 'catalog')) { if (catalog) errors.add(pointer('tables', name), 'a second catalog table'); catalog = true; }
     if (!isTable(t)) continue;
-    wholeTable(t, doc.enums ?? {}, ['tables', name], errors);
-    inputColumns(doc, t, ['tables', name], errors);
+    wholeTable(t, enums, ['tables', name], errors);
+    inputColumns(doc, enums, t, ['tables', name], errors);
   }
   return errors.list();
 }
@@ -174,21 +177,22 @@ export function packageErrors(pkg) {
 export const inFamily = (id, family) => id === family || id.startsWith(`${family}/`);
 
 // The minor release of a document's `language`; every release is a 1.x.
-const release = ({ language }) => Number(language.split('/1.')[1]);
+export const release = ({ language }) => Number(language.split('/1.')[1]);
 
 export function catalogErrors(pkg, doc) {
   if (pkg.for !== doc.id) return [{ code: 'load', path: '#/for', what: `not a package for ${doc.id}` }];
   const errors = report();
   const family = Object.values(doc.tables ?? {}).find((t) => Object.hasOwn(t, 'catalog'))?.catalog;
   if (family === undefined || !inFamily(pkg.id, family)) errors.add('#/id', `not in the package family ${family}`, 'catalogFamily');
-  inputColumns(doc, pkg, [], errors);
+  const enums = enumsOf(doc);
+  inputColumns(doc, enums, pkg, [], errors);
   if (release(pkg) > release(doc)) errors.add('#/language', `${pkg.language} is later than the definition's language`);
   for (const [id, { type }] of Object.entries(pkg.columns)) {
     if (!isObject(type)) continue;
-    if (!Object.hasOwn(doc.enums ?? {}, type.enum)) { errors.add(pointer('columns', id, 'type'), `no enum ${type.enum}`); continue; }
+    if (!enums.has(type.enum)) { errors.add(pointer('columns', id, 'type'), `no enum ${type.enum}`); continue; }
     for (const [row, cells] of Object.entries(pkg.rows)) {
       const cell = own(cells, id) ?? null;
-      if (cell !== null && literalFault(type, cell, doc.enums, false)) errors.add(pointer('rows', row, id), `not a member of ${type.enum}`);
+      if (cell !== null && literalFault(type, cell, enums, false)) errors.add(pointer('rows', row, id), `not a member of ${type.enum}`);
     }
   }
   for (const [id, { input }] of Object.entries(pkg.accessories ?? {})) {

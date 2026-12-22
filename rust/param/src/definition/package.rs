@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use super::report::Found;
 use super::{
-    after, coded, eval, invalid, names, nest, obj, str_member, table, token, Definition, Input,
-    LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
+    after, coded, eval, invalid, names, nest, obj, release_of, str_member, table, token,
+    Definition, Input, LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
 };
 use crate::expr::{norm, Scope, Type, Val};
 use crate::hash::digest;
@@ -212,11 +212,6 @@ impl Package {
             index,
         })
     }
-}
-
-/// The release a `language` such as `ifcx-param/1.0` names.
-fn release_of(language: &str) -> &str {
-    language.strip_prefix("ifcx-param/").unwrap_or(language)
 }
 
 /// Whether the package `id` is in `family`: that id, or one below it. Whole path segments count,

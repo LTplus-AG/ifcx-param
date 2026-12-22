@@ -123,6 +123,7 @@ and dependencies match, and its `Body` digest, which predates the mesh rules, is
 checks limitOutput, rounding, ports and the bake order;
 `tests/memory.rs` bakes and writes two instances near the byte limit under a cap on the memory they
 allocate;
+`tests/memory_keys.rs` loads tables of many rows and many repeated `keys` under one;
 `tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind
 revolves closed and outward, in a frame of its own too, and pins the elbow's outputDigest under
 the pinned trig on every CI target;

@@ -131,10 +131,7 @@ pub(crate) fn unit_error(err: UnitError, u: &str, not_a_unit: ErrorCode) -> Erro
 
 /// An enum member the scope declares.
 pub(crate) fn check_enum(scope: &Scope, name: &str, member: &str) -> Result<(), Error> {
-    if scope
-        .enum_members(name)
-        .is_some_and(|ms| ms.iter().any(|m| m == member))
-    {
+    if scope.is_member(name, member) {
         return Ok(());
     }
     Err(Error::new(

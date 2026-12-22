@@ -247,7 +247,10 @@ loader has passed it. A `form` that is neither `source` nor `canonical` is repor
 
 Three things stop a load before the other rules: JSON that does not parse or nests past
 `limitJsonDepth`, names past `limitName`, all of which are reported, and a
-[watchdog](limits.md#watchdogs-and-per-file-limits), whose report holds no error.
+[watchdog](limits.md#watchdogs-and-per-file-limits), whose report holds no error. A canonical document
+whose bytes are not its canonical form is reported alone too, at `#`, and so is a document read as a
+[data package](#data-packages) whose `kind` is another, at `#/kind`, unless a name in it is past
+`limitName`.
 
 ### Data packages
 
@@ -281,8 +284,9 @@ is `#` and a pointer into the package, such as `#/rows/B600/width`; the
 carries that `node` and the `attribute` `ifcxparam::catalog`. A package that does not resolve
 (`unresolved`), or is not the one the pin and digest name (`pinMismatch`), has no `path`. A pinned
 lookup package is part of the load of the definition that pins it, whose table is the path of a
-package that does not resolve or parse, breaks its schema, or is no lookup package for that
-definition; a cell keeps its place below the table, as `#/tables/dims/rows/DN25/od`.
+package that does not resolve or parse, breaks its schema, is no lookup package for that
+definition or has a later `language` than it; a cell keeps its place below the table, as
+`#/tables/dims/rows/DN25/od`.
 
 ## No partial writes
 

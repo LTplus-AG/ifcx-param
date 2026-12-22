@@ -167,11 +167,14 @@ const bracket = lower(bracketSource('1.0.0', '20')).doc;
 const bracket101 = lower(bracketSource('1.0.1', '20', { label: { en: 'Bracket, renamed' } })).doc;
 const bracket200 = lower(bracketSource('2.0.0', '30')).doc;
 const slotType = (cls) => ({ slot: { class: cls, requires: {} } });
-// An inline table whose rows choose the bracket.
+// Rows that choose the bracket, in an inline table and in a catalog package.
+const bracketRows = { columns: { bracket: { role: 'input' } }, rows: { a: { bracket: ref(bracket) }, b: { bracket: { ...ref(bracket101), values: { depth: { q: '25', u: 'mm' } } } } } };
+const { keys: _keys, accessories: _accessories, ...bare } = pkgSource;
+const slotPackage = lower({ ...bare, id: 'example.org/test/brackets', for: 'example.org/test/bracket-rows', ...bracketRows }).doc;
 const slotCell = lower({
   form: 'source', kind: 'definition', id: 'example.org/test/bracket-rows', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcFurniture',
   inputs: { bracket: { type: slotType('IfcDiscreteAccessory'), optional: true } },
-  tables: { sizes: { columns: { bracket: { role: 'input' } }, rows: { a: { bracket: ref(bracket) }, b: { bracket: { ...ref(bracket101), values: { depth: { q: '25', u: 'mm' } } } } } } },
+  tables: { sizes: bracketRows },
   representations: [{ identifier: 'Body', ops: [{ id: 'plate', op: 'block', x: unit, y: unit, z: unit }] }],
 }).doc;
 const frame = lower({
@@ -360,6 +363,7 @@ const packages = [
   pkgCase('elbow dimensions 1.0.1, metadata only', dims101),
   pkgCase('catalog columns and accessories removed, an emptied row kept', pkg),
   pkgCase('an article and a GTIN changed', pkgArticle),
+  pkgCase("a slot value in a package's input cell, its pin reduced to the id", slotPackage),
 ];
 
 const tetra = { points: [[0, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [0, 0, 0.5]], faceVertexIndices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3] };
