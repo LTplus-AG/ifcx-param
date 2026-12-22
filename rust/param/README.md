@@ -269,8 +269,7 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
   `Unsupported`, a `Limits` document case whose document reports a member as `Unsupported`
   and no error with the code its outcome names (else its own). A `Resolution` flex case whose
   definition loads or evaluates as `Unsupported`; a node case whose composition is unsupported,
-  or whose nodes store a list input's value or name a
-  catalog package's row.
+  or whose nodes store a list input's value.
 - **needs the limit or its code**: a `Limits` document case expecting an evaluation error (a
   document case is checked at load only), or a `Limits` expression case expecting an error this
   crate does not raise; no case of the current vectors is one (a `typing` case must still

@@ -7,7 +7,8 @@ D1 and D16) for browsers and Node: the `document` module of the Rust crate
 geometry kernel, so flex returns procedural records, not meshes. `@ifc-lite/wasm` links the same
 crate to evaluate and bake geometry.
 
-Released to npm as `ifcx-param` at the crate's version ([Releasing](#releasing)).
+Released to npm as `ifcx-param` at the crate's version ([Releasing](#releasing)). The crate's
+[changelog](https://github.com/LTplus-AG/ifcx-param/blob/main/rust/param/CHANGELOG.md) covers this package too.
 
 Shared instances appear in `flex().sharedChildren` by use site. Each child carries its own
 records, source hash, placement frames (innermost first) and any nested shared children.
@@ -52,11 +53,15 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   and the key of each slot input it resolves itself. `ok: true` does not say that the type node may be written: a
   value given beside the row can be outside its range or off its step, so pass `values` to `flex` first. A
   definition without `manufacturer` or `uri` gives `catalogField`; `part: 'values'` gives its values all the same.
+  `unchecked` in the result names the tables that wait for a value only an occurrence gives.
+- `document.checkPackage(pkg)` checks a data package by itself and for this definition, before anything pins it. It
+  returns `{ ok: true, catalog }`, with `catalog` false for a lookup package, or each error at its path in the
+  package.
 - `document.caseCount` and `document.runCase(i)` run the definition's own flex cases and compare
   each bit for bit with what it expects.
 - `document.canonical` is the canonical form in stored bytes, and `document.source()` the source
-  form with its quantities in SI. `digest(doc)` is the document digest of a canonical definition,
-  a data package or a supplied mesh.
+  form with its quantities in SI. `digest(doc)` gives `{ ok: true, digest }`, the document digest of a
+  canonical definition, a data package or a supplied mesh.
 
 A diagnostic is `{ diagnostic, message, pointer?, start?, end? }`. `diagnostic` holds the members
 of the spec's [Diagnostics](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/evaluation.md#diagnostics). For an error inside expression
@@ -85,7 +90,7 @@ the sites of nested uses are joined by `/`, outermost first.
 
 `ifcx-param/tools` has the read-only authoring tools of the
 [authoring plan](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/authoring-plan.md#mcp-tools) for an MCP host. They take the evaluator as a
-parameter, so a host with another build of the same functions passes that one.
+parameter, so a host with its own build of the same functions passes that one, built from the same release as the tools.
 
 ```js
 import * as evaluator from 'ifcx-param'; // after init or initSync
@@ -253,7 +258,7 @@ hand on such a tag.
 the crate bumps it too. To release, tag the merged commit on `main` and push the tag:
 
 ```sh
-git tag ifcx-param-npm-v0.4.0 && git push origin ifcx-param-npm-v0.4.0
+git tag ifcx-param-npm-v0.5.0 && git push origin ifcx-param-npm-v0.5.0
 ```
 
 To retry a failed release, re-run the tag's run. If the fix is in the repository, move the tag to

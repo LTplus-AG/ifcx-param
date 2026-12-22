@@ -1,6 +1,6 @@
 {
   "name": "ifcx-param",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "ifcx-param document API and authoring tools for JavaScript: load, check, edit and flex parametric definitions (wasm, no geometry kernel)",
   "license": "MPL-2.0 AND MIT AND Unicode-3.0",
   "repository": {

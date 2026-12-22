@@ -90,3 +90,9 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
+
+## ETIM codes
+
+Two examples in `pkg/tool-data.js`, the wall basin and the pipe elbow, hold codes and dictionary links of ETIM.
+They contain information from the ETIM classification model and ETIM MC, which are made available under the
+[ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/).

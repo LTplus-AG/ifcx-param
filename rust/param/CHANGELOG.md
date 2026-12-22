@@ -2,361 +2,252 @@
 
 ## Unreleased
 
-Changes to make when moving from 0.4.0 to 0.5.0:
+## 0.5.0 (2026-12-22)
 
-- A `Kernel` implements `difference` and `union`, and no longer `extrude` or `revolve`.
-- `kernel::Outline`, `kernel::spec_mesh` and `kernel::spec_revolve` are gone. Bake makes these
-  meshes itself.
-- A host that cancelled a bake from its kernel can now stop evaluation only, through
-  `Resolve::exhausted`.
-- `BakedChild::attributes` is gone. Read `mesh` and `envelope`, or call `to_attributes()` for the same
-  JSON values or `write_attributes(out)` for their RFC 8785 text.
-- A flex case may not expect a quantity as a bare number. Write `{"q": "0.35", "u": "1"}` for
-  a dimensionless value and `{"q": "2", "u": "m"}` for a length.
-- A definition with a port `domain`, `flow` or `system` or a `keyKind` outside its closed set, or a port
-  `size` or `height` of zero or below, no longer loads or evaluates, and a stored record with such a port
-  is invalid. Correct the definition or the input value, repin the definition if it changed, and evaluate
-  again.
-- An accessory of a catalog package has its article number, GTIN and text in columns, one value for each
-  row. Move `article`, `gtin` and `text` of each entry of `accessories` to a column of that role with
-  `"accessory": "<id>"`, fill it in every row that offers the accessory, publish the package as a new
-  version, and repin the type nodes that name it.
-- A derived record with `ports` needs a `portsDigest`, which 0.4.0 did not write. Evaluate such objects
-  again and write their records anew.
-- A row of a table, inline or in a data package, whose cell is `null` or left out for an input with a default
-  no longer loads. Write the value in the cell, also where it is the default, and repin the package.
-- The `ifcxparam::derived` schema descriptor has two new members. The one that 0.4.0 wrote is
-  `schemaDiffers` in every file that holds it, with ports or without. Replace it with that of the new
-  `core-1.ifcx`.
-- `Evaluation::records()` returns an owned `Value`, and `Evaluation::shared_children()` holds `Frames`
-  where it held a `Vec<Value>`. Bind the records once and borrow from them. Read frames with `len()` and
-  `iter()`.
-- A `revolve` whose outline touches its axis bakes another mesh. A file that 0.4.0 wrote stays valid, since
-  its `outputDigest` is that of the mesh it holds, and its `sourceHash` still matches. Its mesh shows the
-  same surface, with the axis point in every ring and triangles without area there. Evaluating the object
-  again gives fewer points and triangles and another `outputDigest`. Bake again where digests are compared.
-- A `circle`, a `circleHollow` and a `cutOut` bake with 32 points a ring in place of 16. A file that 0.4.0
-  wrote stays valid as it is, and evaluating it again gives another mesh and `outputDigest`, as above. So
-  does a boolean with a round operand. An instance holds 15,151 extruded circles within `limitOutput`, where
-  0.4.0 took 29,411. A definition past `limitCost` does not load, and that limit counts the `max` of a `repeat`
-  and not the iterations used, so give a `repeat` over round solids no higher `max` than it needs.
+The crate now makes the mesh of every solid itself and calls a kernel for booleans only. It reads data
+packages, writes a type node from a table row and checks stored type nodes against their row. Several
+limits are new.
 
-- **Breaking:** `definition`: every ring of a `circle` and a `circleHollow` has 32 points and no longer 16, as
-  many as a full `revolve` has segments, so that round parts of one radius fit (Annex C item 14, amended,
-  provisional). The mesh and `outputDigest` of each solid and `cutOut` with such a profile change. So does
-  the result of a boolean with a round operand. Records and `sourceHash` do not.
-- **Breaking:** `definition`: a point on the axis of a `revolve`, u = 0 exactly, is one point of the baked
-  mesh and no longer one in every ring, and no side triangle has it twice (Annex C item 179, provisional).
-  A cap triangle with all three corners on the axis is left out too.
-  The mesh, its `outputDigest` and the vertices `limitOutput` counts change for such a `revolve`, a dome, a
-  cone or a solid cylinder among them. Every other mesh, all records and every `sourceHash` are the same.
-  An operand of a boolean that comes from a `revolve` follows, so a kernel gets a mesh closed by its indices.
-- **Breaking:** `definition`: a `revolve` whose outline lies on its axis as a whole, which only a profile's
-  own frame can bring about, is the evaluation error `revolveProfile`. It baked triangles without area.
-- `definition`: a valid `polygon` no longer fails with `polygon` because a point lies within rounding of
-  the line that closes an ear. The ear search then runs again with exact signs (Annex C item 180,
-  provisional). A polygon that baked before keeps its triangles.
+**Breaking:** marks a change that alters an API, refuses something 0.4.0 took or gives another result, and
+says what to do. "Provisional" marks a rule that may still change before v1.0, with its item in
+[Annex C](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/spec-sketch.md#annex-c-open-items). The
+[registry](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/error-codes.md) lists every error code.
 
-- **Breaking:** `document`, `schema`: a flex case's `expect.derived` and `expect.properties` take a
-  quantity as `{q, u}` only (Annex C item 55). Refused from now on:
-  - a definition with a value in `expect.properties` that is no literal of a scalar type, such as
-    `0.35` or an AST node, or with an `expect.properties` that is not an object: the load error
-    `load`, as in `expect.derived` before. `0.35` passed for a dimensionless property of that value.
-  - a case that expects a quantity as a bare integer in either, such as `1` for a dimensionless
-    value: the definition loads and the case fails with the mismatch at that member. It passed when
-    the number was the value.
+### Kernel and baked meshes
 
-  An `integer` is a bare number as before. An AST node in `expect.derived` is reported at the value
-  and no longer at its missing member `q`.
-- `definition`: add `check_schemas` and `SchemaIssue`. It compares the `ifcxparam::` schema
-  descriptors of a file with every published version of the core schema and of the generated-schema
-  projection. One that equals none is the validation error `schemaDiffers`, a new code. Version 1 plus a
-  `quantityKind` that version 1 gives no type is a warning for `volumetricFlow` and `voltage` (`spec/wire-schemas.md`, Schema
-  versions; provisional, Annex C item 135).
-- **Breaking:** `definition`: a `BakedChild` keeps its mesh packed, as `mesh`, and is hashed and
-  written from it. A bake near `limitOutput` built JSON values of hundreds of MiB, which trapped a
-  memory-capped wasm module. `to_attributes` builds those values on request. Digests are the same.
-- `document`: `digest` hashes the canonical text as it is written and no longer holds it.
-- **Breaking:** `kernel`: `block`, `extrude` and `revolve` bake the crate's own mesh rules, and the
-  `Kernel` trait serves booleans only: `difference(first, others)` and `union(operands)`, with no
-  default bodies (ruled 2026-12-21, ADR 0005). Every baked mesh and digest is the same.
-- **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
-  `BakeError::marker` writes that code for it, where it gave `None`.
-- **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
-- **Breaking:** `definition`: a port's `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed
-  sets (Annex C item 42, provisional lists). A definition with another value is refused with the load
-  error `load`: `WIRELESS`, `USERDEFINED`, `NOTDEFINED`, a lower-case name or an empty string. A `keyKind`
-  other than `ordinal` was `LoadError::Unsupported`.
-- **Breaking:** `definition`: a port `size` or `height` of zero or below is `portSize`, a new code: a load
-  error for a literal, an evaluation error for a computed value (provisional, Annex C item 143).
-- `definition`: a `CABLE` port may state `voltageType`, a string expression that gives `AC`, `DC` or
-  `ACDC` (provisional, Annex C item 70). A literal outside the set is the load error `load`, a computed
-  value the evaluation error `portVoltageType`, a new code. The derived record stores it.
-- `definition`: a `material` that is not a bare reference to a material input is always the load error
-  `load`, with a `part` or without (provisional, Annex C item 147). An `if` over two material inputs was
-  refused as mistyped before, so the definitions that load are the same.
-- **Breaking:** `definition`: `emit` on a profile is the load error `load` at that member, in an envelope too
-  (provisional, Annex C item 148). It was `LoadError::Unsupported`.
-- **Breaking:** `definition`: a frame written as one expression, as an op's `at` or a port's `frame`, is the load
-  error `load` in a document of 1.0 or 1.1 (provisional, Annex C item 149). It was `LoadError::Unsupported`,
-  and is from 1.2.
-- `definition`: a `use` binds a nested enum input to an expression of an enum of the parent, whose member ids are
-  all members of the nested enum (provisional, Annex C item 150). Any other binding of one is the load error
-  `load`. A slot candidate whose enum lacks a member of an enum that a `use` of the slot binds is
-  `slotRequires`.
-- **Breaking:** `definition`: a `targetView` that gives a baked child name with a `/`, or the name that a part of
-  another entry could take, is the load error `load` at that member (provisional, Annex C item 151). Such a
-  definition loaded and evaluated before, and `bake` failed where the children had records.
-  `BakeError::ChildName` is gone, since no definition that loads can raise it.
-- **Breaking:** `definition`: a derived record with `ports` also has `portsDigest`, the digest of the ports as
-  stored (`spec/hashes-records.md`, Port digest; provisional, Annex C item 146). `hash::ports_digest` and
-  `hash::ports_preimage` give it. The `ifcxparam::derived` descriptor of the core schema gains the optional
-  `portsDigest` and `bakeProfileDigest`; no record holds the second yet (item 71).
-- `definition`: add `check_ports` and `PortIssue`. They check the ports of a derived record and their
-  digest without the definition, for a reader that has no evaluator. New codes `portShape` and `portDigest`.
-- `definition`: load data packages. `Package::load` loads one by itself, `Package::check` checks it as
-  a catalog package of a definition version, and `Definition::catalog` resolves the one a type node
-  pins and does both (`spec/evaluation.md`, Data packages). They give a `Catalog`, whose rows are
-  indexed by the values of their `input` cells. A package outside the family the definition's
-  catalog table names is the load error `catalogFamily`, a new code.
-- `definition`: value resolution finds the row of a type node that pins a catalog package in that
-  package, and compares it under the `mustMatchRow` of the definition's catalog table
-  (`spec/value-resolution.md`, Rows). It was `Failure::Unsupported`. The package is resolved and
-  loaded whether or not the node names a row; its load errors are `NodeFailure::Catalog`, a new
-  variant with a `CatalogError`. `Definition::evaluate_node_in` takes a `Catalogs`, which keeps the
-  packages read, as a `FileRun` does.
-- **Breaking:** `definition`: an `ifcxparam::catalog` with only one of `package` and `digest`, or with
-  one that is no pin or no document digest, is the validation error `valueType`.
-- **Breaking:** `definition`: a table with `input` columns checks itself in value resolution
-  (`spec/value-resolution.md`, Tables that check themselves; Annex C item 83). A type node or an
-  occurrence whose input values match no row is the validation error `rowNoMatch`, a new code. A type node
-  that gives no value for an instance-scoped input of the table is not checked, but each of its
-  occurrences is (provisional, Annex C item 157). `NodeError::path` names the table, and
-  `NodeError::inherited`, a new field, the node that supplies a compared value the checked node does not
-  hold. In an inline table of a nested definition it is an evaluation error, in a flex case too. A type node that pins no package under a definition with a catalog table, and an
-  occurrence of one without a type node, is `catalogMissing`, a new code (provisional, Annex C item 154).
-- `definition`: `Evaluation::other_row`, an `OtherRow`, is the warning on an occurrence whose values
-  match another row than its type node names (provisional, Annex C item 155). It has no code.
-- `document`: `Document::type_nodes` gives the rows of the inline tables or of a catalog package, each as
-  the type node a writer writes from it (`docs/spec-sketch.md`, Expanding a type node, steps 1 to 5).
-  `TypeNodes::row` gives one row and `TypeNodes::all` all of them in id order. A `TypeNode` holds the
-  attributes and the values by input id. Values given beside a row are checked with it: `rowMismatch`
-  under `mustMatchRow`, and `rowNoMatch` where no row of a table has them. The `values` of a slot cell are
-  checked against its candidate, which the resolver finds (provisional, Annex C item 169). A definition
-  without a `manufacturer` or `uri` gives `catalogField`, a new code (provisional, Annex C item 171);
-  `TypeNodes::values` gives the values of its rows.
-- **Breaking:** `definition`: a `property` column whose target is an `ifcxparam::` or `usd::` key,
-  a `bsi::` key other than `bsi::ifc::prop::<name>`, or `bsi::ifc::prop::TypeName`, or a property the
-  definition declares, is a load error at its `property`, in a package too (provisional, Annex C item 170).
-  A publisher gives the column another key.
-- **Breaking:** `definition`: a key of the definition's own `properties` follows the same list, and one that
-  starts with `=` is refused too. Any other is a load error at the property (provisional, Annex C item
-  170). A publisher gives the property another key, such as `org.example::prop::Weight`.
-- **Breaking:** `definition`: an entry of a package's `accessories` is `{input, label?}`, and a column of the
-  role `article`, `gtin` or `text` names the accessory it belongs to as `accessory`, so the article
-  number may differ per row (provisional, Annex C item 172). An `article`, `gtin` or `text` in the entry is
-  the load error `load` at that member, and so are an accessory without an `article` column, an accessory
-  id outside the id grammar and a column that names no accessory. So is, at the article cell, a row whose
-  own cell selects an accessory without an article number (item 173). The second columns of one role
-  count for the product and for each accessory on their own.
-- `document`: `Document::check_package` checks a data package for a loaded definition before anything pins
-  it, in any JSON layout. `TypeNodes::unchecked` names the tables that leave the check of a row's values
-  to an occurrence, since an instance-scoped input they compare has no value.
-- `document`: `Document::type_nodes` writes the accessories that the values select into
-  `ifcxparam::catalog`. One that the row gives no article number is the validation error
-  `accessoryNotOffered`, a new code (provisional, Annex C item 173).
-- **Breaking:** `definition`: value resolution compares the members of `ifcxparam::catalog` that a row
-  gives, such as `articleNumber` and `accessories`, with the row the type node names. One that is
-  missing, extra or different is `catalogField`, and an accessory the row does not offer
-  `accessoryNotOffered`: the instance is not evaluable (provisional, Annex C item 175). A writer stores
-  each member that the row gives, and no other. `NodeError::pointer` and its
-  message name the member.
-- **Breaking:** `definition`: value resolution compares the `bsi::ifc::prop::TypeName` of a type node
-  that names a row with the row id, and the property of each `property` column with its cell. One that
-  is missing, extra or different is `catalogField` on that key. An occurrence's own `ifcxparam::row` or
-  `ifcxparam::catalog` is `typeOverride`, equal to its type node's or not, and so is an own `TypeName`
-  that differs. A different `TypeName` through another `inherits` edge is `inheritsConflict`. The
-  instance is not evaluable (provisional, Annex C item 176). A writer stores the name and the properties
-  of the row, and leaves both keys to the type node.
-- `definition`: an inline table may mix every column role, and an `input` column of a material or slot
-  loads. Both were `LoadError::Unsupported`.
-- **Breaking:** `definition`: a second catalog table, a second column with one metadata role in a
-  table or lookup package, and in an inline table a cell of no column or an `article` cell that is
-  no string, are load errors.
-- **Breaking:** `definition`: in a table or package, a row id outside the id grammar, a second
-  `property` column of one property, and an `input` cell that fails its input's range, step,
-  `allowed` or `steps` are load errors; so is a catalog package of a later release than its
-  definition, and at its table a pinned lookup package of a later one. A cell of a slot input holds
-  a slot value.
-- `definition`: `keys` that name one column many times cost no memory for each row.
-- `definition`: a load resolves and checks each lookup package once, and the tables that pin it share
-  its rows. The load errors are the same, but for a package with a column of an enum whose name a
-  table with an error has too: each table that pins the package is now checked as the first of them
-  is, so the report may hold more. Such a document did not load before.
-- **Breaking:** `definition`: a pinned lookup package with a string or member name not in NFC is a load
-  error at the table that pins it, as it is in `Package::load`.
-- `definition`: a load keeps the name of each definition it read by its digest and checks later pins
-  against it. The load errors are the same.
-- `hash::evaluation_projection`: a slot value in a table cell reduces its pin to the id.
-- `definition`: value resolution looks for a type node's row in every inline table, as
-  `spec/value-resolution.md` says, those with only `lookup` columns included.
-- `conformance`: a `Resolution` case may expand a row into a type node.
-- `conformance`: a `Load` or `Limits` case may hold a data package, and a `Resolution` or
-  `FileLimits` file `packages`.
-- `conformance`: `limits.json` runs 123/123 and `file-limits.json` 106/106, with new cases for
-  data packages and for
-  `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, `limitRecordText`, `limitValueBytes`, both numbers of `limitFrames` and of
-  `limitOutput`, `limitUseDepth`, `limitUseCount`, `limitNodeOps`, `limitSlotBytes` and
-  `limitCost` in step 4, and `limitString` on a string read from an input, a slot value or a `lookup` and on a material. A `Limits` case may have a `part`.
-- `definition`: `limitCost` counts each op with a measured weight, from 1 for a `group` to 1290 for
-  a `circleHollow` profile (`spec/limits.md`, Op weights; provisional, Annex C item 22). Every op
-  weighed 1, so a definition with nested repeats of high `max` that loaded may now fail to load.
-- `definition`: in `limitCost` every placed `use`, shared or not, also pays for the inputs
-  and the data packages of its definition, and in step 4 for the members of its slot value, since
-  each placement reads them again. The prices are measured (`spec/limits.md`, Op weights; provisional, Annex C
-  item 142).
-- `definition`: each operand of a boolean counts in `limitCost`, and an iteration of a `repeat`, a representation
-  entry and a port count at least 1 each (`spec/limits.md`, The static recurrence; provisional, Annex C item 114).
-- `definition`: what a body key reads of a definition is found once, where it loads, not again for
-  each shared placement.
-- `definition`: where a charge of step 4 fails, only the quantity it bounds is measured again for each
-  slot key that may be at fault.
-- `definition`: where one `<id>@<version>` has two digests, the cycle check of each slot candidate asks
-  `Resolve::exhausted` at every definition it goes over.
-- `definition`: the node path or URI of a material that an op or a binding reads is `limitString` when it is
-  longer than 4,096 code points, as a string that an expression reads is (`spec/limits.md`, The table;
-  provisional, Annex C item 145).
-- `definition`: the body key reads each nested definition once and asks `Resolve::exhausted` on the
-  way. Every body key is the same.
-- **Breaking:** `definition`: `limitFrames`, a new code, bounds the frames that place records: 64 on one record or
-  placed shared child, those of the enclosing uses included, and 250,000 per instance over its records,
-  operand copies included, and its placed shared children. An instance past either number fails with
-  `Failure::Limit` before the frame or the record is added (`spec/limits.md`, Counting frames; provisional, Annex C item 158).
-- **Breaking:** `definition`: `limitRecordText`, a new code, bounds the text on the records of an instance, operand
-  copies included, to 32 MiB: the canonical JSON of each record's `path`, `material` and `part`. An instance past it
-  fails with `Failure::Limit` before the record is kept (`spec/limits.md`, Counting record text; provisional,
-  Annex C item 159).
-- **Breaking:** `definition`: an `Evaluation` holds the frames around its records and shared children once,
-  not a copy for each. `Evaluation::records` builds the JSON at each call and returns a `Value`, no longer
-  a reference. `Evaluation::shared_children` gives each child's frames as the new type `Frames`, a list
-  that shares its elements, no longer a `Vec<Value>`. The records, their order and every digest are the
-  same.
-- `definition`: `Evaluation::frame_count` gives how many frames the records and the shared children list.
-- `definition`: `limitValueBytes`, a new code, bounds the values of the shared children an instance places
-  and the use sites that key `uses` and `packages`, 16 MiB of canonical JSON in all. The `sourceHash`
-  preimages hold them. The bytes are counted before they are written, and an instance past the limit fails
-  with `Failure::Limit`. No digest changes (`spec/limits.md`, Counting values and use sites; provisional,
-  Annex C items 144 and 160). `expr::EvalErrorCode` has the value `LimitValueBytes`. It takes the place of
-  a failing check that reaches it, and a flex case leaves that check open, as with `limitLookup`.
-- **Breaking:** `definition`: `FileLimits` has the field `value_bytes`, 1,677,721,600, the most such bytes
-  over the instances and flex cases of a file, and `FileLimit` the value `ValueBytes` (`spec/limits.md`,
-  Watchdogs and per-file limits; provisional, Annex C item 144).
-- `definition`: `limitSlotBytes`, a new code, bounds the slots by path that the body keys of an
-  instance can hold, its own and those of its shared children, to 16 MiB, each path's bytes and 77
-  more. It is a load error at `#` and, with the slot values in effect, a `Failure::Charge` of step 4
-  (`spec/limits.md`, The static recurrence; provisional, Annex C item 141).
-- `definition`: an instance whose slot values lead to more than 4,096 distinct pairs of a definition and
-  the slot values passed to it fails with `limitUseCount`, before the walk goes on. It fails with
-  `limitNodeOps`, a new code, when the ops, inputs and values those pairs hold pass 1,000,000. So the
-  work an instance causes is bounded before it is done (`spec/limits.md`, Nodes in step 4; provisional,
-  Annex C item 141). `Failure::Charge` then has no `key`.
-- `definition`: step 4 loads each definition once, holds each slot value once, writes a slot path only
-  for a diagnostic, and asks `Resolve::exhausted` for each definition it measures.
-- `definition`: the `values` of a slot value are read once for all the uses that place it, not again for
-  each use of the slot, and the read asks `Resolve::exhausted` before each member.
-- `definition`, fix: the first `true` of `Resolve::exhausted` holds until the load or evaluation ends, so
-  the document or the instance is pending even when a later answer is `false`. The npm package keeps it
-  until the next call.
-- `definition`: an enum literal of a slot `default` is checked against the members its candidate declares,
-  whatever else is wrong with them. A candidate with a member id outside the grammar is now found when an
-  instance loads it, no longer as `enumMember` in the definition that holds the default.
-- `definition`: a load reads a slot candidate's declarations once and asks `Resolve::exhausted` before it
-  checks each slot `default`.
-- `definition`: a failed charge of step 4 names no slot key when the slot values the instance gives, nested
-  ones included, times the ops that `limitNodeOps` counts, are more than 1,000,000, which bounds the work
-  of finding it (provisional, Annex C item 141).
-- `conformance`: new kinds `Intake` and `IntakeMedium` for `intake.json`, a second builder of its files
-  and not a reader: the 99 small files of 113 cases, and with `IntakeMedium` the ten medium ones.
-- `conformance`: a failed instance of `file-limits.json` may state the `slot` its charge names.
-- `definition`: finding the slot key a failed charge names asks `Resolve::exhausted` for each key, and
-  measures again only what the key reaches.
-- `definition`: a `revolve` evaluates its `angle` before its `at`, in name order as every member
-  (`spec/evaluation.md`, Canonical order). Where both fail, the failure is that of the `angle`.
-- `definition`: a data package nested deeper than 600 is the load error `limitJsonDepth`, not `load`.
-- `definition`: a `difference` or `union` loads and evaluates to its procedural record, which holds
-  the records of the ops its `of` names (`spec/ops.md`, `spec/hashes-records.md`). It was
-  `LoadError::Unsupported`. An operand that is a `group`, `switch`, `repeat` or non-shared `use`
-  enters as the `union` of its records, or as the one record it has. `emit: false` keeps the records
-  of an op, and of all it expands, out of the record set. An `of` that is empty, names no op of its
-  scope or one op twice, or closes a cycle, a supplied mesh in an operand of a `difference`, and a
-  shared `use` in any operand, are load errors (`load`) at the `of`. A shared `use` that only a slot
-  value brings into an operand is the evaluation error `sharedOperand`, a new code, at the `of`.
-- `definition`: add the limit `limitBooleanDepth`: booleans nest at most 256 deep, at load and, with
-  the slot candidates in effect, in step 4. `limitRecords` counts the records booleans hold, copies
-  included.
-- `definition`: `emit: false` on a shared `use` hides its child, which is still evaluated.
-  `dependencies.meshes` of the parent lists the supplied meshes that child resolves.
-- `definition`: `Evaluation::bake` and `FileRun::evaluate` bake a `difference` or `union` through the
-  `Kernel`, one call for each, with the operands placed and unrounded, and round the result once. One
-  with a single operand left is that operand, without a call. A
-  mesh the kernel returns with an index past its points or a point that is not finite is
-  `kernelBoolean`. A supplied mesh in a `union` is appended to the result. One that a slot value brings
-  into a `difference` is `meshDifference`, which `Document::flex` and `Document::run_case` report too.
-- `definition`: a `cutOut` envelope loads and bakes as `Clearance.<id>`, an `extrude` of a `circle`
-  meshed without a kernel. It was `LoadError::Unsupported`.
-- `conformance`: a mesh case may have an `envelope`. `meshes.json` is at 114 and `records.json` at 20.
-- `definition`: the operands of booleans and all the kernel returns count against `limitOutput`, and
-  `Evaluation::exceeds_output_vertices` counts the operands.
-- `expr`, `definition`: five more value types for inputs, derived values and table columns:
-  `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`
-  (`spec/types-numerics.md`, Units of an input's literals). No digest of an existing definition
-  changes.
-- `expr`: the unit `1` of a dimensionless literal, `{"q": "0.35", "u": "1"}`, as a whole `u` or
-  `displayUnit` only. A bare number for a dimensionless input's literal is a load error.
-- `expr`: an input's literals of volumetric flow take `m3/s`, `m3/h` or `l/s`. The step test adds
-  bases and steps in these units exactly.
-- `definition`: `IfcTendon` `FrictionCoefficient` and `PreStress` are settable. A
-  `FrictionCoefficient` outside 0..1 is `ifcBound`, a load error as a literal and an evaluation
-  error when computed (`spec/settable-attributes.md`, decision 4).
-- npm: `ifcx-param-mcp` runs the tools in a worker thread and stops a call after 30 s with a tool
-  error. `--time-limit <seconds>` changes the limit. A wasm trap no longer ends the server: the next
-  call gets a new thread. Its flex cases stop after two thirds of the limit instead of 120 s.
-- npm: `document.typeNode` gives the type node of a row, as `Document::type_nodes` does.
-- **Breaking:** npm: `param_flex` and `param_preview` read a `row` as the crate does (`document.typeNode`).
-  - `values` that make the row's values those of no row are `rowNoMatch`, without `mustMatchRow` too.
-  - A definition with a catalog table takes its rows from packages only, not from its inline tables. A
-    package that does not load for the definition gives its load errors: an `input` column that names no input
-    was `undeclaredKey` when the row set it and is `load`.
-  - An inline table without `input` columns holds rows too, so a row id it shares with another table is
+- **Breaking:** a `Kernel` implements `difference(first, others)` and `union(operands)`, both without a default
+  body, and no longer `extrude` or `revolve`. `kernel::Outline`, `kernel::spec_mesh` and
+  `kernel::spec_revolve` are gone: bake makes the meshes of `block`, `extrude` and `revolve` by the rules of
+  `spec/ops.md` (ADR 0005). A solid calls no kernel, so a host that cancelled a bake there can now stop an
+  evaluation only, through `Resolve::exhausted`.
+- **Breaking:** every ring of a `circle` and a `circleHollow` has 32 points in place of 16, as many as a full
+  `revolve` has segments, so round parts of one radius fit (provisional, Annex C item 14). The mesh and
+  `outputDigest` of such a solid change, and its records and `sourceHash` do not. A stored file stays valid;
+  bake again where you compare digests. An instance holds 15,151 extruded circles within `limitOutput`, where
+  0.4.0 took 29,411.
+- **Breaking:** a point on the axis of a `revolve`, u = 0 exactly, is one point of the mesh and no longer one in
+  every ring, and no triangle has it twice (provisional, Annex C item 179). The mesh, its `outputDigest`
+  and the vertices that `limitOutput` counts change for a `revolve` that touches its axis, such as a dome, a
+  cone or a solid cylinder. A stored file stays valid; bake again where you compare digests.
+- **Breaking:** a `revolve` whose outline lies on its axis as a whole is the evaluation error `revolveProfile`. Only
+  the profile's own `at` can bring that about. Move the outline off the axis.
+- **Breaking:** a `BakedChild` holds its mesh packed, as `mesh`, and says in `envelope` whether it is one. Its
+  field `attributes` is gone. `to_attributes()` gives the same JSON values and `write_attributes(out)` their
+  RFC 8785 text, which takes less memory. The digests are the same.
+- **Breaking:** `BakeError::Rejected` is a rejected boolean. `BakeError::marker` writes the code `kernelBoolean`
+  for it, where it gave `None`.
+- A `difference` and a `union` load, evaluate to a record and bake through the `Kernel`, one call for each. A
+  `group`, `switch`, `repeat` or non-shared `use` may be an operand, and `emit: false` keeps an op out of
+  the record set. A boolean with one operand left needs no call. A shared `use` as an operand does not load; one
+  that a slot value brings is `sharedOperand`. A supplied mesh in a `union` is appended to the result. In a
+  `difference` it does not load, and one that a slot value brings is `meshDifference`. A mesh that the kernel
+  returns with an index past its points or a point that is not finite is `kernelBoolean`. Provisional,
+  Annex C items 124 to 134.
+- `limitOutput` and `Evaluation::exceeds_output_vertices` count the operands of booleans, and `limitOutput`
+  what the kernel returns (provisional, Annex C item 133).
+- A `cutOut` envelope loads and bakes as `Clearance.<id>`.
+- A valid `polygon` no longer fails because a point lies within rounding of the line that closes an ear
+  (provisional, Annex C item 180). A polygon that baked before keeps its triangles.
+- A frame's `axis` and `refDirection` may be 2^-44 rad from a right angle, where 0.4.0 asked for exactly 0
+  (provisional, Annex C item 35). No frame that evaluated before fails. A profile's own `at` within that
+  bound whose `refDirection` leaves the profile plane is `profileFrame` and no longer `frameAxis`.
+- A `revolve` evaluates its `angle` before its `at`, so where both fail the error is that of the `angle`.
+
+### Rust API
+
+- **Breaking:** `Evaluation::records()` builds the JSON at each call and returns a `Value`, no longer a reference.
+  `Evaluation::shared_children()` gives the frames of a child as `Frames`, no longer a `Vec<Value>`. Bind the
+  records once and borrow from them; read frames with `len()` and `iter()`. `Evaluation::frame_count` counts
+  them.
+- **Breaking:** `FileLimits` has the field `value_bytes`. Add it to a struct literal, or better end the
+  literal with `..FileLimits::default()`, since a later release may add another. `FileLimit` has the variant
+  `ValueBytes`.
+- **Breaking:** `BakeError::ChildName` is gone, since no definition that loads can raise it. Remove its arm.
+- **Breaking:** `EvalErrorCode` has the variant `LimitValueBytes` before `Unsupported`, so an `as` cast of
+  `Unsupported` gives another number.
+- The first `true` of `Resolve::exhausted` holds until the load or evaluation ends. It is asked at more places
+  than before.
+- A load, an evaluation and a digest hold less memory, and read each pinned document and slot value once.
+  Their results are the same.
+
+### Limits
+
+An instance or a definition past a limit fails with the code of that limit. All numbers here are
+provisional and in `spec/limits.md`.
+
+- **Breaking:** `limitCost` counts each op with a weight, from 1 for a `group` to 1290 for a
+  `circleHollow` profile, where each counted 1. A `use` also counts the inputs, data packages and slot
+  values it reads. Each operand of a boolean counts 1, and an iteration of a `repeat`, a representation entry
+  and a port count at least 1 each. The limit stays 10,000,000 units, so a definition near it may no longer
+  load. The limit counts the `max` of a `repeat` and not the iterations used: give a `repeat` no higher `max`
+  than it needs (Annex C items 22, 114 and 142).
+- **Breaking:** these limits are new. Split an object that passes one.
+
+  | Code | Allows for each instance | Annex C |
+  |---|---|---|
+  | `limitFrames` | 64 frames around one record or placed shared child, 250,000 in all | 158 |
+  | `limitRecordText` | 32 MiB for the `path`, `material` and `part` of its records | 159 |
+  | `limitValueBytes` | 16 MiB for the values of its shared children and its use sites | 144, 160 |
+  | `limitSlotBytes` | 16 MiB for the slots by path in its body keys | 141 |
+  | `limitNodeOps` | 1,000,000 ops, inputs and values that its slot values lead to | 141 |
+  | `limitBooleanDepth` | booleans nested 256 deep | 127 |
+
+- **Breaking:** `limitUseCount` also allows an instance at most 4,096 different pairs of a definition and
+  the slot values passed to it (Annex C item 141).
+- **Breaking:** `limitString` also holds for the node path or URI of a material that an op or a binding
+  reads: 4,096 code points (Annex C item 145).
+- **Breaking:** a file may hold 1,677,721,600 bytes of what `limitValueBytes` counts, over all its instances
+  and flex cases. Evaluation stops there, as at the other limits per file (Annex C item 144).
+- A failed charge names no slot key where finding it would take too much work. `Failure::Charge` then has no
+  `key` (Annex C item 141).
+- A data package nested deeper than 600 is `limitJsonDepth`, not `load`.
+
+### Definitions
+
+- **Breaking:** a port's `domain`, `flow` and `system` take closed sets (provisional, Annex C item 42).
+  `WIRELESS`, `USERDEFINED`, `NOTDEFINED`, a lower-case name and an empty string are the load error `load`.
+  Use a listed name, or leave `system` out.
+- **Breaking:** a port `size` or `height` of zero or below is `portSize`: a load error for a literal, an evaluation
+  error for a computed value (provisional, Annex C item 143). Correct it, or hide the port with `when`.
+- **Breaking:** a flex case expects a quantity as `{q, u}` only (Annex C item 55). Write `{"q": "0.35", "u": "1"}`
+  for a dimensionless value and `{"q": "2", "u": "m"}` for a length. An expected property that is no literal
+  of a scalar type is a load error, and a quantity expected as a bare integer fails the case.
+- **Breaking:** a key of `properties` that is an `ifcxparam::` or `usd::` key, a `bsi::` key other than
+  `bsi::ifc::prop::<name>`, or `bsi::ifc::prop::TypeName`, or that starts with `=`, is a load error
+  (provisional, Annex C item 170). Take a key of your own domain, such as `org.example::prop::Weight`.
+- **Breaking:** a `targetView` that gives a baked child a name with a `/`, or a name that a part of another entry
+  could take, is a load error (provisional, Annex C item 151). Choose another `targetView`.
+- **Breaking:** three members that were `LoadError::Unsupported` are now the load error `load`: an `emit` on a
+  profile, a `keyKind` other than `ordinal`, and, in a document of 1.0 or 1.1, a frame written as one expression
+  (provisional, Annex C items 42, 148 and 149). No definition that loaded is affected.
+- A `material` that is no bare reference to a material input is always the load error `load` (provisional,
+  Annex C item 147).
+- New value types for inputs, derived values and table columns: `dimensionless`, `pressure`, `time`,
+  `volumetricFlow`, `voltage` and `current` (`spec/types-numerics.md`; `current` provisional, Annex C item 167).
+  A dimensionless literal has the unit `1`, and a volumetric flow takes `m3/s`, `m3/h` or `l/s`. A reader without
+  one of these types refuses a definition that uses it.
+- A `CABLE` port may state `voltageType`: `AC`, `DC` or `ACDC`. A computed value outside the set is
+  `portVoltageType` (provisional, Annex C item 70).
+- An optional member of a port, and a property, may be `{expr, when}`, and is left out where `when` is
+  false. A `size` that the port needs takes no `when` (provisional, Annex C item 165).
+- An input may have a `part`, one of `min`, `max`, `x`, `y` and `z`, for inputs that share a `uri`
+  (provisional, Annex C item 166).
+- An input and a property may name the standard IFC property they are, as `ifcProperty`: `{set, name}` with a
+  `set` that begins with `Pset_` (provisional, Annex C item 177). It is in the document digest and not in the
+  evaluation digest.
+- A `use` may bind a nested enum input to an expression of an enum of the parent whose member ids are all
+  members of the nested enum. A slot candidate that lacks one is `slotRequires` (provisional, Annex C item 150).
+- A member id outside the grammar in a slot candidate's enum is reported when an instance loads the
+  candidate, no longer as `enumMember` in the definition that holds the slot's `default`.
+- `IfcTendon` `FrictionCoefficient` and `PreStress` are settable. A `FrictionCoefficient` outside 0..1 is
+  `ifcBound`.
+
+### Stored files
+
+- **Breaking:** a derived record with `ports` needs a `portsDigest`, the digest of the ports as stored
+  (provisional, Annex C item 146). 0.4.0 did not write it, so evaluate such objects again and write their
+  records anew.
+- **Breaking:** the schema descriptor of `ifcxparam::derived` has two new optional members, `portsDigest` and
+  `bakeProfileDigest`. Write that of the new `core-1.ifcx`: `check_schemas` reports the one that 0.4.0 wrote as
+  `schemaDiffers`, also in a file without ports.
+- `check_ports` checks the ports of a derived record and their digest without the definition, for a reader without
+  an evaluator. It gives a `PortIssue` with `portShape` or `portDigest`. `hash::ports_digest` and
+  `hash::ports_preimage` give the digest.
+- `check_schemas` compares the `ifcxparam::` schema descriptors of a file with every published version
+  (provisional, Annex C item 135). One that equals none is `schemaDiffers`. An added `quantityKind` for
+  `volumetricFlow` or `voltage` is a warning.
+- Text is compared and hashed as it is stored. A writer must store strings, keys and pins in NFC (provisional,
+  Annex C item 156).
+- For a host that reads IFCX files, since the crate reads none: `limitFileBytes` is now 500,000,000 bytes, where it
+  was 536,870,912, and two members of one object with one name are `duplicateMember` (provisional, Annex C
+  items 16 and 161).
+
+### npm package
+
+- **Breaking:** `param_flex` and `param_preview` read a `row` as the crate does.
+  - `values` that make the row's values those of no row are `rowNoMatch`, also without `mustMatchRow`.
+  - A definition with a catalog table takes its rows from packages only, whose id is the `catalog` id or
+    starts with that and a `/`. A package that does not load gives its load errors.
+  - An inline table without `input` columns holds rows too, so a row id that two tables share is
     `rowAmbiguous`. `candidates` lists packages only.
-- npm: `param_flex` and `param_preview` warn of a string inside a slot value that is not in NFC, and
-  the hints for `lookupMiss` and `rowNoMatch` name that cause. A writer stores strings, keys and pins in
-  NFC, and the crate compares and hashes them as stored (`spec/value-resolution.md`, Stored values;
-  provisional, Annex C item 156).
-- npm: `createTools` takes `casesMs`, the wall time the flex cases of one call have. The default is
-  120 s as before.
-- `definition`: a frame's `axis` and `refDirection` may be 2^-44 rad (3.3 × 10^-12 deg) from a right
-  angle, where `frameAxis` asked for a · r = 0 exactly, so the axes of up to three turns multiplied
-  out with `sin` and `cos` evaluate at any angle (`spec/transforms-identity.md`, Validity; provisional,
-  Annex C item 35). No frame that evaluated before fails. A profile's own `at` within the
-  bound whose `refDirection` leaves the profile plane, such as `axis` [0, 0, 1] with `refDirection`
-  [1, 0, 1e-17], now gives `profileFrame` instead of `frameAxis`, at the same path.
-- `definition`: an optional member of a port, and a property, may be written `{expr, when}` (provisional, Annex C
-  item 165). Where `when` is false the member is not in the evaluated port, and the property is not in
-  `Evaluation::properties`. A `size` the port needs refuses the form with the load error `load`. The evaluation
-  digest keeps `when`; that of every other definition is as before.
-- `definition`, `schema`: an input may have a `part`, one of `min`, `max`, `x`, `y` and `z` (provisional, Annex C
-  item 166), for inputs that share a `uri`. Another value is the load error `load`. Like `portCode` it changes no
-  result, and it is part of the digests.
-- `definition`, `schema`, `hash`: an input and a property may have an `ifcProperty`, `{set, name}` with a `set` that
-  begins with `Pset_`, the standard IFC property an exporter writes the value to (provisional, Annex C item 177).
-  Another form, or a second value with the same `set` and `name`, is the load error `load`. It is in the document
-  digest and not in the evaluation digest, as `displayUnit` is; every other digest is as before.
-- `expr`, `definition`, `schema`: the value type `current`, with the unit `A`, for inputs, derived values and table
-  columns (provisional, Annex C item 167). `generated-1.json` describes it with the kind `Electric current`. A
-  reader without this type refuses a definition that uses it.
-- **Breaking:** `definition`: an empty cell in an `input` column, `null` or left out, is the load error `load`
-  at the cell where the input has a default (provisional, Annex C item 168). The message names the row, the
+- **Breaking:** the tools of `createTools` call two new methods of the documents that the evaluator loads:
+  `typeNode` in `param_flex` and `param_preview` with a `row`, and `checkPackage` in `param_check` and
+  `param_edit` with a data package. A host that passes its own build of the evaluator must build it from
+  0.5.0. A later release may call more, so take the tools and the evaluator from one release.
+- **Breaking:** `ifcx-param-mcp` stops a tool call after 30 s with a tool error and answers the next one.
+  `--time-limit <seconds>` changes that. Flex cases stop after two thirds of the limit, at most 120 s.
+- `document.typeNode` gives the type node of a row, and `document.checkPackage` checks a data package before
+  anything pins it.
+- `param_check` takes a data package too, and checks it for the definition its `for` names, which must be in
+  the bundle.
+- `param_check` warns of an origin that does not fit the `frameConvention`, and of two properties, or a
+  property and an input, that have one name in an IFC export.
+- `param_cases` warns of a quantity expected as a bare number, and `param_flex` and `param_preview` of a
+  string inside a slot value that is not in NFC.
+- `createTools` takes `casesMs`, the time that the flex cases of one call have. The default stays 120 s.
+- An exception in the evaluator no longer ends the MCP server.
+
+### Conformance runner
+
+The feature `conformance` is unstable and off by default.
+
+- **Breaking:** the deprecated `mesh_rules` is removed.
+- New kinds `Intake` and `IntakeMedium` for `intake.json`. A `Load` or `Limits` case may hold a data package, a
+  `Limits` case a `part`, a `Resolution` or `FileLimits` file `packages`, a `Resolution` case a row to
+  expand, a mesh case an `envelope`, and a failed instance of `file-limits.json` the `slot` its charge names.
+
+### Tables, data packages and type nodes
+
+- Data packages load. `Package::load` loads one by itself, `Package::check` checks it as a catalog package of
+  a definition, and `Definition::catalog` does both for the package a type node pins. They give a
+  `Catalog`, which finds the rows of a set of values. A package outside the family that the definition's
+  catalog table names is `catalogFamily` (provisional, Annex C item 136).
+- Value resolution finds the row of a type node in the package it pins, which was `Failure::Unsupported`.
+  `NodeFailure::Catalog` holds the load errors of such a package. `Definition::evaluate_node_in` takes
+  a `Catalogs`, which keeps the packages read, as a `FileRun` does.
+- `Document::type_nodes` gives the rows of the inline tables or of a catalog package, each as the type node a
+  writer writes from it. A definition without a `manufacturer` or `uri` gives `catalogField`
+  (provisional, Annex C item 171), and `TypeNodes::values` still the values of its rows.
+- `Document::check_package` checks a data package for a loaded definition before anything pins it, in any JSON
+  layout.
+- An inline table may mix every column role, and an `input` column may be that of a material or a slot. Both were
+  `LoadError::Unsupported`. A type node's row is looked for in every inline table.
+- `Evaluation::other_row` is the warning on an occurrence whose values are another row than its type
+  node names (provisional, Annex C item 155).
+- `hash::evaluation_projection` reduces the pin of a slot value in a table cell to its id.
+- **Breaking:** a table with `input` columns rejects values that match none of its rows, on a type node and on an
+  occurrence, with or without `mustMatchRow`: `rowNoMatch` (Annex C item 83; provisional, items 153 and 157).
+  In an inline table of a nested definition it is an evaluation error. A type node that leaves an
+  instance-scoped input of the table open is not checked, but its occurrences are. `NodeError::path` names the
+  table and `NodeError::inherited` the node that supplies a compared value. Store values of one row, or add
+  the row.
+- **Breaking:** a type node that pins no package under a definition with a catalog table is `catalogMissing`, and so
+  is an occurrence of one without a type node (provisional, Annex C item 154). Pin the package.
+- **Breaking:** an `ifcxparam::catalog` with only one of `package` and `digest`, or with one that is no pin or no
+  document digest, is `valueType`. Write both or neither.
+- **Breaking:** a stored type node that names a row is compared with it. A member of `ifcxparam::catalog`, the
+  `bsi::ifc::prop::TypeName` or the property of a `property` column that is missing, extra or different is
+  `catalogField`, and an accessory that the row does not offer is `accessoryNotOffered` (provisional, Annex C
+  items 173, 175 and 176). Write type nodes with `Document::type_nodes`.
+- **Breaking:** an occurrence with a type node has no `ifcxparam::row` or `ifcxparam::catalog` of its own, and
+  no other `TypeName`: that is `typeOverride`, or `inheritsConflict` through another `inherits` edge
+  (provisional, Annex C item 176). Leave them to the type node.
+- **Breaking:** an entry of a package's `accessories` is `{input, label?}`. Its article number, GTIN and text are
+  columns, so they may differ in each row (provisional, Annex C items 172 and 173). Move each to a column of
+  the role `article`, `gtin` or `text` with `"accessory": "<id>"`, fill it in every row that offers the
+  accessory, publish the package as a new version and pin that.
+- **Breaking:** a `property` column writes no key that `properties` refuses (Definitions, above) and none that the
+  definition declares (provisional, Annex C item 170). Give the column another key.
+- **Breaking:** more is checked where a table or a package loads, and is a load error:
+  - a second catalog table, a second column of one metadata role or of one property;
+  - a row id outside the id grammar, a cell of no column, an `article` cell that is no string;
+  - an `input` cell that fails its input's range, step, `allowed` or `steps`;
+  - an accessory without an `article` column, and a row that selects one and gives it no article number;
+  - a string or member name of a lookup package that is not in NFC;
+  - a package of a later release than its definition.
+- **Breaking:** an empty cell in an `input` column, `null` or left out, is a load error where the input has a default
+  (provisional, Annex C item 168). Write the value in the cell, also where it is the default, and pin
+  the package anew, or the definition if the table is inline. The message names the row, the
   column and the way out. An input without a default is unset, as before.
 
 ## 0.4.0 (2026-12-18)
