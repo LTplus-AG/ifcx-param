@@ -17,7 +17,7 @@ Status values: `draft` means the record is the maintainer's current position and
 `accepted` means the maintainer has settled it. Neither means any standards
 group has agreed to it. The last column names the main choices an ADR records.
 
-The ADRs of v1.0 are accepted since 2026-12-23. Where one of them also describes a later release,
+The ADRs of v1.0 are accepted since 2026-12-23, except 0018. Where one of them also describes a later release,
 that part is a direction and can still change, unless a dated note or
 [Annex C](../spec-sketch.md#annex-c-open-items) says that it is decided.
 Three stay drafts: 0008 and 0016 belong to v1.1, and 0018 waits for the legal review of the output grant.
