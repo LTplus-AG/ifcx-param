@@ -88,17 +88,19 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
   rejected because a file's layout is the writer's choice and says nothing about the schema.
 * **Later versions** (provisional, 2026-12-22, [Annex C](../spec-sketch.md#annex-c-open-items) item
   135). IFCX has no quantity kind for volume flow or voltage, so version 1 describes both as a plain
-  `Real`, and a kind added later must not make old files invalid. A published version is never edited;
-  a change is a new file. A descriptor equal to any published version is valid, and no version number
-  is stored.
-  For `volumetricFlow` and `voltage` only, version 1 plus a `quantityKind` is valid with a lint warning,
-  since a v1.0 reader in use can learn no new rule. The core schema has no such rule: an unknown member
-  of the derived record can carry meaning. The pinned definition gives an input's type, never the
+  `Real`, and a kind added later must not make old files invalid. A published version is never edited; a
+  change is a new file. A descriptor equal to any published version is valid, and no version number is
+  stored. For `volumetricFlow` and `voltage` only, version 1 plus a `quantityKind` is valid with a lint
+  warning, since a v1.0 reader in use can learn no new rule. An empty kind, or one that version 1 gives
+  another type, is an error, since it is certainly wrong and a general viewer would show the wrong unit.
+  The core schema has no such rule: an unknown member of the derived record can carry meaning. A writer
+  inlines the newest version it knows; in a file meant for v1.0 readers, version 1 of both schemas or an
+  input's descriptor that the kind rule accepts. The pinned definition gives an input's type, never the
   descriptor ([Schema versions](../../spec/wire-schemas.md#schema-versions)). Rejected: leaving the two
-  without a kind for good, since general IFCX viewers would never show their unit; a descriptor member that
-  names the ifcx-param type, which IFCX does not define and a strict validator may refuse; and choosing
-  the version by the definition's `language`, since two versions of one definition share a key and may
-  declare different releases.
+  without a kind for good, since general IFCX viewers would never show their unit; a descriptor member
+  that names the ifcx-param type, which IFCX does not define and a strict validator may refuse; and
+  choosing the version by the definition's `language`, since two versions of one definition share a key
+  and may declare different releases.
 * **Extension validation** does its own shape checks (integers, array bounds, enum
   membership, reference resolution) and rejects duplicate JSON member names in definitions,
   packages and extension attributes

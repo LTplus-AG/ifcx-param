@@ -25,7 +25,8 @@ const GENERATED: &[&str] = &[include_str!("generated-1.json")];
 pub(crate) enum Match {
     /// It equals one of them.
     Equal,
-    /// It is the one of a version that lets the type gain a `quantityKind`, plus a `quantityKind`.
+    /// It is the one of a version that lets the type gain a `quantityKind`, plus one that the
+    /// version gives no type.
     AddedKind,
     /// Neither.
     Differs,
@@ -81,7 +82,7 @@ impl Published {
             if published == descriptor {
                 return Match::Equal;
             }
-            if gains_kind(version, row) && adds_kind(descriptor, published) {
+            if gains_kind(version, row) && adds_kind(descriptor, published, version) {
                 found = Match::AddedKind;
             }
         }
@@ -99,8 +100,9 @@ fn gains_kind(version: &Value, row: &str) -> bool {
     }
 }
 
-/// Whether `descriptor` is `published`, which has no `quantityKind`, with one added: a string.
-fn adds_kind(descriptor: &Value, published: &Value) -> bool {
+/// Whether `descriptor` is `published`, which has no `quantityKind`, with one added: a string that
+/// is not empty and that `version` gives no type.
+fn adds_kind(descriptor: &Value, published: &Value, version: &Value) -> bool {
     let (Value::Object(outer), Some(Value::Object(with)), Some(Value::Object(without))) = (
         descriptor,
         descriptor.get_member("value"),
@@ -108,10 +110,25 @@ fn adds_kind(descriptor: &Value, published: &Value) -> bool {
     ) else {
         return false;
     };
+    let Some(kind @ Value::String(name)) = with.get("quantityKind") else {
+        return false;
+    };
     outer.len() == 1
         && with.len() == without.len() + 1
-        && matches!(with.get("quantityKind"), Some(Value::String(_)))
         && without.iter().all(|(k, v)| with.get(k) == Some(v))
+        && !name.is_empty()
+        && !gives_kind(version, kind)
+}
+
+/// Whether `version` gives any type the quantity kind `kind`.
+fn gives_kind(version: &Value, kind: &Value) -> bool {
+    match version.get_member("value") {
+        Some(Value::Object(rows)) => rows
+            .values()
+            .filter_map(|d| d.get_member("value")?.get_member("quantityKind"))
+            .any(|k| k == kind),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `definition`: add `check_schemas` and `SchemaIssue`. It compares the `ifcxparam::` schema
   descriptors of a file with every published version of the core schema and of the generated-schema
   projection. One that equals none is the validation error `schemaDiffers`, a new code. Version 1 plus a
-  `quantityKind` is a warning for `volumetricFlow` and `voltage` (`spec/wire-schemas.md`, Schema
+  `quantityKind` that version 1 gives no type is a warning for `volumetricFlow` and `voltage` (`spec/wire-schemas.md`, Schema
   versions; provisional, Annex C item 135).
 - **Breaking:** `definition`: a `BakedChild` keeps its mesh packed, as `mesh`, and is hashed and
   written from it. A bake near `limitOutput` built JSON values of hundreds of MiB, which trapped a

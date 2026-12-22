@@ -321,7 +321,8 @@ pub enum SchemaIssue {
     /// The descriptor equals no published version: a validation error of the file.
     Differs,
     /// The descriptor is version 1 of a type IFCX had no quantity kind for, plus a `quantityKind`:
-    /// valid, with a lint warning. The kind is not checked, and says nothing about the input.
+    /// valid, with a lint warning. The kind is one version 1 gives no type, and is not checked
+    /// further: it says nothing about the input.
     AddedKind,
 }
 
@@ -354,10 +355,11 @@ impl fmt::Display for SchemaIssue {
 /// `definitionKey` that declares it. Two versions that wrongly declare one id with two types are
 /// both compared, and an error in either counts.
 ///
-/// It gives nothing for a key it has no descriptor for: a stock or publisher key, a key of a
-/// definition not given, one that names no input of its family, a `bind` key, and an `ifcxparam::`
-/// key the core schema does not hold. An object whose definition is unresolved is baked only, and
-/// its descriptors are not to be trusted.
+/// An `ifcxparam::` key of no family that no core schema holds, such as one of a later version,
+/// gives [`SchemaIssue::Differs`]. Nothing is given for a stock or publisher key, a value or slot key
+/// of a definition not given or that names no input of its family, or a `bind` key, which has no
+/// descriptor yet. An object whose definition is unresolved is baked only, and its descriptors are
+/// not to be trusted.
 pub fn check_schemas<'f, 'd>(
     schemas: &'f BTreeMap<String, Value>,
     definitions: impl IntoIterator<Item = &'d Definition>,
@@ -374,13 +376,14 @@ pub fn check_schemas<'f, 'd>(
         if let Some(found) = published().core(key, descriptor) {
             return issue(found);
         }
-        let (slot, rest) = match key.strip_prefix("ifcxparam::slot::") {
-            Some(rest) => (true, rest),
-            None => (false, key.strip_prefix("ifcxparam::value::")?),
+        let (family, rest) = match key.strip_prefix("ifcxparam::")?.split_once("::") {
+            Some((family @ ("value" | "slot"), rest)) => (family, rest),
+            Some(("bind", _)) => return None,
+            _ => return Some(SchemaIssue::Differs),
         };
         let mut worst = None;
         for row in inputs.get(&rest.rsplit_once("::")?)? {
-            if (*row == "slot") == slot && worst != Some(SchemaIssue::Differs) {
+            if (*row == "slot") == (family == "slot") && worst != Some(SchemaIssue::Differs) {
                 worst = issue(published().generated(row, descriptor)).or(worst);
             }
         }

@@ -236,9 +236,10 @@ on the input's type, as [generated-1.json](schemas/generated-1.json) lists:
 **The definition gives the type.** An input's type comes from the pinned definition, never from the
 descriptor: the composed `ifcxparam::ref` names the definition, the key names the input, and the input
 states its `type`. `dimensionless`, `volumetricFlow` and `voltage` have one descriptor in version 1, so
-it could not tell them apart. The descriptor serves readers that do not know ifcx-param. A reader
-without the definition shows the number without a unit and does not guess one (provisional, Annex C
-item 135).
+it could not tell them apart. The descriptor serves readers that do not know ifcx-param. Where it has
+no `quantityKind`, such a reader shows the number without a unit and does not guess one. A reader that
+knows ifcx-param does not trust the descriptor of an unresolved definition at all
+([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)) (provisional, Annex C item 135).
 
 Since an input's type is fixed for its id and enum membership is checked against the pinned
 definition, every version of a definition gives the same descriptor for a key, in one version of the
@@ -256,26 +257,29 @@ such as a quantity kind for volume flow or voltage, and a file written before th
    projection is a new file with the next number, such as `generated-2.json`, beside the ones before
    it. Version 1 of each is published with the release of v1.0 and may change until then.
 2. **Any published version is valid.** A reader compares each inline descriptor of an `ifcxparam::` key
-   with that key's descriptor in every published version it knows. One that equals any of them is
-   valid; one that equals none is a validation error of the file, `schemaDiffers`, whose `attribute` is
-   the key, unless rule 3 applies. A file stores no version number, since the descriptor identifies itself. Each key is
-   compared by itself, so one file, or several layers merged, may mix versions.
+   with that key's descriptor in every published version it knows. One that equals any of them is valid;
+   one that equals none is a validation error of the file, `schemaDiffers`, whose `attribute` is the
+   key, unless rule 3 applies. A file stores no version number, since the descriptor identifies itself.
+   Each key is compared by itself, so one file, or several layers merged, may mix versions.
 3. **An added quantity kind is a warning.** For an input whose type `generated-1.json` lists in
    `mayGainQuantityKind` (`volumetricFlow` and `voltage`), a descriptor that is version 1 with one
-   member `quantityKind`, a string, added to its `value` is valid and gets a lint warning. The reader
-   does not check the kind and reads nothing from it. This lets a v1.0 reader open a file written once
-   IFCX has these kinds. It covers no other type: `dimensionless` with a quantity kind, or `length`
-   with another one, is a validation error.
+   member `quantityKind` added to its `value` is valid and gets a lint warning. The kind MUST be a
+   string that is not empty and that `generated-1.json` gives no type: `Length` on a `voltage` input is
+   a validation error. The reader checks no more of the kind and reads nothing from it. This lets a v1.0
+   reader open a file written once IFCX has these kinds. It covers no other type: `dimensionless` with a
+   quantity kind, or `length` with another one, is a validation error.
 
-Rule 3 does not extend to the core schema: an unknown member of a derived record can carry meaning, so
-a reader refuses a core descriptor of a version it does not know. A type or key that a later version
-adds is compared with the versions that have it. The type comes from the definition, so a reader
-compares no value or slot key of a definition it has not resolved. A value or slot key in `schemas`
-that names no input of its family in a resolved definition is harmless and no error; a tool may give a
-lint warning.
+Rule 3 does not extend to the core schema: an unknown member of a derived record can carry meaning, so a
+reader refuses a core descriptor of a version it does not know. An `ifcxparam::` key that is no value,
+slot or `bind` key and that no version it knows holds is `schemaDiffers` too. A type or key that a later
+version adds is compared with the versions that have it. The type comes from the definition, so a reader
+compares no value or slot key of a definition it has not resolved. A value or slot key in `schemas` that
+names no input of its family in a resolved definition is harmless and no error; a tool may give a lint
+warning. The same holds for a `bind` key (1.1), which has no descriptor yet.
 
-A writer inlines the newest version it knows, but version 1 of the core schema for as long as the file
-is meant for v1.0 readers.
+A writer inlines the newest version it knows. In a file meant for v1.0 readers it inlines version 1 of
+both schemas, or for an input a later descriptor that rule 3 accepts, since a v1.0 reader refuses any
+other.
 
 ## What the schemas do not check
 

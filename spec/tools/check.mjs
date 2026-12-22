@@ -28,7 +28,7 @@ import { intakeError } from './supplied-meshes.mjs';
 
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
-const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, INPUT_KEY_PREFIXES, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { duplicateKey } = await import(pathToFileURL(resolve(EX, 'tools/verify.mjs')).href);
 const { validate, validateDerived, validateRecordSet, validateHostExchange, canonicalCurrent, core, generated, common } = load();
 
@@ -54,19 +54,22 @@ for (const f of files.filter((f) => f.endsWith('.json'))) {
 const projection = (input, version = generated.at(-1)) => (input.type?.slot !== undefined ? ['slot', version.slot]
   : ['value', version.value[input.type?.enum !== undefined ? 'enum' : input.type]]);
 
-// Whether `descriptor` is `published`, which has no quantityKind, plus one.
-const addsKind = (descriptor, published) => typeof descriptor?.value?.quantityKind === 'string'
+// Whether `descriptor` is `published`, which has no quantityKind, plus one: a string that is not empty
+// and that `version` gives no type.
+const addsKind = (descriptor, published, version) => typeof descriptor?.value?.quantityKind === 'string'
+  && descriptor.value.quantityKind !== '' && !Object.values(version.value).some((d) => d.value.quantityKind === descriptor.value.quantityKind)
   && isDeepStrictEqual(descriptor, { value: { ...published.value, quantityKind: descriptor.value.quantityKind } });
 // What is wrong with the ifcxparam:: descriptors of a file's `schemas`, given the definitions it embeds:
 // the diagnostic of a descriptor that differs, or `{lint, attribute}`: 'addedKind', or 'noInput' for a key
-// that names no input of its family in these definitions. A reader takes a file with either; the
-// repository's own examples may have neither.
+// that names no input of its family in these definitions, or a bind key, which has no descriptor yet. A
+// reader takes a file with either; the repository's own examples may have neither.
 const schemaIssue = (attribute, issue) => (issue === 'differs' ? { kind: 'validation', code: 'schemaDiffers', attribute } : { lint: issue, attribute });
 function schemaIssues(schemas, definitions, versions = { core, generated }) {
   const byKey = Map.groupBy(definitions, (d) => definitionKey(d.id));
   const issueOf = (key, descriptor) => {
     const fixed = versions.core.filter((v) => Object.hasOwn(v, key));
     if (fixed.length) return fixed.some((v) => isDeepStrictEqual(descriptor, v[key])) ? null : 'differs';
+    if (!INPUT_KEY_PREFIXES.some((p) => key.startsWith(p))) return 'differs';
     const m = parseInputKey(key);
     const inputs = (byKey.get(m?.key) ?? []).filter((d) => Object.hasOwn(d.inputs ?? {}, m.id)).map((d) => d.inputs[m.id])
       .filter((input) => projection(input)[0] === m.kind);
@@ -75,7 +78,7 @@ function schemaIssues(schemas, definitions, versions = { core, generated }) {
     const found = inputs.map((input) => {
       const published = versions.generated.map((v) => [v, projection(input, v)[1]]).filter(([, d]) => d !== undefined);
       if (published.some(([, d]) => isDeepStrictEqual(descriptor, d))) return null;
-      return published.some(([v, d]) => v.mayGainQuantityKind?.includes(input.type) && addsKind(descriptor, d)) ? 'addedKind' : 'differs';
+      return published.some(([v, d]) => v.mayGainQuantityKind?.includes(input.type) && addsKind(descriptor, d, v)) ? 'addedKind' : 'differs';
     });
     return found.find((i) => i === 'differs') ?? found.find((i) => i) ?? null;
   };
@@ -514,6 +517,8 @@ const schemaCases = [
     .map((t) => [`another quantity kind on ${t}`, kindOf(t, VOLT), issue(t, 'differs')]),
   ['a quantity kind on a slot', kindOf('slot', VOLT, 'slot'), issue('slot', 'differs', 'slot')],
   ['a missing quantity kind on length', (s) => { delete s[inputKey('length')].value.quantityKind; }, issue('length', 'differs')],
+  ...['Length', 'Power', ''].map((k) => [`the quantity kind ${JSON.stringify(k)} on voltage`, kindOf('voltage', k), issue('voltage', 'differs')]),
+  ['a quantity kind on voltage that no version knows', kindOf('voltage', 'A new kind'), issue('voltage', 'addedKind')],
   ['a null quantity kind on voltage', kindOf('voltage', null), issue('voltage', 'differs')],
   ['a quantity kind on voltage that is an object', kindOf('voltage', {}), issue('voltage', 'differs')],
   ['a quantity kind and another member added to voltage', (s) => { kindOf('voltage', VOLT)(s); s[inputKey('voltage')].value.optional = true; }, issue('voltage', 'differs')],
@@ -525,6 +530,9 @@ const schemaCases = [
   ['a member order of its own', (s) => { s[inputKey('length')].value = { quantityKind: 'Length', dataType: 'Real' }; }, []],
   ['a key that names no input', (s) => { s[inputKey('none')] = s[inputKey('length')]; }, issue('none', 'noInput')],
   ['a slot key for an input that is no slot', (s) => { s[inputKey('length', 'slot')] = s[inputKey('length')]; }, issue('length', 'noInput', 'slot')],
+  ['a bind key', (s) => { s[inputKey('voltage', 'bind')] = s[inputKey('voltage')]; }, issue('voltage', 'noInput', 'bind')],
+  ['a fixed key that no version has', (s) => { s[PARAM + 'new'] = s[PARAM + 'row']; }, [schemaIssue(PARAM + 'new', 'differs')]],
+  ['a fixed key that no version has, with an input\'s path', (s) => { s[inputKey('voltage', 'new')] = s[inputKey('voltage')]; }, issue('voltage', 'differs', 'new')],
   ['version 1, read with version 2 known', () => {}, [], v2],
   ['version 2 of two keys and version 1 of the others', (s) => { kindOf('voltage', VOLT)(s); s[PARAM + 'derived'] = v2.core[1][PARAM + 'derived']; }, [], v2],
   ['a kind of neither version', kindOf('voltage', 'Volt'), issue('voltage', 'addedKind'), v2],

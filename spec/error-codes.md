@@ -136,8 +136,8 @@ stored body is shown with a diagnostic (Annex C item 52).
 ### Schemas in files
 
 Provisional (Annex C item 135). The diagnostic carries `attribute`, the key whose descriptor differs, and no
-`node` ([Diagnostics](evaluation.md#diagnostics)). A descriptor with an added quantity kind is a lint
-warning, which has no code.
+`node` ([Diagnostics](evaluation.md#diagnostics)). An added quantity kind that rule 3 of [Schema
+versions](wire-schemas.md#schema-versions) accepts is a lint warning, which has no code.
 
 | Code | Kind | Condition | Defined at |
 |---|---|---|---|

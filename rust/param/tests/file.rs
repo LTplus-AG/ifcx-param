@@ -448,6 +448,17 @@ fn a_descriptor_is_compared_with_the_type_of_its_input() {
     }
     assert_eq!(check(&key("slot", "slot"), kind), differs);
     assert_eq!(check("ifcxparam::row", kind), differs);
+    // Not a kind that version 1 gives another type, and not an empty one.
+    for (name, issue) in [
+        ("Length", differs),
+        ("Power", differs),
+        ("", differs),
+        ("A new kind", added),
+    ] {
+        let json = format!(r#"{{"value": {{"dataType": "Real", "quantityKind": "{name}"}}}}"#);
+        assert_eq!(value("voltage", &json), issue, "{name:?}");
+        assert_eq!(value("volumetricFlow", &json), issue, "{name:?}");
+    }
     // A kind may be added, and nothing else.
     for json in [
         r#"{"value": {"dataType": "Real", "quantityKind": null}}"#,
@@ -470,6 +481,10 @@ fn a_descriptor_is_compared_with_the_type_of_its_input() {
     let other = profile.replace("\"Length\"", "\"Area\"");
     assert_ne!(other, profile);
     assert_eq!(check("ifcxparam::bakeProfile", &other), differs);
+    // No published version has the key.
+    for key in ["ifcxparam::new", "ifcxparam::new::a::b", "ifcxparam::"] {
+        assert_eq!(check(key, r#"{"value": {"dataType": "String"}}"#), differs);
+    }
     // No input, family or definition to compare with.
     for key in [
         key("value", "none"),
@@ -479,7 +494,6 @@ fn a_descriptor_is_compared_with_the_type_of_its_input() {
         "ifcxparam::value::org.example::test.two::voltage".into(),
         "ifcxparam::value::voltage".into(),
         "ifcxparam::value::".into(),
-        "ifcxparam::none".into(),
         "org.example::prop::Width".into(),
     ] {
         assert_eq!(check(&key, "null"), None, "{key}");
