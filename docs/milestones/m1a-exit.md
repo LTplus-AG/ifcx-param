@@ -110,8 +110,8 @@ Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
   [#14514](https://github.com/LTplus-AG/ifc-lite/pull/14514)).
 - **ifc-lite accepts a duplicate member name** in an IFCX file; the last one wins. The rule
   (`duplicateMember`, Annex C item 161) and its cases exist. Owner: ifc-lite, with its move to 0.5.0.
-- **`childValue` has no implementation in the crate**, and no vectors
-  ([V5](../../spec/value-resolution.md#decisions)). The example tool `verify.mjs` checks it.
+- **`childValue` had no implementation in the crate** and no vectors when this record was written. Both exist
+  since ([Generated children](../../spec/value-resolution.md#generated-children), Annex C item 187).
 
 ## Open M1a items
 
@@ -125,7 +125,6 @@ Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
 
 | Item | Owner |
 |---|---|
-| `childValue`, with its vectors | the validator that evaluates, before v1.0 |
 | Ports of an object read only as baked: the rule, the `portsDigest` (Annex C items 10 and 146) and the crate's check exist; ifc-lite does not run the check yet ([M1b record](m1b-exit.md#open-m1b-items)) | ifc-lite, M1b |
 
 ## M1a pull requests

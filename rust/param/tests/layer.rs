@@ -751,7 +751,7 @@ fn an_invalid_input_writes_nothing() {
         assert_eq!(found, "type missingMaterial", "{path}");
     }
     let edge = r#"{"path": "window", "type": "type", "inherits": {"host": "none"}}"#;
-    let expected = "window unsupported: no node none";
+    let expected = "window not evaluable: inheritsMissing on window: the edge host names no node;";
     assert_eq!(refused(&input(&ty, edge), &bundle), expected);
     let twice = input(&ty, &format!("{one}, {one}"));
     assert_eq!(

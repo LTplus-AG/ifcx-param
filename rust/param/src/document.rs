@@ -24,6 +24,7 @@ mod cut;
 
 use std::collections::BTreeMap;
 
+use crate::carrier::{EdgeError, NodeError};
 use crate::definition::{
     is_expr, Catalog, Catalogs, Context, Definition, Evaluation, Failure, Host, LoadError,
     LoadErrors, Member, Nest, Resolve, SourceSpan, TypeNodes, MAX_ERRORS,
@@ -75,6 +76,8 @@ pub struct Diagnostic {
     pub at: Option<String>,
     /// For a failed check, the check's field path.
     pub check: Option<String>,
+    /// For an error on a node, as [`NodeError`] and [`EdgeError`] give it, the node's path.
+    pub node: Option<String>,
     /// For a rejected flex value, the key that holds it; for a slot candidate that is not
     /// evaluable, `slotCycle` or a per-instance charge, the instance's slot input key that
     /// holds or selects it (`frame`).
@@ -481,6 +484,7 @@ impl Diagnostic {
             path: None,
             at: None,
             check: None,
+            node: None,
             attribute: None,
             pointer: None,
             source: None,
@@ -623,6 +627,7 @@ impl Diagnostic {
         put("path", self.path.as_deref());
         put("at", self.at.as_deref());
         put("check", self.check.as_deref());
+        put("node", self.node.as_deref());
         put("attribute", self.attribute.as_deref());
         put("pointer", self.pointer.as_deref());
         let mut out = BTreeMap::from([
@@ -635,6 +640,27 @@ impl Diagnostic {
             out.insert("end".into(), Value::Number(s.span.end as f64));
         }
         Value::Object(out)
+    }
+}
+
+impl From<&NodeError> for Diagnostic {
+    fn from(e: &NodeError) -> Self {
+        Self {
+            path: e.path.clone(),
+            node: Some(e.node.clone()),
+            attribute: Some(e.attribute.clone()),
+            pointer: e.pointer.clone(),
+            ..Self::new(Some(e.kind), Some(e.code), e.to_string())
+        }
+    }
+}
+
+impl From<&EdgeError> for Diagnostic {
+    fn from(e: &EdgeError) -> Self {
+        Self {
+            node: Some(e.node.clone()),
+            ..Self::new(Some("validation"), Some(e.code), e.to_string())
+        }
     }
 }
 

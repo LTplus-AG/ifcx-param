@@ -23,10 +23,12 @@ pub const REF: &str = "ifcxparam::ref";
 pub const ROW: &str = "ifcxparam::row";
 /// The key that pins a type node's catalog package.
 pub const CATALOG: &str = "ifcxparam::catalog";
+/// The prefix of every key of ours.
+const PREFIX: &str = "ifcxparam::";
 /// The key a type node's name is stored under, the row id of one written from a row.
 pub(crate) const TYPE_NAME: &str = "bsi::ifc::prop::TypeName";
 
-/// How many `inherits` edges deep a composition goes.
+/// `limitInherits`: how many `inherits` edges deep a composition goes.
 const MAX_DEPTH: usize = 8;
 
 /// A node: its own attributes after layer composition, and its `inherits` edges, each an edge
@@ -144,16 +146,46 @@ pub enum CompositionError {
     /// No node in the occurrence's composition holds `ifcxparam::ref`, so it is outside value
     /// resolution.
     Outside,
-    /// The composition is outside what this crate composes: an edge to a node not given, edges
-    /// more than eight deep, or two `*Type` edges.
-    Unsupported(String),
+    /// The `inherits` edges break a rule (`spec/value-resolution.md`, Composition): these
+    /// validation errors, by code and node. The instance is not evaluable, and nothing of it
+    /// resolves.
+    Invalid(Vec<EdgeError>),
 }
+
+/// A validation error of a node's `inherits` edges. Its diagnostic has `kind`, `code` and `node`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
+pub struct EdgeError {
+    /// The registry code: `inheritsMissing`, `typeAmbiguous` or `limitInherits`.
+    pub code: &'static str,
+    /// The path of the node that has the edges; for `limitInherits` of the occurrence.
+    pub node: String,
+    /// The first edge by name that names no node, or the second `*Type` edge. `None` for
+    /// `limitInherits`.
+    pub edge: Option<String>,
+}
+
+impl std::fmt::Display for EdgeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} on {}", self.code, self.node)?;
+        match (self.code, &self.edge) {
+            ("inheritsMissing", Some(edge)) => write!(f, ": the edge {edge} names no node"),
+            (_, Some(edge)) => write!(f, ": {edge} is a second *Type edge"),
+            (_, None) => write!(f, ": inherits edges go more than {MAX_DEPTH} deep"),
+        }
+    }
+}
+
+impl std::error::Error for EdgeError {}
 
 impl std::fmt::Display for CompositionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Outside => f.write_str("no node in the composition holds ifcxparam::ref"),
-            Self::Unsupported(what) => write!(f, "unsupported: {what}"),
+            Self::Invalid(errors) => {
+                f.write_str("not evaluable:")?;
+                errors.iter().try_for_each(|e| write!(f, " {e};"))
+            }
         }
     }
 }
@@ -194,19 +226,49 @@ impl<'n> Composition<'n> {
         let mut composer = Composer {
             nodes,
             done: BTreeMap::new(),
+            missing: BTreeMap::new(),
         };
-        composer.compose(instance, 0)?;
-        let edges = &nodes[instance].inherits;
+        let Some(node) = nodes.get(instance) else {
+            return Err(CompositionError::Outside);
+        };
+        if composer.compose(instance, 0).is_err() {
+            return Err(match near(nodes, instance) {
+                true => CompositionError::Invalid(vec![EdgeError {
+                    code: "limitInherits",
+                    node: instance.to_string(),
+                    edge: None,
+                }]),
+                false => CompositionError::Outside,
+            });
+        }
+        let edges = &node.inherits;
         let mut types = edges.iter().filter(|(edge, _)| edge.ends_with("Type"));
-        let target = match (types.next(), types.next()) {
-            (Some(_), Some(_)) => {
-                return Err(CompositionError::Unsupported("two *Type edges".into()))
-            }
-            (Some((_, target)), None) => Some(target.as_str()),
-            (None, _) => None,
+        let target = types.next().map(|(_, target)| target.as_str());
+        let error = |code, node: &str, edge: &str| EdgeError {
+            code,
+            node: node.to_string(),
+            edge: Some(edge.to_string()),
         };
-        if let Some(target) = target {
-            composer.compose(target, 0)?;
+        let mut errors: Vec<EdgeError> = (composer.missing.iter())
+            .map(|(node, edge)| error("inheritsMissing", node, edge))
+            .collect();
+        errors.extend(
+            types
+                .next()
+                .map(|(e, _)| error("typeAmbiguous", instance, e)),
+        );
+        let composed = &composer.done[instance].0;
+        let mut keys = (composed.attrs.keys()).chain(composed.conflicts.iter().map(|(_, k)| k));
+        // A missing node may be the one with the `ref`.
+        let within = match composer.missing.is_empty() {
+            true => keys.any(|k| *k == REF),
+            false => keys.any(|k| k.starts_with(PREFIX)),
+        };
+        if !within {
+            return Err(CompositionError::Outside);
+        }
+        if !errors.is_empty() {
+            return Err(CompositionError::Invalid(errors));
         }
         let type_name = |node: &str| composer.done[node].0.attrs.get(TYPE_NAME).copied();
         let other_name = target.and_then(type_name).is_some_and(|name| {
@@ -223,11 +285,6 @@ impl<'n> Composition<'n> {
         };
         let type_node = target.map(|t| (t, take(t)));
         let occurrence = take(instance);
-        let pinned = occurrence.attrs.contains_key(REF)
-            || occurrence.conflicts.iter().any(|(_, k)| *k == REF);
-        if !pinned {
-            return Err(CompositionError::Outside);
-        }
         Ok(Composition {
             instance,
             occurrence,
@@ -294,41 +351,48 @@ pub(crate) fn catalog_pin(v: &Value) -> Result<Option<(&str, &str)>, ()> {
     }
 }
 
+/// The composition goes more than [`MAX_DEPTH`] edges deep.
+struct TooDeep;
+
 /// Composes each node once, however many edges reach it.
 struct Composer<'n> {
     nodes: &'n BTreeMap<String, Node>,
     /// Each node composed so far, and how many edges deep its composition goes below it.
     done: BTreeMap<&'n str, (Composed<'n>, usize)>,
+    /// The first edge of each node that names a node not given.
+    missing: BTreeMap<&'n str, &'n str>,
 }
 
 impl<'n> Composer<'n> {
-    /// Composes the node at `name`, reached `depth` edges below the occurrence, into `done`.
-    fn compose(&mut self, name: &'n str, depth: usize) -> Result<(), CompositionError> {
+    /// Composes the node at `name`, reached `depth` edges below the occurrence, into `done`. One that
+    /// is not given composes to nothing.
+    fn compose(&mut self, name: &'n str, depth: usize) -> Result<(), TooDeep> {
+        if depth > MAX_DEPTH {
+            return Err(TooDeep);
+        }
         let height = match self.done.get(name) {
             Some((_, height)) => *height,
             None => self.compose_new(name, depth)?,
         };
         // A node reached again deeper than before: its composition may now go too deep.
         match depth + height > MAX_DEPTH {
-            true => Err(too_deep()),
+            true => Err(TooDeep),
             false => Ok(()),
         }
     }
 
     /// Composes the node at `name`, not composed yet, and gives its height.
-    fn compose_new(&mut self, name: &'n str, depth: usize) -> Result<usize, CompositionError> {
-        let Some(node) = self.nodes.get(name) else {
-            return Err(CompositionError::Unsupported(format!("no node {name}")));
-        };
-        if depth > MAX_DEPTH {
-            return Err(too_deep());
-        }
+    fn compose_new(&mut self, name: &'n str, depth: usize) -> Result<usize, TooDeep> {
         let mut out = Composed::default();
         let mut height = 0;
         // Keys two edges supply: read from neither.
         let mut twice = BTreeSet::new();
-        for target in node.inherits.values() {
+        let node = self.nodes.get(name);
+        for (edge, target) in node.iter().flat_map(|node| &node.inherits) {
             self.compose(target, depth + 1)?;
+            if !self.nodes.contains_key(target) {
+                self.missing.entry(name).or_insert(edge);
+            }
             let (sub, below) = &self.done[target.as_str()];
             height = height.max(1 + below);
             out.conflicts.extend(&sub.conflicts);
@@ -344,7 +408,7 @@ impl<'n> Composer<'n> {
             }
         }
         out.conflicts.extend(twice.into_iter().map(|k| (name, k)));
-        for (k, v) in &node.attributes {
+        for (k, v) in node.iter().flat_map(|node| &node.attributes) {
             out.own.insert(k, v);
             out.attrs.insert(k, v);
             out.holder.insert(k, name);
@@ -354,6 +418,20 @@ impl<'n> Composer<'n> {
     }
 }
 
-fn too_deep() -> CompositionError {
-    CompositionError::Unsupported(format!("inherits edges more than {MAX_DEPTH} deep"))
+/// Whether a node at most [`MAX_DEPTH`] edges below `instance`, itself included, holds a key of ours.
+fn near(nodes: &BTreeMap<String, Node>, instance: &str) -> bool {
+    let mut seen = BTreeSet::from([instance]);
+    let mut level = vec![instance];
+    for _ in 0..=MAX_DEPTH {
+        let found: Vec<&Node> = level.iter().filter_map(|name| nodes.get(*name)).collect();
+        let mut keys = found.iter().flat_map(|node| node.attributes.keys());
+        if keys.any(|k| k.starts_with(PREFIX)) {
+            return true;
+        }
+        level = (found.iter().flat_map(|node| node.inherits.values()))
+            .map(String::as_str)
+            .filter(|target| seen.insert(target))
+            .collect();
+    }
+    false
 }

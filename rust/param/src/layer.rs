@@ -329,10 +329,8 @@ fn explain(path: &str, failure: &InstanceFailure) -> (Option<Value>, Vec<Issue>)
     let on = Issue::on(path);
     let node_error = |e: &NodeError| {
         Issue::on(&e.node)(Diagnostic {
-            path: e.path.clone(),
-            attribute: Some(e.attribute.clone()),
-            pointer: e.pointer.clone(),
-            ..Diagnostic::new(Some(e.kind), Some(e.code), e.to_string())
+            node: None,
+            ..e.into()
         })
     };
     let failure = match failure {

@@ -32,6 +32,15 @@
 - `conformance`: `Kind::of_file` gives the kind of a vector file by its name, `embedded_documents` the documents
   in an example file, and `run_json` the outcomes of a file as JSON text, for the runners in the npm package
   and the Python wheel.
+- `Evaluation::check_children` checks that the generated children in a file store the values their use sites
+  give, and gives a `childValue` for each key that is not so. `Diagnostic` has a new member `node`, the path of
+  the node an error is on. npm: `document.checkChildren(path, nodes, values, options)`. The Python wheel has no
+  such function yet (`spec/value-resolution.md`, Generated children; provisional, Annex C item 187).
+- **Breaking:** `CompositionError::Unsupported` is gone. Two `*Type` edges at one node, an edge to a node that is
+  not there and `inherits` past 8 levels are errors of the file now, `typeAmbiguous`, `inheritsMissing` and
+  `limitInherits`, in the new `CompositionError::Invalid`, which holds an `EdgeError` for each. They were
+  `unsupported`, which says nothing about the file (provisional, Annex C item 188).
+- `conformance`: `resolution.json` is at 485.
 
 ## 0.5.0 (2026-12-22)
 

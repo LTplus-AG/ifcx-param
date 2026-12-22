@@ -211,3 +211,53 @@ test('shared uses retain separate records and a child stamp', () => {
   assert.ok(flex.sharedChildren.sink.records.representations.Body.length);
   assert.notEqual(flex.sharedChildren.sink.sourceHash, flex.sourceHash);
 });
+
+test('a stored child is held to the values its use site gives', () => {
+  const { definitions, cases } = JSON.parse(readFileSync(new URL('../../spec/vectors/resolution.json', import.meta.url), 'utf8'));
+  // The vectors write a real as {real} and a digest within them as zeros.
+  const digests = {};
+  const stored = (x) => {
+    if (x === null || typeof x !== 'object') return x;
+    if (Object.keys(x).join() === 'real') return Number(x.real);
+    if (Array.isArray(x)) return x.map(stored);
+    const o = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, stored(v)]));
+    return o.digest && digests[o.definition] ? { ...o, digest: digests[o.definition] } : o;
+  };
+  const documents = [];
+  let doc;
+  for (const name of ['stud', 'drawer', 'chest']) {
+    const pin = `example.org/test/${name}@1.0.0`;
+    doc?.free();
+    const r = load(stored(definitions[pin]), documents);
+    assert.ok(r.ok, JSON.stringify(r));
+    doc = r.document;
+    digests[pin] = 'sha256-' + createHash('sha256').update(doc.canonical).digest('hex');
+    documents.push(doc.canonical);
+  }
+  const nodes = stored(cases.find((c) => c.id === 'child-values').nodes);
+  const values = { width: 0.6, wood: { ref: 'ash' } };
+  const clean = { ok: true, diagnostics: [], unsupported: [] };
+  assert.deepEqual(doc.checkChildren('occ', nodes, values), clean);
+  // A child that is not in the file is not checked.
+  assert.deepEqual(doc.checkChildren('occ', {}, values), clean);
+
+  const child = '4a7dd7f7-0b92-58ca-a6b0-547c528da1c1';
+  const attribute = 'ifcxparam::value::org.example::test.drawer::width';
+  nodes[child].attributes[attribute] = 0.5;
+  const wrong = doc.checkChildren('occ', nodes, values);
+  assert.equal(wrong.ok, false);
+  assert.deepEqual(wrong.diagnostics.map((e) => e.diagnostic), [{ kind: 'validation', code: 'childValue', node: child, attribute }]);
+  // An instance that does not evaluate gives its own diagnostics.
+  const failed = doc.checkChildren('occ', nodes, { width: 'wide' });
+  assert.equal(failed.ok, false);
+  assert.ok(failed.diagnostics.length && failed.diagnostics.every((e) => e.diagnostic.code !== 'childValue'), JSON.stringify(failed));
+
+  for (const v of [undefined, null, 5, {}]) assert.throws(() => doc.checkChildren(v, {}), { name: 'TypeError', message: 'path must be a string' });
+  assert.throws(() => doc.checkChildren('occ'), { name: 'TypeError', message: 'nodes must be a JSON value' });
+  assert.throws(() => doc.checkChildren('occ', []), { name: 'Error', message: /not a JSON object/ });
+  assert.throws(() => doc.checkChildren('occ', { a: 5 }), { name: 'Error', message: /not a node/ });
+  assert.throws(() => doc.checkChildren('occ', {}, Symbol('s')), { name: 'TypeError', message: 'values must be a JSON value' });
+  assert.throws(() => doc.checkChildren('occ', {}, {}, { representations: 'Body' }), { name: 'TypeError', message: 'representations must be an array of strings' });
+  assert.throws(() => doc.checkChildren('occ', {}, {}, { handedness: 5 }), { name: 'TypeError', message: 'handedness must be a string' });
+  doc.free();
+});

@@ -7,11 +7,10 @@
 //! `Body`; a node case composes its occurrence ([`crate::carrier`]) and resolves its values
 //! through [`crate::definition::Definition::evaluate_node`]. Either loads its definition with the
 //! file's supplied meshes, its `pins` and `meshes`. A case whose definition, or one it
-//! uses, loads as unsupported, or whose composition or resolution reaches what the crate does not
-//! compose, waits on the subset.
+//! uses, loads as unsupported waits on the subset.
 
 use super::*;
-use crate::carrier::{Composition, CompositionError, Node, NodeError, NodeFailure, CATALOG, REF};
+use crate::carrier::{Composition, CompositionError, Node, NodeFailure, CATALOG, REF};
 use crate::definition::{Catalogs, Failure, Host, LoadError, OtherRow, Resolve, Trace};
 use crate::document::{checks_json, Diagnostic, Document};
 use crate::schema::pattern::decimal;
@@ -43,6 +42,7 @@ const EXPECT: Shape = Shape::Object(
                 &["path", "row"],
             ),
         ),
+        ("childValues", Shape::List(&DIAGNOSTIC)),
         ("diagnostic", DIAGNOSTIC),
         ("diagnostics", Shape::List(&DIAGNOSTIC)),
         ("attributes", Shape::Map(&Shape::Any)),
@@ -89,7 +89,17 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
     let status = string(get(expect, "status")).unwrap_or_default();
     let (members, required): (&[&str], _) = match status {
         "current" => (
-            &["status", "values", "uses", "checks", "otherRow"],
+            match get(case, "nodes") {
+                Some(_) => &[
+                    "status",
+                    "values",
+                    "uses",
+                    "checks",
+                    "otherRow",
+                    "childValues",
+                ],
+                None => &["status", "values", "uses", "checks", "otherRow"],
+            },
             "values",
         ),
         "failed" => (&["status", "diagnostic", "values", "checks"], "diagnostic"),
@@ -140,51 +150,31 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
     let Some(instance) = string(get(case, "instance")) else {
         return Err("a node case without a string instance".into());
     };
-    // The nodes the instance reaches: they exist, their edges name nodes, and their attributes
-    // are an object that writes each real as `{"real": "<decimal>"}`. No other node is read.
+    // The nodes the instance reaches. No other is read, but for a generated child below.
     let mut todo = vec![instance];
     let mut reached: BTreeMap<String, Node> = BTreeMap::new();
     while let Some(name) = todo.pop() {
         if reached.contains_key(name) {
             continue;
         }
-        let n = match get(nodes, name) {
-            Some(n @ Value::Object(_)) => n,
-            Some(_) => return Err(format!("node {name}: not an object")),
-            None => return Err(format!("no node {name}")),
-        };
-        let object = |member| match get(n, member) {
-            None | Some(Value::Null) => Ok(Vec::new()),
-            Some(Value::Object(m)) => Ok(m.iter().collect()),
-            Some(_) => Err(format!("node {name}: {member} that are not an object")),
-        };
-        // A node's members in the order check-resolution.mjs checks them. Both tools fail the
-        // same vectors; with several defects, the first one each names may differ.
-        let (attributes, edges) = (object("attributes")?, object("inherits")?);
-        let mut inherits = BTreeMap::new();
-        for (edge, target) in edges {
-            let target = string(Some(target))
-                .ok_or_else(|| format!("node {name}: an edge {edge} that names no node"))?;
-            inherits.insert(edge.clone(), target.to_string());
-            todo.push(target);
+        match get(nodes, name) {
+            Some(n) => {
+                let edges = entries(get(n, "inherits")).into_iter();
+                todo.extend(edges.filter_map(|(_, target)| string(Some(target))));
+                reached.insert(name.to_string(), node_of(name, n)?);
+            }
+            None if name == instance => return Err(format!("no node {name}")),
+            None => {}
         }
-        let attributes = (attributes.into_iter())
-            .map(|(k, v)| {
-                bare(v)?;
-                Ok((k.clone(), real(v)?))
-            })
-            .collect::<Result<_, String>>()?;
-        let node = Node {
-            attributes,
-            inherits,
-        };
-        reached.insert(name.to_string(), node);
     }
-    let nodes = reached;
-    let composition = match Composition::new(&nodes, instance) {
+    let composition = match Composition::new(&reached, instance) {
         Ok(c) => c,
         Err(CompositionError::Outside) => return Err("outside value resolution".into()),
-        Err(_) => return Ok(Outcome::NotYet(NotYet::Subset)),
+        Err(CompositionError::Invalid(errors)) => {
+            let expect = get(case, "expect").unwrap_or(&Value::Null);
+            let got: Vec<Value> = errors.iter().map(node_error).collect();
+            return same_diagnostics(&got, get(expect, "diagnostics")).map(|()| Outcome::Pass);
+        }
     };
     let expect = get(case, "expect").unwrap_or(&Value::Null);
     let status = string(get(expect, "status")).unwrap_or_default();
@@ -216,6 +206,14 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
         (Ok(evaluation), "current") => {
             current(expect, &values, &mut trace)?;
             other_row(expect, evaluation.other_row())?;
+            let errors = match evaluation.shared_children().is_empty() {
+                true => Vec::new(),
+                false => evaluation.check_children(instance, &stored_nodes(file, nodes)?),
+            };
+            let got: Vec<Value> = errors.iter().map(node_error).collect();
+            let none = Value::Array(Vec::new());
+            same_diagnostics(&got, Some(get(expect, "childValues").unwrap_or(&none)))
+                .map_err(|e| format!("childValues: {e}"))?;
         }
         (Err(NodeFailure::NotEvaluable(errors)), "notEvaluable") => {
             let got: Vec<Value> = errors.iter().map(node_error).collect();
@@ -231,7 +229,7 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
         }
         (Err(f), "failed") => {
             let got = match &f {
-                NodeFailure::Value(e) => Some(node_error(e)),
+                NodeFailure::Value(e) => Some(node_error(&**e)),
                 NodeFailure::Evaluation(f) => diagnostic(f),
                 _ => None,
             };
@@ -272,21 +270,67 @@ fn bare(v: &Value) -> Result<(), String> {
     }
 }
 
+/// Every node of a case as a file holds them: the 64 zeros a vector writes for the digest of a
+/// definition in `ifcxparam::ref` are the digest of the one `definitions` holds under that pin.
+fn stored_nodes(file: &Value, nodes: &Value) -> Result<BTreeMap<String, Node>, String> {
+    let bundle = Bundle::of(file)?;
+    let zeros = format!("sha256-{}", "0".repeat(64));
+    let mut stored = BTreeMap::new();
+    for (name, n) in entries(Some(nodes)) {
+        let mut node = node_of(name, n)?;
+        if let Some(Value::Object(pin)) = node.attributes.get_mut(REF) {
+            let zero = string(pin.get("digest")) == Some(&zeros);
+            let definition = string(pin.get("definition")).filter(|_| zero);
+            // The digest is that of the canonical form, and the file may hold the source form.
+            if let Some(Ok(Ok(doc))) = definition.map(|d| load(&bundle, d)) {
+                let digest = crate::hash::digest(doc.canonical().as_bytes());
+                pin.insert("digest".into(), Value::String(digest));
+            }
+        }
+        stored.insert(name.clone(), node);
+    }
+    Ok(stored)
+}
+
+/// The node `n` of a case at `name`: its members are objects, its edges name nodes, and its attributes
+/// write each real as `{"real": "<decimal>"}`.
+fn node_of(name: &str, n: &Value) -> Result<Node, String> {
+    if !matches!(n, Value::Object(_)) {
+        return Err(format!("node {name}: not an object"));
+    }
+    let object = |member| match get(n, member) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Object(m)) => Ok(m.iter().collect()),
+        Some(_) => Err(format!("node {name}: {member} that are not an object")),
+    };
+    // A node's members in the order check-resolution.mjs checks them. Both tools fail the same
+    // vectors; with several defects, the first one each names may differ.
+    let (attributes, edges) = (object("attributes")?, object("inherits")?);
+    let mut inherits = BTreeMap::new();
+    for (edge, target) in edges {
+        let target = string(Some(target))
+            .ok_or_else(|| format!("node {name}: an edge {edge} that names no node"))?;
+        inherits.insert(edge.clone(), target.to_string());
+    }
+    let attributes = (attributes.into_iter())
+        .map(|(k, v)| {
+            bare(v)?;
+            Ok((k.clone(), real(v)?))
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(Node {
+        attributes,
+        inherits,
+    })
+}
+
 /// A node diagnostic as `spec/evaluation.md` writes it.
-fn node_error(e: &NodeError) -> Value {
-    let mut m = BTreeMap::from([
-        ("kind".to_string(), Value::String(e.kind.into())),
-        ("code".to_string(), Value::String(e.code.into())),
-        ("node".to_string(), Value::String(e.node.clone())),
-        ("attribute".to_string(), Value::String(e.attribute.clone())),
-    ]);
-    if let Some(pointer) = &e.pointer {
-        m.insert("pointer".into(), Value::String(pointer.clone()));
-    }
-    if let Some(path) = &e.path {
-        m.insert("path".into(), Value::String(path.clone()));
-    }
-    Value::Object(m)
+fn node_error<'e, E>(e: &'e E) -> Value
+where
+    Diagnostic: From<&'e E>,
+{
+    let json = Diagnostic::from(e).to_json();
+    get(&json, "diagnostic").cloned().unwrap_or(Value::Null)
 }
 
 /// Compares the warning of an occurrence whose values are another row's, which `expect` always
@@ -467,7 +511,7 @@ fn diagnostic(f: &Failure) -> Option<Value> {
 /// Vectors).
 fn same_diagnostics(got: &[Value], want: Option<&Value>) -> Result<(), String> {
     let Some(Value::Array(want)) = want else {
-        return Err("no expected diagnostics".into());
+        return Err(format!("no expected diagnostics, but {got:?}"));
     };
     let sorted = |v: &[Value]| {
         let mut v: Vec<String> = v.iter().map(canon).collect();

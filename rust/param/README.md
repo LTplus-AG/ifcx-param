@@ -33,7 +33,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `Evaluation::generated_children` gives those of an instance's shared children by use site; a
   child's own children take its path.
 - `carrier`, an occurrence's composition (`spec/value-resolution.md`): `Composition::new` composes an
-  occurrence with its type node and `Composition::pin` reads the definition it names.
+  occurrence with its type node and `Composition::pin` reads the definition it names. An edge to a node
+  that is not there, two `*Type` edges and edges more than eight deep are `CompositionError::Invalid`.
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance
@@ -57,6 +58,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
   placement frames and separate evaluation, including its outputs and nested children, and
   `Evaluation::shared_transform(site)` the `usd::xformop` value that places it.
+  `Evaluation::check_children` checks that the generated children in a file store the values their use
+  sites give (`childValue`).
   `Evaluation::bake` meshes the parent first, then shared children in use-site order.
   `Bake::shared_children()` returns their separate bakes. All uses share the top-level
   resource limits. A derived value charges lookup and list work once, on first read.
@@ -282,8 +285,7 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
   definition loads as `Unsupported`, a `Load` case whose document reports a member as
   `Unsupported`, a `Limits` document case whose document reports a member as `Unsupported`
   and no error with the code its outcome names (else its own). A `Resolution` flex case whose
-  definition loads or evaluates as `Unsupported`; a node case whose composition is unsupported,
-  or whose nodes store a list input's value.
+  definition loads or evaluates as `Unsupported`; a node case whose nodes store a list input's value.
 - **needs the limit or its code**: a `Limits` document case expecting an evaluation error (a
   document case is checked at load only), or a `Limits` expression case expecting an error this
   crate does not raise; no case of the current vectors is one (a `typing` case must still

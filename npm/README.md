@@ -54,6 +54,10 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   value given beside the row can be outside its range or off its step, so pass `values` to `flex` first. A
   definition without `manufacturer` or `uri` gives `catalogField`; `part: 'values'` gives its values all the same.
   `unchecked` in the result names the tables that wait for a value only an occurrence gives.
+- `document.checkChildren(path, nodes, values, { representations, handedness })` checks that the generated children
+  of the instance at `path` store the values their use sites give. `nodes` holds the nodes of the file by path, as
+  `{ attributes, inherits }`, and `values` what the instance resolves to, as for `flex`. Each key that is missing,
+  extra or different is a `childValue` at its `node` and `attribute`. A child that is not in `nodes` is not checked.
 - `document.checkPackage(pkg)` checks a data package by itself and for this definition, before anything pins it. It
   returns `{ ok: true, catalog }`, with `catalog` false for a lookup package, or each error at its path in the
   package.

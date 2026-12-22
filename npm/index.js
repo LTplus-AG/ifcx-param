@@ -116,6 +116,15 @@ export class Document {
     return JSON.parse(call(() => this.#inner.flex(...args, maxBytes)));
   }
 
+  /** Checks the generated children among `nodes`, by path, of the instance at `path`, evaluated with
+   * `values` as `flex` does: each must store the values its use site gives (`childValue`). The
+   * lists of the report are cut at about `maxBytes`. */
+  checkChildren(path, nodes, values = {}, { representations = [], handedness, maxBytes } = {}) {
+    const args = [string('path', path), json('nodes', nodes), json('values', values), strings('representations', representations, 'strings'), optional('handedness', handedness)];
+    const result = JSON.parse(call(() => this.#inner.check_children(...args, maxBytes)));
+    return { ok: !result.diagnostics.length && !result.unsupported.length && !result.pending, ...result };
+  }
+
   /** The type node a writer writes from the row `row`, with `values` as `flex` takes them beside it.
    * `catalog` pins the package the row is in, `{package, digest}`, one of the documents given to
    * `load`. `part: 'values'` gives the values alone, also of a definition without a manufacturer or

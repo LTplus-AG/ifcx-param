@@ -91,6 +91,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitEmbedded` | validation of the file | embedded document or supplied mesh string, each or in one file |
 | `limitMesh` | validation of the file | points of a baked mesh or curve, or of an embedded supplied mesh, per node or in one file |
 | `limitStructure` | validation of the file | `data` entries, attributes or JSON nesting depth of the IFCX file |
+| `limitInherits` | validation | depth of the `inherits` edges of an occurrence ([Composition](value-resolution.md#composition); provisional, Annex C item 188) |
 | `limitUseDepth` | load; evaluation, step 4, through a slot value | `use` nesting depth |
 | `limitUseCount` | load; evaluation, step 4, through a slot value | expanded `use` occurrences, or in step 4 the nodes that slot values lead to |
 | `limitNodeOps` | evaluation, step 4 | ops, inputs and values that step 4 goes over, on every [node](limits.md#nodes-in-step-4) that slot values lead to |
@@ -120,11 +121,13 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 
 ### Value resolution
 
-Validation errors of a node, found while resolving values; each leaves the instance not evaluable: its
+Validation errors of a node, found while resolving values; each but `childValue` leaves the instance not evaluable: its
 stored body is shown with a diagnostic (Annex C item 52).
 
 | Code | Condition | Defined at |
 |---|---|---|
+| `inheritsMissing` | an `inherits` edge names a node that is not there (provisional, Annex C item 188) | [Composition](value-resolution.md#composition) |
+| `typeAmbiguous` | an occurrence has two or more `*Type` edges (provisional, Annex C item 188) | same |
 | `inheritsConflict` | two `inherits` edges of one node supply the same resolved key; another edge of an occurrence supplies another `TypeName` than its type node's (Annex C item 176) | [Composition](value-resolution.md#composition) |
 | `undeclaredKey` | a value or slot key, or a slot value's `values` member, names no declared input of its family | [Stored values](value-resolution.md#stored-values) |
 | `nullValue` | a resolved key holds `null` | same |
@@ -142,7 +145,7 @@ stored body is shown with a diagnostic (Annex C item 52).
 | `slotClass` | a slot candidate of another class | [Slots and nested values](value-resolution.md#slots-and-nested-values) |
 | `slotRequires` | a slot candidate that lacks a required input or port, or an enum member that a `use` of the slot can pass | same |
 | `slotBound` | a slot value that sets an input the `use` binds | same |
-| `childValue` | a generated child's stored value that differs from the value its use site resolves | [Generated children](value-resolution.md#generated-children) |
+| `childValue` | a generated child's stored value or `ifcxparam::ref` that differs from what its use site gives (provisional, Annex C item 187) | [Generated children](value-resolution.md#generated-children) |
 
 ### Member names in files
 

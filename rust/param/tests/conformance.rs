@@ -51,7 +51,7 @@ const VECTORS: &[Vectors] = vectors![
     ("meshes.json", Meshes, 135, 135),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 21, 21),
-    ("resolution.json", Resolution, 458, 458),
+    ("resolution.json", Resolution, 485, 485),
     ("transforms.json", Transforms, 39, 39),
 ];
 
@@ -2149,7 +2149,7 @@ fn a_resolution_case_compares_every_member() {
     ));
 }
 
-/// A malformed node case fails rather than waits: an edge to a node it does not hold, no `ref`
+/// A malformed node case fails: an edge to a node it does not hold, no `ref`
 /// anywhere, a bare real, or `checks` on a case that fails at step 4.
 #[test]
 fn a_malformed_node_case_fails() {
@@ -2164,7 +2164,10 @@ fn a_malformed_node_case_fails() {
         }
     };
     let typo = occ(r#"{"attributes": {}, "inherits": {"furnitureType": "tpye"}}"#);
-    assert!(fails("no node tpye", &resolution_case("defaults", typo)));
+    assert!(fails(
+        "outside value resolution",
+        &resolution_case("defaults", typo)
+    ));
     let numbered = occ(r#"{"attributes": {}, "inherits": {"furnitureType": 5}}"#);
     assert!(fails(
         "names no node",
@@ -2254,20 +2257,20 @@ fn set(member: &'static str, text: &'static str) -> impl Fn(&mut BTreeMap<String
     }
 }
 
-/// A case states the member its status needs, even when it waits (CodeRabbit on #58).
+/// A case states the member its status needs, checked before anything else (CodeRabbit on #58).
 #[test]
-fn a_waiting_case_needs_its_expected_members() {
-    // Two type edges are outside the slice's composition: the case waits.
+fn a_case_needs_its_expected_members() {
+    // Two type edges: a validation error, which `expect` does not state.
     let two_types = set(
         "nodes",
         r#"{"type": {"attributes": {"ifcxparam::ref": {"definition": "example.org/test/panel@1.0.0",
             "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},
             "occ": {"inherits": {"aType": "type", "bType": "type"}}}"#,
     );
-    assert_eq!(
-        resolution_case("defaults", &two_types),
-        Wait(NotYet::Subset)
-    );
+    assert!(fails(
+        "typeAmbiguous",
+        &resolution_case("defaults", &two_types)
+    ));
     let bare = |case: &mut BTreeMap<String, Value>| {
         two_types(case);
         set("expect", r#"{"status": "current"}"#)(case);
@@ -2276,6 +2279,31 @@ fn a_waiting_case_needs_its_expected_members() {
         "a current case without expect.values",
         &resolution_case("defaults", bare)
     ));
+}
+
+/// The errors of a generated child are always compared: one the case does not list, one that is not
+/// there and one on another key fail, and a child is read only where a use site generates it.
+#[test]
+fn a_node_case_compares_its_child_values() {
+    assert_eq!(resolution_case("child-value-differs", |_| {}), Pass);
+    let without = |case: &mut BTreeMap<String, Value>| {
+        let Some(Value::Object(expect)) = case.get_mut("expect") else {
+            panic!("expect")
+        };
+        expect.remove("childValues").expect("the errors");
+    };
+    assert!(fails(
+        "childValues",
+        &resolution_case("child-value-differs", without)
+    ));
+    let invented = expecting(
+        "childValues",
+        r#"[{"kind": "validation", "code": "childValue", "node": "occ", "attribute": "x"}]"#,
+    );
+    assert!(fails("childValues", &resolution_case("defaults", invented)));
+    // A flex case has no nodes.
+    let flex = expecting("childValues", "[]");
+    assert!(fails("not a member", &resolution_case("flex-range", flex)));
 }
 
 /// A node case names its instance, even one at the empty path (CodeRabbit on #58).
