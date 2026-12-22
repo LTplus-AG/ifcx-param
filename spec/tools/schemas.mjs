@@ -32,15 +32,17 @@ export function canonicalSchema(source) {
 export function load() {
   const source = read('definition-source-1.schema.json');
   const canonical = read('definition-canonical-1.schema.json');
-  const ajv = new Ajv2020({ strict: true, strictTypes: false, strictRequired: false, allErrors: true });
-  ajv.addSchema([read('common-1.schema.json'), source, canonical, read('package-1.schema.json'), read('record-1.schema.json'),
-    read('document-1.schema.json')]);
+  const schemas = [read('common-1.schema.json'), source, canonical, read('package-1.schema.json'), read('record-1.schema.json'),
+    read('document-1.schema.json')];
+  const compiler = (allErrors) => new Ajv2020({ strict: true, strictTypes: false, strictRequired: false, allErrors }).addSchema(schemas);
+  const ajv = compiler(true);
   const record = (def) => ajv.getSchema(`urn:ifcx-param:schema:record:1#/$defs/${def}`);
   return {
     validate: ajv.getSchema('urn:ifcx-param:schema:document:1'),
     validateDerived: record('derived'),
     validateRecordSet: record('recordSet'),
-    validateHostExchange: ajv.compile(read('host-exchange-0.schema.json')),
+    // This one stops at the first error: a message within its limits can hold millions of them.
+    validateHostExchange: compiler(false).compile(read('host-exchange-0.schema.json')),
     canonicalCurrent: format(canonical) === format(canonicalSchema(source)),
     core: read('core-1.ifcx').schemas,
     generated: read('generated-1.json'),
