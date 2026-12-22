@@ -1400,6 +1400,30 @@ fn trig_entries_are_the_reference_library() {
     );
 }
 
+/// A `bakeProfileDigest` case waits for a definition the vectors do not hold, and fails without a digest.
+#[test]
+fn a_bake_profile_case_without_a_digest_fails() {
+    let digest =
+        r#", "digest": "sha256-44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a""#;
+    let case = |digest: &str| {
+        let case = format!(
+            r#""bakeProfileDigest": [{{"name": "a", "definition": "example.org/none@1.0.0",
+                "bakeProfile": {{"representations": ["Body"]}}, "preimage": {{}}, "bytes": "{{}}"{digest}}}]"#
+        );
+        let file = hashes_file("", "").replace(r#""bakeProfileDigest": []"#, &case);
+        outcomes(Kind::Hashes, &file)
+    };
+    let (stated, left_out) = (case(digest), case(""));
+    assert!(
+        matches!(&stated[..], [Wait(NotYet::Definition)]),
+        "{stated:?}"
+    );
+    assert!(
+        matches!(&left_out[..], [f] if fails("digest", f)),
+        "{left_out:?}"
+    );
+}
+
 /// Every `bytes` member, `canonical` flag and `digest` of `hashes.json` is checked, though some
 /// of their cases then wait for stamps: with each corrupted, each of those cases fails. Scenarios
 /// name these cases, so they fail too and are not counted.
