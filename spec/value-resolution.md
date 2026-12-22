@@ -222,20 +222,22 @@ than one table is `rowAmbiguous`, both on `ifcxparam::row`. With a pin no inline
 3. **No row.** A type node without `ifcxparam::row` is compared with no named row, also under
    `mustMatchRow`; its values must still be those of [some row](#tables-that-check-themselves).
 
-Occurrences are never compared with the named row, since they may override instance-scoped inputs. A
-`rowUnknown`, `rowAmbiguous` or `rowMismatch` makes the type node invalid, so its occurrences are
+The values of a type node, and those an occurrence resolves to, are also not those of
+[another row](#tables-that-check-themselves) than the named one, with or without `mustMatchRow`. A
+`rowUnknown`, `rowAmbiguous` or `rowMismatch` on the type node makes it invalid, so its occurrences are
 not evaluable.
 
 ### Tables that check themselves
 
 A table with `input` columns rejects input values that match none of its rows, whether or not the
-type node names one and with or without `mustMatchRow` (Annex C item 83). The rules below are Annex C items 153
-to 155 (155 still provisional) and 157.
+type node names one and with or without `mustMatchRow` (Annex C item 83). The rules below are
+Annex C items 153 to 155 and 157.
 
 1. **What is compared.** The resolved value of each input that has an `input` column, its default
    included; a material and a slot are not compared, and a table with no other `input` column has
    nothing to check. A `null` cell stands for unset.
-   Values compare as under `mustMatchRow`. Any row may match, not only the named one.
+   Values compare as under `mustMatchRow`. A table that does not hold the row the type node names has
+   only to have some row that matches; of the one that does, rule 6 says more.
 2. **Which tables.** Each inline table of the definition, by itself, and the catalog table with the rows
    of the package the type node pins. No other package of the family is read: a row that only another
    one holds needs a type node that pins it. In a definition with a catalog table, a type node that pins
@@ -258,10 +260,15 @@ to 155 (155 still provisional) and 157.
    [value test](#range-step-and-allowed), which step 4 reports. No table checks either after `rowUnknown`,
    `rowAmbiguous` or `rowMismatch`. One mistake then gives one message, and one on the occurrence does not
    hide one on the type node.
-6. **Another row.** The values an occurrence resolves to may match other rows than the one its type node
-   names, whether it sets one of them itself or takes all from the type node. It is valid, and a reader
-   SHOULD warn, naming the table and the first matching row in name order, since the article number still
-   comes from the type node. The warning has no code.
+6. **Another row** (Annex C item 155). The order number of an object comes from the row its type node names, so
+   a node whose values are those of other rows of that table is `rowMismatch`. The table checks the type node
+   and the occurrence under the conditions of rules 3 and 5, before any other table does. Each compared
+   input whose value is not the one of the named row is one error, on its value key: on the occurrence when
+   it holds the key itself, else on the node the type node has the key from, or on the type node when no
+   node holds it. An object that is resized keeps its last valid geometry. The message names the first
+   matching row in name order, so that a tool can offer to change the type to it. An instance-scoped input that the
+   type node leaves open is an occurrence's to set and is no error. When only such inputs differ, the
+   occurrence is valid, and a reader SHOULD warn, naming the table and that row. The warning has no code.
 7. **Nested definitions.** Each inline table of a definition is checked when step 6 expands a `use` of it,
    after the value tests of the use and before anything else of the nested definition. The first that
    matches no row, in name order, is the evaluation error `rowNoMatch` at `#/tables/<name>` under the use

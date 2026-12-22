@@ -288,6 +288,15 @@ export const comparedInputs = (doc, { columns }) => sorted(columns).filter((id) 
 // compares without a value: the occurrence is checked in its place.
 export const leavesOpen = (doc, table, values) => comparedInputs(doc, table)
   .some((id) => doc.inputs[id].scope === 'instance' && own(values, id) === undefined);
+// The inputs, in order, whose value in `values`, stored values by input id, is not the one the row `row`
+// gives, when they are the values of another row, but for those the type node, whose own values are
+// `onType`, leaves open: an instance-scoped input it holds no value for.
+export function otherRowInputs(doc, table, row, values, onType) {
+  const rows = matchingRows(doc, table, values);
+  if (!rows.length || rows.includes(row)) return [];
+  return comparedInputs(doc, table).filter((id) => !matchingRows(doc, { columns: { [id]: table.columns[id] }, rows: { [row]: table.rows[row] } }, values).length)
+    .filter((id) => doc.inputs[id].scope !== 'instance' || own(onType, id) !== undefined);
+}
 // The ids, in order, of the rows of a table or package that hold `values`, stored values by input id.
 // An input without a value has its default, or is unset, as a `null` cell is.
 export function matchingRows(doc, table, values) {

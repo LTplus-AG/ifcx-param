@@ -52,7 +52,11 @@
 - `conformance`: a part of an intake case may be bytes, `{"hex"}`, and a case may expect `fileEncoding`, for a file
   that is not UTF-8 or starts with a byte order mark (`spec/limits.md`, Counting at intake; provisional, Annex C
   item 164). The crate reads text, so the check is the host's. `hashes.json` is at 248, `intake.json` at 128,
-  `load.json` at 128, `limits.json` at 125 and `resolution.json` at 485.
+  `load.json` at 128, `limits.json` at 125 and `resolution.json` at 491.
+- **Breaking:** an object whose values are those of another row than the one its type node names is `rowMismatch`, and
+  so is such a type node, with or without `mustMatchRow` (Annex C item 155). `Evaluation::other_row` was the warning
+  for it, and is left for an object that differs only by inputs its type node leaves open. The new `NodeError::row` is
+  the first row that has the values: give the object the type of that row.
 
 ## 0.5.0 (2026-12-22)
 

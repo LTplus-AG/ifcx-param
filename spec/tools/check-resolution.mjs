@@ -31,7 +31,7 @@ import * as trig from './trig.mjs';
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, isWritten, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows, selectedAccessories, ROLE_FIELD } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, isWritten, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, ROLE_FIELD } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -681,11 +681,21 @@ function runNodes(c) {
   // A table in `open` checks the occurrence in place of the type node.
   const checkTables = (node, keys, vals) => {
     if (diags.some((d) => ['rowUnknown', 'rowAmbiguous', 'rowMismatch'].includes(d.code))) return;
-    for (const t of tables) {
-      const by = comparedInputs(doc, t); const first = by.find((id) => Object.hasOwn(keys, PV + id));
-      const onType = node !== c.instance;
-      if (!by.length || (onType ? open.has(t.name) : tc && first === undefined && !open.has(t.name))) continue;
-      if (by.some((id) => testValue(doc.inputs[id], vals[id]) || diags.some((d) => d.attribute === PV + id && d.code !== 'rowNoMatch'))) continue;
+    const firstOf = (t) => comparedInputs(doc, t).find((id) => Object.hasOwn(keys, PV + id));
+    const checking = tables.filter((t) => {
+      const by = comparedInputs(doc, t); const onType = node !== c.instance;
+      if (!by.length || (onType ? open.has(t.name) : tc && firstOf(t) === undefined && !open.has(t.name))) return false;
+      return !by.some((id) => testValue(doc.inputs[id], vals[id]) || diags.some((d) => d.attribute === PV + id && d.code !== 'rowNoMatch'));
+    });
+    // The values of another row than the named one, but for an input the type node leaves open.
+    if (named && checking.includes(named.t)) {
+      const onType = Object.fromEntries(Object.keys(doc.inputs).map((id) => [id, own(tc.attrs, PV + id)]));
+      const differ = otherRowInputs(doc, named.t, named.row, vals, onType);
+      for (const id of differ) diag(Object.hasOwn(keys, PV + id) ? node : tHolder(PV + id) ?? typeName, PV + id, 'rowMismatch');
+      if (differ.length) return;
+    }
+    for (const t of checking) {
+      const first = firstOf(t);
       if (!matchingRows(doc, t, vals).length) diag(node, first === undefined ? REF : PV + first, 'rowNoMatch', { path: `#/tables/${t.name}` });
     }
   };

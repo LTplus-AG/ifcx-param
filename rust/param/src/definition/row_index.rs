@@ -202,6 +202,27 @@ impl RowIndex {
         })
     }
 
+    /// The inputs, in name order, whose value in the row at `row` is not the one `value` gives, `None`
+    /// standing for the input's default as in [`RowIndex::matching_set`].
+    pub(super) fn differing<'s, 'v: 's>(
+        &'s self,
+        row: u32,
+        value: impl Fn(&str) -> Option<&'v Value> + 's,
+    ) -> impl Iterator<Item = &'s str> {
+        let mut values = self.rows[row as usize].values.iter().copied().peekable();
+        self.columns.iter().enumerate().filter_map(move |(at, c)| {
+            let cell = values.next_if(|(column, _)| *column == place(at));
+            let held = match value(&c.input) {
+                None => Some(LEFT_OUT),
+                held => key(held).and_then(|key| match key == c.left_out {
+                    true => Some(LEFT_OUT),
+                    false => c.numbers.get(&key).copied(),
+                }),
+            };
+            (held != Some(cell.map_or(LEFT_OUT, |(_, n)| n))).then_some(c.input.as_str())
+        })
+    }
+
     /// About how many bytes it takes.
     pub(super) fn size(&self) -> usize {
         let rows = self

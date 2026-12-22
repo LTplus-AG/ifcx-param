@@ -109,6 +109,10 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   one column of each metadata role and one `property` column for a property. An inline table may mix
   every column role. An `input` cell passes its input's range, step or `allowed` list, and one of a
   slot input holds a slot value (item 138); a row id follows the id grammar (item 46).
+* **Amended 2026-12-22 (maintainer)** ([Annex C](../spec-sketch.md#annex-c-open-items) item 155): a type node that
+  names a row, and each object of it, has the values of that row, with or without `mustMatchRow`, but for
+  instance-scoped inputs the type node leaves open. Another size of the catalogue is another type, since the order
+  number is the type's.
 * **Rows are authoring sugar.** Writing a row expands `input` columns to value keys and the
   commercial roles to fields of `ifcxparam::catalog`, and records
   `ifcxparam::row`.

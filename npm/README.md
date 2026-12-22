@@ -170,7 +170,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 - `param_flex` and `param_preview` take the values of `row`, then `values`, over the defaults.
   `context` binds `handedness` only, and `outputs` is empty, until the evaluator covers more.
 - `row` gives the values of its type node, as `document.typeNode` does. They must be those of a row of
-  each table with `input` columns, `values` included: another combination is `rowNoMatch`. A table that
+  each table with `input` columns, `values` included: another combination is `rowNoMatch`, and that of another row than `row` is `rowMismatch`. A table that
   compares an instance-scoped input the row leaves open checks nothing until `values` gives one, and
   `warnings` names it. Without `row`, no table is checked.
 - A row is found in the inline tables, or for a definition with a `catalog` table in a package of the

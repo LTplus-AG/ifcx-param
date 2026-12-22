@@ -393,9 +393,9 @@ pub struct OtherRow {
 
 impl Evaluation {
     /// A warning, which has no registry code: the occurrence's values match other rows than the
-    /// one its type node names, so the article number of the type node may be another product's
-    /// (`spec/value-resolution.md`, Tables that check themselves). `None` for values given without
-    /// nodes.
+    /// one its type node names, by inputs the type node leaves open to it, so the article number of the
+    /// type node may be another product's (`spec/value-resolution.md`, Tables that check themselves). A
+    /// value that is not open makes it a `rowMismatch`. `None` for values given without nodes.
     pub fn other_row(&self) -> Option<&OtherRow> {
         self.other_row.as_ref()
     }

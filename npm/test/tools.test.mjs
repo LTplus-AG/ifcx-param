@@ -420,7 +420,8 @@ test('a row is found in one table, and mustMatchRow holds its values', () => {
   assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A' })), 0.7);
   assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'N' })), 0.7, 'an empty cell leaves the input unset');
   assert.deepEqual(codes(t.param_flex({ doc: doc({ one: sizes({}, { A: { w: null } }) }), row: 'A' })), ['load'], 'an empty cell of an input with a default');
-  assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(500) } })), 0.5, 'a value goes over the row');
+  const other = t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(500) } });
+  assert.deepEqual(other.diagnostics.map((e) => e.diagnostic), [{ kind: 'validation', code: 'rowMismatch', attribute: 'w' }], 'a value over the row is not that of another');
   const none = t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(550) } });
   assert.deepEqual(none.diagnostics.map((e) => e.diagnostic), [{ kind: 'validation', code: 'rowNoMatch', attribute: 'w', path: '#/tables/one' }], 'and must be of some row');
   assert.deepEqual(codes(t.param_flex({ doc: doc({ one: sizes(), two: sizes() }), row: 'A' })), ['rowAmbiguous']);

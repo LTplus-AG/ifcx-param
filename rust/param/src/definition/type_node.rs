@@ -503,8 +503,8 @@ impl TypeNodes<'_> {
     /// The type node of the row `id`, found without a scan of its table: in the package pinned, or
     /// without one in the inline tables (`spec/value-resolution.md`, Rows). Fails with `rowUnknown`
     /// or `rowAmbiguous`; with a `rowMismatch` for each value given beside the row that
-    /// `mustMatchRow` does not allow; with a `rowNoMatch` for each table no row of which has the
-    /// values; with the errors of a slot cell, whose candidate `resolver` finds; with an
+    /// `mustMatchRow` does not allow, or that makes the values those of another row; with a `rowNoMatch` for
+    /// each table no row of which has the values; with the errors of a slot cell, whose candidate `resolver` finds; with an
     /// `accessoryNotOffered` for each input that selects an accessory whose article number is `null`
     /// in the row; and with a `catalogField` for each of `manufacturer` and `uri` the definition
     /// lacks, since no type node is valid without them.
@@ -810,10 +810,13 @@ impl TypeNodes<'_> {
                 return Err(found);
             }
         }
+        self.of_row(&table, row, &values, None)?;
         self.check_tables(&values, true, read)?;
         let accessories = self.selected(table.cells, &values, &accessories, id)?;
         if !self.own.is_empty() {
-            self.check_tables(&self.all_values(values.clone()), false, read)?;
+            let all = self.all_values(values.clone());
+            self.of_row(&table, row, &all, Some(&values))?;
+            self.check_tables(&all, false, read)?;
         }
         Ok(Expanded {
             cells,
@@ -936,6 +939,43 @@ impl TypeNodes<'_> {
             })
         };
         self.groups[group].iter().copied().filter(miss).collect()
+    }
+
+    /// Fails with a `rowMismatch` for each value of `values` that is not the one of `row` in `table`, when they
+    /// are those of another row (`spec/value-resolution.md`, Tables that check themselves). They are the
+    /// type node's, which has no such error while it leaves an instance-scoped input open, or with `on_type`,
+    /// the type node's, an occurrence's, whose values for those inputs are its own to set.
+    fn of_row(
+        &self,
+        table: &Table<'_>,
+        row: u32,
+        values: &BTreeMap<String, Value>,
+        on_type: Option<&BTreeMap<String, Value>>,
+    ) -> Result<(), Vec<Diagnostic>> {
+        let held = |id: &str| values.get(id);
+        let open =
+            |id: &str| self.def.inputs[id].instance && !on_type.unwrap_or(values).contains_key(id);
+        if on_type.is_none() && table.index.inputs().any(open) {
+            return Ok(());
+        }
+        let rows = table.index.matching_set(held);
+        let Some(first) = rows.first().filter(|_| rows.binary_search(&row).is_err()) else {
+            return Ok(());
+        };
+        let (id, fits) = (table.index.id(row), table.index.id(*first));
+        let found: Vec<_> = (table.index.differing(row, held))
+            .filter(|input| !open(input))
+            .map(|input| {
+                let message = format!(
+                    "the values are those of the row {fits}, and the row {id} has another value of {input}"
+                );
+                fault("rowMismatch", input, message)
+            })
+            .collect();
+        match found.is_empty() {
+            true => Ok(()),
+            false => Err(found),
+        }
     }
 
     /// The error of `table`, no row of which has the values: at the first it compares that is given

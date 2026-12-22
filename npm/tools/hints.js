@@ -203,7 +203,7 @@ const HINTS = {
   missingMaterial: ['Set the material on the type node or the occurrence.'],
   rowUnknown: ['Name a row id the definition\'s table or catalog package holds.'],
   rowAmbiguous: ['Give rows of different tables different ids.'],
-  rowMismatch: ['Leave out the values the row sets, or give the same ones: the table says mustMatchRow.'],
+  rowMismatch: ['Leave out the values the row sets, or give the same ones: the table says mustMatchRow, or the values are those of another row, whose order number is another one. For the other size, name its row on the type node.'],
   rowNoMatch: ['Give a combination of input values that one row of the table holds, defaults included. A row that only another catalog package holds needs a type node that pins that package. ' + NFC],
   catalogField: ['Give the definition a `manufacturer` and a `uri`: every type node copies both into ifcxparam::catalog. On a stored type node, write the member that `pointer` names as its row gives it, and leave it out where the row gives none. Without a pointer, the key itself differs: `TypeName` is the row id, and the property of a column is its cell.'],
   accessoryNotOffered: ['The row has no article number for an accessory that this input selects. Set the input to false, choose a row that offers the accessory, or give the row an article number in a new version of the package.'],

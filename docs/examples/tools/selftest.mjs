@@ -243,9 +243,9 @@ const cases = [
   ['property column value changed on the B600 type', 'caught', (f) => { typeRow(f, 'B600').attributes['bsi::ifc::prop::Description'] = 'other'; }],
   ['package width cell differs from the type value, mustMatchRow true', 'caught', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
-  ['package width cell differs from the type value, mustMatchRow false, and another row has it', 'ignored', (f) => {
+  ['package width cell differs from the type value, mustMatchRow false, and another row has it', 'caught', (f) => {
     editBasin(f, (d) => { d.tables.sizes.mustMatchRow = false; });
-    editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B601 = structuredClone(d.rows.B600); d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
+    editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B601 = structuredClone(d.rows.B600); d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }, /are not those of another row than B600: width/],
   ['package width cell differs from the type value, mustMatchRow false, and no row has it', 'caught', (f) => {
     editBasin(f, (d) => { d.tables.sizes.mustMatchRow = false; });
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],

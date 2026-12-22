@@ -61,6 +61,8 @@ pub struct NodeError {
     /// For `rowNoMatch`, when `node` does not hold every value the table compares: the node that
     /// supplies the first of the others, and its key.
     pub inherited: Option<(String, String)>,
+    /// For `rowMismatch`, the first row by id that has the values, when one has.
+    pub row: Option<String>,
 }
 
 impl NodeError {
@@ -73,6 +75,7 @@ impl NodeError {
             attribute: attribute.to_string(),
             pointer: None,
             inherited: None,
+            row: None,
         }
     }
 }
@@ -111,6 +114,9 @@ impl std::fmt::Display for NodeError {
         write!(f, "{} on {} {}", self.code, self.node, self.attribute)?;
         if let Some(pointer) = &self.pointer {
             write!(f, " at {pointer}")?;
+        }
+        if let Some(row) = &self.row {
+            write!(f, ": the values are those of row {row}")?;
         }
         match &self.inherited {
             Some((node, key)) => write!(f, ", with {key} from {node}"),

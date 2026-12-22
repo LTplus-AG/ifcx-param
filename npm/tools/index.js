@@ -413,7 +413,7 @@ const INSTANCE = {
   doc: DOC,
   values: { type: 'object', description: 'Input ids to values over the defaults, each a typed literal as a flex case writes it: {"q": "900", "u": "mm"}, 3, true, "text", {"enum": "E", "member": "m"}, or a material\'s URI. A bare number for a quantity is read in SI (700 is 700 m), with a warning. Inside a slot value a quantity is always that number.' },
   context: { type: 'object', properties: { handedness: { enum: ['normal', 'mirrored'] } }, description: 'The evaluation context.' },
-  row: { type: 'string', description: 'A row id of an inline table, or of the catalog package of a definition with a catalog table: its values apply under `values`, and both together must be a row of each table.' },
+  row: { type: 'string', description: 'A row id of an inline table, or of the catalog package of a definition with a catalog table: its values apply under `values`, and both together must be a row of each table, in its own table that row.' },
 };
 
 const TOOLS = [

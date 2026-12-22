@@ -49,8 +49,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   type node's row, and one that does not load is `NodeFailure::Catalog`. `Definition::evaluate_node_in`
   takes a `Catalogs`, which keeps each package read for a definition version, as a `FileRun` does;
   `Definition::evaluate_node_with` reads the package on each call. Input values that are no row of a
-  table with `input` columns are `rowNoMatch`, and `Evaluation::other_row` warns of an occurrence that is
-  another row than its type node names. `Document::type_nodes` gives the rows of the inline tables or of a
+  table with `input` columns are `rowNoMatch`, those of another row than the type node names `rowMismatch`, and
+  `Evaluation::other_row` warns when only inputs the type node leaves open make the difference. `Document::type_nodes` gives the rows of the inline tables or of a
   catalog package, each as the type node a writer writes from it (`TypeNode`): one row in time that does
   not depend on the size of its table, or all of them in order. What a stored type node holds of its row,
   its name, properties, catalog fields and accessories, is compared with the row (`catalogField`). Only reads

@@ -137,7 +137,7 @@ stored body is shown with a diagnostic (Annex C item 52).
 | `missingMaterial` | a material input that no key supplies, as the resolution table defines it | [Resolution table](value-resolution.md#resolution-table) |
 | `rowUnknown` | `ifcxparam::row` names no row | [Rows](value-resolution.md#rows) |
 | `rowAmbiguous` | `ifcxparam::row` names a row in more than one table | same |
-| `rowMismatch` | under `mustMatchRow`, a value key that differs from the named row | same |
+| `rowMismatch` | a value key that differs from the row the type node names: any under `mustMatchRow`, else one that makes the values those of another row ([Tables that check themselves](value-resolution.md#tables-that-check-themselves) rule 6) | same, or the occurrence |
 | `rowNoMatch` | input values that match no row of a table with `input` columns; an evaluation error for a nested definition (Annex C item 83) | [Tables that check themselves](value-resolution.md#tables-that-check-themselves) |
 | `catalogMissing` | no package pinned under a definition with a catalog table (Annex C item 154) | same |
 | `catalogField` | a type node to be written from a definition without a `manufacturer` or a `uri`, at `/manufacturer` or `/uri` of `ifcxparam::catalog` (Annex C item 171); on a stored type node, a member of `ifcxparam::catalog` that differs from its row, at `/<member>` (Annex C item 175), or its `TypeName` or a property that does, at that key (Annex C item 176) | [Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node), [Catalog fields of a row](value-resolution.md#catalog-fields-of-a-row) |

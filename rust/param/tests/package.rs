@@ -393,6 +393,42 @@ fn a_row_miss_names_the_node_that_supplies_the_value() {
     assert_eq!(errors[0].path.as_deref(), Some("#/tables/products"));
 }
 
+/// Values of another row than the one named (`spec/value-resolution.md`, Tables that check themselves): the
+/// error names the first row that has them, as an expanded row's does.
+#[test]
+fn a_row_mismatch_names_the_row_that_fits() {
+    let sizes = r#"{"sizes": {"columns": {"width": {"role": "input"}}, "rows": {
+        "a": {"width": {"q": "600", "u": "mm"}}, "c": {"width": {"q": "800", "u": "mm"}},
+        "b": {"width": {"q": "80", "u": "cm"}}}}}"#;
+    let doc = Document::load(&source(sizes, "{}")).expect("loads");
+    let shelf = Definition::load(doc.canonical()).expect("loads");
+    let mut nodes = placed(&digest(b"no package"));
+    let width = "ifcxparam::value::org.example::shelf::width";
+    let node = nodes.get_mut("type").expect("placed");
+    node.attributes.remove("ifcxparam::catalog");
+    let named = values(&format!(r#"{{"ifcxparam::row": "a", "{width}": 0.8}}"#));
+    node.attributes.extend(named);
+    let occ = Composition::new(&nodes, "occ").expect("composes");
+    let host = |_: &str, _: &str| None;
+    let Err(NodeFailure::NotEvaluable(errors)) = shelf.evaluate_node_with(&occ, &[], &host) else {
+        panic!("not evaluable");
+    };
+    let expected = format!("rowMismatch on type {width}: the values are those of row b");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].to_string(), expected);
+    assert_eq!(errors[0].row.as_deref(), Some("b"));
+
+    let given = values(r#"{"width": 0.8}"#);
+    let rows = doc.type_nodes(None, &given, &host, &Catalogs::default());
+    let errors = rows.expect("no package to load").values("a", &host);
+    let errors = errors.expect_err("another row");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].code, Some("rowMismatch"));
+    assert_eq!(errors[0].attribute.as_deref(), Some("width"));
+    let message = "the values are those of the row b, and the row a has another value of width";
+    assert_eq!(errors[0].message, message);
+}
+
 /// `lookup` reads the `lookup` columns of an inline table that also holds rows a writer expands;
 /// a table with none has nothing to read.
 #[test]
