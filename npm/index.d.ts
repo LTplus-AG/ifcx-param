@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+// Where a function takes a string, an argument of another type throws a TypeError.
+
 /** Loads the wasm module; by default from `pkg/ifcx_param_wasm_bg.wasm` through `fetch`. */
 export function init(source?: URL | string | Response | BufferSource | WebAssembly.Module): Promise<void>;
 

@@ -9,6 +9,9 @@
 - `conformance`: a material or slot input of a vector is held to the patterns of its URI, pin, digest and
   the ids of its `values`. A `Records` file may hold `meshes`, which its examples place. `records.json` is
   at 21, `lowering.json` at 257 and `resolution.json` at 455.
+- npm: an argument that is no string where a function takes one, such as an object as the `digest` of
+  `typeNode`, is a `TypeError`. It was an error inside the wasm module. `representations` must be an array of
+  strings.
 
 ## 0.5.0 (2026-12-22)
 

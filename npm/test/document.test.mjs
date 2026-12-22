@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 import { lower } from '../../docs/examples/tools/lower.mjs';
 import { jcs } from '../../docs/examples/tools/canon.mjs';
-import { initSync, load, version } from '../index.js';
+import { digest, initSync, load, version } from '../index.js';
 
 initSync(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
 
@@ -132,6 +132,46 @@ test('a document that does not parse gives one load diagnostic', () => {
 test('flex values must be an object', () => {
   const doc = loaded(basin);
   assert.throws(() => doc.flex([]), { name: 'Error', message: /not a JSON object/ });
+});
+
+test('an argument that is no string is a TypeError and never reaches the module', () => {
+  const doc = loaded(basin);
+  const before = JSON.stringify(doc.flex());
+  const none = [5, true, {}, [], ['x'], 5n, Symbol('s'), () => 'x', new String('x'), { length: 3 }];
+  const places = {
+    row: (v) => doc.typeNode(v),
+    'catalog.package': (v) => doc.typeNode('B500', {}, { catalog: { package: v, digest: 'x' } }),
+    'catalog.digest': (v) => doc.typeNode('B500', {}, { catalog: { package: 'x', digest: v } }),
+    part: (v) => doc.typeNode('B500', {}, { part: v }),
+    handedness: (v) => doc.flex({}, { handedness: v }),
+  };
+  for (const [name, f] of Object.entries(places)) {
+    for (const v of none) assert.throws(() => f(v), { name: 'TypeError', message: `${name} must be a string` });
+  }
+  for (const v of none) assert.throws(() => doc.flex({}, { part: v }), { name: 'TypeError', message: 'part must be a string' });
+  for (const v of [undefined, null]) assert.throws(() => doc.typeNode(v), { name: 'TypeError', message: 'row must be a string' });
+  for (const v of ['Body', 5, null, {}, [5], [undefined]]) {
+    assert.throws(() => doc.flex({}, { representations: v }), { name: 'TypeError', message: 'representations must be an array of strings' });
+  }
+  for (const v of [5, 'x', [5]]) {
+    assert.throws(() => load(basin, v), { name: 'TypeError', message: 'documents must be an array of JSON strings' });
+    assert.throws(() => load(basin, [], { meshes: v }), { name: 'TypeError', message: 'meshes must be an array of JSON strings' });
+  }
+  // What JSON cannot write.
+  const unwritten = [Symbol('s'), () => 1, { toJSON() {} }];
+  for (const v of unwritten) {
+    assert.throws(() => doc.flex(v), { name: 'TypeError', message: 'values must be a JSON value' });
+    assert.throws(() => doc.typeNode('B500', v), { name: 'TypeError', message: 'values must be a JSON value' });
+  }
+  for (const v of [undefined, ...unwritten]) {
+    assert.throws(() => load(v), { name: 'TypeError', message: 'doc must be a JSON value' });
+    assert.throws(() => digest(v), { name: 'TypeError', message: 'doc must be a JSON value' });
+    assert.throws(() => doc.checkPackage(v), { name: 'TypeError', message: 'pkg must be a JSON value' });
+  }
+  // An option left out or null is absent, and the document still gives what it gave.
+  assert.equal(JSON.stringify(doc.flex({}, { handedness: null, part: null })), before);
+  assert.equal(JSON.stringify(doc.flex()), before);
+  doc.free();
 });
 
 test('lookup packages resolve only at their canonical digest', () => {
