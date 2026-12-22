@@ -729,9 +729,13 @@ const direct = [
     const good = [['derived', 'r', q('0.35')], ['derived', 'r', q('0.35', 'm/m')], ['derived', 'w', q('2000', 'mm')], ['derived', 'n', 1], ['derived', 'e', { enum: 'E', member: 'x' }],
       ['properties', 'x::R', q('0.35')], ['properties', 'x::One', q('1')], ['properties', 'x::W', q('2', 'm')], ['properties', 'x::N', 1], ['properties', 'x::T', q('0.35')]];
     const bare = [['derived', 'r', 0.35], ['derived', 'w', 2], ['properties', 'x::R', 0.35], ['properties', 'x::One', 1], ['properties', 'x::W', 2], ['properties', 'x::T', 0.35]];
-    const other = [['derived', 'n', q('1')], ['derived', 'w', q('2', 's')], ['derived', 'e', 'x'], ['properties', 'x::N', q('1')]];
+    const other = [['derived', 'n', q('1')], ['derived', 'w', q('2', 's')], ['derived', 'e', 'x'], ['properties', 'x::N', q('1')],
+      ['derived', 'w', { ...q('2', 'm'), note: 'x' }], ['properties', 'x::W', { ...q('2', 'm'), note: 'x' }], ['derived', 'e', { enum: 'E', member: 'x', z: 1 }]];
     return good.every((c) => wrong(...c) === '') && bare.every((c) => /is not a literal of the value's type; a quantity has a unit, as \{"q": "0\.35", "u": "1"\}/.test(wrong(...c)))
       && other.every((c) => /is not a literal of the value's type$/.test(wrong(...c))) && wrong('derived', 'r', 0.5) === 'r: expected 0.5, computed 0.35'; }],
+  ['an expected property whose type is pending is not judged, and the case does not pass', () => {
+    const doc = { language: 'ifcx-param/1.1', properties: { 'x::P': '= if(true, 2 m, sum([1 m]))' } };
+    return [2, { q: '2', u: 's' }, { q: '2', u: 'm' }].every((want) => runFlex(lowered({ ...doc, flex: [{ values: {}, expect: { properties: { 'x::P': want } } }] }))[0].problems.join() === "property x::P: not judged, the tools cannot work out the value's type"); }],
   ['flex cases check ranges, steps, ports, properties and expected errors', () => {
     const base = { inputs: { w: { type: 'length', default: len('1'), range: [len('0.4'), len('3')], step: { q: '100', u: 'mm' } } },
       properties: { 'x::W': '= w' }, interface: { ports: { p: { frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'PIPE', flow: 'SINK', size: '= w' } } } };

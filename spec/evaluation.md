@@ -354,13 +354,17 @@ line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins`
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
 field path of the root definition, cut as the [load report](#load-report) says. `total` is the number
 of errors in all, present when that is more than the 1,000 listed. A runner loads the document from its canonical bytes and
-compares the list and the total. Each document passes the wire schemas, or fails them only by lacking a
-required member, which the case expects at that member, or by a value in a flex case's `expect.derived`
-or `expect.properties` that is no literal of a scalar type, which it expects at that value, so a
-schema validator's choice of failures does not enter a case.
+compares the list and the total. Each document passes the wire schemas, or fails them only in these
+ways, so a schema validator's choice of failures does not enter a case:
+
+- it lacks a required member, which the case expects at that member;
+- a value in a flex case's `expect.derived` or `expect.properties` is a bare fraction, an AST node,
+  `null` or a list, which the case expects at that value;
+- such a value is a `{q, u}` with one member missing, unknown or malformed, which the case expects at
+  that member. No case holds another object that is no literal there.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
-documents and bundle definitions the schemas accept but for such a missing member or value, codes of kind `load` in the registry or the codes of a [slot value](value-resolution.md#slots-and-nested-values) at a slot `default`, paths whose parent member is in
+documents and bundle definitions the schemas accept but for such a member or value, codes of kind `load` in the registry or the codes of a [slot value](value-resolution.md#slots-and-nested-values) at a slot `default`, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
 that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):

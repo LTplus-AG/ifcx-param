@@ -333,12 +333,16 @@ export const slotValueErrors = (candidate, values) => Object.entries(values || {
 const literalType = (lit) => {
   if (typeof lit === 'number') return 'integer';
   if (!isPlainObject(lit)) return typeof lit;
-  return 'q' in lit ? unitOf(lit.u)?.[2] : 'enum' in lit ? { enum: lit.enum } : undefined;
+  const keys = Object.keys(lit).sort().join();
+  return keys === 'q,u' ? unitOf(lit.u)?.[2] : keys === 'enum,member' ? { enum: lit.enum } : undefined;
 };
 // What is wrong with `lit` as the expected literal of a value of type `t` (spec-sketch.md, Flex
-// cases), or null. A type that is pending (types.mjs) is not judged.
-const expectedError = (lit, t) => (t === null || jcs(literalType(lit) ?? null) === jcs(t) ? null
-  : `${jcs(lit)} is not a literal of the value's type${typeof lit === 'number' ? '; a quantity has a unit, as {"q": "0.35", "u": "1"} for a dimensionless one' : ''}`);
+// cases), or null. A type that is pending (types.mjs) throws, a tool error, so the case never passes.
+const expectedError = (lit, t) => {
+  if (t === null) throw new Error("not judged, the tools cannot work out the value's type");
+  return jcs(literalType(lit) ?? null) === jcs(t) ? null
+    : `${jcs(lit)} is not a literal of the value's type${typeof lit === 'number' ? '; a quantity has a unit, as {"q": "0.35", "u": "1"} for a dimensionless one' : ''}`;
+};
 // Flex cases compared bit-exact: an expected quantity is a decimal that round-trips the evaluated double.
 // "geometry": "none" holds exactly when evaluation ends in an error: a rejected value, a failed `error`
 // check, or an error reaching a port, a property or an `ifc.occurrence` attribute. `error` names the

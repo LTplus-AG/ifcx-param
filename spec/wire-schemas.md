@@ -101,7 +101,7 @@ op's `context` (item 37), a flex case's `context` values, and the `default` of a
 since it takes the form of the derived record's `ports` ([Derived record](hashes-records.md#derived-record)).
 `expect.derived` and `expect.properties` map an id or a property key to a literal of a scalar type
 (item 55): a quantity, an integer, a boolean, a string or an enum member. A bare fraction and an AST
-node are none, a load error at that value. The schemas do not know the value's type, so a bare
+node are none, a load error at that value; a malformed `{q, u}` is one at the member at fault. The schemas do not know the value's type, so a bare
 integer for a quantity passes them and fails the case.
 
 Map keys are free, except ids, `switch` case keys and the keys of a `use` op's `values`. Every id
