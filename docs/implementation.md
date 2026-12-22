@@ -477,6 +477,10 @@ After 0.5.0 of the crate, without a breaking change:
 
 Before v1.0:
 
+* at the release of v1.0, `spec/tools/check.mjs` pins the digests of
+  [core-1.ifcx](../spec/schemas/core-1.ifcx) and [generated-1.json](../spec/schemas/generated-1.json),
+  so that a published version cannot change
+  ([Schema versions](../spec/wire-schemas.md#schema-versions)).
 * the ifc-lite kernel adapter: whether a union that `union_with_conformity` reports as
   non-conforming counts as degraded, and a test of operands that the kernel's snap flattens
   ([Geometry through the public API](#geometry-through-the-public-api));

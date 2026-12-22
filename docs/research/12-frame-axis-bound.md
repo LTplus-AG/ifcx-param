@@ -94,7 +94,7 @@ are now fixed cases of the tool.
 Repeating one turn adds errors of one sign, so the skew grows with the number of frames, by under 1.2 ε
 each. The 59.0 ε chain is a vector in [transforms.json](../../spec/vectors/transforms.json). The search
 covers one turn, the range of the reference tools' trig. The review went further: within 20 turns it
-found 25 ε for t and `t + 90 deg`, 168 ε for two literals, and 232 ε for angles of one multiplication
+found 25 ε for t and `t + 90 deg`, 89 ε for two literals, and 232 ε for angles of one multiplication
 each. It also found 1.79 ε for three turns about other axes, 5.0 ε for a rotation about any axis and 5.9
 ε for a quaternion. `rust/param/tests/frames.rs` evaluates cases 3 and 4 through the expression language
 at 2,000 angles within 20 turns either way.
