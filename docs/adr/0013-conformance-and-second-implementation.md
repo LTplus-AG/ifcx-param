@@ -26,17 +26,18 @@ leaves geometry ops with one implementation.
 
 ## Decision Outcome
 
-Chosen option: "Rust and a second TS evaluator, down to records". Both evaluators are
-planned; neither exists yet. The Rust evaluator will be the reference. The TypeScript
-evaluator will be written from the spec by a different author and cover the whole
+Chosen option: "Rust and a second TS evaluator, down to records". The Rust
+evaluator is the reference and is released as the crate `ifcx-param`. The TypeScript evaluator
+does not exist yet. It will be written from the spec by a different author and cover the whole
 evaluation: expressions, units, tables, nested definitions, op graph, datums (v1.1) and
 procedural records.
 
-Both will run the same pinned reference math library
-([0004](0004-numeric-determinism.md)). The library is a normative artifact, not the thing
-under test. Because it shares that library, the second evaluator does not count as an
-external implementation: a formal submission needs an external implementer to pass the
-catalog suite. Modules and milestone sequencing are in the
+The Rust evaluator runs a pinned reference math library
+([0004](0004-numeric-determinism.md)), and the second will run the same one. The norm is the
+algorithm: the library is the reference implementation of its text, and stands in for that text
+until it is written (Annex C item 13). It is not the thing under test here. Because it shares that
+library, the second evaluator does not count as an external implementation: a formal submission
+needs an external implementer to pass the catalog suite. Modules and milestone sequencing are in the
 [implementation plan](../implementation.md#modules).
 
 The suite is data: definitions, inputs, expected outputs and expected errors, organised by

@@ -78,7 +78,7 @@ dependency weight of `ifc-lite-geometry` ([below](#engineering-risks)).
 **Second evaluator.** `param-ts` is the second evaluator of
 [ADR 0013](adr/0013-conformance-and-second-implementation.md). Milestone exits up to M3 need
 `rust/param` and the suite. `param-ts` grows alongside; record-level parity over the whole
-suite is an M4 exit. It shares the normative math, so it does not count as an external
+suite is an M4 exit. It shares the reference math library, so it does not count as an external
 implementation; a formal submission needs one implementer outside ifc-lite to pass the
 catalog suite.
 
@@ -435,7 +435,7 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 | M0 | v1.0 | The [M0 deliverables](#m0-specification-deliverables), starting with the ISO 16757 comparison; PRs m0a to m0e in this repository building `ifcx-param` for expressions, units and errors with the reference math library; conformance runner; then m0f, the Rust expression evaluator, a follow-up PR inside M0. Risk reducers, in ifc-lite: commit cost through `addIfcxOverlays` on an existing IFCX stack; a wasm32 check of `extrude_profile`, `subtract_operand`, `clip_mesh`, `union` and a prototype revolve against native; a TS test that two payloads at one body key get different baked paths. The wasm32 check has run ([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003), with the production revolve instead of a prototype). | ISO 16757 comparison reported. Math library chosen and recorded, licence checked. Crate on crates.io with an API snapshot. Rust passes the expression, unit, error and expression-limit suite. Grammar round-trips every v1.0 example. The wasm32 report says which ops the API serves; uncovered ops move to the release that needs them. Degraded-boolean policy decided ([ADR 0004](adr/0004-numeric-determinism.md#decision-outcome)). Commit cost recorded. | L | Language breadth; math library |
 | M0.5 | v1.0 | Vertical slice: one extrude definition, two length inputs, no tables, delivered as the [PR list](#m05-pull-requests). ifc-lite PRs b through e use the published 0.2.1 slice API: `Definition::load`, `Definition::evaluate`, `Evaluation::bake` and `Evaluation::derived`. Informal engagement with the IFC5 group follows the viewer demo. | Every PR passes its gates. A value edit re-evaluates in the ifc-lite viewer. Determinism pins on x86_64, arm64 and wasm32 ([where compared](#m05-pull-requests)): the slice's records from b0, its geometry from b0-i. IFCX load probe numbers, before and after the change. A Linux commit-cost run with an A/A ([carried from M0](milestones/m0-exit.md#commit-cost-provisional)). Targets set from them. | M | wasm surface, worker, finalize refactor |
 | M1a | v1.0 | Core: definitions, typed and optional values with allowed lists and segmented steps, core and generated schemas, `use`, the `mesh` op and embedded meshes, materials, `when` and the `switch` op, geometric types, parameter ids, `ui`, classification, hashes and stamp dependencies, baked bodies, stale handling, `checkBakedNodes`, resolution and trust, resource profile with kernel weights. Revolve tessellation. Extension shape checks and duplicate-key rejection; stale detection from composed inputs, placement and stamps; root filtering of removed nodes. Authoring: the 0.3.0 [release scope](#publishing-the-crate), npm package 0.x, read-only MCP tools with a standalone server, agent skill, first authoring eval (lever handle). The [M1a tracker](https://github.com/LTplus-AG/ifcx-param/issues/34) carries the 2026-12-07 follow-ups beyond the viewer slice. ifc-lite: `packages/mcp` registers the tools, definition diagnostics with source ranges in the code editor, MEP type classes as types, type-node geometry suppressed, parameter values as properties, `unverified` reader status in the viewer. | A definition without tables renders as instances via `loadFile` at `models.size` 1 and N. Stale detection by `inputsHash` without an evaluator. Rust passes the record suite for M1a scope. Every M1a semantic limit has a case. `catalog-products.ifcx` read baked-only: `DefinesByType` for its MEP types, verifier passes, zero reference validator errors. Nothing here needs M1b. | XL + L | Breadth of the core and the record suite |
-| M1b | v1.0 | Catalog: tables and data packages, `lookup`, package identity checks, ports with codes and cable fields, baked-only port validation contract, `Clearance` envelopes with `cutOut`, catalog roles and accessories, `frameConvention` lint, package splitting. Three ETIM MC reference definitions, for classes picked by ETIM or another third party; until a third party picks them, three provisional classes chosen by ifc-lite, marked provisional and swapped before v1.0 is announced. ETIM MC importer (exchange format unverified). Batch CLI that writes rows and bakes types. Authoring evals over the v1.0 examples. Draft host exchange contract schema. Legal review of the output grant before the first published definitions. | `catalog-products.ifcx` evaluates and its stamps match. A package change (article, GTIN, status) repins type nodes and changes no definition pin and no `sourceHash`. The basin and its package render in the viewer. Three ETIM MC definitions pass their flex cases; the importer and the batch CLI produce them from MC data. Contract draft published. | L | Table semantics, ETIM mapping, importer |
+| M1b | v1.0 | Catalog: tables and data packages, `lookup`, package identity checks, ports with codes and cable fields, baked-only port validation contract, `Clearance` envelopes with `cutOut`, catalog roles and accessories, `frameConvention` lint, package splitting. Three ETIM MC reference definitions, for classes picked by ETIM or another third party; until a third party picks them, three provisional classes chosen by ifc-lite, marked provisional and swapped before v1.0 is announced. ETIM MC importer (exchange format unverified). Batch CLI that writes rows and bakes types. Authoring evals over the v1.0 examples. Draft host exchange contract schema (not part of v1.0). Legal review of the output grant before the first published definitions. | `catalog-products.ifcx` evaluates and its stamps match. A package change (article, GTIN, status) repins type nodes and changes no definition pin and no `sourceHash`. The basin and its package render in the viewer. Three ETIM MC definitions pass their flex cases; the importer and the batch CLI produce them from MC data. Contract draft published. | L | Table semantics, ETIM mapping, importer |
 | M1c | ifc-lite product work | Runtime and collab, alongside or after the v1.0 work: binding graph, cache, CRDT merge and scope rules, seed without mesh payloads, deletion of collab `parametric.ts` and `determinism.ts`, IFCX instancing in ingest, incremental recompose if commit cost misses. | A parameter edit merges across two peers. Equal baked nodes upload once. Commit cost meets the M0.5 target. | L | Recompose and instancing |
 | M1d | v1.0 | The draft [export mapping](export-ifc4.md) confirmed first; an expected IFC4 export of the catalog example published with its IDS; the validation rules version pinned; export applying the M0 settable-attribute allowlist, and ISO 10303-21 string encoding; IFC4 and IFC4.3 export in sibling modules beside `IfcCreator`, checked against the EN 17549-2 subset; viewer flex panel; instance placement tools through ifc-lite's draft layers, never publishing; wheel with a baked layer writer ([ADR 0022](adr/implementation/0022-python-exposure.md)), with the suite in it and in the npm package. **v1.0 is announced at this exit, after M1a and M1b.** | The [export acceptance bar](#export-acceptance-bar) holds for the v1.0 reference definitions (basin, elbow, three ETIM MC classes). | L | `IfcCreator` gaps |
 | M2 | v1.1 | Hosted openings: parent hosting, `BodyBase`/`Body` cutting, cut pending detection from composed voids, placements and cut stamps, keeping the old host body until the party that wrote the host recuts, datums, voids, the ops `place`, `mirror` and `element` and the builtins `switch`, `len`, `at`, `sum` and `flatten`, with their specification (what the ops produce, the builtins' signatures, empty `sum`; [Annex C](spec-sketch.md#annex-c-open-items) items 4 and 6), keyed `repeat` producing shared-use children, authored 2D, grips, and a native and wasm32 parity case for `subtract_mesh` ([uncovered in M0](milestones/m0-exit.md)). Tests datums on a set of door, window and casework products, not yet chosen. | A door in a plain IFCX wall cuts it, re-cuts on move and thickness change, and exports uncut with openings. Plan symbol from authored 2D. Datum report. | XL | Mesh-operand booleans, re-cut writer |
@@ -466,14 +466,33 @@ Gaps that the [reference definitions](../reference/README.md) showed. None is in
 
 ### Later work
 
-Points that a later release takes up, apart from those in the [Milestones](#milestones) table and in
-[Annex C](spec-sketch.md#annex-c-open-items).
+Points that a later release takes up, apart from those in the [Milestones](#milestones) table, in
+[Annex C](spec-sketch.md#annex-c-open-items) and in the
+[M1a exit record](milestones/m1a-exit.md#open-m1a-items).
 
 After 0.5.0 of the crate, without a breaking change:
 
 * a provided method on `Kernel`, such as `begin_instance`, that does nothing by default. Bake calls it
   before the first call of an instance, so a kernel can bound the instance and not only each call
   ([Watchdogs](../spec/limits.md#watchdogs-and-per-file-limits)).
+
+Before v1.0:
+
+* the ifc-lite kernel adapter: whether a union that `union_with_conformity` reports as
+  non-conforming counts as degraded, and a test of operands that the kernel's snap flattens
+  ([Geometry through the public API](#geometry-through-the-public-api)).
+
+For v1.1 (M2):
+
+* load vectors for the `element` op: each `element.ifc` attribute is checked against the op's own class
+  and scope, as the root `ifc` maps are today;
+* the name limit covers the `targetView` of a representation nested in an `element`. The walks in
+  `rust/param/src/definition/names.rs` and `docs/examples/tools/lower.mjs` read the top-level list only,
+  and have to tell a nested list from a switch case or an envelope of that name;
+* a style in the name of a 2D baked child. Item 28 gives each style a child, and the names have no part
+  for it, so two styles of one representation would share a name;
+* vectors for `contextField` and `contextUnbound`, and in v1.2 for `limitListLength`: no release before
+  has a construct that raises them.
 
 ## Publishing the crate
 

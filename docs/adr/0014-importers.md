@@ -6,11 +6,11 @@ decision-makers: Louis Trümpler
 
 # Host exchange contract and ETIM MC reference definitions
 
-**Release:** v1.0 for ETIM MC reference definitions and the draft contract schema (milestone M1b
-of the [implementation plan](../implementation.md#milestones), before v1.0). The
-[draft contract](../host-exchange.md) is published and is not part of v1.0. The final host
-exchange contract is planned for M5, after v1.0. Importer and command-line tools are implementation plans, listed in the
-[implementation plan](../implementation.md#importers-and-cli-m1b).
+**Release:** v1.0 for the ETIM MC reference definitions only. The
+[draft contract](../host-exchange.md) and its schema are work of milestone M1b
+([implementation plan](../implementation.md#milestones)) and are not part of v1.0. The final host
+exchange contract is planned for M5, after v1.0. The importer and the command-line tool are ifc-lite
+work, listed in the [implementation plan](../implementation.md#importers-and-cli-m1b).
 
 
 ## Context and Problem Statement
