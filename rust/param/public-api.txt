@@ -587,6 +587,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::definition::TypeNode
 pub struct ifcx_param::definition::TypeNodes<'d>
 impl ifcx_param::definition::TypeNodes<'_>
 pub fn ifcx_param::definition::TypeNodes<'_>::all<'s>(&'s self, resolver: &'s dyn ifcx_param::definition::Resolve) -> impl core::iter::traits::iterator::Iterator<Item = (&'s str, core::result::Result<ifcx_param::definition::TypeNode, alloc::vec::Vec<ifcx_param::document::Diagnostic>>)> + 's
+pub fn ifcx_param::definition::TypeNodes<'_>::evaluated(&self, id: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::TypeNode, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::definition::TypeNodes<'_>::row(&self, id: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::TypeNode, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::definition::TypeNodes<'_>::unchecked(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<alloc::string::String>>
 pub fn ifcx_param::definition::TypeNodes<'_>::values(&self, id: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, alloc::vec::Vec<ifcx_param::document::Diagnostic>>

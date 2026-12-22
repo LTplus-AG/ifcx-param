@@ -181,6 +181,8 @@ class RowValues(TypedDict):
 
 
 class TypeNode(RowValues):
+    #: In stored form, with the evaluated properties that belong on a type node, and ``ifcxparam::ifc`` when the
+    #: definition declares ``ifc.type``. The writer adds the class and the materials and slots not given.
     attributes: dict[str, Any]
 
 

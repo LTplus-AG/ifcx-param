@@ -91,6 +91,44 @@ test('flex says which inputs to show, and gives the attributes of ifc.occurrence
   doc.free();
 });
 
+test('typeNode evaluates ifc.type and the properties that belong on the type node', () => {
+  const doc = loaded(source({
+    class: 'IfcSanitaryTerminal', manufacturer: 'Example', uri: 'https://example.org/tap',
+    inputs: {
+      kind: { type: 'string', default: 'SINK' },
+      rim: { type: 'boolean', default: false },
+      steel: { type: 'material' },
+    },
+    derived: { side: { type: 'string', expr: '=if(handedness == "mirrored", "L", "R")' } },
+    tables: {
+      taps: {
+        columns: { kind: { role: 'input' }, rim: { role: 'input' } },
+        rows: { sink: { kind: 'SINK', rim: false }, bath: { kind: 'BATH', rim: true }, wrong: { kind: 'TAP', rim: false } },
+      },
+    },
+    properties: {
+      'bsi::ifc::prop::Kind': '=kind',
+      'bsi::ifc::prop::Rim': { expr: '=kind', when: '=rim' },
+      'bsi::ifc::prop::Side': '=side',
+    },
+    ifc: { type: { PredefinedType: '=kind' } },
+    representations: [],
+  }));
+  const evaluated = (row) => {
+    const r = doc.typeNode(row);
+    assert.ok(r.ok, JSON.stringify(r));
+    const { 'bsi::ifc::prop::Kind': kind, 'bsi::ifc::prop::Rim': rim, 'bsi::ifc::prop::Side': side, 'ifcxparam::ifc': ifc } = r.attributes;
+    return { kind, rim, side, ifc };
+  };
+  assert.deepEqual(evaluated('sink'), { kind: 'SINK', rim: undefined, side: undefined, ifc: { type: { PredefinedType: 'SINK' } } });
+  assert.deepEqual(evaluated('bath'), { kind: 'BATH', rim: 'BATH', side: undefined, ifc: { type: { PredefinedType: 'BATH' } } });
+  const wrong = doc.typeNode('wrong');
+  assert.equal(wrong.ok, false);
+  assert.deepEqual(wrong.diagnostics.map((e) => [e.diagnostic.kind, e.diagnostic.path]), [['validation', '#/ifc/type/PredefinedType']]);
+  assert.equal(doc.typeNode('wrong', {}, { part: 'values' }).values.kind, 'TAP');
+  doc.free();
+});
+
 test("flex passes the basin's own flex cases", () => {
   const doc = loaded(basin);
   const cases = JSON.parse(basin).flex;

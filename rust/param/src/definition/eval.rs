@@ -556,7 +556,7 @@ pub(crate) struct Trace<'f> {
 }
 
 /// A material's stored value, `{ref}`.
-fn reference(r: &str) -> Value {
+pub(super) fn reference(r: &str) -> Value {
     obj([("ref", Value::String(r.to_string()))])
 }
 
@@ -760,6 +760,7 @@ impl Definition {
             form,
             uris: BTreeSet::new(),
             refused: BTreeSet::new(),
+            slots: true,
         };
         let mut values = BTreeMap::new();
         for (id, v) in given {
@@ -847,7 +848,7 @@ impl Definition {
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
-        let nodes = match self.reaches_slots {
+        let nodes = match self.reaches_slots && flex.is_none_or(|f| f.slots) {
             true => {
                 let (nodes, found) = step4::walk(self, slots, host)?;
                 errors.extend(found);
@@ -1305,16 +1306,18 @@ pub(super) struct FlexGiven<'a> {
     uris: BTreeSet<&'a str>,
     /// The inputs whose value in a flex case is no typed literal of their type.
     refused: BTreeSet<&'a str>,
+    /// Whether step 4 checks the slot values with their candidates.
+    slots: bool,
 }
 
-#[cfg(feature = "layer")]
 impl FlexGiven<'_> {
     /// Stored values, no material a URI.
-    pub(super) fn stored() -> Self {
+    pub(super) fn stored(slots: bool) -> Self {
         Self {
             form: Form::Stored,
             uris: BTreeSet::new(),
             refused: BTreeSet::new(),
+            slots,
         }
     }
 }

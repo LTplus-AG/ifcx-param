@@ -88,6 +88,10 @@
 - `document`, npm, Python: the result of `flex` has `ifc`, the attributes of `ifc.occurrence`, and a generated
   child those of `ifc.type` too (`Evaluation::ifc`). `describe` lists the properties, each with the type of
   its value.
+- npm, Python: `typeNode` evaluates the type node. Its `attributes` have the properties that belong there and
+  `ifcxparam::ifc`, which a writer had to add, and an error in one of them, or a value outside its range or off
+  its step, gives `ok: false`. `part: 'values'` is as before. In the crate this is the new
+  `TypeNodes::evaluated`, and `TypeNodes::row` still leaves the evaluation out.
 
 ## 0.5.0 (2026-12-22)
 

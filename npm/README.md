@@ -53,10 +53,12 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
 - `document.typeNode(row, values, { catalog })` gives the type node a writer writes from a table's row, as
   `{ ok: true, attributes, values }`: its attributes in stored form, and the values of the row and those given
   beside it, which `flex` takes. A definition with a `catalog` table needs `catalog`, the
-  `{ package, digest }` that pins the package, and the package among the `documents` of `load`. The writer adds
-  the class, the evaluated properties, `ifcxparam::ifc`, the key of every material input not given as `{ ref }`,
-  and the key of each slot input it resolves itself. `ok: true` does not say that the type node may be written: a
-  value given beside the row can be outside its range or off its step, so pass `values` to `flex` first. A
+  `{ package, digest }` that pins the package, and the package among the `documents` of `load`. The attributes
+  include the properties that belong on the type node, without one whose `when` is false, and
+  `ifcxparam::ifc` as `{ type }` when the definition declares `ifc.type`. An error in one of these, or a value
+  outside its range or off its step, gives `ok: false`; `part: 'values'` evaluates none of them. The writer adds the
+  class, the key of every material input not given as `{ ref }`, and the key of each slot input it resolves
+  itself. No check runs, and a slot value given beside the row is not held to its candidate: `flex` does both. A
   definition without `manufacturer` or `uri` gives `catalogField`; `part: 'values'` gives its values all the same.
   `unchecked` in the result names the tables that wait for a value only an occurrence gives.
 - `document.checkChildren(path, nodes, values, { representations, handedness })` checks that the generated children

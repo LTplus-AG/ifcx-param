@@ -581,10 +581,11 @@ test('a row gives the type node that the example file stores for it', () => {
     const { package: pin, digest } = attributes['ifcxparam::catalog'];
     const material = attributes['ifcxparam::value::org.example::sanitary.wall-basin::material'];
     const node = r.document.typeNode(attributes['ifcxparam::row'], { material }, { catalog: { package: pin, digest } });
-    const { 'bsi::ifc::class': _, 'bsi::ifc::prop::Width': width, 'bsi::ifc::prop::Depth': depth, 'ifcxparam::ifc': ifc, ...rest } = attributes;
-    assert.ok(width && depth && ifc, 'what the writer adds');
+    const { 'bsi::ifc::class': written, ...rest } = attributes;
+    assert.ok(written, 'what the writer adds');
     assert.deepEqual(node.attributes, rest);
-    assert.equal(node.values.width, width);
+    assert.deepEqual(node.attributes['ifcxparam::ifc'], { type: { PredefinedType: 'WASHHANDBASIN' } });
+    assert.equal(node.values.width, attributes['bsi::ifc::prop::Width']);
   }
   const { ok: written, diagnostics } = r.document.typeNode('B600');
   assert.deepEqual([written, diagnostics[0].diagnostic], [false, { kind: 'validation', code: 'catalogMissing', attribute: 'ifcxparam::catalog' }]);

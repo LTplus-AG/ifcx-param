@@ -170,6 +170,8 @@ def test_a_row_gives_its_type_node() -> None:
     node = document.type_node(row, catalog=catalog)
     assert node["ok"], node
     assert node["attributes"]["bsi::ifc::prop::TypeName"] == row
+    assert node["attributes"]["ifcxparam::ifc"] == {"type": {"PredefinedType": "WASHHANDBASIN"}}
+    assert node["attributes"]["bsi::ifc::prop::Width"] == node["values"]["width"]
     values = document.type_node(row, catalog=catalog, part="values")
     assert values["ok"] and values["values"] == node["values"] and "attributes" not in values
     assert not document.type_node("no such row", catalog=catalog)["ok"]

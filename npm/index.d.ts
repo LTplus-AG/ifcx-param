@@ -164,11 +164,12 @@ export interface FileNode {
 export type PackageResult = { ok: true; catalog: boolean } | ({ ok: false } & Report);
 
 /** What `Document.typeNode` returns: the attributes of the type node, in stored form, and the values of
- * the row and those given, by input id, as `flex` takes them. The writer adds the attributes that need more than
- * the row: `bsi::ifc::class`, the evaluated properties, `ifcxparam::ifc`, the key of every material
- * input not given as `{ ref }`, and the key of each slot input it resolves itself. `ok: true` does not
- * say that the type node may be written: a value given beside the row can be outside its range or off its step, so
- * pass `values` to `flex` first. `unchecked` names the tables that did not check the values, each with the
+ * the row and those given, by input id, as `flex` takes them. The attributes include the properties that belong
+ * on the type node, but for one whose `when` is false, and `ifcxparam::ifc`, `{ type }`, when the definition
+ * declares `ifc.type`. Both are evaluated with the values of the type node, and an error there, or a value
+ * outside its range or off its step, gives `ok: false`. The writer adds `bsi::ifc::class`, the key of every material
+ * input not given as `{ ref }`, and the key of each slot input it resolves itself. No check runs, and a slot value
+ * given beside the row is not held to its candidate: `flex` does both. `unchecked` names the tables that did not check the values, each with the
  * instance-scoped inputs left open: an occurrence with a value for them is checked instead. */
 export type TypeNodeResult = { ok: true; attributes: Record<string, unknown>; values: Record<string, FlexValue>; unchecked: Record<string, string[]> } | ({ ok: false } & Report);
 
