@@ -815,7 +815,7 @@ fn write_own(
 }
 
 /// The RFC 8785 text of [`geometry`].
-fn write_geometry(out: &mut (impl fmt::Write + ?Sized), mesh: &Mesh) -> fmt::Result {
+pub(crate) fn write_geometry(out: &mut (impl fmt::Write + ?Sized), mesh: &Mesh) -> fmt::Result {
     out.write_str(r#"{"faceVertexIndices":["#)?;
     for (k, i) in mesh.triangles.iter().flatten().enumerate() {
         if k > 0 {

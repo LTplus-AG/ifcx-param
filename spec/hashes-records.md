@@ -96,8 +96,11 @@ occurrence's own over them ([Composition](value-resolution.md#composition)).
 
 So `A` sees where nothing came from: the same value inherited from the type node or held by the
 occurrence gives one `inputsHash`, and an input left at its default (no key) gives a different
-`inputsHash` from the same value written as a key, while `sourceHash` is equal for both unless a
-slot input's nested `values` are written differently, since `sourceHash` keeps them as stored, with pins reduced. A
+`inputsHash` from the same value written as a key, while `sourceHash` is equal for both. That holds
+for a slot input too: the literals of its `default` are in stored form in `sourceHash`, so
+`{"q": "110", "u": "mm"}` there and `0.11` in a slot key are one value. Two slot values differ in
+`sourceHash` when their `values` have other members, also where the evaluation is the same: a
+nested input written at its default is a member, and one left out is not. A
 mismatch is a recheck trigger, not an error: an evaluating writer MUST recompute `sourceHash`; if
 it is unchanged, the writer refreshes `inputsHash` without re-meshing; otherwise the object is
 stale.
@@ -132,9 +135,13 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
 except where [V5](value-resolution.md#decisions) writes the default URI string; a slot's
 `{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot
-value's own `values` as stored, pins reduced as above, and `{}` for the `values` of a slot value
+value's own `values` in stored form, those of a slot `default` too (a quantity's SI double and
+no typed literal), pins reduced as above, and `{}` for the `values` of a slot value
 at any depth that has none; and `null` for an unset input without a default. A generated child's
-own stamp has its use site's resolved values: the `use` op's bindings and the child's defaults.
+own stamp has its use site's resolved values: the `use` op's bindings, the slot value's `values` and
+the child's defaults. So a material that the use site neither binds nor sets is its `default` URI there, and so is any
+such URI that a binding passes on, while the child's value key holds the material node. One bound or
+set to a material node is that node's path.
 
 The plain host's `sourceHash` is a different preimage, in the sketch's
 [Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting).
@@ -453,12 +460,12 @@ vector of the stored node, not a claim about the mesh.
 | `evaluation`, `packages` | a document, its projection, the projection's bytes and digest |
 | `meshes` | a supplied mesh's digest, child name and path, and an embedded definition node's |
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
-| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, supplied meshes that are hidden, behind a false `when` and in a hidden shared child, supplied meshes of a definition with two entries under a shared and a non-shared `use`, drawn and hidden, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not. `bakeProfile`, where a case has it, is the project's: the preimage states the effective profile of the root definition only, and a definition below it may declare more. The case is evaluated under it, and without it under the profile its preimage states |
+| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, supplied meshes that are hidden, behind a false `when` and in a hidden shared child, supplied meshes of a definition with two entries under a shared and a non-shared `use`, drawn and hidden, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not. Its `given` values are those its use site gives, not the keys it stores, so a material left out is the default URI, and one bound to an input at its own default is given as that `{uri}`. `root`, where a case has it, is the instance that holds the use, its definition and given values, and evaluating it generates the child with the same `sourceHash`; with a `useSite` of `a/b` it is the instance whose child at `a` holds the use `b`. The slot value of a case may be left at the slot `default`, whose `values` set a length. `bakeProfile`, where a case has it, is the project's: the preimage states the effective profile of the root definition only, and a definition below it may declare more. The case is evaluated under it, and without it under the profile its preimage states |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
 | `portsDigest` | a derived record's ports with their preimage and digest; and records that fail the check of the [port digest](#port-digest), each with the `expect`ed `code` and `pointer` |
 | `bodyKey` | the given values, representation and restricted preimage; a slot read through `slot` with `slots` for it and a slot nested in its value ([H6](#decisions)); values that only a profile's own frame reads |
 | `dependencies` | the record member for each kind of read, and the supplied meshes step 6 resolves where some are hidden, one is not reached, and some belong to a shared child or to an entry that is not read. A `sourceHash` case may select a document by `documentDigest` when several documents have the same pin. Supplied mesh bytes and their pins come from the `meshes` cases. Each dependency case names, in `source`, the `sourceHash` case whose evaluation read those documents (added 2026-12-11) |
-| `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root, of a nested definition and of a nested slot candidate, nested versions per use site, a metadata-only package release, a nested slot value with no `values` against one with `{}`, bake profiles, inherited values, the body key, and a nested slot candidate in an untaken branch, which changes the body key and not `sourceHash` |
+| `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root, of a nested definition and of a nested slot candidate, nested versions per use site, a metadata-only package release, a nested slot value with no `values` against one with `{}`, bake profiles, inherited values, the body key, a slot default against the same slot value as a key, a default material against a material node at a use site, set or passed on by a binding, and a nested slot candidate in an untaken branch, which changes the body key and not `sourceHash` |
 
 Each case that states `preimage` (or `json`, or `text`) and `bytes` is checked from the file alone;
 the cases taken from the example carriers equal the stamps there. [vectors/records.json](vectors/records.json)

@@ -332,13 +332,19 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
   const bGlass = bakedNode({ 'usd::usdgeom::mesh': glassMesh }, { material: P.glass });
   const bVoid = bakedNode({ 'usd::usdgeom::mesh': voidMesh, ...invisible }, {});
 
-  // Handles: shared children, one baked Body shared by content path.
-  const hVals = { projection: 0.065, roseDiameter: 0.052, leverLength: 0.12, material: { ref: P.steel } };
+  // Handles: shared children, one baked Body shared by content path. Neither the use nor the slot value sets
+  // the material, so it is the default URI in sourceHash (V5) and the baked Body inherits no material node (H7).
+  // The key on the handle still names the node.
+  const steel = handle.doc.inputs.material.default;
+  const hVals = { projection: 0.065, roseDiameter: 0.052, leverLength: 0.12, material: steel };
+  const hKeys = { ...hVals, material: { ref: P.steel } };
+  if (data.find((n) => n.path === P.steel).attributes['bsi::ifc::material'].uri !== steel.uri) throw new Error('the steel node has another URI than the default of the handle');
   const gh = refReader(evaluator(handle.doc, hVals).ev);
   const rose = gh('roseDiameter') / 2; const proj = gh('projection'); const neckTop = proj - 0.02;
   const hMesh = usdMesh(merge(box(-rose, rose, -rose, rose, 0, 0.01), box(-0.008, 0.008, -0.008, 0.008, 0.01, neckTop), box(-0.01, 0.01, -0.008, gh('leverLength'), neckTop, proj)));
   meshReport('handle Body', hMesh);
-  const bHandle = bakedNode({ 'usd::usdgeom::mesh': hMesh }, { material: P.steel });
+  const bHandle = bakedNode({ 'usd::usdgeom::mesh': hMesh }, {});
+  say(`  handle Body: no material node, since its material is the default ${steel.uri}`);
   const handles = {};
   for (let i = 0; i < 2; i++) {
     const keyName = `sash${i + 1}`;
@@ -347,7 +353,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
     const attrs = {
       'bsi::ifc::class': cls('IfcDiscreteAccessory'),
       'ifcxparam::ref': { definition: slot.definition, digest: slot.digest },
-      ...Object.fromEntries(Object.entries(hVals).map(([k, v]) => [`ifcxparam::value::${hk}::${k}`, v])),
+      ...Object.fromEntries(Object.entries(hKeys).map(([k, v]) => [`ifcxparam::value::${hk}::${k}`, v])),
       'usd::xformop': { transform: [[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [x, y, z, 1]] },
     };
     attrs['ifcxparam::derived'] = {

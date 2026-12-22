@@ -45,12 +45,28 @@ jobs:
       # only by that feature must be gated or it is dead here.
       - run: cargo clippy -p ifcx-param --lib --locked -- -D warnings
         if: matrix.os == 'ubuntu-latest'
+      - run: cargo clippy -p ifcx-param --lib --features layer --locked -- -D warnings
+        if: matrix.os == 'ubuntu-latest'
       - run: cargo test --workspace --locked
       # Per-file counts of the spec's vector cases: run, pass, fail and not yet decidable. The
       # step above already ran them; this prints the counts.
       - name: Conformance summary
         if: matrix.os == 'ubuntu-latest'
         run: cargo test -p ifcx-param --locked --test conformance -- --nocapture
+      # The layers that tests/layer.rs writes, read by the verifier of the examples, which shares no code
+      # with the crate.
+      - name: Written layers
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          IFCX_LAYER_OUT: ${{ runner.temp }}/layers
+        run: |
+          mkdir "$IFCX_LAYER_OUT"
+          cargo test -p ifcx-param --locked --test layer
+          failed=0
+          for f in catalog-products window plate; do
+            node docs/examples/tools/verify.mjs "$IFCX_LAYER_OUT/$f.ifcx" || failed=1
+          done
+          exit "$failed"
       # The medium files of spec/vectors/intake.json, about 300 MB; every other run builds the small
       # ones only.
       - name: Medium intake files
@@ -135,6 +151,22 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The crate as crates.io would get it: its file list and a build of the packaged sources.
       - run: cargo package -p ifcx-param --locked
+      # The package leaves out the stock schemas (docs/README.md, Licence). It builds without them, and with
+      # the feature `layer` the error says why it does not. Away from the checkout, whose .cargo/config.toml
+      # says where they are.
+      - name: The feature layer from the package
+        run: |
+          mkdir "$RUNNER_TEMP/crate"
+          VERSION=$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "ifcx-param") | .version')
+          tar -xzf "target/package/ifcx-param-$VERSION.crate" -C "$RUNNER_TEMP/crate" --strip-components 1
+          cp rust-toolchain.toml "$RUNNER_TEMP/crate"
+          cd "$RUNNER_TEMP/crate"
+          test ! -e src/schema/stock.json
+          cargo check --lib
+          if cargo check --lib --features layer 2> error.log; then exit 1; fi
+          cat error.log
+          grep -F 'needs the stock schemas, which the published crate leaves out' error.log
       # The oldest Rust the package promises, read from rust-version in rust/param/Cargo.toml.
       - name: Minimum supported Rust
         run: |

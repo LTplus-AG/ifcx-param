@@ -325,7 +325,7 @@
     },
     {
       "path": "c79d1f0d-8531-5a03-ac5b-b70f4e291478",
-      "children": {"Body": "3f91d6d4-a366-5d11-819e-3cc3293fee87"},
+      "children": {"Body": "9d4dccd7-ac59-5857-98db-af5e0308a39a"},
       "attributes": {
         "bsi::ifc::class": {
           "code": "IfcDiscreteAccessory",
@@ -344,13 +344,13 @@
         },
         "ifcxparam::derived": {
           "inputsHash": "sha256-3cc388874b5b1912382c4201c7f3c560a095e58304e4ead920fb407801f1819b",
-          "sourceHash": "sha256-397881479db6d9642cbf8b03a3cc3312b86c74a2f1a393685a75046fb702afe2",
+          "sourceHash": "sha256-49dbeccbe0b7b7c0e56a9604b543d31c84ebae45351083b6c5cb1cf642800875",
           "dependencies": {
             "definition": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b",
             "uses": {},
             "packages": {}
           },
-          "outputDigest": {"Body": "sha256-df219a9cf01de59581e65bfe7c85fac12bac6268ccffec1cec331fbc27b25c2f"},
+          "outputDigest": {"Body": "sha256-7ce053bc182e18d269b6b691f9c3cd59ce34c1312834e955149e95bb16313504"},
           "context": {"handedness": "normal"},
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
@@ -359,7 +359,7 @@
     },
     {
       "path": "2a29978f-6164-515a-b6b3-3e7645ac839f",
-      "children": {"Body": "3f91d6d4-a366-5d11-819e-3cc3293fee87"},
+      "children": {"Body": "9d4dccd7-ac59-5857-98db-af5e0308a39a"},
       "attributes": {
         "bsi::ifc::class": {
           "code": "IfcDiscreteAccessory",
@@ -378,13 +378,13 @@
         },
         "ifcxparam::derived": {
           "inputsHash": "sha256-3cc388874b5b1912382c4201c7f3c560a095e58304e4ead920fb407801f1819b",
-          "sourceHash": "sha256-397881479db6d9642cbf8b03a3cc3312b86c74a2f1a393685a75046fb702afe2",
+          "sourceHash": "sha256-49dbeccbe0b7b7c0e56a9604b543d31c84ebae45351083b6c5cb1cf642800875",
           "dependencies": {
             "definition": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b",
             "uses": {},
             "packages": {}
           },
-          "outputDigest": {"Body": "sha256-df219a9cf01de59581e65bfe7c85fac12bac6268ccffec1cec331fbc27b25c2f"},
+          "outputDigest": {"Body": "sha256-7ce053bc182e18d269b6b691f9c3cd59ce34c1312834e955149e95bb16313504"},
           "context": {"handedness": "normal"},
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
@@ -465,15 +465,14 @@
       }
     },
     {
-      "path": "3f91d6d4-a366-5d11-819e-3cc3293fee87",
+      "path": "9d4dccd7-ac59-5857-98db-af5e0308a39a",
       "attributes": {
         "usd::usdgeom::mesh": {
           "faceVertexIndices": [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7, 8, 10, 9, 8, 11, 10, 12, 13, 14, 12, 14, 15, 8, 9, 13, 8, 13, 12, 9, 10, 14, 9, 14, 13, 10, 11, 15, 10, 15, 14, 11, 8, 12, 11, 12, 15, 16, 18, 17, 16, 19, 18, 20, 21, 22, 20, 22, 23, 16, 17, 21, 16, 21, 20, 17, 18, 22, 17, 22, 21, 18, 19, 23, 18, 23, 22, 19, 16, 20, 19, 20, 23],
           "points": [[-0.026, -0.026, 0], [0.026, -0.026, 0], [0.026, 0.026, 0], [-0.026, 0.026, 0], [-0.026, -0.026, 0.01], [0.026, -0.026, 0.01], [0.026, 0.026, 0.01], [-0.026, 0.026, 0.01], [-0.008, -0.008, 0.01], [0.008, -0.008, 0.01], [0.008, 0.008, 0.01], [-0.008, 0.008, 0.01], [-0.008, -0.008, 0.045], [0.008, -0.008, 0.045], [0.008, 0.008, 0.045], [-0.008, 0.008, 0.045], [-0.01, -0.008, 0.045], [0.01, -0.008, 0.045], [0.01, 0.12, 0.045], [-0.01, 0.12, 0.045], [-0.01, -0.008, 0.065], [0.01, -0.008, 0.065], [0.01, 0.12, 0.065], [-0.01, 0.12, 0.065]]
         },
-        "ifcxparam::baked": {"outputDigest": "sha256-df219a9cf01de59581e65bfe7c85fac12bac6268ccffec1cec331fbc27b25c2f"}
-      },
-      "inherits": {"material": "0e9b6c4d-2f71-4a58-8d3e-6b1f0c7a9e25"}
+        "ifcxparam::baked": {"outputDigest": "sha256-7ce053bc182e18d269b6b691f9c3cd59ce34c1312834e955149e95bb16313504"}
+      }
     },
     {
       "path": "baf5b271-fe56-5aa5-bc04-eb5288da206d",

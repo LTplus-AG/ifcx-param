@@ -247,7 +247,10 @@ targets; row input values only under `mustMatchRow`; baked meshes with finite 3D
 triangle indices within the points; no `usd::` attribute on a node a baked node inherits; generated
 children: exactly the names the definition's `use` and `element` ops produce (a repeat's keys
 evaluated), keys in the key grammar, each pinning its `use`'s `ref` or slot value, their paths, and
-each generated child path used once.
+each generated child path used once; the stored values of each generated child against those its use site
+gives (`childValue`), from which its `sourceHash` is recomputed; and the `material` edge of each
+baked part of an instance, absent where the material is a default URI (not where a non-shared `use`,
+`place` or `mirror` draws the representation).
 A malformed file gives failed checks and exit 1, not a crash.
 
 ### What `verify.mjs` does not check
@@ -259,6 +262,8 @@ A malformed file gives failed checks and exit 1, not a crash.
 - Layer composition. It reads one layer and composes over one `*Type` edge; it does not apply
   attribute layers, masks or deletions, so it cannot show that an inherited change leaves a
   baked digest fixed.
+- That the `material` edge of a baked part is the material of a solid that is drawn. A solid of the part
+  whose own `when` is false, or in a `switch` case not taken, counts too.
 - Body meshes against the definition. It checks their digests, paths and that they are not
   empty; only `Clearance` boxes are re-evaluated.
 - That a record's `context` matches its host. Re-evaluation uses the context the record states.
@@ -289,8 +294,7 @@ A malformed file gives failed checks and exit 1, not a crash.
   under a nested repeat or a conditional ancestor". No carrier has one.
 - The value of the record stamp field `evaluator` beyond its form, which the record schema
   checks, and that the `*Type` edge name matches the class.
-- `Clearance` visibility, part material edges, and that generated children carry every
-  resolved input.
+- `Clearance` visibility.
 - Catalog field rules: a type node from a definition that lacks `manufacturer` or `uri` fails,
   as the spec sketch requires, and both must equal the definition's. The row a `successor` names in
   another package is not looked up.

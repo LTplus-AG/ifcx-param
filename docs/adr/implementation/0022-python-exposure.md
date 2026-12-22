@@ -44,6 +44,11 @@ Chosen option: "this repository's wheel only", for v1.0.
   example; M1d moves one into this repository, new M1d scope.
 * The two wheels do not meet. `ifclite_geom` reads STEP only and cannot read a baked IFCX file;
   that file is shown in ifc-lite's viewer, or exported to IFC4 (M1d).
+* **Added 2026-12-22 (provisional).** The writer is the module `layer` of `rust/param`, behind the
+  feature `layer`: off by default, unstable and outside the API snapshot, as `conformance` is. It
+  reads the outputs of type nodes and the values of generated children, which the public API does not
+  give, so a crate of its own would widen that API. The wheel turns the feature on; the npm package
+  can do so later.
 * **Amended 2026-12-21 (maintainer).** `block`, `extrude` and `revolve` bake the crate's own mesh
   rules, and `Kernel` has `difference` and `union` only
   ([0005](../0005-geometry-ops-emit-procedural-tier.md)). `kernel::spec_mesh` is no longer public,

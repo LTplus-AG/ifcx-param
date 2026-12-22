@@ -6,14 +6,11 @@
 import { definitionKey, own } from './canon.mjs';
 import { slotValueErrors } from './evaluate.mjs';
 import { comparedInputs, leavesOpen, matchingRows, selectedAccessories } from './packages.mjs';
-import { PARAM, ROLE_FIELD } from './records.mjs';
+import { PARAM, ROLE_FIELD, stored } from './records.mjs';
 import { si, valueTest } from './units.mjs';
 
 const isSlot = (input) => input.type?.slot !== undefined;
 const only = (o, keep) => Object.fromEntries(Object.entries(o).filter(([k, v]) => keep(k, v)));
-// A cell in stored form, the `values` of a slot value included.
-const stored = (cell) => (own(cell, 'definition') === undefined ? si(cell)
-  : { ...cell, ...(cell.values && { values: Object.fromEntries(Object.entries(cell.values).map(([k, v]) => [k, si(v)])) }) });
 const pointer = (name) => `#/tables/${name}`;
 
 /**

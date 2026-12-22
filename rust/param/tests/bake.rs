@@ -112,55 +112,101 @@ fn source_case(name: &str) -> Evaluation {
     let eval = load(&document(text(get(&case, "definition"))))
         .evaluate(&given, &profile)
         .expect("evaluates");
-    // A generated child's stamp states the handedness its `use` gives, which the slice does
-    // not evaluate.
-    if get(&case, "useSite").is_none() {
-        assert_eq!(eval.source_hash(), text(get(&case, "digest")), "{name}");
-    }
+    assert_eq!(eval.source_hash(), text(get(&case, "digest")), "{name}");
     eval
 }
 
-/// The lever handle `Body` in casement-in-wall.ifcx is three blocks baked by the mesh rules:
-/// the crate's bake gives its mesh, digest and node path, and its derived record but for the
-/// handedness only a `use` states.
+/// The values and bake profile of the first handle of casement-in-wall.ifcx, for a node of its
+/// own, which must state a material.
+fn handle_values() -> (BTreeMap<String, Value>, Vec<String>) {
+    let (_, mut given, profile) =
+        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let steel = parse(r#"{"ref": "0e9b6c4d-2f71-4a58-8d3e-6b1f0c7a9e25"}"#).expect("parses");
+    given.insert("material".into(), steel);
+    (given, profile)
+}
+
+/// The lever handles of casement-in-wall.ifcx, evaluated through their use site: the casement's own
+/// `use` and slot, and the slot value of the window. The casement needs language 1.1, so a 1.0
+/// definition holds the `use`, without the `emit` and the frame that only the casement can give.
+/// The child's derived record is the stored one, its `sourceHash` included, which holds the
+/// default material as its URI (`spec/value-resolution.md`, V5), and so are its `Body`, three
+/// blocks baked by the mesh rules, and the node path. At a default URI the `Body` has no edge to a
+/// material node.
 #[test]
 fn the_lever_handle_bakes_as_the_example() {
-    let eval =
-        source_case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
-    let bake = eval.bake(&mut NoKernel).expect("bakes");
-    let body = &bake.children()["Body"];
-    let stored = attributes("3f91d6d4-a366-5d11-819e-3cc3293fee87");
-    assert_eq!(
-        canon(&Value::Object(body.to_attributes())),
-        canon(&Value::Object(stored))
-    );
-    assert_eq!(
-        body.output_digest,
-        "sha256-df219a9cf01de59581e65bfe7c85fac12bac6268ccffec1cec331fbc27b25c2f"
-    );
-    assert_eq!(body.path, "3f91d6d4-a366-5d11-819e-3cc3293fee87");
-    let material = "0e9b6c4d-2f71-4a58-8d3e-6b1f0c7a9e25".to_string();
-    assert_eq!(
-        body.inherits,
-        BTreeMap::from([("material".into(), material)])
-    );
-
-    let occurrence = attributes("c79d1f0d-8531-5a03-ac5b-b70f4e291478");
-    let Some(Value::Object(mut want)) = occurrence.get("ifcxparam::derived").cloned() else {
-        panic!("a derived record")
+    let casement = document("example.org/windows/casement@2.0.0");
+    let mut handle = find_use(&casement, "handle")
+        .expect("the casement's use")
+        .clone();
+    let Value::Object(members) = &mut handle else {
+        panic!("an op")
     };
-    let stamp = Stamp {
-        inputs_hash: text(want.get("inputsHash")),
-        evaluator: "ifcx-param-example-build@1.0.0",
+    members.remove("emit").expect("a member of language 1.1");
+    members.remove("at").expect("the casement's frame");
+    let inputs = get(&casement, "inputs").expect("inputs");
+    let holder = format!(
+        r#"{{"form": "canonical", "kind": "definition", "id": "example.org/test/handle-holder",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+        "inputs": {{"handleModel": {}}},
+        "representations": [{{"identifier": "Body", "ops": [{}]}}]}}"#,
+        canon(get(inputs, "handleModel").expect("the slot")),
+        canon(&handle),
+    );
+    let lever = canon(&document("example.org/hardware/lever-handle@1.0.0"));
+    let resolve = |pin: &str, _: &str| {
+        (pin == "example.org/hardware/lever-handle@1.0.0").then(|| lever.clone())
     };
-    let Value::Object(mut got) = eval.derived(&bake, stamp) else {
-        panic!("an object")
-    };
-    for m in ["sourceHash", "context"] {
-        want.remove(m);
-        got.remove(m);
+    let holder = canon(&parse(&holder).expect("parses"));
+    let holder = Definition::load_with(&holder, &resolve).expect("loads");
+    let key = "ifcxparam::slot::org.example::windows.casement::handleModel";
+    let window = attributes("1ba1352c-f6a0-4b51-aebb-467acc43a45b");
+    let slot = window.get(key).expect("the window's slot value").clone();
+    let body = "9d4dccd7-ac59-5857-98db-af5e0308a39a";
+    // Set on the window, and left at the slot's default.
+    for given in [
+        BTreeMap::from([("handleModel".into(), slot)]),
+        BTreeMap::new(),
+    ] {
+        let root = holder
+            .evaluate_with(&given, &["Body".into()], &resolve)
+            .expect("evaluates");
+        let bake = root.bake(&mut NoKernel).expect("bakes");
+        let (_, child) = &root.shared_children()["handle"];
+        let bake = &bake.shared_children()["handle"];
+        let baked = &bake.children()["Body"];
+        assert_eq!(
+            canon(&Value::Object(baked.to_attributes())),
+            canon(&Value::Object(attributes(body)))
+        );
+        assert_eq!(baked.path, body);
+        for handle in [
+            "c79d1f0d-8531-5a03-ac5b-b70f4e291478",
+            "2a29978f-6164-515a-b6b3-3e7645ac839f",
+        ] {
+            let node = attributes(handle);
+            let want = node.get("ifcxparam::derived").expect("a derived record");
+            let stamp = Stamp {
+                inputs_hash: text(get(want, "inputsHash")),
+                evaluator: text(get(want, "evaluator")),
+            };
+            assert_eq!(canon(&child.derived(bake, stamp)), canon(want), "{handle}");
+        }
     }
-    assert_eq!(canon(&Value::Object(got)), canon(&Value::Object(want)));
+    let edges = nodes()
+        .iter()
+        .filter(|n| text(get(n, "path")) == body && get(n, "inherits").is_some());
+    assert_eq!(edges.count(), 0);
+}
+
+/// The first `use` op with `id` below `v`.
+fn find_use<'a>(v: &'a Value, id: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(_) if text(get(v, "op")) == "use" && text(get(v, "id")) == id => Some(v),
+        Value::Object(m) => m.values().find_map(|v| find_use(v, id)),
+        Value::Array(a) => a.iter().find_map(|v| find_use(v, id)),
+        _ => None,
+    }
 }
 
 /// The basin B600 in catalog-products.ifcx: its derived record's ports, dependencies and
@@ -223,7 +269,10 @@ fn the_basin_bakes_as_the_example() {
 }
 
 fn handle() -> Evaluation {
-    source_case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)")
+    let (given, profile) = handle_values();
+    load(&document("example.org/hardware/lever-handle@1.0.0"))
+        .evaluate(&given, &profile)
+        .expect("evaluates")
 }
 
 /// The handle's first block, with no frames, is at `#/representations/0/ops/0`. Its cap is tested
@@ -314,8 +363,7 @@ fn rose(x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
 
 /// [`rose`], with `at` as the rose's frame when given.
 fn rose_at(at: Option<&str>, x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Result<Evaluation, Failure> {
-    let (_, given, profile) =
-        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let (given, profile) = handle_values();
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
     let rose = op_mut(&mut doc, 0);
     for (k, bounds) in [("x", x), ("y", y), ("z", z)] {
@@ -468,8 +516,7 @@ fn not_finite(eval: &Evaluation) -> String {
 
 /// The handle with its lever in a second material, `accent`: its document, values and profile.
 fn accented_handle() -> (Value, BTreeMap<String, Value>, Vec<String>) {
-    let (_, mut given, profile) =
-        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let (mut given, profile) = handle_values();
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
     let Some(Value::Object(inputs)) = get_mut(&mut doc, &["inputs"]) else {
         panic!("inputs")
@@ -506,8 +553,7 @@ fn bake_runs_in_record_order() {
 /// a target view and `Body` again bakes rose, neck, lever.
 #[test]
 fn entries_sharing_a_key_run_in_definition_order() {
-    let (_, given, profile) =
-        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let (given, profile) = handle_values();
     let evaluate = |far_from: usize| {
         let mut doc = document("example.org/hardware/lever-handle@1.0.0");
         for k in far_from..3 {

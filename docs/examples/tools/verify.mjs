@@ -10,7 +10,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
+  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
   lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
@@ -60,6 +60,8 @@ const nodeValues = (doc, A) => {
   }
   return { values, given };
 };
+// Those of the values an instance resolves to that the evaluator gets.
+const scalars = (doc, values) => Object.fromEntries(Object.entries(values).filter(([id]) => own(doc.inputs, id) && doc.inputs[id].type !== 'material' && !doc.inputs[id].type.slot));
 const INSTANCE_REQUIRED = ['inputsHash', 'sourceHash', 'dependencies', 'outputDigest', 'evaluator', 'language'];
 const INSTANCE_OPTIONAL = ['context', 'outputs', 'ports', 'portsDigest'];
 // Record members of a release after 1.0 (the role table in spec/hashes-records.md).
@@ -116,6 +118,7 @@ export function verify(file) {
   // Lookup packages a definition pins, resolved from the embedded documents.
   const packageSource = new Map(); // package document -> evaluation digest, hashed once
   const sourceOf = (pkg) => { if (!packageSource.has(pkg)) packageSource.set(pkg, digestOf(packageEvaluationProjection(pkg))); return packageSource.get(pkg); };
+  const lookupTables = (doc) => Object.fromEntries(Object.entries(lookupPins(doc)).map(([name, pin]) => [name, docs.get(pin.digest)]).filter(([, pkg]) => pkg));
   const resolvePackages = (doc, where) => {
     const packages = {}; const deps = {}; const source = {};
     for (const [name, pin] of Object.entries(lookupPins(doc))) {
@@ -217,6 +220,74 @@ export function verify(file) {
     }
   }
   const generatedPaths = new Set(generated.map(([, , p]) => p));
+  // Those a shared `use` made: an `element` op's child has no pin of its own.
+  const generatedUses = new Set(generated.filter(([parent, name]) => generatedOps(pinned(composed(parent))).ops.get(name.split(':')[0]).op.op === 'use').map(([, , p]) => p));
+  // The pin of what a `use` of `doc` places, whose instance has `values`: its `ref`, or its slot value's.
+  const slotValue = (doc, values, id) => own(values, id) ?? (doc.inputs[id]?.default && stored(doc.inputs[id].default));
+  const usePin = (doc, values, op) => { const { definition, digest } = op.ref ?? slotValue(doc, values, op.slot) ?? {}; return digest && { definition, digest }; };
+  // The values an instance resolves to, by input id in stored form, without those at their default. A generated
+  // child's are those its use site gives, never its own keys (value-resolution.md, Generated children): what the
+  // `use` binds, then the `values` of the slot value. A material neither sets is its default `{uri}` (V5).
+  function instanceValues(n, doc) {
+    const [parent, name] = generated.find(([, , p]) => p === n.path) ?? [];
+    const outer = parent && pinned(composed(parent)); const [id, ...key] = parent ? name.split(':') : [];
+    const site = parent && generatedOps(outer).ops.get(id);
+    if (site?.op.op !== 'use') return nodeValues(doc, composed(n)).values;
+    const { op, repeat } = site;
+    const values = instanceValues(parent, outer);
+    const { ev, evWith } = evaluator(outer, scalars(outer, values), lookupTables(outer), parent.attributes?.['ifcxparam::derived']?.context || {});
+    let bound = {};
+    if (repeat) {
+      const count = ev(repeat.count); let i = 0;
+      while (i < count && String(evWith({ [repeat.index]: i }, repeat.key)) !== key.join(':')) i++;
+      bound = { [repeat.index]: i };
+    }
+    const out = { ...(op.slot && slotValue(outer, values, op.slot)?.values) };
+    for (const [input, node] of Object.entries(op.values || {})) {
+      const type = own(doc.inputs, input)?.type;
+      // A material or slot binding is a bare reference: it passes the value in effect in the form it has.
+      if (type !== 'material' && !type?.slot) { out[input] = evWith(bound, node); continue; }
+      const passed = own(values, node.args[0]) ?? stored(outer.inputs[node.args[0]]?.default);
+      if (passed !== null) out[input] = passed;
+    }
+    for (const [input, { type, default: uri }] of Object.entries(doc.inputs)) if (type === 'material' && uri !== undefined) out[input] ??= uri;
+    return out;
+  }
+  const materialUri = (v) => v?.uri ?? nodes.get(v?.ref)?.attributes?.['bsi::ifc::material']?.uri;
+  // The keys of the generated child `n` hold the values its use site gives (`childValue`): a material at its
+  // default URI is a node with that URI.
+  function checkChildValues(n, doc, values) {
+    const held = nodeValues(doc, n.attributes).values;
+    for (const [id, input] of Object.entries(doc.inputs)) {
+      const v = own(values, id) ?? (input.default === undefined ? undefined : stored(input.default)); const k = own(held, id);
+      ok(input.type === 'material' && v?.uri !== undefined ? k?.ref !== undefined && materialUri(k) === v.uri : same(k, v), `childValue: ${id} of ${n.path} is the value its use site gives`);
+    }
+  }
+  // The `inherits` of each baked child of a representation: the material node of its part, and none for a part at
+  // a material's default URI (hashes-records.md, H7), over the entries that are drawn: two may have one key.
+  // What a non-shared use merges in is not followed.
+  function checkBakedMaterials(n, rec, doc, values, consumed, ev) {
+    for (const r of doc.representations) {
+      if (r.when !== undefined && !ev(r.when)) continue;
+      const parts = []; let merged = false;
+      const walk = (op) => {
+        if (consumed.has(op.id) || op.emit === false) return;
+        if (op.op === 'use') { merged ||= !op.shared; return; }
+        const inner = op.op === 'group' ? op.ops : op.op === 'repeat' ? [op.body] : op.op === 'switch' ? Object.values(op.cases) : op.op === 'place' || op.op === 'mirror' ? undefined : [];
+        if (!inner) { merged = true; return; }
+        inner.forEach(walk);
+        const input = op.material?.args?.[0];
+        if (!inner.length) parts.push([op.part ?? input, input && own(values, input)?.ref]);
+      };
+      r.ops.forEach(walk);
+      if (merged) continue;
+      const key = r.targetView === undefined ? r.identifier : `${r.identifier}@${r.targetView}`;
+      for (const child of Object.keys(rec.outputDigest || {}).filter((c) => c === key || c.startsWith(`${key}.`))) {
+        const refs = parts.filter(([part]) => child === key || child === `${key}.${part}`).map(([, ref]) => ref);
+        ok(!refs.length || refs.includes(nodes.get(n.children[child])?.inherits?.material), `${child} of ${n.path} inherits the material node of its part, or none at a default URI`);
+      }
+    }
+  }
 
   // Derived record roles: members [required, optional] and the checks particular to the role. An
   // instance is an occurrence or a generated child; a parametric host is an instance whose record
@@ -305,7 +376,8 @@ export function verify(file) {
       const { kind, id, named } = inputKey(k, doc, true);
       ok(named && (kind === 'bind' || (kind === 'slot') === !!doc.inputs[id].type?.slot), `${k} names a declared ${kind === 'bind' ? 'context' : 'input'} of ${doc.id} on ${n.path}`);
     }
-    const { values, given } = nodeValues(doc, A);
+    const values = instanceValues(n, doc); const given = scalars(doc, values);
+    if (generatedUses.has(n.path)) checkChildValues(n, doc, values);
     // Use sites: generated children that carry their own pin.
     const uses = {}; const usePins = {};
     // An `element` child has no pin of its own; only a `use` child does.
@@ -356,19 +428,18 @@ export function verify(file) {
         const key = r.targetView === undefined ? r.identifier : `${r.identifier}@${r.targetView}`;
         ok(Object.keys(rec.outputDigest || {}).some((c) => c === key || c.startsWith(`${key}.`)), `representation ${key} of ${n.path} is baked`);
       }
+      checkBakedMaterials(n, rec, doc, values, consumed, ev);
       // Generated children: exactly the names the definition's use and element ops produce, each
       // pinning the use's ref or the slot value.
-      const usePin = (op) => { const sv = op.slot && (A[`ifcxparam::slot::${key}::${op.slot}`] ?? doc.inputs[op.slot]?.default);
-        return op.ref ?? (sv && { definition: sv.definition, digest: sv.digest }); };
       // A non-shared use whose definition generates children, or is not embedded, is not expanded here.
       for (const u of nested) {
-        const inner = docs.get(usePin(u)?.digest); const g = inner && generatedOps(inner);
+        const inner = docs.get(usePin(doc, values, u)?.digest); const g = inner && generatedOps(inner);
         ok(g && !g.ops.size && !g.nested.length && !g.deep.length, `cannot check generated children under the non-shared use ${u.id} of ${doc.id}`);
       }
       for (const id of deep) ok(false, `cannot check generated children of ${id} under a nested repeat or a conditional ancestor in ${doc.id}`);
       const want = new Map();
       for (const [id, { op, repeat }] of ops) {
-        const pin = usePin(op);
+        const pin = usePin(doc, values, op);
         if (!repeat) { if (op.when === undefined || ev(op.when)) want.set(id, pin); continue; }
         // A repeat whose own `when` is false emits nothing.
         const count = repeat.when === undefined || ev(repeat.when) ? ev(repeat.count) : 0;

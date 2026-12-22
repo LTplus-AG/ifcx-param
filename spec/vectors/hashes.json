@@ -177,6 +177,18 @@
       "digest": "sha256-2abefefddb4cb517c1ae00a407d6d4ab08e6b6e3d76274363ca59dfebeef57e3"
     },
     {
+      "name": "a handle through a slot and by ref",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/latch\",\"inputs\":{\"finish\":{\"default\":{\"uri\":\"https://example.org/material/brass\"},\"type\":\"material\"},\"lever\":{\"default\":{\"definition\":\"example.org/hardware/lever-handle@1.0.0\",\"digest\":\"sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b\",\"values\":{\"leverLength\":{\"q\":\"110\",\"u\":\"mm\"}}},\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"handle\",\"op\":\"use\",\"shared\":true,\"slot\":\"lever\"},{\"id\":\"bound\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle@1.0.0\",\"digest\":\"sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b\"},\"shared\":true,\"values\":{\"material\":{\"args\":[\"finish\"],\"op\":\"ref\"}}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-ed5f18e0048d1c3cb65c73910c424b699d1e70a4c68373c8a218606404cb549f"
+    },
+    {
+      "name": "a use of that definition, which sets nothing",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/rack\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"latch\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/latch@1.0.0\",\"digest\":\"sha256-ed5f18e0048d1c3cb65c73910c424b699d1e70a4c68373c8a218606404cb549f\"},\"shared\":true}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-7bff2b24a7e5fc0ee011210270e98cdb98a3653b352ceaffb0e60173c2bca6f3"
+    },
+    {
       "name": "a nested enum input",
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"enums\":{\"Hand\":[{\"id\":\"left\"},{\"id\":\"right\"},{\"id\":\"both\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/flap\",\"inputs\":{\"hand\":{\"default\":{\"enum\":\"Hand\",\"member\":\"both\"},\"type\":{\"enum\":\"Hand\"}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"cases\":{\"both\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"left\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"right\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}},\"on\":{\"args\":[\"hand\"],\"op\":\"ref\"},\"op\":\"switch\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -7528,11 +7540,221 @@
         "handedness": "normal"
       },
       "given": {
-        "projection": 0.065,
-        "roseDiameter": 0.052,
-        "leverLength": 0.12,
+        "projection": 0.065
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "leverLength": 0.12,
+          "material": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "normal"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-49dbeccbe0b7b7c0e56a9604b543d31c84ebae45351083b6c5cb1cf642800875"
+    },
+    {
+      "name": "a slot default that sets a length",
+      "definition": "example.org/test/latch@1.0.0",
+      "given": {
+        "finish": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-305b77e95c12a84d29f28101df56ed819757a07b3ccb4f00bb7f9aa7dafa17d8",
+        "uses": {
+          "handle": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+          "bound": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "finish": "material-brass",
+          "lever": {
+            "definition": "example.org/hardware/lever-handle",
+            "values": {
+              "leverLength": 0.11
+            }
+          }
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-305b77e95c12a84d29f28101df56ed819757a07b3ccb4f00bb7f9aa7dafa17d8\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"bound\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"handle\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"finish\":\"material-brass\",\"lever\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{\"leverLength\":0.11}}}}",
+      "digest": "sha256-825add8b650214d4815afe8a047800d9d0b2483cd161bf78c1463b8819a59bf5"
+    },
+    {
+      "name": "a slot key that sets the length of the slot default",
+      "definition": "example.org/test/latch@1.0.0",
+      "given": {
+        "finish": {
+          "ref": "material-brass"
+        },
+        "lever": {
+          "definition": "example.org/hardware/lever-handle@1.0.0",
+          "digest": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b",
+          "values": {
+            "leverLength": 0.11
+          }
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-305b77e95c12a84d29f28101df56ed819757a07b3ccb4f00bb7f9aa7dafa17d8",
+        "uses": {
+          "handle": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+          "bound": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "finish": "material-brass",
+          "lever": {
+            "definition": "example.org/hardware/lever-handle",
+            "values": {
+              "leverLength": 0.11
+            }
+          }
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-305b77e95c12a84d29f28101df56ed819757a07b3ccb4f00bb7f9aa7dafa17d8\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"bound\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"handle\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"finish\":\"material-brass\",\"lever\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{\"leverLength\":0.11}}}}",
+      "digest": "sha256-825add8b650214d4815afe8a047800d9d0b2483cd161bf78c1463b8819a59bf5"
+    },
+    {
+      "name": "generated child at its default material, the length from a slot default",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "useSite": "handle",
+      "root": {
+        "definition": "example.org/test/latch@1.0.0",
+        "given": {
+          "finish": {
+            "ref": "material-brass"
+          }
+        }
+      },
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {
+        "leverLength": 0.11
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "leverLength": 0.11,
+          "material": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "normal"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.11,\"material\":\"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-9c2743f7897c8908402a37ffec0ecc25291272af4d05c96bea9fbdb114fdd673"
+    },
+    {
+      "name": "generated child whose slot value names a material node",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "useSite": "handle",
+      "root": {
+        "definition": "example.org/test/latch@1.0.0",
+        "given": {
+          "finish": {
+            "ref": "material-brass"
+          },
+          "lever": {
+            "definition": "example.org/hardware/lever-handle@1.0.0",
+            "digest": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b",
+            "values": {
+              "leverLength": 0.11,
+              "material": {
+                "ref": "material-steel"
+              }
+            }
+          }
+        }
+      },
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {
+        "leverLength": 0.11,
         "material": {
-          "ref": "0e9b6c4d-2f71-4a58-8d3e-6b1f0c7a9e25"
+          "ref": "material-steel"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "leverLength": 0.11,
+          "material": "material-steel",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "normal"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.11,\"material\":\"material-steel\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-e40d2cb2375efe41ad3ed0326100956d1b25b00443f83c267b564b159d985727"
+    },
+    {
+      "name": "generated child whose material the use binds",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "useSite": "bound",
+      "root": {
+        "definition": "example.org/test/latch@1.0.0",
+        "given": {
+          "finish": {
+            "ref": "material-brass"
+          }
+        }
+      },
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
         }
       },
       "preimage": {
@@ -7546,7 +7768,7 @@
         },
         "values": {
           "leverLength": 0.12,
-          "material": "0e9b6c4d-2f71-4a58-8d3e-6b1f0c7a9e25",
+          "material": "material-brass",
           "projection": 0.065,
           "roseDiameter": 0.052
         },
@@ -7555,8 +7777,47 @@
         },
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"0e9b6c4d-2f71-4a58-8d3e-6b1f0c7a9e25\",\"projection\":0.065,\"roseDiameter\":0.052}}",
-      "digest": "sha256-397881479db6d9642cbf8b03a3cc3312b86c74a2f1a393685a75046fb702afe2"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-2ab23013ea1b1fdc8e1de4005a14f37c780b169a2b4cd8831fd7c136ce624afc"
+    },
+    {
+      "name": "generated child whose use binds a material that is at its own default",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "useSite": "latch/bound",
+      "root": {
+        "definition": "example.org/test/rack@1.0.0",
+        "given": {}
+      },
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {
+        "material": {
+          "uri": "https://example.org/material/brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "leverLength": 0.12,
+          "material": "https://example.org/material/brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "normal"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"https://example.org/material/brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-db9424112ac686e73e9370410256dd6da9a56d635c8a0449bdaa677eb5d2594e"
     }
   ],
   "outputDigest": [
@@ -9568,6 +9829,14 @@
     {
       "name": "a nested slot candidate in an untaken branch (H6)",
       "compare": [["sourceHash","holder, a slot value with a nested bracket 1.0.0","holder, a slot value with a nested bracket 2.0.0, a default changed","same"], ["bodyKey","holder Body, nested bracket 1.0.0","holder Body, nested bracket 2.0.0, a default changed","differ"]]
+    },
+    {
+      "name": "a slot default and the same slot value as a key",
+      "compare": [["sourceHash","a slot default that sets a length","a slot key that sets the length of the slot default","same"]]
+    },
+    {
+      "name": "a default material and a material node at a use site (V5)",
+      "compare": [["sourceHash","generated child at its default material, the length from a slot default","generated child whose slot value names a material node","differ"], ["sourceHash","generated child whose material the use binds","generated child whose use binds a material that is at its own default","differ"]]
     },
     {
       "name": "body key against sourceHash",

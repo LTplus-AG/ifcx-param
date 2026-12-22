@@ -42,7 +42,7 @@ macro_rules! vectors {
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 108, 108),
     ("file-limits.json", FileLimits, 110, 110),
-    ("hashes.json", Hashes, 193, 193),
+    ("hashes.json", Hashes, 203, 203),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 113, 99),
     ("limits.json", Limits, 123, 123),
@@ -129,6 +129,19 @@ fn an_unstated_handedness_fails_unless_generated() {
     let plain = |text: &str| {
         edit_case(text, |case| {
             case.remove("useSite");
+            // A node must state its material; one of this path gives the same value.
+            let Some(Value::Object(pre)) = case.get("preimage") else {
+                panic!("a preimage")
+            };
+            let Some(Value::Object(values)) = pre.get("values") else {
+                panic!("values")
+            };
+            let steel = values.get("material").expect("a material").clone();
+            let steel = BTreeMap::from([("ref".into(), steel)]);
+            let Some(Value::Object(given)) = case.get_mut("given") else {
+                panic!("given")
+            };
+            given.insert("material".into(), Value::Object(steel));
         })
     };
     assert_eq!(outcome(HASHES), Pass);
@@ -1227,14 +1240,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`193/193`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`203/203`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 193);
+    assert_eq!(base_report.cases.len(), 203);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",

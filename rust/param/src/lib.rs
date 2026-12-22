@@ -18,7 +18,7 @@
 //!
 //! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
 //! against this crate. It is unstable: outside the API snapshot and free to change in any
-//! release.
+//! release. The `layer` feature is the same for `layer`, which writes an IFCX layer.
 
 pub mod carrier;
 #[cfg(feature = "conformance")]
@@ -30,6 +30,8 @@ pub mod hash;
 pub mod identity;
 pub mod jcs;
 pub mod kernel;
+#[cfg(feature = "layer")]
+pub mod layer;
 pub mod math;
 mod schema;
 

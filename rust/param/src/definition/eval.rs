@@ -342,6 +342,8 @@ pub struct Evaluation {
     /// that path.
     pub(super) composed: BTreeSet<String>,
     pub(super) other_row: Option<OtherRow>,
+    #[cfg(feature = "layer")]
+    pub(super) carried: super::layer::Carried,
 }
 
 /// The row of a table that an occurrence's values match, when its type node names another
@@ -762,6 +764,23 @@ impl Definition {
         host: &Host<'_>,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
+        self.with_run(values, flex, profile, context, host, trace, |run, trace| {
+            self.finish(run, trace, context)
+        })
+    }
+
+    /// Resolves the values and runs the checks of step 4, as [`Self::run`] does, then `then` on the run.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn with_run<T>(
+        &self,
+        values: &BTreeMap<String, Value>,
+        flex: Option<&FlexGiven>,
+        profile: &[String],
+        context: &super::Context,
+        host: &Host<'_>,
+        trace: &mut Trace<'_>,
+        then: impl FnOnce(&mut Run<'_>, &mut Trace<'_>) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
         let (mut resolved, mut source_values, slots, mut errors) = self.resolve(values, flex);
         resolved.value(
             "handedness",
@@ -847,7 +866,7 @@ impl Definition {
             meshes: BTreeMap::new(),
             composed: BTreeSet::new(),
         };
-        self.finish(&mut run, trace, context)
+        then(&mut run, trace)
     }
 
     /// Both roots and shared children run every requested entry and then the outputs.
@@ -911,8 +930,9 @@ impl Definition {
             }
         }
         // Outputs, after geometry (`spec/evaluation.md`, step 4, E1): the ports, then the
-        // properties and `ifc.occurrence`. The ports are kept for the derived record and the
-        // properties for a tool; the attributes are not yet. A failure fails the instance.
+        // properties and `ifc.occurrence`. The ports are kept for the derived record, the
+        // properties for a tool and the attributes for the layer writer. A failure fails the
+        // instance.
         let mut ports = BTreeMap::new();
         for port in &self.ports {
             if let Some(p) = run.port(port)? {
@@ -920,19 +940,17 @@ impl Definition {
             }
         }
         let mut properties = BTreeMap::new();
+        #[cfg(feature = "layer")]
+        let mut carried = super::layer::Carried::of(run);
         for out in &self.outputs {
             if context.generated || !out.pointer.starts_with("/ifc/type/") {
-                if let Some(when) = &out.when {
-                    if !run.boolean(when, &format!("{}/when", out.path))? {
-                        continue;
-                    }
-                }
-                let v = run.eval_at(&out.node, &out.path, &out.pointer)?;
-                if !out.bound.holds(&v) {
-                    return Err(Run::fail(out.path.clone(), out.bound.code()));
+                let Some(v) = run.output(out)? else { continue };
+                #[cfg(feature = "layer")]
+                if out.property.is_none() {
+                    carried.ifc.insert(out.pointer.clone(), v.clone());
                 }
                 if let Some(key) = &out.property {
-                    properties.insert(key.clone(), json(&v));
+                    properties.insert(key.clone(), v);
                 }
             }
         }
@@ -1024,6 +1042,8 @@ impl Definition {
             meshes: std::mem::take(&mut run.meshes),
             composed: std::mem::take(&mut run.composed),
             other_row: None,
+            #[cfg(feature = "layer")]
+            carried,
         })
     }
 
@@ -1225,6 +1245,18 @@ pub(super) struct FlexGiven<'a> {
     uris: BTreeSet<&'a str>,
     /// The inputs whose value in a flex case is no typed literal of their type.
     refused: BTreeSet<&'a str>,
+}
+
+#[cfg(feature = "layer")]
+impl FlexGiven<'_> {
+    /// Stored values, no material a URI.
+    pub(super) fn stored() -> Self {
+        Self {
+            form: Form::Stored,
+            uris: BTreeSet::new(),
+            refused: BTreeSet::new(),
+        }
+    }
 }
 
 /// The URI of a material given as `{uri}` or as a bare string.
@@ -1651,6 +1683,21 @@ impl Run<'_> {
 
     pub(super) fn boolean(&mut self, node: &Node, path: &str) -> Result<bool, Failure> {
         Ok(matches!(self.eval(node, path)?, Val::Boolean(true)))
+    }
+
+    /// The value of a property or an `ifc` attribute in its stored form; `None` when its `when` is
+    /// false.
+    pub(super) fn output(&mut self, out: &super::Output) -> Result<Option<Value>, Failure> {
+        if let Some(when) = &out.when {
+            if !self.boolean(when, &format!("{}/when", out.path))? {
+                return Ok(None);
+            }
+        }
+        let v = self.eval_at(&out.node, &out.path, &out.pointer)?;
+        if !out.bound.holds(&v) {
+            return Err(Self::fail(out.path.clone(), out.bound.code()));
+        }
+        Ok(Some(json(&v)))
     }
 
     /// Step 5: every root check in id order, each one's outcome (`true` when it holds) put in

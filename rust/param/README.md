@@ -126,6 +126,11 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
   release.
+- `layer`, with the `layer` feature (off by default): writes an IFCX layer from definitions, type
+  nodes and occurrences, with the baked children, records and digests. The Python wheel uses it. It is
+  as unstable as `conformance`. It builds in a checkout of the repository only: it needs the stock schemas
+  that buildingSMART publishes on ifcx.dev, and the published crate leaves them out because it is
+  [open](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence) whether they may be passed on.
 - `VERSION`.
 
 `tests/expr.rs` checks error codes and offsets the vectors do not pin, and round-trips every
@@ -133,8 +138,8 @@ expression in `docs/examples` through the printer. `tests/eval.rs` checks which 
 wins when several could, and what a mismatch between `Values` and the types gives;
 `tests/definition.rs` checks the slice's load bounds and evaluation errors and pins record,
 partition and `sourceHash` digests the reference emitter computed, on every CI target;
-`tests/bake.rs` bakes the example carriers' handle and basin: the handle's mesh, outputDigest and
-derived record (but `sourceHash` and `context`) match the stored ones, the basin's envelopes, ports
+`tests/bake.rs` bakes the example carriers' handles and basin: the handles, evaluated through their use
+site, have the stored mesh, outputDigest and derived record, the basin's envelopes, ports
 and dependencies match, and its `Body` digest, which predates the mesh rules, is pinned; it also
 checks limitOutput, rounding, ports and the bake order;
 `tests/memory.rs` bakes and writes two instances near the byte limit, and takes a document's digest,
@@ -208,7 +213,9 @@ The runner relies on these members:
   digest, and must give its preimage and digest. An optional `documentDigest` disambiguates
   documents sharing a pin. Mesh cases supply their own digests and canonical bytes. A case with `useSite`, a child
   a `use` produced, must have a preimage `context` object stating handedness; any stated
-  handedness must be `normal` or `mirrored`. A `bodyKey` case is evaluated from its `given` values, context and cuts for its
+  handedness must be `normal` or `mirrored`. Its `given` values are those the use site gives, where a
+  material left out is its default URI. With a `root`, the instance that holds the use, the child that its
+  evaluation generates at `useSite` must have the same preimage and digest. A `bodyKey` case is evaluated from its `given` values, context and cuts for its
   `representation`, and must give its preimage and digest. A scenario, in
   `scenarios` only (`compare`, rows of list, two case names and `same` or `differ`), passes when
   both cases of every row pass and their digests compare as stated. A failing case fails it; a

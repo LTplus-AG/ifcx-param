@@ -625,7 +625,9 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
 /// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
 /// (`{"representations": [...]}`). A definition the documents do not hold, one that uses one
 /// they do not hold, or one outside the slice subset, waits. Invalid values fail regardless.
-/// Without a `context`, `values` are a flex case's.
+/// Without a `context`, `values` are a flex case's. With one of a generated child they are those
+/// its use site gives, where a material left out is the input's default URI
+/// (`spec/value-resolution.md`, V5).
 fn evaluate_case(
     ctx: &Ctx,
     key: &str,
@@ -669,6 +671,9 @@ fn evaluate_case(
         .filter_map(|r| string(Some(r)).map(str::to_string))
         .collect();
     let result = match context {
+        Some(context) if context.generated => {
+            def.flex(&owned(values), &profile, context, resolve).result
+        }
         Some(context) => def.evaluate_in(&owned(values), &profile, context, resolve),
         None => {
             def.flex_case(
@@ -1536,8 +1541,10 @@ mod hashes {
     //! `expect` issue, or without one pass and hash to the case's digest. An `inputsHash` case's type and occurrence
     //! attributes must compose to its digest for its definition; a `sourceHash` case's definition
     //! evaluated with its `given` values must give its preimage, unless the definition or the
-    //! preimage needs more than the slice subset. Either waits when the definition is not among
-    //! the documents. A `bodyKey` case is evaluated the same way; a
+    //! preimage needs more than the slice subset. With a `useSite` it is a generated child: its
+    //! `given` values are those the use site gives, and with a `root` the child that instance
+    //! generates there, at `a/b` the child at `b` of its child at `a`, must have the same preimage and digest. Either waits when the definition is
+    //! not among the documents. A `bodyKey` case is evaluated the same way; a
     //! `dependencies` case's documents must be those its `source`, a sourceHash case, read, once
     //! that case passes, and otherwise it waits for what that case waits for. A scenario passes
     //! when each case it names passes and their digests compare as it says, and otherwise waits
@@ -1574,6 +1581,13 @@ mod hashes {
                 Shape::Object(&[("representations", NAMES)], &["representations"]),
             ),
             ("useSite", Shape::Str),
+            (
+                "root",
+                Shape::Object(
+                    &[("definition", Shape::Str), ("given", Shape::Any)],
+                    &["definition", "given"],
+                ),
+            ),
             ("documentDigest", Shape::Str),
             ("context", Shape::Any),
             ("cuts", Shape::Any),
@@ -2021,6 +2035,29 @@ mod hashes {
         let got = eval.source_preimage();
         same("the preimage", &canon(got), &canon(pre))?;
         same("sourceHash", eval.source_hash(), text(case, "digest")?)?;
+        if let Some(root) = get(case, "root") {
+            let site = text(case, "useSite").map_err(|_| "a root without a useSite")?;
+            let context = crate::definition::Context::default();
+            let given = get(root, "given");
+            let pin = text(root, "definition")?;
+            let root = match evaluate_case(ctx, pin, given, bake, Some(&context))? {
+                Ok(root) => root,
+                Err(why) => return Ok(Err(Outcome::NotYet(why))),
+            };
+            let mut child = &root;
+            for name in site.split('/') {
+                let (_, below) = (child.shared_children().get(name))
+                    .ok_or(format!("the root generates no child at {site:?}"))?;
+                child = below;
+            }
+            let through = canon(child.source_preimage());
+            same("the preimage through the root", &through, &canon(pre))?;
+            same(
+                "sourceHash through the root",
+                child.source_hash(),
+                text(case, "digest")?,
+            )?;
+        }
         Ok(Ok(eval))
     }
 
