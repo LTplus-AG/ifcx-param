@@ -120,15 +120,19 @@ struct First {
 }
 
 impl First {
+    /// Whether an error at `path` is past the last one kept, so it only counts.
+    fn past(&self, path: &str) -> bool {
+        let last = self.kept.last_key_value().map(|((path, ..), _)| path);
+        self.kept.len() == MAX_ERRORS
+            && last.is_some_and(|last| path.encode_utf16().gt(last.iter().copied()))
+    }
+
     fn push(&mut self, e: LoadError, hash: u64) {
         let code = e.registry_code();
         self.codes.insert(code);
-        if self.kept.len() == MAX_ERRORS {
-            let last = self.kept.last_key_value().map(|((path, ..), _)| path);
-            if last.is_some_and(|last| e.path().encode_utf16().gt(last.iter().copied())) {
-                self.total += 1;
-                return;
-            }
+        if self.past(e.path()) {
+            self.total += 1;
+            return;
         }
         let rank = CHARGES.iter().position(|c| *c == code);
         let path = e.path().encode_utf16().collect();
@@ -165,6 +169,9 @@ pub(super) struct Found {
     pushed: usize,
     invalid: First,
     unsupported: First,
+    /// The errors [`Found::below`] wrote a path for.
+    #[cfg(test)]
+    joined: usize,
 }
 
 impl Found {
@@ -196,6 +203,42 @@ impl Found {
                 cut(path, 1);
                 self.pending.get_or_insert(e);
             }
+        }
+    }
+
+    /// Adds what `errors` holds, with the paths below `path`. Once the report is full, the errors
+    /// past it cost no more than their count, so one report may stand at many members.
+    pub(super) fn below(&mut self, path: &str, errors: &LoadErrors) {
+        let (mut total, mut unsupported) = (errors.total, errors.unsupported);
+        let (mut full, mut full_unsupported) = (false, false);
+        for e in errors {
+            let (first, full, left) = match e {
+                LoadError::Unsupported { .. } => {
+                    (&self.unsupported, &mut full_unsupported, &mut unsupported)
+                }
+                _ => (&self.invalid, &mut full, &mut total),
+            };
+            // In path order, so the others of its kind are past it too.
+            if *full {
+                continue;
+            }
+            #[cfg(test)]
+            {
+                self.joined += 1;
+            }
+            let e = e.below(path);
+            *full = first.past(e.path());
+            *left = left.saturating_sub(1);
+            self.push(e);
+        }
+        self.pushed += total + unsupported;
+        self.invalid.total += total;
+        self.unsupported.total += unsupported;
+        for code in &errors.codes {
+            match *code {
+                "unsupported" => self.unsupported.codes.insert(code),
+                _ => self.invalid.codes.insert(code),
+            };
         }
     }
 
@@ -298,7 +341,7 @@ impl Found {
 /// Cuts `s` to [`MAX_PATH`] characters, with `…` and the characters it had in parentheses after
 /// them. `hidden` characters more count in both: 1 for a field path, whose `#` `s` leaves out and
 /// whose escapes stay whole. Returns the hash of an `s` that was cut, or 0.
-fn cut(s: &mut String, hidden: usize) -> u64 {
+pub(super) fn cut(s: &mut String, hidden: usize) -> u64 {
     let max = MAX_PATH - hidden;
     let Some(length) = chars_past(s, max) else {
         return 0;
@@ -331,6 +374,50 @@ mod tests {
         assert_eq!((report.len(), report.total()), (1_000, 2_500));
         assert_eq!(report[0].path(), "/u0000");
         assert_eq!(report[999].path(), "/u0999");
+    }
+
+    /// A report added below several members gives what its errors give one by one.
+    #[test]
+    fn a_report_below_members_counts_each_error_there() {
+        let errors = |n: usize| {
+            let mut found = Found::default();
+            for i in 0..n {
+                found.push(invalid(&format!("/r{i:04}"), "wrong"));
+            }
+            found.push(coded("limitDigits", "/s", "long"));
+            found.push(unsupported("/t", "later"));
+            found.finish()
+        };
+        for n in [0, 1, 400, 999, 1_000, 1_500] {
+            let report = errors(n);
+            let (mut whole, mut single) = (Found::default(), Found::default());
+            for member in ["/c", "/a", "/b"] {
+                whole.below(member, &report);
+                for i in 0..n {
+                    single.push(invalid(&format!("{member}/r{i:04}"), "wrong"));
+                }
+                single.push(coded("limitDigits", &format!("{member}/s"), "long"));
+                single.push(unsupported(&format!("{member}/t"), "later"));
+            }
+            assert_eq!(whole.pushed(), single.pushed(), "{n}");
+            assert_eq!(whole.finish(), single.finish(), "{n}");
+        }
+    }
+
+    /// Once the report is full, a report that stands at one more member costs one path.
+    #[test]
+    fn a_report_below_members_past_the_limit_is_only_counted() {
+        let mut errors = Found::default();
+        for i in 0..1_500 {
+            errors.push(invalid(&format!("/r{i:04}"), "wrong"));
+        }
+        let errors = errors.finish();
+        let mut found = Found::default();
+        for i in 0..100 {
+            found.below(&format!("/t{i:03}"), &errors);
+        }
+        assert_eq!(found.joined, MAX_ERRORS + 99);
+        assert_eq!(found.finish().total(), 150_000);
     }
 
     #[test]

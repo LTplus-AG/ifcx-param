@@ -351,6 +351,9 @@ impl Definition {
     /// a package that does not resolve (`unresolved`) or is another than the one pinned
     /// (`pinMismatch`); every other error is at its path in the package. Whether the digest is on
     /// the pin list is the resolver's to check.
+    ///
+    /// Each call reads and checks the whole package again, so a host keeps the [`Catalog`] of each
+    /// package and definition version it meets, and does not call this for each type node.
     pub fn catalog(
         &self,
         package: &str,

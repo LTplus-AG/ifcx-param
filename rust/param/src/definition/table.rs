@@ -10,14 +10,16 @@
 //! `input` column are checked with [`input_cell`], once the inputs are known.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use super::report::{Found, LoadErrors};
 use super::slot::{Form, SlotValue};
 use super::{
     after, coded, expr_error, invalid, later_type, obj, release_of, token, utf16_order, Input,
     LoadError, Loader, Member,
 };
 use crate::expr::{
-    input_literal, is_id, lower, Column, Lit, NodeKind, Row, Scope, Table, Type, Val,
+    input_literal, is_id, lower, Column, Lit, NodeKind, Row, Scope, Table, TableRows, Type, Val,
 };
 use crate::jcs::Value;
 
@@ -41,9 +43,31 @@ const SINGLE: &[&str] = &[
 ];
 
 /// A table as typing sees it, and the `lookup` and `property` cells of its rows.
+#[derive(Debug, Clone)]
 pub(super) struct LookupTable {
-    pub(super) table: Table,
-    pub(super) rows: Vec<Row>,
+    pub(super) table: Arc<Table>,
+    pub(super) rows: Arc<TableRows>,
+}
+
+/// What the check of a lookup package leaves to each definition that pins it, the paths in the
+/// package: the columns of a type a later release adds, and those of the definition's enums.
+#[derive(Default)]
+pub(super) struct Waiting {
+    later: Vec<String>,
+    enums: BTreeMap<String, EnumCells>,
+    /// By enum, the errors of the cells that are no literal of it, whatever its members.
+    malformed: BTreeMap<String, Found>,
+}
+
+/// The columns of one enum in a lookup package, and their cells.
+#[derive(Debug, Default)]
+struct EnumCells {
+    /// The path of each column's `type`.
+    columns: Vec<String>,
+    /// Where the cells of each member are, so a definition looks each member up once.
+    members: BTreeMap<String, Vec<String>>,
+    /// The report of [`Waiting::malformed`].
+    malformed: Option<LoadErrors>,
 }
 
 /// Whether `columns` and `rows` fit `limitTable`; reports a load error at `path` if not.
@@ -195,6 +219,25 @@ pub(super) fn load(
     rows: &BTreeMap<String, Value>,
     path: &str,
 ) -> Option<LookupTable> {
+    let (table, twice) = read(loader, keys, columns, rows, path)?;
+    match twice {
+        Some(e) => {
+            loader.report(e);
+            None
+        }
+        None => Some(table),
+    }
+}
+
+/// As [`load`], with the error of the first repeated key tuple beside the table: a lookup package
+/// has it only once the cells of its enums are known to be right.
+fn read(
+    loader: &mut Loader<'_>,
+    keys: Option<&Value>,
+    columns: &BTreeMap<String, Value>,
+    rows: &BTreeMap<String, Value>,
+    path: &str,
+) -> Option<(LookupTable, Option<LoadError>)> {
     let before = loader.errors.pushed();
     let within = within_limit(loader, columns, rows, path);
     // An array of ids, as the schema checked, each naming a lookup column (`spec/wire-schemas.md`,
@@ -256,6 +299,10 @@ pub(super) fn load(
                         | Type::String
                         | Type::Enum(_)),
                     ) => {
+                        if let (Type::Enum(e), Some(waiting)) = (&ty, &mut loader.waiting) {
+                            let cells = waiting.enums.entry(e.clone()).or_default();
+                            cells.columns.push(at);
+                        }
                         kinds.insert(
                             id.clone(),
                             ColKind::Typed {
@@ -264,10 +311,13 @@ pub(super) fn load(
                             },
                         );
                     }
-                    None if later_type(ty_json) => {
-                        let e = loader.beyond("1.2", &at, "a column type");
-                        loader.report(e);
-                    }
+                    None if later_type(ty_json) => match &mut loader.waiting {
+                        Some(waiting) => waiting.later.push(at),
+                        None => {
+                            let e = loader.beyond("1.2", &at, "a column type");
+                            loader.report(e);
+                        }
+                    },
                     _ => loader.report(invalid(&at, "not a value type")),
                 }
             }
@@ -328,16 +378,31 @@ pub(super) fn load(
                 ColKind::Input => {}
                 // The enum is one of the definition the package is for: only its name is known.
                 ColKind::Typed {
-                    ty: Type::Enum(e), ..
-                } if loader.alone => match enum_member(cell, e) {
-                    Some(member) if within => {
+                    ty: ty @ Type::Enum(e),
+                    ..
+                } if loader.alone => {
+                    let member = enum_member(cell, e);
+                    if let (Some(member), true) = (member, within) {
                         out.insert(column.clone(), Val::Enum(member.into()));
                     }
-                    Some(_) => {}
-                    None => {
-                        loader.report(invalid(&at, format!("not a literal of type enum {e}")));
+                    match (member, &mut loader.waiting) {
+                        (Some(member), Some(waiting)) => {
+                            let cells = waiting.enums.entry(e.clone()).or_default();
+                            cells.members.entry(member.into()).or_default().push(at);
+                        }
+                        // No enum is in scope, so this is the error of its form.
+                        (None, Some(waiting)) => {
+                            if let Err(wrong) = input_literal(cell, ty, &loader.scope) {
+                                let found = waiting.malformed.entry(e.clone()).or_default();
+                                found.push(expr_error(&at, wrong));
+                            }
+                        }
+                        (Some(_), None) => {}
+                        (None, None) => {
+                            loader.report(invalid(&at, format!("not a literal of type enum {e}")));
+                        }
                     }
-                },
+                }
                 ColKind::Typed { ty, .. } => {
                     let lit = cell_literal(cell, ty, &loader.scope).map_err(|e| expr_error(&at, e));
                     if let Some(lit) = loader.keep(lit) {
@@ -364,12 +429,11 @@ pub(super) fn load(
     } else {
         duplicate_key(&keys, &cells)
     };
-    if let Some(i) = duplicate {
+    let twice = duplicate.map(|i| {
         let row = rows.keys().nth(i).expect("a row per object member");
         let at = format!("{path}/rows/{}", token(row));
-        loader.report(invalid(&at, "a key tuple another row has"));
-        return None;
-    }
+        invalid(&at, "a key tuple another row has")
+    });
     let columns = kinds
         .into_iter()
         .map(|(id, kind)| {
@@ -380,10 +444,12 @@ pub(super) fn load(
             (id, col)
         })
         .collect();
-    Some(LookupTable {
-        table: Table::new(keys, columns),
-        rows: cells,
-    })
+    let table = Table::new(keys, columns);
+    let table = LookupTable {
+        rows: Arc::new(TableRows::new(&table, cells)),
+        table: Arc::new(table),
+    };
+    Some((table, twice))
 }
 
 /// The member a cell names when it is a literal of the enum `name`, `{"enum", "member"}`.
@@ -454,75 +520,232 @@ pub(crate) fn cell_literal(
     input_literal(cell, ty, scope)
 }
 
-/// A pinned table is a canonical lookup package for the loading definition.
-pub(super) fn package(
-    resolver: &dyn super::Resolve,
-    pin: &str,
-    digest: &str,
-    root: &Value,
-    path: &str,
-) -> Result<Value, super::LoadError> {
-    let text = resolver
-        .resolve(pin, digest)
-        .ok_or_else(|| coded("unresolved", path, pin))?;
-    let doc = crate::jcs::parse_document(&text).map_err(|e| {
-        coded(
-            e.registry_code(),
-            path,
-            format!("invalid package JSON: {e}"),
-        )
-    })?;
-    if let Err(e) = super::names::check(&doc, false) {
-        return Err(coded(e[0].registry_code(), path, e[0].to_string()));
-    }
-    if let Some(e) = crate::schema::check_package(&doc).first() {
-        return Err(invalid(path, format!("{}: {}", e.path, e.message)));
-    }
-    if super::nest::pin_of(&doc).as_deref() != Some(pin)
-        || crate::hash::value_digest(&doc).as_deref() != Ok(digest)
-    {
-        return Err(coded("pinMismatch", path, pin));
-    }
-    if doc.get_member("for") != root.get_member("id")
-        || doc.get_member("keys").is_none()
-        || doc.get_member("accessories").is_some()
-    {
-        return Err(invalid(path, "not a lookup package for this definition"));
-    }
-    if let (Some(Value::String(own)), Some(Value::String(definition))) =
-        (doc.get_member("language"), root.get_member("language"))
-    {
-        if after(release_of(own), release_of(definition)) {
-            let message = format!("the package's {own} is later than the definition's language");
-            return Err(invalid(path, message));
-        }
-    }
-    Ok(doc)
+/// A lookup package, checked as far as every definition that pins it reads it
+/// alike. [`Loader::package_table`] checks the rest for each.
+#[derive(Debug)]
+pub(super) struct Pinned {
+    /// Its `<id>@<version>`.
+    pub(super) pin: String,
+    /// Its `for`, the id of its definition.
+    definition: Option<Value>,
+    language: Option<Value>,
+    /// Whether it has `keys` and no `accessories`.
+    lookup: bool,
+    /// The error of its first string or member name not in NFC.
+    not_nfc: Option<LoadError>,
+    /// Its evaluation and document digests.
+    digests: (String, String),
+    /// `None` when its columns are not those of a lookup table.
+    checked: Option<Checked>,
 }
 
-impl Loader<'_> {
-    pub(super) fn package_table(&mut self, name: &str, path: &str) -> Option<LookupTable> {
-        let found = self.nested.packages.remove(name)?;
-        let doc = self.keep(found)?;
+/// The table of a lookup package.
+#[derive(Debug)]
+struct Checked {
+    /// The errors that no definition changes, at their paths in the package. Without one, `table`
+    /// is there.
+    errors: Option<LoadErrors>,
+    /// The columns of a type a later release adds, as [`Waiting`] has them.
+    later: Vec<String>,
+    enums: BTreeMap<String, EnumCells>,
+    /// The error of the first repeated key tuple.
+    twice: Option<LoadError>,
+    table: Option<LookupTable>,
+}
+
+/// How a lookup package fits the document whose tables pin it.
+pub(super) struct Fit {
+    /// Its load errors there, at their paths in the package.
+    errors: Option<LoadErrors>,
+    /// Whether it reads an enum whose own error is already reported.
+    broken: bool,
+}
+
+impl Pinned {
+    /// Parses and checks `text`, what a resolver gave for `digest`, and says whether it is the
+    /// document of that digest. The error is of the package as a whole, at the empty path, or
+    /// pending at the row where a watchdog stopped the check.
+    pub(super) fn read(
+        resolver: &dyn super::Resolve,
+        text: &str,
+        digest: &str,
+    ) -> (Result<Self, LoadError>, bool) {
+        let doc = match crate::jcs::parse_document(text) {
+            Ok(doc) => doc,
+            Err(e) => {
+                let message = format!("invalid package JSON: {e}");
+                let own = crate::hash::digest(text.as_bytes()) == digest;
+                return (Err(coded(e.registry_code(), "", message)), own);
+            }
+        };
+        let own = crate::hash::value_digest(&doc).as_deref() == Ok(digest);
+        (Self::of(resolver, &doc, digest, own), own)
+    }
+
+    fn of(
+        resolver: &dyn super::Resolve,
+        doc: &Value,
+        digest: &str,
+        own: bool,
+    ) -> Result<Self, LoadError> {
+        let found = super::names::check(doc, false)
+            .map_err(|e| coded(e[0].registry_code(), "", e[0].to_string()))?;
+        if let Some(e) = crate::schema::check_package(doc).first() {
+            return Err(invalid("", format!("{}: {}", e.path, e.message)));
+        }
+        if !own {
+            return Err(coded("pinMismatch", "", digest));
+        }
+        let evaluation = crate::hash::package_evaluation_projection(doc);
+        let evaluation = crate::hash::value_digest(&evaluation).expect("finite package");
+        Ok(Self {
+            pin: super::nest::pin_of(doc).unwrap_or_default(),
+            definition: doc.get_member("for").cloned(),
+            language: doc.get_member("language").cloned(),
+            lookup: doc.get_member("keys").is_some() && doc.get_member("accessories").is_none(),
+            not_nfc: (!found.is_empty()).then(|| {
+                let e = &found.finish()[0];
+                invalid("", e.to_string())
+            }),
+            digests: (evaluation, digest.to_string()),
+            checked: Checked::of(resolver, doc)?,
+        })
+    }
+
+    /// Whether it is a lookup package for the definition `root`, or the error, at the empty path.
+    pub(super) fn is_for(&self, root: &Value) -> Result<(), LoadError> {
+        if let Some(e) = &self.not_nfc {
+            return Err(e.clone());
+        }
+        if self.definition.as_ref() != root.get_member("id") || !self.lookup {
+            return Err(invalid("", "not a lookup package for this definition"));
+        }
+        if let (Some(Value::String(own)), Some(Value::String(definition))) =
+            (&self.language, root.get_member("language"))
+        {
+            if after(release_of(own), release_of(definition)) {
+                let message =
+                    format!("the package's {own} is later than the definition's language");
+                return Err(invalid("", message));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Checked {
+    /// The table of the package `doc`, or pending when a watchdog stops its check.
+    fn of(resolver: &dyn super::Resolve, doc: &Value) -> Result<Option<Self>, LoadError> {
         let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
             (doc.get_member("columns"), doc.get_member("rows"))
         else {
-            return None;
+            return Ok(None);
         };
         if !is_lookup_table(columns) {
-            self.report(invalid(path, "expected lookup columns"));
+            return Ok(None);
+        }
+        let mut loader = Loader {
+            host: Some(resolver),
+            alone: true,
+            waiting: Some(Waiting::default()),
+            ..Loader::default()
+        };
+        let read = read(&mut loader, doc.get_member("keys"), columns, rows, "");
+        let mut waiting = loader.waiting.take().unwrap_or_default();
+        for (name, found) in waiting.malformed {
+            waiting.enums.entry(name).or_default().malformed = Some(found.finish());
+        }
+        let errors = (!loader.errors.is_empty()).then(|| loader.finish());
+        if let Some([e @ LoadError::Pending { .. }, ..]) = errors.as_deref() {
+            return Err(e.clone());
+        }
+        let (table, twice) = read.unzip();
+        Ok(Some(Self {
+            errors,
+            later: waiting.later,
+            enums: waiting.enums,
+            twice: twice.flatten(),
+            table,
+        }))
+    }
+}
+
+impl Loader<'_> {
+    /// The table `name`, whose package is resolved. Its errors stand at `path`, the table's, and
+    /// below it. A package is checked against the document once.
+    pub(super) fn package_table(&mut self, name: &str, path: &str) -> Option<LookupTable> {
+        let found = self.nested.packages.remove(name)?;
+        let package = self.keep(found)?;
+        let digest = &package.digests.1;
+        if !self.fits.contains_key(digest) {
+            let fit = self.fit(&package);
+            self.fits.insert(digest.clone(), fit);
+        }
+        let fit = &self.fits[digest];
+        if let Some(errors) = &fit.errors {
+            self.errors.below(path, errors);
             return None;
         }
-        let table = load(self, doc.get_member("keys"), columns, rows, path)?;
-        let evaluation = crate::hash::package_evaluation_projection(&doc);
-        self.packages.insert(
-            name.into(),
-            (
-                crate::hash::value_digest(&evaluation).expect("finite package"),
-                crate::hash::value_digest(&doc).expect("finite package"),
-            ),
-        );
+        if fit.broken {
+            return None;
+        }
+        let table = package.checked.as_ref()?.table.clone()?;
+        self.packages.insert(name.into(), package.digests.clone());
         Some(table)
+    }
+
+    /// How `package` fits the document: its own errors, and those of the types and enums that wait
+    /// for the document.
+    fn fit(&self, package: &Pinned) -> Fit {
+        #[cfg(test)]
+        tests::FITS.with(|n| n.set(n.get() + 1));
+        let mut found = Found::default();
+        let mut broken = false;
+        match &package.checked {
+            None => found.push(invalid("", "expected lookup columns")),
+            Some(checked) => {
+                if let Some(errors) = &checked.errors {
+                    found.below("", errors);
+                }
+                for at in &checked.later {
+                    found.push(self.beyond("1.2", at, "a column type"));
+                }
+                for (name, cells) in &checked.enums {
+                    if self.broken.contains(name) {
+                        broken = true;
+                    } else if let Some(members) = self.enums.get(name) {
+                        cells.check(name, members, &mut found);
+                    } else {
+                        for at in &cells.columns {
+                            found.push(invalid(at, format!("no enum {name:?}")));
+                        }
+                    }
+                }
+                if let (Some(e), true) = (&checked.twice, found.is_empty() && !broken) {
+                    found.push(e.clone());
+                }
+            }
+        }
+        Fit {
+            errors: (!found.is_empty()).then(|| found.finish()),
+            broken,
+        }
+    }
+}
+
+impl EnumCells {
+    /// Reports each cell that is no literal of the enum `name` with these members.
+    fn check(&self, name: &str, members: &BTreeSet<String>, found: &mut Found) {
+        if let Some(malformed) = &self.malformed {
+            found.below("", malformed);
+        }
+        for (member, cells) in &self.members {
+            if !members.contains(member) {
+                for at in cells {
+                    found.push(invalid(at, format!("{member:?} is not a member of {name}")));
+                }
+            }
+        }
     }
 }
 
@@ -559,4 +782,58 @@ pub(crate) fn duplicate_key(keys: &[String], rows: &[Row]) -> Option<usize> {
         let tuple: Option<Vec<_>> = keys.iter().map(|k| row.get(*k).map(key)).collect();
         tuple.is_some_and(|t| !seen.insert(t))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use crate::document::Document;
+    use crate::hash::digest;
+    use crate::jcs::{canonical_string, parse};
+
+    thread_local! {
+        /// The packages checked against a document.
+        pub(super) static FITS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// The enum cells of a package are checked against a document once, whether they fit or not.
+    #[test]
+    fn a_package_is_checked_against_a_document_once() {
+        for (member, loads) in [("oak", true), ("elm", false)] {
+            let package = format!(
+                r#"{{"form": "canonical", "kind": "package", "id": "example.org/sizes",
+                "version": "1.0.0", "for": "example.org/rack", "language": "ifcx-param/1.0",
+                "licence": "CC0-1.0", "outputGrant": "ifcx-param-output-1.0", "keys": ["f"],
+                "columns": {{"f": {{"role": "lookup", "type": {{"enum": "Finish"}}}}}},
+                "rows": {{"a": {{"f": {{"enum": "Finish", "member": "{member}"}}}}}}}}"#
+            );
+            let package = canonical_string(&parse(&package).expect("JSON")).expect("finite");
+            let pin = digest(package.as_bytes());
+            let fits = |n: usize| {
+                let tables: Vec<String> = (0..n)
+                    .map(|i| {
+                        format!(
+                            r#""t{i}": {{"package": "example.org/sizes@1.0.0", "digest": "{pin}"}}"#
+                        )
+                    })
+                    .collect();
+                let text = format!(
+                    r#"{{"form": "source", "kind": "definition", "id": "example.org/rack",
+                    "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcFurniture",
+                    "enums": {{"Finish": ["oak", "ash"]}}, "inputs": {{}}, "tables": {{{}}},
+                    "representations": [{{"identifier": "Body", "ops": []}}]}}"#,
+                    tables.join(", ")
+                );
+                FITS.with(|f| f.set(0));
+                let resolve = |_: &str, _: &str| Some(package.clone());
+                let total = Document::load_with(&text, &resolve).map_err(|e| e.total());
+                assert_eq!(total.err(), (!loads).then_some(n));
+                FITS.with(Cell::get)
+            };
+            let one = fits(1);
+            assert!(one > 0);
+            assert_eq!(fits(100), one);
+        }
+    }
 }

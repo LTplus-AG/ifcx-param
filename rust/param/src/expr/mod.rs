@@ -55,10 +55,10 @@ use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 pub use ast::{Lit, Node, NodeKind};
 pub(crate) use builtins::builtin;
 pub use builtins::Builtin;
-pub(crate) use eval::Defaults;
 pub use eval::{
     evaluate, evaluate_metered, EvalError, EvalErrorCode, LookupMeter, Row, Val, Values,
 };
+pub(crate) use eval::{Defaults, TableRows};
 pub use lower::lower;
 pub(crate) use lower::{lower_item, resolve_names};
 pub use print::to_text;

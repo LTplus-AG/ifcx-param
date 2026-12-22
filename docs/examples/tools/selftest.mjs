@@ -1304,6 +1304,12 @@ const direct = [
       && few(of({ type: 'length', allowed: counted(ids.map((_, i) => mm(i))) }, (i) => mm(i + 1)), 1)
       && few(of({ type: 'length', steps: counted(steps) }, (i) => mm(2 * i + 1)), 0)
       && few(of({ type: { enum: 'E' } }, (i) => ({ enum: 'E', member: ids[i] }), { E: counted(ids.slice(1)) }), 1); }],
+  ['a cell that is no literal and holds a string not in NFC is one error, at the string', () => {
+    const at = (s) => packageErrors({ columns: { s: { role: 'status' } }, rows: { r: { s } } }).map((e) => e.path).join();
+    return at({ en: 'e\u0301' }) === '#/rows/r/s/en' && at({ en: '\u00e9' }) === '#/rows/r/s' && at('e\u0301') === '#/rows/r/s'; }],
+  ['two rows whose keys are one string in NFC have one key tuple', () => {
+    const at = (a, b) => packageErrors({ keys: ['k'], columns: { k: { role: 'lookup', type: 'string' } }, rows: { a: { k: a }, b: { k: b } } }).map((e) => e.path).join();
+    return at('e\u0301', '\u00e9') === '#/rows/a/k,#/rows/b' && at('\u00e8', '\u00e9') === ''; }],
   ['a value at the end two steps segments share passes the step of either; one between segments is out of range', () => {
     const mm = (q) => ({ q: String(q), u: 'mm' }); const seg = (a, b, s) => ({ range: [mm(a), mm(b)], step: mm(s) });
     const at = valueTest({ type: 'length', steps: [seg(0, 100, 30), seg(100, 200, 50), seg(300, 400, 100)] });

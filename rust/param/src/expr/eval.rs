@@ -162,14 +162,15 @@ impl Val {
 /// One table row: its cells by column id. A `null` cell is left out.
 pub type Row = BTreeMap<String, Val>;
 
+/// The key columns and rows of a table `lookup` reads, shared by every table that pins one package.
 #[derive(Debug, Clone, PartialEq)]
-struct TableRows {
+pub(crate) struct TableRows {
     keys: Vec<String>,
     rows: Vec<Row>,
 }
 
 impl TableRows {
-    fn new(table: &Table, rows: Vec<Row>) -> Self {
+    pub(crate) fn new(table: &Table, rows: Vec<Row>) -> Self {
         let rows = rows
             .into_iter()
             .map(|r| r.into_iter().map(|(k, v)| (k, v.normalised())).collect())
@@ -193,7 +194,7 @@ pub struct Values {
     defaults: Defaults,
     /// Derived values whose own evaluation failed: reading one raises its error.
     failed: BTreeMap<String, EvalError>,
-    tables: BTreeMap<String, TableRows>,
+    tables: BTreeMap<String, Arc<TableRows>>,
 }
 
 /// Input values and tables shared by every evaluation that starts from them, such as a
@@ -201,7 +202,7 @@ pub struct Values {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Defaults {
     inputs: Arc<BTreeMap<String, Slot>>,
-    tables: Arc<BTreeMap<String, TableRows>>,
+    tables: Arc<BTreeMap<String, Arc<TableRows>>>,
 }
 
 impl Defaults {
@@ -217,17 +218,9 @@ impl Defaults {
         }
     }
 
-    /// With the tables `lookup` reads, each as [`Values::table`] takes it.
-    pub(crate) fn with_tables<'a>(
-        mut self,
-        tables: impl IntoIterator<Item = (&'a str, &'a Table, Vec<Row>)>,
-    ) -> Self {
-        self.tables = Arc::new(
-            tables
-                .into_iter()
-                .map(|(name, table, rows)| (name.to_string(), TableRows::new(table, rows)))
-                .collect(),
-        );
+    /// With the tables `lookup` reads, by name.
+    pub(crate) fn with_tables(mut self, tables: BTreeMap<String, Arc<TableRows>>) -> Self {
+        self.tables = Arc::new(tables);
         self
     }
 }
@@ -305,7 +298,7 @@ impl Values {
     /// and its rows.
     pub fn table(&mut self, name: &str, table: &Table, rows: Vec<Row>) {
         self.tables
-            .insert(name.to_string(), TableRows::new(table, rows));
+            .insert(name.to_string(), Arc::new(TableRows::new(table, rows)));
     }
 
     /// A name's value: its own, or for an input it is not given, the shared default.
