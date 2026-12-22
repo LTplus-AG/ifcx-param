@@ -27,6 +27,9 @@
 //    (ops.md, Solids; spec-sketch.md, Union only), found by docs/examples/tools/booleans.mjs, and
 //    `limitBooleanDepth` at `#` exactly where that tool counts booleans past the limit, those of a
 //    `use` with `ref` included. `#` is the path of such a definition-wide limit only.
+// 6. Op ids are unique in a definition (ops.md, Common members): of the ops that share one, all but
+//    one are expected as `load` at their `id`. A bundle definition that repeats one does not load, so
+//    the `ref` that names it is expected.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -69,6 +72,16 @@ const unpinnedIn = (v, pins, at) => {
 };
 // Those of a document's representation op trees, sorted by UTF-16 code units as `expect` is.
 const unpinned = (doc, pins) => unpinnedIn(doc?.representations, pins, '/representations').sort();
+// The pointer of the `id` of every op under `v`, at `at`, by id: solids, profiles, structure ops and
+// envelopes alike. An expression has an `op` and no `id`.
+const opIds = (v, at, out = new Map()) => {
+  if (v === null || typeof v !== 'object') return out;
+  if (typeof v.op === 'string' && typeof v.id === 'string') out.set(v.id, [...(out.get(v.id) ?? []), `${at}/id`]);
+  for (const [k, x] of Object.entries(v)) opIds(x, `${at}/${k.replace(/~/g, '~0').replace(/\//g, '~1')}`, out);
+  return out;
+};
+// The pointers of each op id a definition repeats, a list for each id.
+const repeated = (doc) => [...opIds({ representations: doc?.representations, interface: { envelopes: doc?.interface?.envelopes } }, '').values()].filter((at) => at.length > 1);
 // The member a JSON Pointer names, or undefined.
 const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'))
   .reduce((v, t) => (v !== null && typeof v === 'object' && Object.hasOwn(v, t) ? v[t] : undefined), doc);
@@ -96,7 +109,7 @@ for (const c of bundle.cases) {
   for (const [pin, d] of Object.entries(c.bundle ?? {})) {
     ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical definition keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
     // One that does not load is the use's error, at its `ref`.
-    if (ifcErrors(d).length) ok(c.expect?.some((e) => e.code === 'load' && /\/ref$/.test(e.path)), `case ${id} bundle ${pin}: does not load, so the use that names it is expected`);
+    if (ifcErrors(d).length || repeated(d).length) ok(c.expect?.some((e) => e.code === 'load' && /\/ref$/.test(e.path)), `case ${id} bundle ${pin}: does not load, so the use that names it is expected`);
   }
   if (!ok(Array.isArray(c.expect) && c.expect.length > 0, `case ${id}: expect is a non-empty list`)) continue;
   ok(c.total === undefined ? c.expect.length <= REPORTED : c.expect.length === REPORTED && Number.isSafeInteger(c.total) && c.total > REPORTED,
@@ -116,6 +129,10 @@ for (const c of bundle.cases) {
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
   const ofAt = ofErrors(c.document, (pin) => c.bundle?.[pin]).map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
+  for (const at of repeated(c.document)) {
+    const found = c.expect.filter((d) => d.code === 'load' && at.includes(d.path.slice(1)));
+    ok(found.length === at.length - 1, `case ${id}: one op id at ${at.join(', ')}, so all but one of them are expected`);
+  }
   const deep = !ofAt.length && booleanDepth(c.document, (pin) => c.bundle?.[pin]) > BOOLEANS;
   ok(c.expect.some((d) => d.code === 'limitBooleanDepth') === deep, `case ${id}: limitBooleanDepth ${deep ? 'expected' : 'not expected'}`);
   // The schemas already reject these attributes, so their expressions are not typed.
