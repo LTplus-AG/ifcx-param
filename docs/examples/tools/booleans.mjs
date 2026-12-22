@@ -102,17 +102,19 @@ export function ofErrors(doc, nested = () => undefined) {
 
 /** The path of each `emit: false` in `doc` that hides a shared `use`, sorted: on the `use` itself, or on
  * an op that holds one at any depth, whatever its `when`, a non-shared `use` with `ref` followed as
- * above. One on an op that an `of` names hides nothing (Annex C item 126). */
+ * above. One on an op that an `of` in its scope names hides nothing (Annex C item 126). */
 export function hiddenSharedUses(doc, nested = () => undefined) {
-  const consumed = consumedIds(doc.representations);
   const paths = [];
   (doc.representations ?? []).forEach((entry, r) => {
+    const top = listed(entry.ops).map((op, i) => [op, `/representations/${r}/ops/${i}`]);
+    const consumed = new Set();
+    for (const { ids, booleans } of scopes(top)) for (const [op] of booleans) for (const id of listed(op.of)) consumed.add(ids.get(id));
     const shared = (op) => reaches(op, (o) => o?.op === 'use' && o.shared === true, new Map(), keyOf(entry), nested);
     const visit = ([op, path]) => {
-      if (op?.emit === false && !consumed.has(op.id) && shared(op)) paths.push(`${path}/emit`);
+      if (op?.emit === false && !consumed.has(op) && shared(op)) paths.push(`${path}/emit`);
       for (const h of held(op, path)) h.ops.forEach(visit);
     };
-    listed(entry.ops).forEach((op, i) => visit([op, `/representations/${r}/ops/${i}`]));
+    top.forEach(visit);
   });
   return paths.sort();
 }

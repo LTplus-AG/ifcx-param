@@ -319,7 +319,7 @@ A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in t
    value, and the writer checks its `values` against the candidate when it
    [expands the row](../docs/spec-sketch.md#expanding-a-type-node).
 
-Every error has kind `load` and, but for `catalogFamily` and the limits, the code `load`. Its `path`
+Every error has kind `load` and, but for `catalogFamily`, `notNfc` and the limits, the code `load`. Its `path`
 is `#` and a pointer into the package, such as `#/rows/B600/width`; the
 [load report](#load-report) applies to each step. Where a type node pins the package, the diagnostic also
 carries that `node` and the `attribute` `ifcxparam::catalog`. A package that does not resolve

@@ -51,8 +51,8 @@
   table scans no longer counts that work (`spec/limits.md`; provisional, Annex C item 153).
 - `conformance`: a part of an intake case may be bytes, `{"hex"}`, and a case may expect `fileEncoding`, for a file
   that is not UTF-8 or starts with a byte order mark (`spec/limits.md`, Counting at intake; provisional, Annex C
-  item 164). The crate reads text, so the check is the host's. `hashes.json` is at 248, `intake.json` at 128,
-  `load.json` at 131, `limits.json` at 125 and `resolution.json` at 496.
+  item 164). The crate reads text, so the check is the host's. `hashes.json` is at 261, `intake.json` at 128,
+  `load.json` at 132, `limits.json` at 125 and `resolution.json` at 496.
 - **Breaking:** an object whose values are those of another row than the one its type node names is `rowMismatch`, and
   so is such a type node, with or without `mustMatchRow` (Annex C item 155). `Evaluation::other_row` was the warning
   for it, and is left for an object that differs only by inputs its type node leaves open. The new `NodeError::row` is
@@ -61,7 +61,7 @@
   one without it is `recordShape` (`spec/hashes-records.md`, Bake profile digest; Annex C item 71).
   `Evaluation::derived` writes it. `Definition::bake_profile_digest` gives the one an instance has under a project's
   profile, so that a reader finds an object baked under another without evaluating it;
-  `hash::bake_profile_digest` and `hash::bake_profile_preimage` take the effective profile. `hashes.json` is at 261:
+  `hash::bake_profile_digest` and `hash::bake_profile_preimage` take the effective profile.
   `conformance` has the new list `bakeProfileDigest`. Evaluate the objects of an older file again and write their records anew.
 - **Breaking:** `emit: false` on a shared `use`, or on an op that holds one, is a load error at the `emit` in a document
   of release 1.0, and `unsupported` in a later one (`spec/ops.md`, A shared use is not hidden; Annex C items 126 and
