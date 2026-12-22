@@ -963,13 +963,13 @@ fn a_malformed_default_pin_fails_at_its_member() {
 /// is not evaluable.
 #[test]
 fn an_unsupported_candidate_is_unsupported() {
-    let shared = r#"{"op":"block","id":"u","emit":false,"x":"=[0 m,1 m]","y":"=[0 m,1 m]","z":"=[0 m,1 m]"}"#;
-    let waits = ("c", holder("c", WALL, "", &format!("[{shared}]")));
+    let hidden = r#"{"op":"extrude","id":"u","depth":"=1 m","profile":{"op":"circle","radius":"=1 m","emit":false}}"#;
+    let waits = ("c", holder("c", WALL, "", &format!("[{hidden}]")));
     let root = holder("root", WALL, "", "[]");
     let given = format!(r#"{{"s": {}}}"#, slot_value("c", ""));
     match evaluate(&root, std::slice::from_ref(&waits), &given).err() {
         Some(Failure::Unsupported { path, .. }) => {
-            assert_eq!(path, "s#/representations/0/ops/0/emit")
+            assert_eq!(path, "s#/representations/0/ops/0/profile/emit")
         }
         other => panic!("{other:?}"),
     }
@@ -982,7 +982,7 @@ fn an_unsupported_candidate_is_unsupported() {
         .collect();
     assert_eq!(found, [(None, Some("unsupported"))]);
     let broken = r#"{"op": "use", "id": "v", "slot": "zz"}"#;
-    let broken = ("c", holder("c", WALL, "", &format!("[{shared}, {broken}]")));
+    let broken = ("c", holder("c", WALL, "", &format!("[{hidden}, {broken}]")));
     assert_eq!(
         evaluate(&root, &[broken], &given).err(),
         Some(slot_failure("load", "s", Some("s"), None))
