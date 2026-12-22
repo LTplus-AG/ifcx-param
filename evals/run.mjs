@@ -16,14 +16,15 @@ import { buildTasks } from './tasks.mjs';
 
 const { values: options } = parseArgs({
   options: {
-    out: { type: 'string' }, tasks: { type: 'string', default: '' }, raw: { type: 'string' },
+    out: { type: 'string' }, tasks: { type: 'string', default: '' }, raw: { type: 'string' }, attempts: { type: 'string' },
     model: { type: 'string', default: 'claude-opus-5-5' }, effort: { type: 'string', default: 'medium' },
     minutes: { type: 'string', default: '40' }, parallel: { type: 'string', default: '4' },
   },
 });
 const positive = (text) => Number(text) > 0 && Number.isFinite(Number(text));
-if (!options.out || !positive(options.minutes) || !positive(options.parallel) || !Number.isInteger(Number(options.parallel))) {
-  console.error('usage: node evals/run.mjs --out <file.json> [--tasks <prefix,...>] [--model <id>] [--effort <level>] [--minutes 40] [--parallel 4] [--raw <directory>]');
+const whole = (text) => positive(text) && Number.isInteger(Number(text));
+if (!options.out || (options.attempts !== undefined && !whole(options.attempts)) || !positive(options.minutes) || !whole(options.parallel)) {
+  console.error('usage: node evals/run.mjs --out <file.json> [--tasks <prefix,...>] [--attempts <of each task>] [--model <id>] [--effort <level>] [--minutes 40] [--parallel 4] [--raw <directory>]');
   process.exit(2);
 }
 
@@ -35,7 +36,7 @@ const scoring = scorer(evaluator, bundle);
 
 const prefixes = options.tasks.split(',');
 const queue = tasks.filter((t) => prefixes.some((p) => t.id.startsWith(p)))
-  .flatMap((task) => Array.from({ length: task.attempts }, (_, i) => ({ task, attempt: i + 1 })));
+  .flatMap((task) => Array.from({ length: Number(options.attempts ?? task.attempts) }, (_, i) => ({ task, attempt: i + 1 })));
 const started = Date.now();
 const deadline = started + Number(options.minutes) * 60_000;
 /** The longest one attempt may take, in seconds. */

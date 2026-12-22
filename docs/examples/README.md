@@ -110,10 +110,10 @@ inline and the files carry no imports.
    inline `ifcxparam::derived` or `usd::usdgeom::mesh` schema removed, each file's check
    exits 1.
 5. `python3 -m json.tool` on all 19 files: all parse.
-6. **IFC export**, on 2026-12-22. `node tools/check-export.mjs .` writes the catalog file and 60 edits of it in both
-   schemas and compares the first two with [expected/](expected): `395 checks, 0 failures`. The checks of the
+6. **IFC export**, on 2026-12-22. `node tools/check-export.mjs .` writes the catalog file and 66 edits of it in both
+   schemas and compares the first two with [expected/](expected): `425 checks, 0 failures`. The checks of the
    buildingSMART validation service on these files are in the [review log](../review-log.md).
-   `node tools/check-acceptance.mjs .` checks them against the IFCX file, and that it finds faults: `3912 checks, 0 failures`.
+   `node tools/check-acceptance.mjs .` checks them against the IFCX file, and that it finds faults: `3948 checks, 0 failures`.
 
 Mesh checks against the hand numbers, from the `mesh … volume` lines that step 1 writes to
 `$EXT/build.log` (signed volume of the baked triangles): basin `B600` 0.043440 m³

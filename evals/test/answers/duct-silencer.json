@@ -1,0 +1,54 @@
+{
+ "choices": {
+  "type": {
+   "20": {"values": {"kind": {"enum": "Kind", "member": "t20"}}},
+   "30": {"values": {"kind": {"enum": "Kind", "member": "t30"}}}
+  },
+  "B": {"input": "b"},
+  "H": {"input": "h"},
+  "L": {
+   "750": {"values": {"len": {"q": "750", "u": "mm"}}},
+   "1000": {"values": {"len": {"q": "1000", "u": "mm"}}},
+   "1500": {"values": {"len": {"q": "1500", "u": "mm"}}}
+  }
+ },
+ "doc": {
+  "form": "source",
+  "kind": "definition",
+  "language": "ifcx-param/1.0",
+  "id": "example.org/air/silencer",
+  "version": "1.0.0",
+  "class": "IfcDuctSilencer",
+  "manufacturer": "Example Acoustics Ltd",
+  "enums": {"Kind": [{"id": "t20"}, {"id": "t30"}]},
+  "inputs": {
+   "kind": {"type": {"enum": "Kind"}, "default": {"enum": "Kind", "member": "t20"}},
+   "b": {"type": "length", "default": {"q": "800", "u": "mm"}, "range": [{"q": "600", "u": "mm"}, {"q": "2400", "u": "mm"}], "step": {"q": "100", "u": "mm"}},
+   "h": {"type": "length", "default": {"q": "500", "u": "mm"}, "range": [{"q": "300", "u": "mm"}, {"q": "1500", "u": "mm"}], "step": {"q": "100", "u": "mm"}},
+   "len": {"type": "length", "default": {"q": "1000", "u": "mm"}, "allowed": [{"q": "750", "u": "mm"}, {"q": "1000", "u": "mm"}, {"q": "1500", "u": "mm"}]}
+  },
+  "derived": {
+   "thickness": {"type": "length", "expr": "= if(kind == Kind.t30, 200 mm, 100 mm)"},
+   "pitch": {"type": "length", "expr": "= thickness + 100 mm"},
+   "bMm": {"type": "integer", "expr": "= round(b / 1 mm)"},
+   "pitchMm": {"type": "integer", "expr": "= round(pitch / 1 mm)"},
+   "n": {"type": "integer", "expr": "= round(b / pitch)"},
+   "f": {"type": "length", "expr": "= if(max(b, h) > 1000 mm, 30 mm, 20 mm)"},
+   "sheet": {"type": "length", "expr": "= 1 mm"},
+   "orderNo": {"type": "string", "expr": "= concat(if(kind == Kind.t30, \"30-\", \"20-\"), format(bMm, \"0\"), \"-\", format(round(h / 1 mm), \"0\"), \"-\", format(round(len / 1 mm), \"0\"))"}
+  },
+  "checks": {
+   "wholeModules": {"expr": "= mod(bMm, pitchMm) == 0", "severity": "error", "message": {"en": "The width is not a multiple of the module"}}
+  },
+  "representations": [
+   {"identifier": "Body", "ops": [{"id": "casing", "op": "extrude", "profile": {"op": "rectangleHollow", "x": "= b + 2 * sheet", "y": "= h + 2 * sheet", "wall": "= sheet", "origin": ["= -b / 2 - sheet", "= -h / 2 - sheet"]}, "at": {"origin": ["= 0 mm", "= len", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]}, "depth": "= len"}, {"id": "flanges", "op": "repeat", "count": 2, "max": 2, "index": "k", "body": {"id": "flange", "op": "extrude", "profile": {"op": "rectangleHollow", "x": "= b + 2 * f", "y": "= h + 2 * f", "wall": "= f", "origin": ["= -b / 2 - f", "= -h / 2 - f"]}, "at": {"origin": ["= 0 mm", "= f + k * (len - f)", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]}, "depth": "= f"}}, {"id": "splitters", "op": "repeat", "count": "= n", "max": 12, "index": "i", "body": {"id": "splitter", "op": "block", "x": ["= -b / 2 + i * pitch + 50 mm", "= -b / 2 + (i + 1) * pitch - 50 mm"], "y": ["= 25 mm", "= len - 25 mm"], "z": ["= -h / 2", "= h / 2"]}}]}
+  ],
+  "interface": {
+   "ports": {"in": {"frame": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]}, "domain": "DUCT", "flow": "SINK", "system": "VENTILATION", "size": "= b", "height": "= h"}, "out": {"frame": {"origin": ["= 0 mm", "= len", "= 0 mm"], "axis": [0, 1, 0], "refDirection": [1, 0, 0]}, "domain": "DUCT", "flow": "SOURCE", "system": "VENTILATION", "size": "= b", "height": "= h"}}
+  },
+  "flex": [
+   {"values": {}, "expect": {"derived": {"n": 4, "orderNo": "20-800-500-1000"}}},
+   {"values": {"kind": {"enum": "Kind", "member": "t30"}}, "expect": {"checks": {"wholeModules": "fail"}, "geometry": "none"}}
+  ]
+ }
+}

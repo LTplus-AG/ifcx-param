@@ -26,7 +26,7 @@ The code and outputs of these runs are not published, and none is an outside rev
   run covers one file and predates the check of the mapping.
 - **Check of the export mapping, 2026-12-22.** Every v1.0 row was read against the published EXPRESS files and
   documentation of IFC4 ADD2 TC1 and IFC4.3 ADD2 and against `ifc-gherkin-rules` at commit `981a2066`. The
-  [reference exporter](examples/tools/export-ifc.mjs) then wrote 124 files: the catalog example, 60 edits of it for rows it
+  [reference exporter](examples/tools/export-ifc.mjs) then wrote 136 files: the catalog example, 66 edits of it for rows it
   does not reach, and the casement example without its opening, each in both schemas. `validate-ifc.py` at the
   [pinned versions](export-acceptance.md#validation-pin) gave no error and no unlisted warning on any. Eight files broken by
   hand each failed. What each schema deprecates was read from the pages of all 134 settable classes, their types and their
@@ -34,8 +34,8 @@ The code and outputs of these runs are not published, and none is an outside rev
   directly below an `IfcStair`, gives a warning of rule BLT003 that is not on the list; this is open until M2 bakes that
   definition. The products in `reference/` were
   not exported, since no baked file of them exists yet.
-- **IDS and script, 2026-12-22.** [make-ids.mjs](examples/tools/make-ids.mjs) wrote an IDS for 55 inputs: the
-  49 that export without an error in both schemas or one, and six with a part that must not be exported.
+- **IDS and script, 2026-12-22.** [make-ids.mjs](examples/tools/make-ids.mjs) wrote an IDS for 61 inputs: the
+  54 that export without an error in both schemas or one, and seven with a part that must not be exported.
   buildingSMART's `ids-tool` 1.0.126 found no fault in them, and ifctester 0.9.0 passed the exports of each. Of the 51
   faults of [broken-exports.mjs](examples/tools/broken-exports.mjs), in both schemas, the script found all, and
   ifctester the 25 that the IDS states. The script also noticed each of about 3,500 changes of one parameter of the two expected files.

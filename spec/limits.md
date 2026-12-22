@@ -148,9 +148,11 @@ case that a per-file limit interrupts gives no result
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.
 
 Each use site of a shared child, reused or not, also charges the per-instance limits
-(`limitLookup`, `limitRecords`, `limitFrames`, `limitRecordText`, `limitValueBytes`, `limitOutput`) at its use site, as if it were evaluated there, so
-reuse never shows in a result (ruled 2026-12-18, maintainer). `limitListBytes` does the same, since
-all expanded uses draw from the same per-instance limits
+`limitLookup`, `limitRecords` and `limitOutput`, as if it were evaluated there, so reuse never shows
+in a result (ruled 2026-12-18, maintainer). `limitFrames`, `limitRecordText` and `limitValueBytes`,
+added later, are charged in the same way (provisional,
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) items 144 and 158 to 160). So is
+`limitListBytes`, since all expanded uses draw from the same per-instance limits
 ([Evaluation order](evaluation.md#evaluation-order)).
 
 The per-file rows count as follows:
@@ -764,9 +766,11 @@ keys that mean something only at their place, two entries of one path, and sums 
 embedded meshes.
 
 `tools/intake.mjs` generates the file from the table and prints the number of `limitFileBytes` it
-used. In CI it checks that the file is what it generates, builds every case, and counts it again with
-`tools/intake-count.mjs`, which shares no code with it and reads the bytes in one pass. With `--max` it
-does not build the files of the classes above, and takes their stored hashes as they stand.
+used. In CI it checks that the file is what it generates, builds every case and counts its bytes with
+the counter in `tools/intake-count.mjs`. It compares these counts with those the recipe was built to
+reach, where it notes them, and the verdict they give with the `expect` of the case. The counter reads
+the bytes in one pass and takes nothing from the generator. With `--max` it does not build the files of
+the classes above, and takes their stored hashes as they stand.
 
 No vector exists yet for (Annex C item 164):
 

@@ -1,0 +1,78 @@
+{
+ "choices": {
+  "pipe d": {
+   "18": {"values":{"tube":{"q":"18","u":"mm"}}},
+   "22": {"values":{"tube":{"q":"22","u":"mm"}}},
+   "28": {"values":{"tube":{"q":"28","u":"mm"}}},
+   "35": {"values":{"tube":{"q":"35","u":"mm"}}},
+   "54": {"values":{"tube":{"q":"54","u":"mm"}}}
+  },
+  "angle": {
+   "30": {"values":{"turn":{"q":"30","u":"deg"}}},
+   "45": {"values":{"turn":{"q":"45","u":"deg"}}},
+   "90": {"values":{"turn":{"q":"90","u":"deg"}}}
+  }
+ },
+ "doc": {
+  "form": "source",
+  "kind": "definition",
+  "language": "ifcx-param/1.0",
+  "id": "example.org/bends/press",
+  "version": "1.0.0",
+  "class": "IfcPipeFitting",
+  "inputs": {
+   "tube": {
+    "type": "length",
+    "default": {"q":"28","u":"mm"},
+    "allowed": [{"q":"18","u":"mm"},{"q":"22","u":"mm"},{"q":"28","u":"mm"},{"q":"35","u":"mm"},{"q":"54","u":"mm"}]
+   },
+   "turn": {
+    "type": "angle",
+    "default": {"q":"90","u":"deg"},
+    "range": [{"q":"30","u":"deg"},{"q":"90","u":"deg"}],
+    "step": {"q":"15","u":"deg"}
+   }
+  },
+  "derived": {
+   "thick": {
+    "type": "length",
+    "expr": "= if(tube == 18 mm, 1 mm, if(tube == 22 mm, 1.2 mm, if(tube == 28 mm, 1.2 mm, if(tube == 35 mm, 1.5 mm, 1.5 mm))))"
+   },
+   "rad": {
+    "type": "length",
+    "expr": "= if(tube == 18 mm, 27 mm, if(tube == 22 mm, 33 mm, if(tube == 28 mm, 42 mm, if(tube == 35 mm, 53 mm, 81 mm))))"
+   },
+   "leg": {
+    "type": "length",
+    "expr": "= if(tube == 18 mm, 22 mm, if(tube == 22 mm, 24 mm, if(tube == 28 mm, 25 mm, if(tube == 35 mm, 28 mm, 37 mm))))"
+   },
+   "number": {
+    "type": "string",
+    "expr": "= if(tube == 18 mm, if(turn == 90 deg, \"61180\", if(turn == 45 deg, \"61184\", \"none\")), if(tube == 22 mm, if(turn == 90 deg, \"61220\", if(turn == 45 deg, \"61224\", \"none\")), if(tube == 28 mm, if(turn == 90 deg, \"61280\", if(turn == 45 deg, \"61284\", \"61283\")), if(tube == 35 mm, if(turn == 90 deg, \"61350\", if(turn == 45 deg, \"61354\", \"61353\")), if(tube == 54 mm, if(turn == 90 deg, \"61540\", if(turn == 45 deg, \"61548\", \"61543\")), \"none\")))))"
+   },
+   "cut": {"type":"length","expr":"= rad * tan(turn / 2)"},
+   "c": {"type":"length","expr":"= cut + leg"}
+  },
+  "checks": {"inRange":{"expr":"= number != \"none\"","severity":"error","message":{"en":"Not in the programme"}}},
+  "representations": [
+   {
+    "identifier": "Body",
+    "ops": [{"id":"g","op":"group","ops":[{"id":"legA","op":"extrude","profile":{"op":"circleHollow","radius":"= tube / 2","wall":"= thick","origin":["= 0 mm","= 0 mm"]},"at":{"origin":["= -cut","= 0 mm","= 0 mm"],"axis":[-1,0,0],"refDirection":[0,1,0]},"depth":"= leg"},{"id":"legB","op":"extrude","profile":{"op":"circleHollow","radius":"= tube / 2","wall":"= thick","origin":["= 0 mm","= 0 mm"]},"at":{"origin":["= c * cos(turn)","= c * sin(turn)","= 0 mm"],"axis":["= -cos(turn)","= -sin(turn)",0],"refDirection":["= -sin(turn)","= cos(turn)",0]},"depth":"= leg"}]},{"id":"bow","op":"revolve","profile":{"op":"circleHollow","radius":"= tube / 2","wall":"= thick","origin":["= rad","= 0 mm"]},"at":{"origin":["= -cut","= rad","= 0 mm"],"axis":["= cos(turn)","= sin(turn)",0],"refDirection":["= sin(turn)","= -cos(turn)",0]},"angle":"= turn"}]
+   }
+  ],
+  "interface": {
+   "ports": {
+    "one": {"frame":{"origin":["= -c","= 0 mm","= 0 mm"],"axis":[-1,0,0],"refDirection":[0,1,0]},"domain":"PIPE","flow":"SOURCEANDSINK","size":"= tube"},
+    "two": {"frame":{"origin":["= c * cos(turn)","= c * sin(turn)","= 0 mm"],"axis":["= cos(turn)","= sin(turn)",0],"refDirection":[0,0,1]},"domain":"PIPE","flow":"SOURCEANDSINK","size":"= tube"}
+   }
+  },
+  "properties": {"org.example::prop::OrderCode":"= number"},
+  "flex": [
+   {"values":{"tube":{"q":"54","u":"mm"},"turn":{"q":"45","u":"deg"}},"expect":{"derived":{"number":"61548"}}},
+   {
+    "values": {"tube":{"q":"22","u":"mm"},"turn":{"q":"30","u":"deg"}},
+    "expect": {"checks":{"inRange":"fail"},"geometry":"none"}
+   }
+  ]
+ }
+}

@@ -142,6 +142,7 @@ export function exportFacts(file, schema, left = []) {
       if (/^(stale|failed)$/.test(a[`${P}stale`]?.status ?? a[`${P}stale`])) return 'it is marked as stale';
       if (doc && knowsRelease(record.language) && record.inputsHash !== inputsHash(keysOf(o.node), doc)) return 'its values are not those of its derived record';
       if (doc && o.type && Object.keys(a).some((key) => key.startsWith(P) && scopeOf(doc, key) === 'type')) return 'it has a value of its type';
+      if (o.type && !equal([o.node.all[`${P}ref`], o.type.all[`${P}ref`]])) return 'it pins another definition than its type';
     }
     const m = o.matrix; const product = (i, j) => m[i][0] * m[j][0] + m[i][1] * m[j][1] + m[i][2] * m[j][2];
     return m && [[0, 0], [0, 1], [0, 2], [1, 1], [1, 2], [2, 2]].some(([i, j]) => Math.abs(product(i, j) - (i === j ? 1 : 0)) > 1e-9) ? 'its placement is not rigid' : undefined;
@@ -329,10 +330,40 @@ export function exportFacts(file, schema, left = []) {
   };
   const material = (path) => { const { code: name, uri } = nodes.get(path).attributes['bsi::ifc::material']; return { Name: nfc(name), library: uri ? { Location: uri, Identification: nfc(name) } : null }; };
   const edge = (n) => { const path = n?.inherits.material; return nodes.get(path)?.attributes['bsi::ifc::material'] ? path : undefined; };
+  // The ops below a value, each with whether it and all around it are drawn where they stand. Those of an element are its own.
+  const opsBelow = (x, shown = true) => {
+    if (!x || typeof x !== 'object') return []; const here = shown && x.emit !== false;
+    return [...(typeof x.op === 'string' ? [{ op: x, shown: here }] : []), ...(x.op === 'element' ? [] : Object.values(x).flatMap((y) => opsBelow(y, here)))];
+  };
+  // The ids of the material inputs that the drawn solids of a body name, or null where a use can bring in others. What an
+  // `of` names is drawn by a place or a mirror only, and then with all that it holds.
+  const solids = (doc, view) => {
+    const ids = new Set();
+    for (const { ops } of (doc?.representations ?? []).filter((r) => r.identifier === 'Body' && (r.targetView ?? 'MODEL_VIEW') === view)) {
+      const all = opsBelow(ops); const taken = new Set(all.flatMap(({ op }) => op.of ?? [])); const inTaken = new Set(all.filter(({ op }) => taken.has(op.id)).flatMap(({ op }) => opsBelow(op).map((y) => y.op)));
+      const todo = all.filter(({ op, shown }) => shown && !inTaken.has(op)).map(({ op }) => op); const done = new Set();
+      while (todo.length) {
+        const op = todo.pop(); if (done.has(op)) continue; done.add(op);
+        if (op.op === 'use' && op.shared !== true) return null;
+        if (op.material) ids.add(op.material.args[0]);
+        if (['place', 'mirror'].includes(op.op)) for (const { op: named } of all.filter((y) => op.of.includes(y.op.id))) todo.push(named, ...opsBelow({ ...named, emit: true }).slice(1).filter((y) => y.shown && !taken.has(y.op.id)).map((y) => y.op));
+      }
+    }
+    return ids;
+  };
+  // A baked part with no edge has the material of the default: the node that the value names, if it has the URI of the default.
+  const byDefault = (o, { node, part, view }) => {
+    const doc = source(o.node); const ids = solids(doc, view); if (!ids || !node.attributes[`${P}baked`] || 'material' in node.inherits) return null;
+    const name = part ?? (ids.size === 1 ? [...ids][0] : null); if (!ids.has(name)) return null;
+    const { ref } = keysOf(o.node)[`${P}value::${definitionKey(doc.id)}::${name}`] ?? {}; const { uri } = doc.inputs[name].default ?? {};
+    return uri && nodes.get(ref)?.attributes['bsi::ifc::material']?.uri === uri ? ref : null;
+  };
   // The parts of a body with their materials, null for a part that has none; or the one material of the element.
   const materials = (o) => {
-    const parts = o.baked.filter((b) => b.identifier === 'Body').map((b) => [b.part, edge(b.node) ?? null]);
+    const parts = o.baked.filter((b) => b.identifier === 'Body').map((b) => [b.part, edge(b.node) ?? byDefault(o, b)]);
     const own_ = edge(o.node) ?? edge(o.typeNode);
+    // A part with a name, or whose solids name a material, has one of its own and does not take that of the element.
+    if (!parts.some(([, m]) => m) && o.baked.some((b) => b.identifier === 'Body' && b.node.attributes[`${P}baked`] && (b.part !== null || solids(source(o.node), b.view)?.size))) return [];
     return parts.some(([, m]) => m) ? parts : own_ ? [[null, own_]] : [];
   };
   const putMaterial = (anchor, object, parts) => parts.length && put(id(anchor, '#material'), {

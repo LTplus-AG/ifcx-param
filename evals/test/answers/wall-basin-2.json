@@ -1,0 +1,68 @@
+{
+ "choices": {
+  "model": {
+   "45": {"values":{"variant":{"enum":"Variant","member":"m45"}}},
+   "55": {"values":{"variant":{"enum":"Variant","member":"m55"}}},
+   "65": {"values":{"variant":{"enum":"Variant","member":"m65"}}},
+   "80": {"values":{"variant":{"enum":"Variant","member":"m80"}}}
+  },
+  "siphon cover": {"without":{"values":{}},"with":{"values":{"extra":{"enum":"Extra","member":"shroud"}}}}
+ },
+ "doc": {
+  "form": "source",
+  "kind": "definition",
+  "language": "ifcx-param/1.0",
+  "id": "example.org/ceramics/basin",
+  "version": "1.0.0",
+  "class": "IfcSanitaryTerminal",
+  "enums": {"Variant":[{"id":"m45"},{"id":"m55"},{"id":"m65"},{"id":"m80"}],"Extra":[{"id":"nothing"},{"id":"shroud"}]},
+  "inputs": {
+   "variant": {"type":{"enum":"Variant"},"default":{"enum":"Variant","member":"m55"}},
+   "extra": {"type":{"enum":"Extra"},"default":{"enum":"Extra","member":"nothing"}},
+   "body": {
+    "type": "material",
+    "default": {"uri":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC"}
+   }
+  },
+  "tables": {
+   "programme": {
+    "keys": ["variant"],
+    "columns": {"variant":{"role":"lookup","type":{"enum":"Variant"}},"w":{"role":"lookup","type":"length"},"p":{"role":"lookup","type":"length"},"trap":{"role":"lookup","type":"length"},"ref":{"role":"lookup","type":"string"}},
+    "rows": {"xm45":{"variant":{"enum":"Variant","member":"m45"},"w":{"q":"450","u":"mm"},"p":{"q":"340","u":"mm"},"trap":{"q":"170","u":"mm"},"ref":"40451"},"xm55":{"variant":{"enum":"Variant","member":"m55"},"w":{"q":"550","u":"mm"},"p":{"q":"420","u":"mm"},"trap":{"q":"205","u":"mm"},"ref":"40551"},"xm65":{"variant":{"enum":"Variant","member":"m65"},"w":{"q":"650","u":"mm"},"p":{"q":"480","u":"mm"},"trap":{"q":"230","u":"mm"},"ref":"40651"},"xm80":{"variant":{"enum":"Variant","member":"m80"},"w":{"q":"800","u":"mm"},"p":{"q":"480","u":"mm"},"trap":{"q":"230","u":"mm"},"ref":"40802"}}
+   }
+  },
+  "derived": {
+   "w": {"type":"length","expr":"= lookup(programme, [variant], \"w\", \"exact\")"},
+   "p": {"type":"length","expr":"= lookup(programme, [variant], \"p\", \"exact\")"},
+   "trap": {"type":"length","expr":"= lookup(programme, [variant], \"trap\", \"exact\")"},
+   "ref": {"type":"string","expr":"= lookup(programme, [variant], \"ref\", \"exact\")"}
+  },
+  "checks": {
+   "roomForShroud": {
+    "expr": "= extra == Extra.nothing || variant != Variant.m45",
+    "severity": "error",
+    "message": {"en":"No siphon cover for the model 45"}
+   }
+  },
+  "representations": [
+   {
+    "identifier": "Body",
+    "ops": [{"id":"slab","op":"extrude","material":"= body","profile":{"op":"polygon","points":[["= 0 mm","= -w / 2"],["= p","= -w / 2"],["= p","= w / 2"],["= 0 mm","= w / 2"]]},"at":{"origin":["= 0 mm","= 0 mm","= 0 mm"],"axis":[0,0,-1],"refDirection":[0,-1,0]},"depth":"= 14.5 cm"},{"id":"pick","op":"switch","on":"= extra","cases":{"shroud":{"id":"shroudBox","op":"extrude","material":"= body","profile":{"op":"rectangle","x":"= 190 mm","y":"= 0.3 m","origin":["= -95 mm","= -445 mm"]},"at":{"origin":["= 0 mm","= 0 mm","= 0 mm"],"axis":[0,-1,0],"refDirection":[1,0,0]},"depth":"= 250 mm"}}}]
+   }
+  ],
+  "interface": {
+   "ports": {
+    "drain": {"frame":{"origin":["= 0 mm","= -trap","= -14.5 cm"],"axis":[0,0,-1],"refDirection":[0,1,0]},"domain":"PIPE","flow":"SOURCE","system":"SEWAGE","size":"= 32 mm"},
+    "left": {"frame":{"origin":["= -75 mm","= -50 mm","= -14.5 cm"],"axis":[0,0,-1],"refDirection":[0,1,0]},"domain":"PIPE","flow":"SINK","system":"DOMESTICHOTWATER","size":"= 15 mm"},
+    "right": {"frame":{"origin":["= 75 mm","= -50 mm","= -14.5 cm"],"axis":[0,0,-1],"refDirection":[0,1,0]},"domain":"PIPE","flow":"SINK","system":"DOMESTICCOLDWATER","size":"= 15 mm"}
+   }
+  },
+  "flex": [
+   {"values":{"variant":{"enum":"Variant","member":"m80"}},"expect":{"derived":{"ref":"40802"}}},
+   {
+    "values": {"variant":{"enum":"Variant","member":"m45"},"extra":{"enum":"Extra","member":"shroud"}},
+    "expect": {"checks":{"roomForShroud":"fail"},"geometry":"none"}
+   }
+  ]
+ }
+}

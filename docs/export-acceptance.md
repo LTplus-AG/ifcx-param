@@ -98,11 +98,14 @@ node docs/examples/tools/check-ifc.mjs <file.ifcx> <IFC4|IFC4X3_ADD2> <file.ifc>
 
 With `--any-geometry` the items and the type of a representation can be others, for an
 [evaluating exporter](export-ifc4.md#evaluating-exporters). Everything else is compared as without it.
+The facts are those of an exporter that knows the releases 1.0 to 1.3 of ifcx-param. One that knows 1.0
+only leaves out the shape and the ports of a [record of a later release](export-ifc4.md#types-and-occurrences) and reports
+them; the script then names both as a problem, as for the window of `casement-in-wall.ifcx`, whose record is of 1.1.
 A placement may differ by 1e-9; every other number is compared exactly.
 
 An IFCX file can hold what must not be exported as it is stored: an occurrence that is stale, that has no derived
-record or whose values do not fit it, one with a value of its type, with a key from two edges or with a placement that
-is not rigid, a mesh or ports that fail their digest, and the shape and ports of a record of a later release. The script names these in a note, and it is a problem when the IFC file has them. It does not work out any
+record or whose values do not fit it, one with a value of its type or another pin than its type, with a key from two
+edges or with a placement that is not rigid, a mesh or ports that fail their digest, and the shape and ports of a record of a later release. The script names these in a note, and it is a problem when the IFC file has them. It does not work out any
 other [export error](export-ifc4.md), such as a class that the schema lacks: it then says that the entity is missing.
 A value of an attribute that no row of the mapping names is a note as well.
 

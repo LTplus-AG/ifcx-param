@@ -1,0 +1,41 @@
+{
+ "choices": {
+  "model": {"45": {"row": "m45"}, "55": {"row": "m55"}, "65": {"row": "m65"}, "80": {"row": "m80"}},
+  "siphon cover": {"without": {"values": {"cover": false}}, "with": {"values": {"cover": true}}}
+ },
+ "doc": {
+  "form": "source",
+  "kind": "definition",
+  "language": "ifcx-param/1.0",
+  "id": "example.org/bath/basin",
+  "version": "1.0.0",
+  "class": "IfcSanitaryTerminal",
+  "manufacturer": "Example Bathrooms Ltd",
+  "inputs": {
+   "a": {"type": "length", "default": {"q": "550", "u": "mm"}},
+   "b": {"type": "length", "default": {"q": "420", "u": "mm"}},
+   "t": {"type": "length", "default": {"q": "205", "u": "mm"}},
+   "article": {"type": "string", "default": "40551"},
+   "cover": {"type": "boolean", "default": false}
+  },
+  "tables": {
+   "models": {"mustMatchRow": true, "columns": {"a": {"role": "input"}, "b": {"role": "input"}, "t": {"role": "input"}, "article": {"role": "input"}}, "rows": {"m45": {"a": {"q": "450", "u": "mm"}, "b": {"q": "340", "u": "mm"}, "t": {"q": "170", "u": "mm"}, "article": "40451"}, "m55": {"a": {"q": "550", "u": "mm"}, "b": {"q": "420", "u": "mm"}, "t": {"q": "205", "u": "mm"}, "article": "40551"}, "m65": {"a": {"q": "650", "u": "mm"}, "b": {"q": "480", "u": "mm"}, "t": {"q": "230", "u": "mm"}, "article": "40651"}, "m80": {"a": {"q": "800", "u": "mm"}, "b": {"q": "480", "u": "mm"}, "t": {"q": "230", "u": "mm"}, "article": "40802"}}}
+  },
+  "derived": {"height": {"type": "length", "expr": "= 145 mm"}, "left": {"type": "length", "expr": "= -a / 2"}},
+  "checks": {
+   "coverFits": {"expr": "= !cover || b >= 400 mm", "severity": "error", "message": {"en": "The siphon cover does not fit the model 45"}}
+  },
+  "representations": [
+   {"identifier": "Body", "ops": [{"id": "basin", "op": "block", "x": ["= left", "= -left"], "y": ["= -b", "= 0 mm"], "z": ["= -height", "= 0 mm"]}, {"id": "siphonCover", "op": "block", "when": "= cover", "x": ["= -95 mm", "= 95 mm"], "y": ["= -250 mm", "= 0 mm"], "z": ["= -height - 300 mm", "= -height"]}]}
+  ],
+  "interface": {
+   "ports": {"waste": {"frame": {"origin": ["= 0 mm", "= -t", "= -height"], "axis": [0, 0, -1], "refDirection": [1, 0, 0]}, "domain": "PIPE", "flow": "SOURCE", "system": "WASTEWATER", "size": "= 32 mm"}, "hot": {"frame": {"origin": ["= -75 mm", "= -50 mm", "= -height"], "axis": [0, 0, -1], "refDirection": [1, 0, 0]}, "domain": "PIPE", "flow": "SINK", "system": "DOMESTICHOTWATER", "size": "= 15 mm"}, "cold": {"frame": {"origin": ["= 75 mm", "= -50 mm", "= -height"], "axis": [0, 0, -1], "refDirection": [1, 0, 0]}, "domain": "PIPE", "flow": "SINK", "system": "DOMESTICCOLDWATER", "size": "= 15 mm"}}
+  },
+  "properties": {"org.example::prop::ArticleNumber": "= article"},
+  "ifc": {"type": {"PredefinedType": "WASHHANDBASIN"}},
+  "flex": [
+   {"values": {}, "expect": {"checks": {"coverFits": "pass"}, "properties": {"org.example::prop::ArticleNumber": "40551"}}},
+   {"values": {"b": {"q": "340", "u": "mm"}, "cover": true}, "expect": {"checks": {"coverFits": "fail"}, "geometry": "none"}}
+  ]
+ }
+}

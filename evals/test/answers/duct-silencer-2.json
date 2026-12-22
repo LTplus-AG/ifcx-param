@@ -1,0 +1,84 @@
+{
+ "choices": {
+  "type": {"20":{"row":"t20"},"30":{"row":"t30"}},
+  "B": {"input":"wide"},
+  "H": {"input":"high"},
+  "L": {
+   "750": {"values":{"long":{"q":"750","u":"mm"}}},
+   "1000": {"values":{"long":{"q":"1000","u":"mm"}}},
+   "1500": {"values":{"long":{"q":"1500","u":"mm"}}}
+  }
+ },
+ "doc": {
+  "form": "source",
+  "kind": "definition",
+  "language": "ifcx-param/1.0",
+  "id": "example.org/air/baffle",
+  "version": "1.0.0",
+  "class": "IfcDuctSilencer",
+  "inputs": {
+   "baffle": {"type":"length","default":{"q":"100","u":"mm"}},
+   "code": {"type":"string","default":"20"},
+   "wide": {
+    "type": "length",
+    "default": {"q":"800","u":"mm"},
+    "range": [{"q":"600","u":"mm"},{"q":"2400","u":"mm"}],
+    "step": {"q":"100","u":"mm"}
+   },
+   "high": {
+    "type": "length",
+    "default": {"q":"500","u":"mm"},
+    "range": [{"q":"300","u":"mm"},{"q":"1500","u":"mm"}],
+    "step": {"q":"100","u":"mm"}
+   },
+   "long": {
+    "type": "length",
+    "default": {"q":"1000","u":"mm"},
+    "allowed": [{"q":"750","u":"mm"},{"q":"1000","u":"mm"},{"q":"1500","u":"mm"}]
+   }
+  },
+  "tables": {
+   "kinds": {
+    "mustMatchRow": true,
+    "columns": {"baffle":{"role":"input"},"code":{"role":"input"}},
+    "rows": {"t20":{"baffle":{"q":"100","u":"mm"},"code":"20"},"t30":{"baffle":{"q":"200","u":"mm"},"code":"30"}}
+   }
+  },
+  "derived": {
+   "module": {"type":"length","expr":"= baffle + 100 mm"},
+   "count": {"type":"integer","expr":"= floor(wide / module + 0.5)"},
+   "rim": {"type":"length","expr":"= if(wide <= 1000 mm && high <= 1000 mm, 20 mm, 30 mm)"},
+   "order": {
+    "type": "string",
+    "expr": "= concat(code, \"-\", format(round(wide / 1 mm), \"0\"), \"-\", format(round(high / 1 mm), \"0\"), \"-\", format(round(long / 1 mm), \"0\"))"
+   }
+  },
+  "checks": {
+   "fullModules": {
+    "expr": "= mod(round(wide / 1 mm), round(module / 1 mm)) == 0",
+    "severity": "error",
+    "message": {"en":"Width is no multiple of the module"}
+   }
+  },
+  "representations": [
+   {
+    "identifier": "Body",
+    "ops": [{"id":"cl","op":"block","x":["= -wide / 2 - 1 mm","= -wide / 2"],"y":["= 0 mm","= long"],"z":["= -high / 2 - 1 mm","= high / 2 + 1 mm"]},{"id":"cr","op":"block","x":["= wide / 2","= wide / 2 + 1 mm"],"y":["= 0 mm","= long"],"z":["= -high / 2 - 1 mm","= high / 2 + 1 mm"]},{"id":"cb","op":"block","x":["= -wide / 2","= wide / 2"],"y":["= 0 mm","= long"],"z":["= -high / 2 - 1 mm","= -high / 2"]},{"id":"ct","op":"block","x":["= -wide / 2","= wide / 2"],"y":["= 0 mm","= long"],"z":["= high / 2","= high / 2 + 1 mm"]},{"id":"fl","op":"block","x":["= -wide / 2 - rim","= -wide / 2"],"y":["= 0 mm","= rim"],"z":["= -high / 2 - rim","= high / 2 + rim"]},{"id":"fr","op":"block","x":["= wide / 2","= wide / 2 + rim"],"y":["= 0 mm","= rim"],"z":["= -high / 2 - rim","= high / 2 + rim"]},{"id":"fb","op":"block","x":["= -wide / 2","= wide / 2"],"y":["= 0 mm","= rim"],"z":["= -high / 2 - rim","= -high / 2"]},{"id":"ft","op":"block","x":["= -wide / 2","= wide / 2"],"y":["= 0 mm","= rim"],"z":["= high / 2","= high / 2 + rim"]},{"id":"gl","op":"block","x":["= -wide / 2 - rim","= -wide / 2"],"y":["= long - rim","= long"],"z":["= -high / 2 - rim","= high / 2 + rim"]},{"id":"gr","op":"block","x":["= wide / 2","= wide / 2 + rim"],"y":["= long - rim","= long"],"z":["= -high / 2 - rim","= high / 2 + rim"]},{"id":"gb","op":"block","x":["= -wide / 2","= wide / 2"],"y":["= long - rim","= long"],"z":["= -high / 2 - rim","= -high / 2"]},{"id":"gt","op":"block","x":["= -wide / 2","= wide / 2"],"y":["= long - rim","= long"],"z":["= high / 2","= high / 2 + rim"]},{"id":"row","op":"repeat","count":"= count","max":12,"index":"j","body":{"id":"panel","op":"extrude","profile":{"op":"rectangle","x":"= baffle","y":"= high","origin":["= -baffle / 2","= -high / 2"]},"at":{"origin":["= (j + 0.5) * module - wide / 2","= long - 25 mm","= 0 mm"],"axis":[0,-1,0],"refDirection":[1,0,0]},"depth":"= long - 50 mm"}}]
+   }
+  ],
+  "interface": {
+   "ports": {
+    "upstream": {"frame":{"origin":["= 0 mm","= 0 mm","= 0 mm"],"axis":[0,-1,0],"refDirection":[0,0,1]},"domain":"DUCT","flow":"SINK","size":"= high","height":"= wide"},
+    "downstream": {"frame":{"origin":["= 0 mm","= long","= 0 mm"],"axis":[0,1,0],"refDirection":[-1,0,0]},"domain":"DUCT","flow":"SOURCE","size":"= wide","height":"= high"}
+   }
+  },
+  "properties": {"org.example::prop::Order":"= order"},
+  "flex": [
+   {
+    "values": {"wide":{"q":"1000","u":"mm"},"high":{"q":"1000","u":"mm"}},
+    "expect": {"derived":{"order":"20-1000-1000-1000"}}
+   },
+   {"values":{"wide":{"q":"700","u":"mm"}},"expect":{"checks":{"fullModules":"fail"},"geometry":"none"}}
+  ]
+ }
+}

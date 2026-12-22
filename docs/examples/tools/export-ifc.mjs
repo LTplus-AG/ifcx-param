@@ -429,16 +429,61 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
     lose(node.path, 'its material edge leads to no material');
     return undefined;
   };
+  // The material inputs that the drawn solids of these ops name, with null for a `use` that can bring in materials of its child.
+  // An op that an `of` names is not drawn where it stands, and one with `emit: false` neither; a `place` or `mirror` draws what it names.
+  const materialInputs = (ops) => {
+    const byId = new Map(); const named = new Set(); const drawnBefore = new Set();
+    const note = (x) => {
+      if (x === null || typeof x !== 'object' || x.op === 'element') return;
+      if (x.id !== undefined) byId.set(x.id, x);
+      if (Array.isArray(x.of)) for (const id of x.of) named.add(id);
+      Object.values(x).forEach(note);
+    };
+    const inputs = (x) => {
+      if (x === null || typeof x !== 'object' || x.op === 'element') return [];
+      if (x.op === 'use') return x.shared === true ? [] : [null];
+      if (x.op === 'place' || x.op === 'mirror') return x.of.filter((id) => byId.has(id) && !drawnBefore.has(id)).flatMap((id) => { drawnBefore.add(id); return inputs(byId.get(id)); });
+      return x.material ? x.material.args : Object.values(x).filter((y) => y?.emit !== false && !named.has(y?.id)).flatMap(inputs);
+    };
+    note(ops);
+    return unique(inputs(ops));
+  };
+  const inputsOf = (node, { identifier, view }) => (madeFrom(node)?.representations ?? []).filter((r) => r.identifier === identifier && (r.targetView ?? 'MODEL_VIEW') === view).flatMap(({ ops }) => materialInputs(ops));
+  // The material node of a baked part with no `material` edge, whose material is then the URI of the default: the node that
+  // the value of that input names, when it has the same URI. The part is named after its input; a `Body` in one piece has
+  // one input, that of its solids.
+  const defaultMaterial = (node, { identifier, view, part, path }) => {
+    const doc = madeFrom(node); if (!doc || nodes.get(path).inherits.material !== undefined || !nodes.get(path).attributes[`${PARAM}baked`]) return undefined;
+    const named = unique(inputsOf(node, { identifier, view })); const input = part ?? named[0]; if (named.includes(null) || !named.includes(input) || (part === undefined && named.length > 1)) return undefined;
+    const target = readBy(node)[`${PARAM}value::${definitionKey(doc.id)}::${input}`]?.ref; const uri = nodes.get(target)?.attributes[MATERIAL]?.uri;
+    return uri !== undefined && uri === doc.inputs[input].default?.uri ? target : undefined;
+  };
+  // Why a baked part that has a material of its own gets none.
+  const noMaterial = (node, b) => {
+    const named = inputsOf(node, b);
+    if (named.includes(null)) return 'it can be that of a child, which the file does not name';
+    if (b.part === undefined ? named.length === 1 : named.includes(b.part)) return 'the file has no node for the one its definition gives it';
+    return b.part === undefined ? 'its solids name several materials, and the file does not say which' : 'the file does not say which it has';
+  };
   // The materials of an element: [[part, path]] of each child of `Body`, `path` undefined for one without, or its own or its type's edge.
   const read = new Set(); // the meshes whose material edge is read
   const materialsOf = (node, baked) => {
-    const parts = baked.filter((b) => b.identifier === 'Body').map((b) => { read.add(b.path); return [b.part, materialEdge(nodes.get(b.path))]; });
-    const its = materialEdge(node);
+    const parts = baked.filter((b) => b.identifier === 'Body').map((b) => { read.add(b.path); return [b.part, materialEdge(nodes.get(b.path)) ?? defaultMaterial(node, b)]; });
+    const its = materialEdge(node); const isBaked = (b) => b.identifier === 'Body' && nodes.get(b.path).attributes[`${PARAM}baked`] !== undefined;
     if (its && parts.some(([, m]) => m) && !parts.every(([, m]) => m === its)) lose(node.path, 'its material edge is not written: its parts have materials of their own');
     if (parts.some(([, m]) => m)) {
-      baked.filter((b) => b.identifier === 'Body').forEach((b, i) => { if (!parts[i][1]) lose(b.path, `${b.name} names no material, so it gets none beside the other parts`); });
+      baked.filter((b) => b.identifier === 'Body').forEach((b, i) => { if (!parts[i][1]) lose(b.path, isBaked(b) && b.part !== undefined ? `${b.name} gets no material: ${noMaterial(node, b)}` : `${b.name} names no material, so it gets none beside the other parts`); });
       return parts;
     }
+    let ownMaterial = false; // whether a part has a material that the file does not name, which is then not that of the element
+    for (const b of baked.filter(isBaked)) {
+      // Only a solid with a material makes a part with a name, so that part has one also where its definition is not known.
+      const named = inputsOf(node, b); if (b.part === undefined && !named.length) continue;
+      if (b.part === undefined && named.includes(null)) { lose(b.path, `${b.name} may have the material of a child, which the file does not name`); continue; }
+      ownMaterial = true; lose(b.path, `${b.name} gets no material: ${noMaterial(node, b)}`);
+    }
+    if (ownMaterial && its) lose(node.path, 'its material edge is not written: its parts have materials of their own');
+    if (ownMaterial) return [];
     const edge = its ?? materialEdge(typeNodeOf(node));
     return edge ? [[undefined, edge]] : [];
   };
@@ -592,6 +637,7 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
       } else if (o.doc && inputsHash(readBy(node), o.doc) !== record.inputsHash) throw new ExportError(node.path, 'the values do not match the derived record');
       const override = o.type && Object.keys(node.attributes).find((key) => inputOf(o.doc, key) && inputOf(o.doc, key).scope !== 'instance');
       if (override) throw new ExportError(node.path, `${override} is a value of the type and stands on the occurrence (typeOverride)`);
+      if (o.type && !same([pinOf(node), pinOf(o.type.node)])) throw new ExportError(node.path, 'its ifcxparam::ref is not that of its type (typeOverride)');
       const fault = !o.unknown && portRecordError(record);
       if (fault) errors.push({ at: node.path, message: `the ports are withheld: ${fault.code}` });
       o.ports = fault || o.unknown ? {} : record.ports ?? {};
