@@ -14,18 +14,20 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use cap::Cap;
-use common::{bundle, canon, NoKernel};
+use common::{bundle, canon};
 
 use ifcx_param::definition::Definition;
 use ifcx_param::document;
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::parse;
+use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 
 #[global_allocator]
 static MEMORY: Cap<System> = Cap::new(System, usize::MAX);
 
 /// What a bake may add to the live bytes. The packed meshes here take 45 and 86 MiB, up to twice
 /// that while they grow. Their JSON values would take 150 MiB or more beside them on every target.
+/// A boolean's operands and the kernel's result count against `limitOutput` too, so they fit as well.
 const CAP: usize = 160 << 20;
 
 /// `limitOutput` in bytes.
@@ -38,6 +40,29 @@ impl fmt::Write for Length {
     fn write_str(&mut self, s: &str) -> fmt::Result {
         self.0 += s.len();
         Ok(())
+    }
+}
+
+/// A kernel whose union is its operands one after the other, in as little memory as the result takes.
+struct Join;
+
+impl Kernel for Join {
+    fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        unreachable!("the document holds no difference")
+    }
+
+    fn union(&mut self, operands: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        let mut all = Mesh {
+            points: Vec::with_capacity(operands.iter().map(|m| m.points.len()).sum()),
+            triangles: Vec::with_capacity(operands.iter().map(|m| m.triangles.len()).sum()),
+        };
+        for m in operands {
+            let start = u32::try_from(all.points.len()).expect("within limitOutput");
+            all.points.extend(&m.points);
+            all.triangles
+                .extend(m.triangles.iter().map(|t| t.map(|i| start + i)));
+        }
+        Ok(all)
     }
 }
 
@@ -75,7 +100,17 @@ fn a_bake_near_the_byte_limit() {
         x = metres(2.0),
         y = metres(0.0),
     );
-    near_the_limit(&turn, 472, None);
+    near_the_limit(&copies(&turn, 472), None);
+
+    // The union of half as many: its operands and its result hold 966,656 of the 1,000,000 vertices.
+    let mut ops = copies(&turn, 236);
+    let of: Vec<String> = (0..ops.len()).map(|i| format!(r#""o{i}""#)).collect();
+    ops.push(format!(
+        r#"{{"id": "all", "material": {MATERIAL}, "op": "union", "of": [{}]}}"#,
+        of.join(", ")
+    ));
+    let written = under_the_cap(&ops, None);
+    assert!((LIMIT / 10 * 4..LIMIT / 2).contains(&written), "{written}");
 
     // Almost all indices: 680,000 triangles on 4 points, just within limitEmbedded, placed 11
     // times. JSON values take the most memory for their text here.
@@ -87,15 +122,30 @@ fn a_bake_near_the_byte_limit() {
         r#""op": "mesh", "digest": {{"op": "lit", "args": ["{}"]}}"#,
         digest(supplied.as_bytes())
     );
-    near_the_limit(&place, 11, Some(&supplied));
+    near_the_limit(&copies(&place, 11), Some(&supplied));
 }
 
-/// Bakes `n` copies of the op with these members as one child, and writes its attributes, under
-/// the cap.
-fn near_the_limit(op: &str, n: usize, supplied: Option<&str>) {
-    let ops: Vec<String> = (0..n)
-        .map(|i| format!(r#"{{"id": "o{i}", "material": {{"op": "ref", "args": ["mat"]}}, {op}}}"#))
-        .collect();
+const MATERIAL: &str = r#"{"op": "ref", "args": ["mat"]}"#;
+
+/// `n` copies of the op with these members, `o0` and on.
+fn copies(op: &str, n: usize) -> Vec<String> {
+    (0..n)
+        .map(|i| format!(r#"{{"id": "o{i}", "material": {MATERIAL}, {op}}}"#))
+        .collect()
+}
+
+/// Bakes `ops` to a mesh whose bytes come near the limit.
+fn near_the_limit(ops: &[String], supplied: Option<&str>) {
+    let written = under_the_cap(ops, supplied);
+    // The attributes are the mesh, whose bytes the limit counts, and the marker.
+    assert!(
+        (LIMIT / 10 * 9..LIMIT + 256).contains(&written),
+        "{written}"
+    );
+}
+
+/// Bakes `ops` as one child and writes its attributes under the cap, and gives their bytes.
+fn under_the_cap(ops: &[String], supplied: Option<&str>) -> usize {
     let text = format!(
         r#"{{"form": "canonical", "kind": "definition", "id": "example.org/test/large",
         "version": "1.0.0", "language": "ifcx-param/1.0",
@@ -114,16 +164,11 @@ fn near_the_limit(op: &str, n: usize, supplied: Option<&str>) {
 
     let live = MEMORY.allocated();
     MEMORY.set_limit(live + CAP).expect("above the live bytes");
-    let bake = eval.bake(&mut NoKernel).expect("bakes");
+    let bake = eval.bake(&mut Join).expect("bakes");
     let mut length = Length(0);
     let written = bake.children()["Body"].write_attributes(&mut length);
     MEMORY.set_limit(usize::MAX).expect("no cap");
 
     assert_eq!(written, Ok(()));
-    // The attributes are the mesh, whose bytes the limit counts, and the marker.
-    assert!(
-        (LIMIT / 10 * 9..LIMIT + 256).contains(&length.0),
-        "{}",
-        length.0
-    );
+    length.0
 }
