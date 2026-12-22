@@ -203,7 +203,7 @@ free text and is not compared.
 | `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node, and for `inheritsMissing`, `typeAmbiguous` and `limitInherits`; provisional, Annex C item 188); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; Annex C item 135) | the node's path and the key |
-| `pointer` | a diagnostic on a member of a slot value's `values`; `catalogField` on `ifcxparam::catalog`, whose member may be missing (Annex C item 175); `portShape` and `portDigest` (Annex C item 146) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
+| `pointer` | a diagnostic on a member of a slot value's `values`; `catalogField` on `ifcxparam::catalog`, whose member may be missing (Annex C item 175); `recordShape`, `portShape` and `portDigest` (Annex C item 146, and 190, provisional) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitFrames`, `limitRecordText`, `limitValueBytes`, `limitOutput`)
 carries `kind` and `code`. On a type node only `limitLookup` and `limitListBytes` meter, over the
@@ -267,6 +267,17 @@ member or item of one, such as `#/id`, `#/inputs/w` or `#/representations/0`. Ot
 may follow from the first, as a wrong `op` puts its `args` under the wrong schema, so a tool that
 fixes it may then see the next. A source document meets its schema in canonical form, once the
 loader has passed it. A `form` that is neither `source` nor `canonical` is reported alone.
+
+#### Literals that are objects
+
+Provisional (Annex C item 189). Where a typed literal stands, an object that is none is read as the literal whose member names it
+has: a quantity (`q`, `u`), an enum member (`enum`, `member`), a material (`uri`) or a slot value (`definition`,
+`digest`, `values`), of those that may stand there. The error is at the member that is missing, unknown or
+malformed: `{"enum": "Hand"}` lacks `/member`. A missing member comes before the others, and each group is in name order. An
+object that has a member of none of these literals, or of several, is an error at the object itself. So is any
+other value that is no literal.
+
+#### What stops a load
 
 Three things stop a load before the other rules: JSON that does not parse or nests past
 `limitJsonDepth`, names past `limitName`, all of which are reported, and a
@@ -466,10 +477,10 @@ ways, so a schema validator's choice of failures does not enter a case:
 - a profile has an `emit`, which the case expects at that member;
 - an `ifcProperty` is no `{set, name}` as [it must be](../docs/spec-sketch.md#properties-and-ifc-attributes), which the case
   expects at the member that is missing, unknown or malformed, or at the `ifcProperty` that is no object;
-- a value in a flex case's `expect.derived` or `expect.properties` is a bare number that is no safe
+- a value in a flex case's `values`, `expect.derived` or `expect.properties` is a bare number that is no safe
   integer, an AST node, `null` or a list, which the case expects at that value;
-- such a value is a `{q, u}` with one member missing, unknown or malformed, which the case expects at
-  that member. No case holds another object that is no literal there.
+- such a value is an object that is no [literal](#literals-that-are-objects), which the case expects where that section says. No
+  case holds one with two members at fault.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
 documents and bundle documents the schemas accept but for such a member, row id or value, codes of kind `load` in the registry or the codes of a [slot value](value-resolution.md#slots-and-nested-values) at a slot `default`, paths whose parent member is in

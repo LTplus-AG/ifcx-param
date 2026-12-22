@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { definitionKey, digestOf, globalId, ID_NS, own, sha, uuidv5 } from './canon.mjs';
 import { propExpr } from './lower.mjs';
-import { portRecordError } from './ports.mjs';
+import { recordError } from './ports.mjs';
 import { inputsHash, knowsRelease, outputPreimage } from './records.mjs';
 import { typeOf } from './types.mjs';
 import { si, VALUE_TYPES } from './units.mjs';
@@ -378,7 +378,7 @@ export function exportFacts(file, schema, left = []) {
   for (const o of stored) {
     o.frame = placed(o.matrix, o.parent?.guid ?? (o.place === root ? null : o.place.guid), Boolean(o.parent?.frame.mirrored));
     const record = o.node.attributes[`${P}derived`]; const known = knowsRelease(record?.language); if (!known) left.push(`the shape and the ports of ${o.node.path} are not written: its record is of ${record.language}`);
-    o.baked = known ? baked(o) : []; o.materials = materials(o); const fault = known && record && portRecordError(record); if (fault) left.push(`the ports of ${o.node.path} are not written: ${fault.code}`);
+    o.baked = known ? baked(o) : []; o.materials = materials(o); const fault = known && record && recordError(record); if (fault) left.push(`the ports of ${o.node.path} are not written: ${fault.code}`);
     o.ports = fault || !known ? {} : record?.ports ?? {};
   }
   const declared = [];

@@ -41,6 +41,7 @@ export function registry(md) {
   for (const { section, rows } of tables(md)) {
     let link = SECTION_LINK[section];
     for (const row of rows) {
+      if (!row.Code) continue; // the constructs of later releases, not codes
       link = /\]\(([^)]*)\)/.exec(row['Defined at'] ?? '')?.[1] ?? link;
       const [file, anchor] = link.split('#');
       const kind = row.Kind ?? SECTION_KIND[section];

@@ -483,12 +483,7 @@ Before v1.0:
   ([Schema versions](../spec/wire-schemas.md#schema-versions)).
 * the ifc-lite kernel adapter: whether a union that `union_with_conformity` reports as
   non-conforming counts as degraded, and a test of operands that the kernel's snap flattens
-  ([Geometry through the public API](#geometry-through-the-public-api));
-* a code `recordShape` for a derived record with a member that is missing, unknown, of a later release
-  than its `language` or outside its type, before `portShape` ([Derived
-  record](../spec/hashes-records.md#derived-record)). `pointer` names the first such member in name order.
-  The crate gets the check, in the first release after 0.5.0, and `hashes.json` the cases. Until then
-  only the [record schema](../spec/schemas/record-1.schema.json) refuses all of these.
+  ([Geometry through the public API](#geometry-through-the-public-api)).
 
 For v1.1 (M2):
 

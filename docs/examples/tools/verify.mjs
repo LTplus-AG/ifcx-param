@@ -6,11 +6,12 @@
 // preimages in ../../spec-sketch.md, and re-evaluates the scalar parts it can (flex cases, ports,
 // properties, envelopes) with the small evaluator in evaluate.mjs. Scope: one layer, composition over
 // one `*Type` edge. Usage: node verify.mjs <file.ifcx>; exits 1 on any failure.
+import { isUtf8 } from 'node:buffer';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
+  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
   lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
@@ -339,9 +340,9 @@ export function verify(file) {
     const bakedEdges = Object.entries(n.children || {}).filter(([, p]) => baked.has(p)).map(([k]) => k).sort();
     ok(same(bakedEdges, Object.keys(rec.outputDigest || {}).sort()), `${n.path} outputDigest lists exactly its baked children`);
     for (const [child, d] of Object.entries(rec.outputDigest || {})) ok(baked.get(n.children?.[child]) === d, `${n.path} outputDigest.${child}`);
-    // The ports as a reader without the definition checks them; checkInstance compares them with it.
-    const port = portRecordError(rec);
-    ok(!port, `ports of the record of ${n.path}: ${port?.code} at ${port?.pointer}`);
+    // The record as a reader without the definition checks it; checkInstance compares it with one.
+    const fault = recordError(rec);
+    ok(!fault, `the record of ${n.path}: ${fault?.code} at ${fault?.pointer || 'the record'}`);
     role.check(n, rec, A);
   }
   // The cuts of a host record, plain or parametric: baseKnown is a boolean that needs a BodyBase edge
@@ -561,7 +562,9 @@ if (isMain()) {
   if (!input) { console.error('usage: node verify.mjs <file.ifcx>'); process.exit(2); }
   let file;
   try {
-    const text = readFileSync(input, 'utf8');
+    const bytes = readFileSync(input);
+    if (!isUtf8(bytes) || bytes.subarray(0, 3).equals(Buffer.from('\ufeff'))) throw new Error('it is not UTF-8 without a byte order mark (fileEncoding)');
+    const text = bytes.toString('utf8');
     file = JSON.parse(text);
     const dup = duplicateKey(text);
     if (dup !== null) throw new Error(`duplicate member name ${JSON.stringify(dup)}`);

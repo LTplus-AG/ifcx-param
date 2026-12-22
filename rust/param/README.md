@@ -59,7 +59,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   placement frames and separate evaluation, including its outputs and nested children, and
   `Evaluation::shared_transform(site)` the `usd::xformop` value that places it.
   `Evaluation::check_children` checks that the generated children in a file store the values their use
-  sites give (`childValue`).
+  sites give (`childValue`), and `check_record` the stored form of a derived record (`recordShape`).
   `Evaluation::bake` meshes the parent first, then shared children in use-site order.
   `Bake::shared_children()` returns their separate bakes. All uses share the top-level
   resource limits. A derived value charges lookup and list work once, on first read.

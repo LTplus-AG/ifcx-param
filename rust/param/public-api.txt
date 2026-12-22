@@ -515,20 +515,20 @@ impl core::clone::Clone for ifcx_param::definition::Package
 pub fn ifcx_param::definition::Package::clone(&self) -> ifcx_param::definition::Package
 impl core::fmt::Debug for ifcx_param::definition::Package
 pub fn ifcx_param::definition::Package::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-#[non_exhaustive] pub struct ifcx_param::definition::PortIssue
-pub ifcx_param::definition::PortIssue::code: &'static str
-pub ifcx_param::definition::PortIssue::pointer: alloc::string::String
-impl core::clone::Clone for ifcx_param::definition::PortIssue
-pub fn ifcx_param::definition::PortIssue::clone(&self) -> ifcx_param::definition::PortIssue
-impl core::cmp::Eq for ifcx_param::definition::PortIssue
-impl core::cmp::PartialEq for ifcx_param::definition::PortIssue
-pub fn ifcx_param::definition::PortIssue::eq(&self, other: &ifcx_param::definition::PortIssue) -> bool
-impl core::error::Error for ifcx_param::definition::PortIssue
-impl core::fmt::Debug for ifcx_param::definition::PortIssue
-pub fn ifcx_param::definition::PortIssue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for ifcx_param::definition::PortIssue
-pub fn ifcx_param::definition::PortIssue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for ifcx_param::definition::PortIssue
+#[non_exhaustive] pub struct ifcx_param::definition::RecordIssue
+pub ifcx_param::definition::RecordIssue::code: &'static str
+pub ifcx_param::definition::RecordIssue::pointer: alloc::string::String
+impl core::clone::Clone for ifcx_param::definition::RecordIssue
+pub fn ifcx_param::definition::RecordIssue::clone(&self) -> ifcx_param::definition::RecordIssue
+impl core::cmp::Eq for ifcx_param::definition::RecordIssue
+impl core::cmp::PartialEq for ifcx_param::definition::RecordIssue
+pub fn ifcx_param::definition::RecordIssue::eq(&self, other: &ifcx_param::definition::RecordIssue) -> bool
+impl core::error::Error for ifcx_param::definition::RecordIssue
+impl core::fmt::Debug for ifcx_param::definition::RecordIssue
+pub fn ifcx_param::definition::RecordIssue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::definition::RecordIssue
+pub fn ifcx_param::definition::RecordIssue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::RecordIssue
 #[non_exhaustive] pub struct ifcx_param::definition::SourceSpan
 pub ifcx_param::definition::SourceSpan::pointer: alloc::string::String
 pub ifcx_param::definition::SourceSpan::span: ifcx_param::expr::Span
@@ -591,9 +591,11 @@ impl<F: core::ops::function::Fn(&str, &str) -> core::option::Option<alloc::strin
 pub fn F::exhausted(&self) -> bool
 pub fn F::meshes(&self) -> core::option::Option<&ifcx_param::definition::Meshes>
 pub fn F::resolve(&self, definition: &str, digest: &str) -> core::option::Option<alloc::string::String>
-pub fn ifcx_param::definition::check_ports(record: &ifcx_param::jcs::Value) -> core::result::Result<(), ifcx_param::definition::PortIssue>
+pub fn ifcx_param::definition::check_ports(record: &ifcx_param::jcs::Value) -> core::result::Result<(), ifcx_param::definition::RecordIssue>
+pub fn ifcx_param::definition::check_record(record: &ifcx_param::jcs::Value) -> core::result::Result<(), ifcx_param::definition::RecordIssue>
 pub fn ifcx_param::definition::check_schemas<'f, 'd>(schemas: &'f alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, definitions: impl core::iter::traits::collect::IntoIterator<Item = &'d ifcx_param::definition::Definition>) -> alloc::vec::Vec<(&'f str, ifcx_param::definition::SchemaIssue)>
 pub fn ifcx_param::definition::stale_marker() -> ifcx_param::jcs::Value
+pub type ifcx_param::definition::PortIssue = ifcx_param::definition::RecordIssue
 pub mod ifcx_param::document
 #[non_exhaustive] pub enum ifcx_param::document::Form
 pub ifcx_param::document::Form::Canonical

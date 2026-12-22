@@ -1357,8 +1357,7 @@ pub(super) struct Meter<'f> {
     /// The caller, asked whether a watchdog stops the evaluation.
     host: Option<&'f Host<'f>>,
     file: Option<&'f FileMeter>,
-    /// The scan watchdog: the rows that lookups read, the values that tables are compared with and
-    /// the texts that `concat` joins.
+    /// The scan watchdog: the rows that lookups read and the texts that `concat` joins.
     scans: LookupMeter,
     lookups: LookupMeter,
     list_bytes: usize,
@@ -1416,12 +1415,6 @@ impl<'f> Meter<'f> {
             code: "limitValueBytes",
         })?;
         Ok(())
-    }
-
-    /// Counts `units` of comparing the values of a `use` with tables towards the scan watchdog, which
-    /// a `false` says they exceed: no limit counts the uses of a definition times its tables.
-    pub(super) fn compare(&mut self, units: usize) -> bool {
-        self.scans.charge(units as u64).is_ok()
     }
 
     /// Charges `limitValueBytes` for the key of `table` in `packages` when this is the first read

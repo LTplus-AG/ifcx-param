@@ -352,7 +352,8 @@ fn source_normalisation() {
     );
 }
 
-/// Every source example loads, or stops only at members the slice does not evaluate.
+/// Every source example of v1.0 loads. One of a later release loads, or stops only at members the crate
+/// does not evaluate.
 #[test]
 fn source_examples_load_or_are_unsupported() {
     for (name, text) in [
@@ -385,8 +386,8 @@ fn source_examples_load_or_are_unsupported() {
                 .then(|| include_str!("../../../docs/examples/pipe-elbow-dims.json").to_string())
         };
         let result = Document::load_with(text, &resolver);
-        if name == "pipe-elbow" {
-            result.expect("the supplied lookup package resolves");
+        if text.contains(r#""language": "ifcx-param/1.0""#) {
+            result.expect(name);
         } else if let Err(d) = result {
             let failures: Vec<_> = d.iter().filter(|d| d.kind.is_some()).collect();
             assert!(failures.is_empty(), "{name}: {failures:#?}");

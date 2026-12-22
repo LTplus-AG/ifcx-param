@@ -13,7 +13,7 @@ pub(crate) fn matcher(pattern: &str) -> Option<fn(&str) -> bool> {
         "^(?!(?:true|false)$)[A-Za-z_][A-Za-z0-9_]*$" => name,
         "^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$" => crate::expr::is_id,
         "^(?:0*[1-9][0-9]*(?:\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$" => positive_decimal,
-        SEMVER => is_semver,
+        SEMVER => semver,
         "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$" => representation_key,
         "^(?:[^=]|$)" => structural,
         TARGET => property_target,
@@ -200,7 +200,7 @@ fn no_slash(s: &str) -> bool {
 /// `docId@semver`.
 pub(crate) fn pin(s: &str) -> bool {
     s.split_once('@')
-        .is_some_and(|(d, v)| is_doc_id(d) && is_semver(v))
+        .is_some_and(|(d, v)| is_doc_id(d) && semver(v))
 }
 
 /// `sha256-` and 64 lowercase hex digits.
@@ -232,7 +232,7 @@ fn is_doc_id(s: &str) -> bool {
 }
 
 /// Semantic Versioning 2.0.0, as the `semver` pattern of the common schema.
-fn is_semver(s: &str) -> bool {
+pub(crate) fn semver(s: &str) -> bool {
     let number = |n: &str| digits(n) && (n == "0" || !n.starts_with('0'));
     let ident =
         |i: &str| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');

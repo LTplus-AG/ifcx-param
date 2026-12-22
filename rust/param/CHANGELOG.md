@@ -40,7 +40,19 @@
   not there and `inherits` past 8 levels are errors of the file now, `typeAmbiguous`, `inheritsMissing` and
   `limitInherits`, in the new `CompositionError::Invalid`, which holds an `EdgeError` for each. They were
   `unsupported`, which says nothing about the file (provisional, Annex C item 188).
-- `conformance`: `resolution.json` is at 485.
+- `definition`: an object in place of a typed literal that is none, such as `{"enum": "E"}`, is reported at the
+  member at fault of the literal whose member names it has, else at the object. It was always reported as if a
+  quantity were meant, at `/q` (`spec/evaluation.md`, Literals that are objects; provisional, Annex C item 189).
+- `definition::check_record` checks the stored form of a derived record, `recordShape`, and gives a
+  `RecordIssue` at each member at fault. `PortIssue` is another name of that type now (`spec/hashes-records.md`,
+  Record shape; provisional, Annex C item 190).
+- **Breaking:** `limitCost` counts, for each placed `use`, the inline tables of its definition that compare an
+  input, and the inputs they compare. A document just within the limit may now fail to load. The watchdog on
+  table scans no longer counts that work (`spec/limits.md`; provisional, Annex C item 153).
+- `conformance`: a part of an intake case may be bytes, `{"hex"}`, and a case may expect `fileEncoding`, for a file
+  that is not UTF-8 or starts with a byte order mark (`spec/limits.md`, Counting at intake; provisional, Annex C
+  item 164). The crate reads text, so the check is the host's. `hashes.json` is at 248, `intake.json` at 128,
+  `load.json` at 128, `limits.json` at 125 and `resolution.json` at 485.
 
 ## 0.5.0 (2026-12-22)
 

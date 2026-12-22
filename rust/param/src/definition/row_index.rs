@@ -122,20 +122,19 @@ impl RowIndex {
     }
 
     /// Whether a row holds the values `set` gives by input id and the default of every other
-    /// input. It takes time for what is set, whatever the columns.
+    /// input. It takes time for the columns or for what is set, whichever are fewer: a placed `use`
+    /// pays for the columns (`spec/limits.md`, Op weights).
     pub(super) fn holds(&self, set: &BTreeMap<&str, Cow<'_, Key>>) -> bool {
-        let set = set.iter().filter_map(|(id, key)| {
-            let at = self.columns.binary_search_by(|c| c.input.as_str().cmp(id));
-            Some((at.ok()?, Some(&**key)))
-        });
-        !self.equal(set).is_empty()
-    }
-
-    /// The most cells [`RowIndex::holds`] reads for `set` values, at least 1: each step of its two
-    /// searches reads one more than are set.
-    pub(super) fn reads(&self, set: usize) -> usize {
-        let steps = usize::BITS - self.rows.len().leading_zeros();
-        (set + 1) * (1 + 2 * steps as usize)
+        let found = if self.columns.len() < set.len() {
+            let columns = self.columns.iter().enumerate();
+            self.equal(columns.filter_map(|(at, c)| Some((at, Some(&**set.get(&*c.input)?)))))
+        } else {
+            self.equal(set.iter().filter_map(|(id, key)| {
+                let at = self.columns.binary_search_by(|c| c.input.as_str().cmp(id));
+                Some((at.ok()?, Some(&**key)))
+            }))
+        };
+        !found.is_empty()
     }
 
     /// The places of the rows, in id order, with these values by the place of their column, in that

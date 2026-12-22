@@ -6,13 +6,17 @@
 // one pass and without parsing it into values. tools/intake.mjs runs this counter and checks its own
 // arithmetic against these counts; the counter takes nothing from it.
 //   node tools/intake-count.mjs <file.ifcx>...    prints the counts of each file
-// It expects a file that is JSON in UTF-8 and does not check that; an embedded mesh may be any text.
+// It expects a file that is JSON and does not check that; an embedded mesh may be any text. A file that is
+// not UTF-8, or starts with a byte order mark, is counted up to the block of bytes that shows it.
 
+import { isAscii } from 'node:buffer';
 import { createReadStream } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const QUOTE = 0x22, BACKSLASH = 0x5c, COMMA = 0x2c, COLON = 0x3a;
 const OPEN_LIST = 0x5b, CLOSE_LIST = 0x5d, OPEN_OBJECT = 0x7b, CLOSE_OBJECT = 0x7d;
+
+const MARK = Buffer.from([0xef, 0xbb, 0xbf]);
 
 // What an open array or object is to the counts.
 const [OTHER, FILE, DATA, ENTRY, ATTRIBUTES, MESH, POINTS] = [0, 1, 2, 3, 4, 5, 6];
@@ -24,8 +28,11 @@ export class Counter {
     this.root = root;
     this.counts = {
       bytes: 0, entries: 0, attributes: 0, depth: 0,
-      embedded: 0, embeddedFile: 0, points: 0, pointsFile: 0, meshDepth: 0, duplicates: 0,
+      embedded: 0, embeddedFile: 0, points: 0, pointsFile: 0, meshDepth: 0, duplicates: 0, misread: 0,
     };
+    this.decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    this.inside = false; // whether the bytes so far may end within a character
+    this.start = Buffer.alloc(0); // the first bytes, until there are three
     this.open = []; // of { list, role, key, names, points }
     this.top = null;
     this.quoted = false; this.skip = false; this.isKey = false;
@@ -35,6 +42,7 @@ export class Counter {
 
   push(buffer) {
     this.counts.bytes += buffer.length;
+    if (!this.readable(buffer)) return;
     let start = 0; // where the string being read begins in this buffer
     for (let i = 0; i < buffer.length; i++) {
       const b = buffer[i];
@@ -63,6 +71,26 @@ export class Counter {
       }
     }
     if (this.quoted && this.pieces) this.pieces.push(Buffer.from(buffer.subarray(start)));
+  }
+
+  // Whether the file is UTF-8 without a byte order mark up to the end of `buffer`.
+  readable(buffer) {
+    if (this.counts.misread) return false;
+    if (this.start.length < 3) {
+      this.start = Buffer.concat([this.start, buffer.subarray(0, 3 - this.start.length)]);
+      if (this.start.equals(MARK)) this.counts.misread = 1;
+    }
+    if (this.inside || !isAscii(buffer)) {
+      this.inside = true;
+      try { this.decoder.decode(buffer, { stream: true }); } catch { this.counts.misread = 1; }
+    }
+    return !this.counts.misread;
+  }
+
+  // The counts once the last bytes were given.
+  end() {
+    if (!this.counts.misread) try { this.decoder.decode(); } catch { this.counts.misread = 1; }
+    return this.counts;
   }
 
   // A value begins.
@@ -147,6 +175,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const file of process.argv.slice(2)) {
     const counter = new Counter();
     for await (const chunk of createReadStream(file)) counter.push(chunk);
-    console.log(`${file} ${JSON.stringify(counter.counts)}`);
+    console.log(`${file} ${JSON.stringify(counter.end())}`);
   }
 }
