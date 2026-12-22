@@ -127,7 +127,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
   release.
 - `layer`, with the `layer` feature (off by default): writes an IFCX layer from definitions, type
-  nodes and occurrences, with the baked children, records and digests. The Python wheel uses it. It is
+  nodes and occurrences, with the baked children, records and digests. The
+  [Python wheel](https://github.com/LTplus-AG/ifcx-param/tree/main/python) uses it. It is
   as unstable as `conformance`. It builds in a checkout of the repository only: it needs the stock schemas
   that buildingSMART publishes on ifcx.dev, and the published crate leaves them out because it is
   [open](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence) whether they may be passed on.
@@ -170,9 +171,15 @@ file that does not have its kind's shape, and on a file it does not register. Pe
 cargo test -p ifcx-param --test conformance -- --nocapture
 ```
 
-Adding a file in a known format means one line in `VECTORS` in `tests/conformance.rs`: its name,
-its kind, the fewest cases it holds (so a truncated file fails) and the fewest that must pass (so
-a decided case cannot quietly fall back to not yet decidable). A new format needs a new `Kind`.
+The [Python wheel](https://github.com/LTplus-AG/ifcx-param/tree/main/python#conformance-suite) and the
+[npm package](https://github.com/LTplus-AG/ifcx-param/tree/main/npm#conformance-suite) hold the
+files and a runner that also takes another implementation. They leave out the example files that embed the definitions
+of some hash and record cases, so those cases do not run there.
+
+Adding a file in a known format means its name in `Kind::of_file` and one line in `VECTORS` in
+`tests/conformance.rs`: its name, its kind, the fewest cases it holds (so a truncated file fails)
+and the fewest that must pass (so a decided case cannot quietly fall back to not yet decidable). A
+new format needs a new `Kind`.
 
 | Kind | Files | Format | Decided today |
 |---|---|---|---|

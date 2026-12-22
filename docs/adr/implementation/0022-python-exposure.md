@@ -49,6 +49,10 @@ Chosen option: "this repository's wheel only", for v1.0.
   reads the outputs of type nodes and the values of generated children, which the public API does not
   give, so a crate of its own would widen that API. The wheel turns the feature on; the npm package
   can do so later.
+* **Added 2026-12-22 (provisional).** The wheel is `python/` over the bindings crate `rust/param-py`: PyO3
+  with the stable ABI of Python 3.11, one wheel for each platform, built with maturin. It has the functions
+  and result shapes of the npm package, and `bake` and `write_layer`. Its kernel answers a boolean with
+  `Pending` and does not reject it: a rejection would mark a valid object as failed.
 * **Amended 2026-12-21 (maintainer).** `block`, `extrude` and `revolve` bake the crate's own mesh
   rules, and `Kernel` has `difference` and `union` only
   ([0005](../0005-geometry-ops-emit-procedural-tier.md)). `kernel::spec_mesh` is no longer public,

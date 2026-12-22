@@ -21,6 +21,10 @@ crate-type = ["cdylib"]
 test = false
 doctest = false
 
+# The runner of the vector files, in a wasm of its own, so that the document API does not carry it.
+[features]
+conformance = ["ifcx-param/conformance"]
+
 # The CLI in CI (`.github/actions/install-wasm-bindgen`) and `npm/build.mjs` must be this exact version.
 [dependencies]
 # Counts live bytes for the memory watchdog. The workspace forbids unsafe code, which an allocator

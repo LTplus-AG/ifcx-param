@@ -18,7 +18,7 @@ use ifcx_param::document::Document;
 use ifcx_param::hash::{baked_node_path, digest, identity_uuid};
 use ifcx_param::jcs::{parse, Value};
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
-use ifcx_param::layer::{write, Issue, Layer};
+use ifcx_param::layer::{bake_json, write, Issue, Layer};
 
 const EXAMPLE: &str = include_str!("../../../docs/examples/catalog-products.ifcx");
 const HANDLE: &str = include_str!("../../../docs/examples/lever-handle.json");
@@ -681,6 +681,47 @@ fn the_values_of_a_type_node_are_those_of_a_row() {
         assert!(layer.is_ok(), "{size}");
     }
     assert_eq!(refused(&library("3"), &bundle), "type rowNoMatch");
+}
+
+/// What a binding returns of a bake: the meshes the layer holds, or why there are none.
+#[test]
+fn a_bake_is_json_text() {
+    let window = window();
+    let bundle = Bundle::of(&[&window, HANDLE]);
+    let document = Document::load_with(&window, &bundle).expect("loads");
+    let body = ["Body".to_string()];
+    let baked = |values: &str| {
+        let flex = document.flex_with(&common::object(values), &body, &bundle);
+        json(&bake_json(&flex, &mut NoKernel))
+    };
+    let result = baked("{}");
+    let hash = member(&result, &["sourceHash"]);
+    assert!(text(hash).starts_with("sha256-"));
+    assert_eq!(canon(member(&result, &["checks"])), r#"{"wide":"pass"}"#);
+    let shared = member(&result, &["sharedChildren", "left"]);
+    assert_eq!(entries(get(&result, "sharedChildren")).len(), 1);
+    assert_eq!(entries(get(shared, "placement")).len(), 1);
+    let child = member(shared, &["children", "Body"]);
+    let digest = text(member(child, &["outputDigest"]));
+    assert_eq!(text(member(child, &["path"])), baked_node_path(digest));
+    let mesh = member(child, &["attributes", "usd::usdgeom::mesh"]);
+    assert!(!items(get(mesh, "points")).is_empty());
+
+    let narrow = baked(r#"{"width": {"q": "450", "u": "mm"}}"#);
+    assert_eq!(items(get(&narrow, "diagnostics")).len(), 1);
+    assert!(get(&narrow, "children").is_none());
+
+    let cut = plate(
+        r#"{"id": "a", "op": "block", "x": ["= 0 m", "= 2 m"], "y": ["= 0 m", "= 2 m"], "z": ["= 0 m", "= 2 m"]},
+        {"id": "b", "op": "block", "x": ["= 0 m", "= 1 m"], "y": ["= 0 m", "= 1 m"], "z": ["= 0 m", "= 1 m"]},
+        {"id": "d", "op": "difference", "of": ["a", "b"], "material": "= steel"}"#,
+    );
+    let document = Document::load(&cut).expect("loads");
+    let flex = document.flex(&common::object("{}"), &body);
+    let result = json(&bake_json(&flex, &mut Spent));
+    assert_eq!(items(get(&result, "pending")).len(), 1);
+    assert!(items(get(&result, "diagnostics")).is_empty());
+    assert!(get(&result, "children").is_none());
 }
 
 #[test]

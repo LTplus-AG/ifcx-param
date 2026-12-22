@@ -188,7 +188,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 
 ## MCP server
 
-`ifcx-param-mcp` serves the tools over stdio to an MCP host:
+The command `ifcx-param` serves the tools over stdio to an MCP host. `ifcx-param-mcp` is an older name of it.
 
 ```json
 {
@@ -236,6 +236,38 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 and the tools, with two worked examples. Link or copy its folder to where your agent reads skills,
 such as `.claude/skills/`. `npm test` runs every fragment in it, and the [evals](https://github.com/LTplus-AG/ifcx-param/blob/main/evals/README.md)
 measure what agents do with it.
+
+## Conformance suite
+
+The package holds the vector files of the specification and a runner for them.
+
+```sh
+npx -y ifcx-param conformance                                # this evaluator, counts for each file
+npx -y ifcx-param conformance --data                         # where the vector files are
+npx -y ifcx-param conformance lowering.json -- ./my-runner   # another implementation, one file
+```
+
+A command after `--` runs once for each file, with the path of the file as its last argument. It compares its
+implementation with the expected results in the file, whose
+[format](https://github.com/LTplus-AG/ifcx-param/tree/main/rust/param#conformance-runner) depends on its kind, and writes
+one JSON object to its standard output:
+
+```json
+{"cases": [{"id": "grammar-1", "outcome": "fail", "why": "another AST"}]}
+```
+
+`outcome` is `pass`, `fail` or `notYet`, for a case it does not support yet. The outcomes are the implementation's own
+claim: the runner does not check its results, only that every case has an outcome. A case left out fails.
+
+Some hash and record cases name definitions that are only in two example files of the repository. The package leaves these
+files out, because the [licence](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence) of the stock
+schemas in them is open. The runner lists these cases and counts them as `not yet`, that is, not run.
+
+The exit code is 0 when every case that ran passed, 1 when a case failed, 2 for wrong arguments, and 3 when there are no
+vector files or no case ran.
+
+The runner has a wasm of its own (`pkg/conformance`), so the document API does not grow by it. The Python wheel has the
+same runner.
 
 ## Build and test
 

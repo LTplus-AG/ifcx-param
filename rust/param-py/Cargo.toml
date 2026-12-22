@@ -1,0 +1,33 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# The Python bindings of the document API and the layer writer (ADR 0022), built with maturin into
+# the wheel in `python/`. Not published to crates.io.
+[package]
+name = "ifcx-param-py"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+authors.workspace = true
+license = "MPL-2.0 AND MIT"
+repository.workspace = true
+description = "Python bindings of the ifcx-param document API"
+publish = false
+
+# No unit tests: the bindings are tested from Python (`python/tests`). A test binary would link
+# libpython.
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+# Counts live bytes for the memory watchdog, as in rust/param-wasm.
+cap = { version = "=0.1.2", default-features = false }
+ifcx-param = { path = "../param", features = ["conformance", "layer"] }
+# The stable ABI of the oldest Python supported, so that one wheel serves every later one.
+pyo3 = { version = "=0.30.1", features = ["abi3-py311"] }
+
+[lints]
+workspace = true

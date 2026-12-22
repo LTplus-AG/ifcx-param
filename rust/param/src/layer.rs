@@ -38,7 +38,7 @@ use crate::definition::{
     input_key, write_geometry, Bake, BakeError, BakedChild, Catalogs, Evaluation, Failure,
     FileLimits, FileRun, Given, Instance, InstanceFailure, Member, Meshes, Resolve, Stamp,
 };
-use crate::document::{Diagnostic, Document};
+use crate::document::{checks_json, report, Diagnostic, Document, Flex};
 use crate::hash::{definition_key, digest, identity_uuid, inputs_hash};
 use crate::identity::GeneratedChild;
 use crate::jcs::{canonical_string, parse, write_string, write_value, Value};
@@ -303,10 +303,30 @@ fn pending(message: String) -> Diagnostic {
     }
 }
 
+/// Why an instance did not bake.
+fn bake_diagnostic(e: &BakeError) -> Diagnostic {
+    let evaluation = |code| Diagnostic::new(Some("evaluation"), Some(code), e.to_string());
+    match e {
+        BakeError::Evaluation { code, path } => Diagnostic {
+            path: Some(path.clone()),
+            ..evaluation(code)
+        },
+        BakeError::Rejected { path, .. } => Diagnostic {
+            path: Some(path.clone()),
+            ..evaluation("kernelBoolean")
+        },
+        BakeError::LimitOutput => evaluation("limitOutput"),
+        BakeError::Pending { path } => Diagnostic {
+            path: Some(path.clone()),
+            ..pending(e.to_string())
+        },
+        BakeError::Internal(_) => Diagnostic::new(None, None, e.to_string()),
+    }
+}
+
 /// The marker of an occurrence that did not evaluate or bake, and why.
 fn explain(path: &str, failure: &InstanceFailure) -> (Option<Value>, Vec<Issue>) {
     let on = Issue::on(path);
-    let evaluation = |code, message| Diagnostic::new(Some("evaluation"), Some(code), message);
     let node_error = |e: &NodeError| {
         Issue::on(&e.node)(Diagnostic {
             path: e.path.clone(),
@@ -318,24 +338,7 @@ fn explain(path: &str, failure: &InstanceFailure) -> (Option<Value>, Vec<Issue>)
     let failure = match failure {
         InstanceFailure::Evaluation(failure) => failure,
         InstanceFailure::Bake(e) => {
-            let message = e.to_string();
-            let diagnostic = match e {
-                BakeError::Evaluation { code, path } => Diagnostic {
-                    path: Some(path.clone()),
-                    ..evaluation(code, message)
-                },
-                BakeError::Rejected { path, .. } => Diagnostic {
-                    path: Some(path.clone()),
-                    ..evaluation("kernelBoolean", message)
-                },
-                BakeError::LimitOutput => evaluation("limitOutput", message),
-                BakeError::Pending { path } => Diagnostic {
-                    path: Some(path.clone()),
-                    ..pending(message)
-                },
-                BakeError::Internal(_) => Diagnostic::new(None, None, message),
-            };
-            return (e.marker(), vec![on(diagnostic)]);
+            return (e.marker(), vec![on(bake_diagnostic(e))]);
         }
         InstanceFailure::Stopped => return (None, vec![on(pending(failure.to_string()))]),
     };
@@ -1476,4 +1479,69 @@ pub fn write_json(
     ]);
     let report = canonical_string(&report).expect("a report has only finite numbers");
     (json, report)
+}
+
+/// Bakes the evaluation of `flex` and gives what a binding returns, as JSON text: the lists of
+/// [`report`], and for an instance that baked also `checks` and `sourceHash` as [`Flex::to_json`] gives them,
+/// `children` and `sharedChildren`. A baked child has its `attributes`, its `inherits` unless it is an
+/// envelope or its material is a URI, its `outputDigest` and its `path`. A shared child has `children`,
+/// `sharedChildren` and `sourceHash` of its own, and its `placement`, the value of `usd::xformop`.
+///
+/// The text is written straight from the packed meshes.
+pub fn bake_json(flex: &Flex, kernel: &mut dyn Kernel) -> String {
+    let refused = |found: &[Diagnostic]| {
+        canonical_string(&report(found)).expect("a report has only finite numbers")
+    };
+    let Some(evaluation) = flex.evaluation() else {
+        return refused(&flex.diagnostics());
+    };
+    let bake = match evaluation.bake(kernel) {
+        Ok(bake) => bake,
+        Err(e) => return refused(&[bake_diagnostic(&e)]),
+    };
+    let mut out = String::from("{\"checks\":");
+    write_value(&mut out, &checks_json(flex.checks())).expect("strings");
+    baked_members(&mut out, evaluation, &bake);
+    out.push_str(",\"diagnostics\":[],\"unsupported\":[]}");
+    out
+}
+
+/// Writes the members of an instance that baked, each after a comma.
+fn baked_members(out: &mut String, evaluation: &Evaluation, bake: &Bake) {
+    out.push_str(",\"children\":{");
+    for (i, (name, child)) in bake.children().iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_string(out, name);
+        out.push_str(":{\"attributes\":");
+        (child.write_attributes(out)).expect("a baked mesh has only finite points");
+        if !child.inherits.is_empty() {
+            out.push_str(",\"inherits\":");
+            write_value(out, &texts(child.inherits.clone())).expect("strings");
+        }
+        out.push_str(",\"outputDigest\":");
+        write_string(out, &child.output_digest);
+        out.push_str(",\"path\":");
+        write_string(out, &child.path);
+        out.push('}');
+    }
+    out.push('}');
+    if !evaluation.shared_children().is_empty() {
+        out.push_str(",\"sharedChildren\":{");
+        for (i, (site, (_, child))) in evaluation.shared_children().iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            write_string(out, site);
+            out.push_str(":{\"placement\":");
+            let placement = evaluation.shared_transform(site).unwrap_or(Value::Null);
+            write_value(out, &placement).expect("a transform has only finite numbers");
+            baked_members(out, child, &bake.shared_children()[site]);
+            out.push('}');
+        }
+        out.push('}');
+    }
+    out.push_str(",\"sourceHash\":");
+    write_string(out, evaluation.source_hash());
 }

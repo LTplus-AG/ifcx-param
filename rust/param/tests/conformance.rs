@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ifcx_param::conformance::{run, run_with, Kind, NotYet, Outcome};
+use ifcx_param::conformance::{embedded_documents, run, run_json, run_with, Kind, NotYet, Outcome};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use Outcome::{Fail, NotYet as Wait, Pass};
 
@@ -61,28 +61,11 @@ const CARRIERS: &[&str] = &[
     include_str!("../../../docs/examples/casement-in-wall.ifcx"),
 ];
 
-/// Every `ifcxparam::definition` string the carriers embed: the definitions the hash and record
-/// vectors name by pin or digest.
+/// Every document the carriers embed: the definitions the hash and record vectors name by pin or
+/// digest.
 fn carrier_documents() -> Vec<String> {
-    let mut out = Vec::new();
-    for carrier in CARRIERS {
-        let mut stack = vec![parse(carrier).expect("a carrier parses")];
-        while let Some(v) = stack.pop() {
-            match v {
-                Value::Object(m) => {
-                    for (k, x) in m {
-                        match (k.as_str(), x) {
-                            ("ifcxparam::definition", Value::String(t)) => out.push(t),
-                            (_, x) => stack.push(x),
-                        }
-                    }
-                }
-                Value::Array(a) => stack.extend(a),
-                _ => {}
-            }
-        }
-    }
-    out
+    let documents = |c: &&str| embedded_documents(c).expect("a carrier parses");
+    CARRIERS.iter().flat_map(documents).collect()
 }
 
 #[test]
@@ -368,6 +351,29 @@ fn every_vector_file_is_registered() {
         listed, on_disk,
         "register every file of spec/vectors in VECTORS with its kind"
     );
+}
+
+/// The runners of the packages find the kind of a file by its name.
+#[test]
+fn a_file_name_gives_its_kind() {
+    for v in VECTORS {
+        assert_eq!(Kind::of_file(v.file), Some(v.kind), "{}", v.file);
+    }
+    assert_eq!(Kind::of_file("other.json"), None);
+    let identity = VECTORS.iter().find(|v| v.file == "identity.json").unwrap();
+    let report = run_json(identity.file, identity.source, &[]).unwrap();
+    let report = parse(&report).unwrap();
+    let Value::Object(members) = &report else {
+        panic!("an object")
+    };
+    let Some(Value::Array(cases)) = members.get("cases") else {
+        panic!("a list of cases")
+    };
+    assert!(cases.len() >= identity.cases);
+    let pass = r#""outcome":"pass"}"#;
+    assert!(cases
+        .iter()
+        .all(|c| canonical_string(c).unwrap().ends_with(pass)));
 }
 
 /// A file of `kind` holding `cases`, with a scope declaring the length input `a`.

@@ -19,6 +19,9 @@
 - `layer`: a new module behind the feature `layer`, off by default and unstable like `conformance`. It writes
   an IFCX layer: the documents, type nodes, occurrences, generated and baked children and derived records. It
   builds in a checkout of the repository only, since the package of the crate leaves out the stock schemas.
+- `conformance`: `Kind::of_file` gives the kind of a vector file by its name, `embedded_documents` the documents
+  in an example file, and `run_json` the outcomes of a file as JSON text, for the runners in the npm package
+  and the Python wheel.
 
 ## 0.5.0 (2026-12-22)
 

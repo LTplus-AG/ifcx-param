@@ -25,6 +25,7 @@
     "./wasm": "./pkg/ifcx_param_wasm_bg.wasm"
   },
   "bin": {
+    "ifcx-param": "server/cli.js",
     "ifcx-param-mcp": "server/cli.js"
   },
   "files": [
@@ -33,6 +34,10 @@
     "pkg/ifcx_param_wasm.js",
     "pkg/ifcx_param_wasm_bg.wasm",
     "pkg/tool-data.js",
+    "pkg/conformance/ifcx_param_wasm.js",
+    "pkg/conformance/ifcx_param_wasm_bg.wasm",
+    "pkg/suite",
+    "conformance",
     "server",
     "skills",
     "tools",

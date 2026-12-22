@@ -325,6 +325,15 @@ pub fn digest(text: &str) -> Result<String, String> {
     ifcx_param::document::digest(text).map_err(|d| json(&report(&d)).unwrap_or_else(|e| e))
 }
 
+/// Runs a vector file of the conformance suite, as `conformance::run_json` does. Throws, as a string, when it
+/// is none.
+#[cfg(feature = "conformance")]
+#[wasm_bindgen]
+pub fn run_vectors(name: &str, source: &str, carriers: Vec<String>) -> Result<String, String> {
+    let carriers: Vec<&str> = carriers.iter().map(String::as_str).collect();
+    ifcx_param::conformance::run_json(name, source, &carriers)
+}
+
 /// The version of `ifcx-param` these bindings carry.
 #[wasm_bindgen]
 pub fn version() -> String {
