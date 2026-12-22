@@ -260,7 +260,8 @@ A loader finds every load error of a document ([E2](#decisions)) and reports at 
 A failure of the [wire schemas](wire-schemas.md) is a load error like any other and ends no report:
 the loader goes on to every rule it can still check. One mistake is one error: where a rule
 of the loader and a schema fail at one member, or one inside the other's member, the report has the
-one at the deeper path.
+one at the deeper path. A text that is not in NFC is always reported: at its path `notNfc`
+stands in place of the code `load`, as for an input whose name is then outside the id grammar too.
 
 What the schemas and the NFC rule report is bounded: the first failure in each member of the document, and in each
 member or item of one, such as `#/id`, `#/inputs/w` or `#/representations/0`. Others in the same one
@@ -468,7 +469,7 @@ case has, names the definition of `bundle` it is then checked against. Each docu
 ways, so a schema validator's choice of failures does not enter a case:
 
 - it lacks a required member, which the case expects at that member;
-- a row id is outside the id grammar, which the case expects at that row;
+- a row id, or an input's name that is not in NFC, is outside the id grammar, which the case expects at that row or input;
 - an accessory of a package has an unknown member, which the case expects at that member;
 - a port `domain`, `flow` or `system`, a `keyKind` or an input's `part` is outside its [closed set](wire-schemas.md#closed-sets),
   which the case expects at that member;

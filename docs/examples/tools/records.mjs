@@ -210,9 +210,10 @@ export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages 
 export function effectiveProfile(doc, profile) {
   const declared = new Set((doc.representations ?? []).map((r) => r.identifier));
   if (Object.keys(doc.interface?.envelopes || {}).length) declared.add('Clearance');
-  const out = { representations: [...new Set(['Body', ...(readable(profile) ? profile.representations : []).filter((r) => declared.has(r))])].sort() };
+  const { representations, cutHeight } = readable(profile) ? profile : { representations: [] };
+  const out = { representations: [...new Set(['Body', ...representations.filter((r) => declared.has(r))])].sort() };
   const readsCut = Object.values(doc.context || {}).some((x) => x.kind === 'viewCut');
-  if (readsCut && profile.cutHeight !== undefined) out.cutHeight = profile.cutHeight;
+  if (readsCut && cutHeight !== undefined) out.cutHeight = cutHeight;
   return out;
 }
 /** Whether a project's bake profile has the list that it needs. */

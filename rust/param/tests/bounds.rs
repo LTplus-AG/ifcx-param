@@ -280,6 +280,16 @@ fn one_mistake_of_a_canonical_document_is_one_error() {
     assert_eq!(found, ["#/class"]);
     let id = r#""id": "example.org/e\u0301", "version": "1.0.0""#;
     assert_eq!(canonical_errors(&format!("{id}, {proxy}")), ["notNfc #/id"]);
+    // The name of an input is also no id, whose characters are ASCII. A mistake below it is one of its own.
+    let inputs = r#""inputs": {"e\u0301": {"type": "integer", "default": 1}}"#;
+    let found = canonical_errors(&format!("{head}, {proxy}, {inputs}"));
+    assert_eq!(found, ["notNfc #/inputs/e\u{301}"]);
+    let inputs = r#""inputs": {"e\u0301": {"type": "integer", "default": true}}"#;
+    let found = canonical_errors(&format!("{head}, {proxy}, {inputs}"));
+    assert_eq!(
+        found,
+        ["notNfc #/inputs/e\u{301}", "#/inputs/e\u{301}/default"]
+    );
     // A document in neither form.
     let text = r#"{"form": "sauce", "kind": "definition", "enums": {"E": ["a"]}}"#;
     assert_eq!(errors(text, &[]), ["load #/form"]);

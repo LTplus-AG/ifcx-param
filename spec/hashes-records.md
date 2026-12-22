@@ -125,14 +125,14 @@ when there is none, and the identifiers from the pinned definition: those of its
 profile with the record's. When they differ, the instance is
 [stale](../docs/spec-sketch.md#instance-status): the reader shows the stored geometry and says that it was
 baked under another profile. That is no validation error, and only a new bake gives another record. An exporter
-does not write the instance (provisional, Annex C item 71; [Types and occurrences](../docs/export-ifc4.md#types-and-occurrences)).
-A change of the project's profile that the definition does not follow, such as `Clearance` for one without
-envelopes, changes no effective profile and so no digest. When the definition is not to be had, the
+does not write the instance (Annex C item 71; [Types and occurrences](../docs/export-ifc4.md#types-and-occurrences)).
+A change of the project's profile that the definition does not follow, such as `Clearance` for one that
+neither declares it nor has envelopes, changes no effective profile and so no digest. When the definition is not to be had, the
 reader cannot compare and reports nothing about the profile.
 
 Every record of an instance has the member; a plain host has no definition, and its record none. Were it optional,
-a reader could not tell an object baked under the right profile from one whose writer left it out (provisional,
-Annex C item 71).
+a reader could not tell an object baked under the right profile from one whose writer left it out
+(Annex C item 71).
 
 ### sourceHash
 

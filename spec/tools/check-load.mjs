@@ -234,16 +234,18 @@ for (const c of bundle.cases) {
     || ['op', 'args'].includes(e.params.missingProperty) || ['expr', 'displayUnit', 'ifcProperty', 'when'].includes(e.params.additionalProperty)) && !Object.hasOwn(member(c.document, e.instancePath) ?? {}, 'op');
   const broken = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if' && !bare(e));
   const loadAt = (path) => c.expect?.some((d) => d.code === 'load' && d.path === `#${path}`);
-  // The member a failure stands for: a missing one, a row or a property whose name breaks the pattern, or below, in
+  // Text that is not in NFC has its own code in place of `load`.
+  const refusedAt = (path) => loadAt(path) || c.expect?.some((d) => d.code === 'notNfc' && d.path === `#${path}`);
+  // The member a failure stands for: a missing one, a row, an input or a property whose name breaks the pattern, or below, in
   // `at`, the value itself when it is outside its closed set.
   const unknown = (e) => (/^\/accessories\/[^/]+$/.test(e.instancePath) ? e.params.additionalProperty : undefined);
-  const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (IFC_PROPERTY.test(e.instancePath) ? e.params.additionalProperty : undefined) ?? (/\/(?:rows|properties)$/.test(e.instancePath) ? e.params.propertyName ?? e.propertyName : undefined);
+  const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (IFC_PROPERTY.test(e.instancePath) ? e.params.additionalProperty : undefined) ?? (/\/(?:rows|inputs|properties)$/.test(e.instancePath) ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
   const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${token(failed(e))}`);
   // The schemas refuse the cable fields of a port as a whole, here at the port.
   const cable = cableErrors(c.document).map(({ path }) => path);
   const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
-  ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && loadAt(at(e)))),
+  ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && refusedAt(at(e)))),
     `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, profile emit, ifcProperty or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();

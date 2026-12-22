@@ -341,14 +341,18 @@ function preview(env, args) {
   };
   return evaluate(env, args, 'geometry', profile, (r, canonical, warnings) => {
     if (!r.records) return { ok: false, ...reported(r) };
-    warnings.push(...meshWarnings(placedMeshes(r), (digest) => meshOf(env, digest)).warnings);
+    const meshes = meshWarnings(placedMeshes(r), (digest) => meshOf(env, digest));
+    warnings.push(...meshes.warnings);
     const bundle = env.bundle();
     const doc = canonical();
     const opId = (path) => {
       const id = own(opAt(bundle, doc, path), 'id');
       return id === undefined ? {} : { id };
     };
-    return { ok: true, unit: 'mm', ...shown(r, [], opId, (digest) => bundle.entries.get(digest).json) };
+    return {
+      ok: true, unit: 'mm', ...shown(r, [], opId, (digest) => bundle.entries.get(digest).json),
+      ...cutLists({ '/warnings': [warnings, warnings.length + meshes.total - meshes.warnings.length] }),
+    };
   });
 }
 

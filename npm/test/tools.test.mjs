@@ -805,6 +805,14 @@ test('a supplied mesh that is not closed is a warning', () => {
   assert.deepEqual(warned(own.param_check({ doc: chosen })), [['#/inputs/d/default', '3']]);
   assert.equal(warned(own.param_preview({ doc: chosen })).length, 1);
   assert.deepEqual(warned(own.param_preview({ doc: chosen, values: { d: closed.digest } })), []);
+
+  // Past 16, both say how many there are.
+  const texts = Array.from({ length: 17 }, (_, i) => JSON.stringify({ points: points.map((p) => p.map((v) => v * (i + 1))), faceVertexIndices: faceVertexIndices.slice(3) }));
+  const many = source(body(...texts.map((mesh) => ({ op: 'mesh', digest: evaluator.digest(mesh).digest }))));
+  for (const tool of ['param_check', 'param_preview']) {
+    const r = ok(toolsOver(texts)[tool]({ doc: many }));
+    assert.deepEqual([r.warnings.length, r.truncated], [16, { '/warnings': 17 }], tool);
+  }
 });
 
 test('param_pin never guesses', () => {

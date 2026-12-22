@@ -218,11 +218,10 @@ export function nfcErrors(doc) {
 export function packageErrors(pkg) {
   const rules = report(); const errors = report(); const nfc = nfcErrors(pkg);
   if (isTable(pkg)) wholeTable(pkg, null, [], rules);
-  // One mistake is one error, at the deeper path (evaluation.md, Load report).
+  // One mistake is one error, at the deeper path, and text not in NFC is always reported (evaluation.md, Load report).
   for (const { code, path, what } of rules.list()) {
     const other = nfc.get(declarationOf(path));
-    if (other && `${path}/`.startsWith(`${other.path}/`)) nfc.delete(declarationOf(path));
-    if (code !== 'load' || !other?.path.startsWith(`${path}/`)) errors.add(path, what, code);
+    if (code !== 'load' || !other || !`${other.path}/`.startsWith(`${path}/`)) errors.add(path, what, code);
   }
   for (const { code, path, what } of nfc.values()) errors.add(path, what, code);
   return errors.list();
