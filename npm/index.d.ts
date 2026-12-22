@@ -115,7 +115,7 @@ export interface Flex extends Report {
   /** What `ui.enabled` and `ui.visible` of each input come to, also when a check failed or the instance did not
    * evaluate. An input that declares neither is not listed. A member is absent when its expression ends in an
    * error; take it as `true`, so that the input stays in reach. Absent when the values were rejected, since
-   * then nothing is evaluated: keep what was shown last. */
+   * then nothing is evaluated, and when a watchdog stopped this work: keep what was shown last. */
   ui?: Record<string, { enabled?: boolean; visible?: boolean }>;
   /** Present when the instance evaluated. */
   sourceHash?: string;

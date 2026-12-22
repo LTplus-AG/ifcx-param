@@ -347,7 +347,8 @@ impl Flex {
     /// What each input's `ui.enabled` and `ui.visible` come to, `{"enabled"?, "visible"?}` by input id,
     /// also when a check failed or the instance did not evaluate. An input that declares neither is left out,
     /// and so is a member that an error keeps from a value: an editor then shows the input. `None` when
-    /// the values were rejected, so that nothing was evaluated.
+    /// the values were rejected, so that nothing was evaluated, and when a watchdog stopped this work: an
+    /// editor then keeps what it showed last.
     pub fn ui(&self) -> Option<&BTreeMap<String, Value>> {
         self.ui.as_ref()
     }

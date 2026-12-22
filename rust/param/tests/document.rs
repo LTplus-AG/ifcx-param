@@ -815,7 +815,7 @@ impl Resolve for Stopped {
 fn a_pending_instance_has_no_outcome_of_ui() {
     let flex = steered().flex_with(&BTreeMap::new(), &[], &Stopped);
     assert!(flex.diagnostics()[0].pending);
-    assert_eq!(flex.ui(), Some(&BTreeMap::new()));
+    assert_eq!(flex.ui(), None);
 }
 
 /// A fastener with a length `l` and both members of `ifc`, that fails its check from 1 m.

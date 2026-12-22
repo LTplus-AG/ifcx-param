@@ -84,14 +84,15 @@
   Python wheel has no such function yet. `resolution.json` is at 501.
 - `document`, npm, Python: the result of `flex` has `ui`, what `ui.enabled` and `ui.visible` of each input come to
   (`Flex::ui`). An editor no longer evaluates expressions to know which inputs to show. An error leaves the
-  member out, a failed check changes nothing, and with rejected values there is no `ui`.
+  member out, a failed check changes nothing, and with rejected values, or when a watchdog stops this work,
+  there is no `ui`.
 - `document`, npm, Python: the result of `flex` has `ifc`, the attributes of `ifc.occurrence`, and a generated
   child those of `ifc.type` too (`Evaluation::ifc`). `describe` lists the properties, each with the type of
   its value.
-- npm, Python: `typeNode` evaluates the type node. Its `attributes` have the properties that belong there and
-  `ifcxparam::ifc`, which a writer had to add, and an error in one of them, or a value outside its range or off
-  its step, gives `ok: false`. `part: 'values'` is as before. In the crate this is the new
-  `TypeNodes::evaluated`, and `TypeNodes::row` still leaves the evaluation out.
+- **Breaking:** npm, Python: `typeNode` evaluates the type node. Its `attributes` have the properties that belong
+  there and `ifcxparam::ifc`, so a writer no longer adds them itself. A row can now give `ok: false` where it gave
+  a type node: for an error in one of these, or a value outside its range or off its step. `part: 'values'` is as
+  before. In the crate this is the new `TypeNodes::evaluated`, and `TypeNodes::row` still leaves the evaluation out.
 
 ## 0.5.0 (2026-12-22)
 

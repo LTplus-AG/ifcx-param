@@ -720,16 +720,19 @@ impl Definition {
 
     /// The type of the expression of property `key`, when the definition declares it.
     pub(crate) fn property_type(&self, key: &str) -> Option<Type> {
-        let mut types = self.property_types();
-        types.find(|(k, _)| *k == key).map(|(_, ty)| ty)
+        let mut outputs = self.outputs.iter();
+        let out = outputs.find(|out| out.property.as_deref() == Some(key))?;
+        self.type_of(out)
     }
 
     /// Each property's key and the type of its expression.
     pub(crate) fn property_types(&self) -> impl Iterator<Item = (&str, Type)> {
-        self.outputs.iter().filter_map(|out| {
-            let ty = || Some(typecheck(&out.node, &self.env).ok()??.ty);
-            Some((out.property.as_deref()?, ty()?))
-        })
+        let outputs = self.outputs.iter();
+        outputs.filter_map(|out| Some((out.property.as_deref()?, self.type_of(out)?)))
+    }
+
+    fn type_of(&self, out: &super::Output) -> Option<Type> {
+        Some(typecheck(&out.node, &self.env).ok()??.ty)
     }
 
     /// As [`Definition::flex_case`], filling `trace`.
@@ -800,7 +803,7 @@ impl Definition {
             trace,
             |run, trace| {
                 let result = self.finish(run, trace, context);
-                trace.ui = Some(run.ui(&host));
+                trace.ui = run.ui(&host);
                 result
             },
         )?;
@@ -1830,18 +1833,19 @@ impl Run<'_> {
     /// The outcome of each `ui.enabled` and `ui.visible`, `{"enabled"?, "visible"?}` by input id.
     /// One that cannot be computed is left out. They run after all else, with a scan watchdog of
     /// their own and no limit, so they cannot change the result of the instance (Annex C item 53).
-    /// The meter is new, since a failure within a shared child leaves this run without its own.
-    fn ui(&self, host: &Host<'_>) -> BTreeMap<String, Value> {
+    /// The meter is new, since a failure within a shared child leaves this run without its own. `None`
+    /// when a watchdog stops them, since what is left out then says nothing about its input.
+    fn ui(&self, host: &Host<'_>) -> Option<BTreeMap<String, Value>> {
         let mut meter = Meter::new(None, Some(host));
         let mut out: BTreeMap<String, Value> = BTreeMap::new();
         for (id, member, node) in &self.def.ui {
-            if meter.exhausted(String::new).is_err() {
-                break;
-            }
             let Ok(Some(typed)) = typecheck(node, &self.def.env) else {
                 continue;
             };
             let outcome = evaluate_tracking(&typed, &self.values, &mut |event| meter.scan(&event));
+            if meter.scans.tripped() || meter.exhausted(String::new).is_err() {
+                return None;
+            }
             if let Ok(Val::Boolean(holds)) = outcome {
                 let input = out.entry(id.clone()).or_insert_with(|| obj([]));
                 if let Value::Object(input) = input {
@@ -1849,7 +1853,7 @@ impl Run<'_> {
                 }
             }
         }
-        out
+        Some(out)
     }
 
     pub(super) fn fail(path: impl fmt::Display, code: &'static str) -> Failure {

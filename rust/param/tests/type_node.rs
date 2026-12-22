@@ -288,7 +288,7 @@ fn tap() -> Document {
             "kind": {"type": "string", "default": "SINK"},
             "rim": {"type": "boolean", "default": false},
             "reach": {"type": "length", "optional": true},
-            "steel": {"type": "material"},
+            "steel": {"type": "material", "optional": true},
             "spout": {"type": {"slot": {"class": "IfcDiscreteAccessory", "requires": {}}}, "optional": true},
             "height": {"type": "length", "scope": "instance", "default": {"q": "1", "u": "m"}}},
         "derived": {"side": {"type": "string", "expr": "=if(handedness == \"mirrored\", \"L\", \"R\")"},
@@ -336,6 +336,21 @@ fn an_evaluated_type_node_has_its_properties_and_attributes() {
             )
         );
     }
+}
+
+/// A slot value given beside the row counts as set, also when the host does not have its candidate.
+#[test]
+fn a_type_node_does_not_need_the_candidate_of_a_slot() {
+    let digest = format!("sha256-{}", "0".repeat(64));
+    let spout = format!(
+        r#"{{"spout": {{"definition": "example.org/spout@1.0.0", "digest": "{digest}", "values": {{}}}}}}"#
+    );
+    let finished = |values: &str| {
+        let added = added(&tap(), "sink", values).expect("a type node");
+        added["bsi::ifc::prop::Finished"].clone()
+    };
+    assert_eq!(finished("{}"), Value::Bool(true));
+    assert_eq!(finished(&spout), Value::Bool(false));
 }
 
 /// An expression that fails makes the type node invalid, as an input it reads without a value does.

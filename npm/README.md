@@ -46,7 +46,7 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
 - `ui` in the result of `flex` says which inputs a panel shows and which it lets a user change:
   `{ hinge: { enabled: false, visible: true } }`. It lists the inputs that declare `ui.enabled` or `ui.visible`.
   Take a missing member as `true`. `ui` is there when a check failed too, and absent when the values were
-  rejected: keep what you showed last.
+  rejected or a watchdog stopped this work: keep what you showed last.
 - `flex` with `part: 'values'` or `part: 'geometry'` returns that part only, and `maxBytes` there, in
   `runCase` and in `load` cuts each list and map at about that many bytes, with `truncated` as the
   [tools](#tools) give it.

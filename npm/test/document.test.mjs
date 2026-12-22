@@ -97,7 +97,7 @@ test('typeNode evaluates ifc.type and the properties that belong on the type nod
     inputs: {
       kind: { type: 'string', default: 'SINK' },
       rim: { type: 'boolean', default: false },
-      steel: { type: 'material' },
+      steel: { type: 'material', optional: true },
     },
     derived: { side: { type: 'string', expr: '=if(handedness == "mirrored", "L", "R")' } },
     tables: {
