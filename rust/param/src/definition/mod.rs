@@ -364,6 +364,8 @@ pub struct Definition {
     key: String,
     /// The inline tables, whose rows value resolution compares a type node with.
     rows: Vec<Rows>,
+    /// The places in `rows` of the tables that compare an input: those a `use` of this definition checks.
+    comparing: Vec<usize>,
     catalog: Option<CatalogTable>,
     /// The release its `language` names, such as `"1.0"`.
     release: &'static str,
@@ -1468,7 +1470,10 @@ impl Loader<'_> {
             )
         }))
         .with_tables(std::mem::take(&mut self.lookup_tables));
-        let placed = cost::placed(inputs.len(), self.packages.len());
+        let compared = |at: &usize| rows[*at].index.inputs().count();
+        let comparing: Vec<usize> = (0..rows.len()).filter(|at| compared(at) > 0).collect();
+        let columns = comparing.iter().map(compared);
+        let placed = cost::placed(inputs.len(), self.packages.len(), columns);
         let reads = body_key::reads(&graph, &entries, &envelopes, &derived);
         let def = Definition {
             defaults,
@@ -1527,6 +1532,7 @@ impl Loader<'_> {
                 _ => String::new(),
             },
             rows,
+            comparing,
             catalog: self.catalog,
             release: self.release,
             meshes: self.nested.meshes,

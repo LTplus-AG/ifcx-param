@@ -132,8 +132,8 @@ therefore load and leave its instance pending: the comb of the `points-10000` ve
 the reference evaluator, while one of 3,000 points takes under half the budget. What one step is, is the
 implementation's; the reference evaluator charges one per point or corner an ear test reads and one
 per pair of edges compared. The reference evaluator has a watchdog of its own on tables and text,
-1,000,000,000 units per instance: it counts the units of each `lookup` it evaluates, the values a `use`
-compares with tables, and 16 units per code point of each text that `concat` joins and that is not ASCII.
+1,000,000,000 units per instance: it counts the units of each `lookup` it evaluates and 16 units per code
+point of each text that `concat` joins and that is not ASCII.
 So one instance can join 62,500,000 such code points, for example 625,000 labels of 100 each. When
 a per-file limit or the per-file wall time is exceeded the evaluator stops and reports a
 diagnostic: instances already evaluated keep their results; the instance being evaluated loses its
@@ -390,8 +390,10 @@ its ops.
   `profile` or a `repeat`'s `key`, which the `repeat` row counts per iteration. Each name in an `of` counts 1 as well.
   The operand it names is counted where it is defined, not again (Annex C item 114).
 * w(o) is the [weight](#op-weights) of the op's kind.
-* E(d) is what each placement of d reads again, shared or not: its `inputs` and its `tables` that name a
-  `package`. M(o) is the entries in the `values` of the slot value in effect for the slot that o names,
+* E(d) is what each placement of d reads again, shared or not: its `inputs`, its `tables` that name a
+  `package`, and its inline tables that [check its values](value-resolution.md#tables-that-check-themselves),
+  each with the inputs it compares, an input once for each table that compares it. A table without such an input
+  counts nothing (provisional, Annex C item 153). M(o) is the entries in the `values` of the slot value in effect for the slot that o names,
   those of a slot value nested in them not included. [Op weights](#op-weights) gives what each counts.
   The root pays no E, as nothing places it (Annex C item 142).
 
@@ -465,6 +467,8 @@ What a placement reads again, E(d) and M(o), counts:
 |---|---|
 | an input | 1 |
 | a table that names a `package` | 11 |
+| an inline table that compares an input | 1 |
+| an input that an inline table compares | 1 |
 | a member of a slot value | 3 |
 
 How long an id, a `default` or a value is does not count. Only a shared placement writes and hashes them,

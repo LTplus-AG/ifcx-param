@@ -721,19 +721,7 @@ impl<'d> Run<'d> {
         }
         // Then each inline table checks the values (`spec/value-resolution.md`, Tables that check
         // themselves). A catalog table has no package here, since a `use` pins none.
-        let mut tables = def
-            .rows
-            .iter()
-            .filter(|t| t.index.inputs().next().is_some());
-        let reads: usize = (tables.clone())
-            .map(|t| t.index.reads(set_keys.len()))
-            .sum();
-        // Each table counts, one with nothing to compare too.
-        if !self.meter.compare(def.rows.len() + reads) {
-            return Err(Failure::Pending {
-                path: op.path.clone(),
-            });
-        }
+        let mut tables = def.comparing.iter().map(|at| &def.rows[*at]);
         if let Some(table) = tables.find(|t| !t.index.holds(&set_keys)) {
             return Err(Run::fail(
                 under(&site, &format!("#/tables/{}", token(&table.name))),

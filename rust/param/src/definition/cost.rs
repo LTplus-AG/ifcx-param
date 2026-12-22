@@ -21,10 +21,13 @@ pub(super) const MAX_COST: u64 = 10_000_000;
 /// that failed to load counts it too, so the count is a lower bound.
 pub(super) const LEAST: u64 = 1;
 
-/// What a placed `use` pays for each input and package of its definition and each member of its slot
-/// value (`spec/limits.md`, Op weights).
+/// What a placed `use` pays for each input and package of its definition, for each inline table that
+/// checks its values and each input such a table compares, and for each member of its slot value
+/// (`spec/limits.md`, Op weights).
 const INPUT: u64 = 1;
 const PACKAGE: u64 = 11;
+const CHECK: u64 = 1;
+const COMPARED: u64 = 1;
 const MEMBER: u64 = 3;
 
 /// M(o) of `spec/limits.md` (The static recurrence) for the `values` of a slot value.
@@ -152,9 +155,10 @@ pub(super) struct Recurrence {
 }
 
 /// E(d) of `spec/limits.md` (The static recurrence): the `inputs` of a definition and its `packages`,
-/// which each placement of it reads again.
-pub(super) fn placed(inputs: usize, packages: usize) -> u64 {
-    INPUT * inputs as u64 + PACKAGE * packages as u64
+/// which each placement of it reads again, and its inline tables that compare inputs, given how many each does.
+pub(super) fn placed(inputs: usize, packages: usize, compared: impl Iterator<Item = usize>) -> u64 {
+    let checks: u64 = compared.map(|n| CHECK + COMPARED * n as u64).sum();
+    INPUT * inputs as u64 + PACKAGE * packages as u64 + checks
 }
 
 /// A slot of an op graph: an op, or while loading, an op or the gap an error left.

@@ -471,6 +471,52 @@ fn tables(n: u32, package: bool) -> Case {
     placed(true, text, (0..n).map(|i| (pin(&format!("t{i}")), one(i))))
 }
 
+/// Placements that set the `inputs` of a definition with inline tables that check them: `n` tables of
+/// `inputs` columns, or one of `n` columns, for `n` inputs, when `inputs` is 0. Every table has `rows` rows,
+/// which only the last column tells apart, and the values are those of the last row, so the search
+/// for a row compares whole rows. Without rows there is no table: the inputs alone.
+fn checked(n: u32, inputs: u32, rows: u32) -> Case {
+    let (tables, inputs) = match inputs {
+        0 => (1, n),
+        _ => (n, inputs),
+    };
+    let row = |r: u32| {
+        let cell = |i: u32| format!(r#""n{i}": {}"#, if i + 1 == inputs { r + 1 } else { 1 });
+        let cells: Vec<String> = (0..inputs).map(cell).collect();
+        format!(r#""r{r}": {{{}}}"#, cells.join(", "))
+    };
+    let columns: Vec<String> = (0..inputs)
+        .map(|i| format!(r#""n{i}": {{"role": "input"}}"#))
+        .collect();
+    let body = format!(
+        r#"{{"columns": {{{}}}, "rows": {{{}}}}}"#,
+        columns.join(", "),
+        (0..rows).map(row).collect::<Vec<_>>().join(", ")
+    );
+    let declared: Vec<String> = (0..tables).map(|t| format!(r#""t{t}": {body}"#)).collect();
+    let declared = format!(
+        r#""tables": {{{}}}, "representations""#,
+        declared.join(", ")
+    );
+    let mut text = definition("placed", &members(inputs, integer), GROUP);
+    if rows > 0 {
+        text = text.replacen("\"representations\"", &declared, 1);
+    }
+    let set: Vec<String> = (0..inputs)
+        .map(|i| {
+            format!(
+                r#""n{i}": {}"#,
+                if i + 1 == inputs { rows.max(1) } else { 1 }
+            )
+        })
+        .collect();
+    let mut case = placed(false, text, []);
+    let target = format!(r#""ref": {{"definition": "{}""#, pin("placed"));
+    let with = format!(r#""values": {{{}}}, {target}"#, set.join(", "));
+    case.root = case.root.replacen(&target, &with, 1);
+    case
+}
+
 /// Placements of a slot value with `n` members of `value`, each of an input its candidate declares as
 /// `input` writes it.
 fn slot_members(n: u32, shared: bool, input: impl Fn(u32) -> String, value: &str) -> Case {
@@ -813,6 +859,28 @@ const CASES: &[(&str, Kind)] = &[
     (
         "data package with its lookup, shared",
         Kind::Placed(|n| tables(n, true)),
+    ),
+    // An inline table that checks the inputs it has columns for.
+    (
+        "table of 1 input column, 1 row",
+        Kind::Placed(|n| checked(n, 1, 1)),
+    ),
+    (
+        "table of 1 input column, 100 rows",
+        Kind::Placed(|n| checked(n, 1, 100)),
+    ),
+    (
+        "table of 8 input columns, 100 rows",
+        Kind::Placed(|n| checked(n, 8, 100)),
+    ),
+    ("input, set", Kind::Placed(|n| checked(n, 0, 0))),
+    (
+        "input, set, and its column, 1 row",
+        Kind::Placed(|n| checked(n, 0, 1)),
+    ),
+    (
+        "input, set, and its column, 1,000 rows",
+        Kind::Placed(|n| checked(n, 0, 1000)),
     ),
     (
         "input and slot value member",

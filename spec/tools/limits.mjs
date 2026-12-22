@@ -175,11 +175,16 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
   const both = { side: { type: { enum: 'Side' }, default: { enum: 'Side', member: 'left' } } };
   // Each placement of it reads the two inputs again, and pays nothing for the use that no iteration reaches.
   const placed = doc('cost-placed', { inputs: { a: count, b: count }, ...body({ ...KEYED, op: 'repeat', id: 'r', index: 'i', count: 0, max: 0, body: useOf(leaf) }) });
+  // An inline table that compares the two inputs, one that compares one, and one that only looks up.
+  const row = (...ids) => ({ columns: Object.fromEntries(ids.map((id) => [id, { role: 'input' }])), rows: { r: Object.fromEntries(ids.map((id) => [id, 0])) } });
+  const checked = doc('cost-checked', { inputs: { a: count, b: count, m: { type: 'material', default: { uri: 'https://example.org/steel' } } },
+    tables: { both: row('a', 'b'), one: row('a'), read: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { r: { k: 0 } } } }, ...body({ op: 'group', id: 'g', ops: [] }) });
+  const checking = ['checked', { ...useOf(checked), id: 'x' }, w('use') + 3 + (1 + 2) + (1 + 1) + w('group')];
   const placing = (shared) => [`placed${shared ? '-shared' : ''}`, { ...useOf(placed), id: 'x', ...(shared && { shared }) }, w('use') + 2 + w('repeat') + 1];
   const one = [
     ['switch', { op: 'switch', id: 'x', on: '= side', cases: { left: [], right: [] } }, w('switch') + 1, { enums: { Side: ['left', 'right'] }, inputs: both }],
     ['use', { ...useOf(leaf), id: 'x' }, w('use') + 1],
-    placing(false), placing(true),
+    placing(false), placing(true), checking,
     // Its three members are lists of two numbers.
     ['block', { ...block, id: 'x' }, w('block') + 9],
     // A digest chosen by value is resolved in step 6, so the case loads without the mesh.
@@ -204,7 +209,7 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['cost-of', { document: named(n) }],
     ['cost-entry', { document: entry(n) }],
     ...one.map(([name, op, cost, members]) => [`cost-${name}`, { document: costing(`cost-${name}-${n}`, n, [op], cost, members),
-      ...(op.op === 'use' && { bundle: { [key(leaf)]: leaf, ...(name !== 'use' && { [key(placed)]: placed }) } }) }]),
+      ...(op.op === 'use' && { bundle: { [key(leaf)]: leaf, ...(name === 'checked' ? { [key(checked)]: checked } : name !== 'use' && { [key(placed)]: placed }) } }) }]),
   ]);
 }
 // Nested booleans: a chain of n unions over a block; n / 2 unions, each of a group that holds the

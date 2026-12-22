@@ -143,9 +143,20 @@ rounded to a whole unit as a weight is.
 | data package and an op that looks it up | 61,964 | | 11, the 45,784 more than inline |
 | input and the slot value member that sets it | 15,256 | 7,878 | 1 + 3 |
 | the same with a value of 1,000 characters | 239,611 | 15,092 | 1 + 3 |
+| inline table that compares one input, 1 row | | 971 | 1 + 1 |
+| the same with 100 rows | | 2,573 | 1 + 1 |
+| the same with 8 inputs and 100 rows | | 10,805 | 1 + 8 |
+| input that the `use` sets | | 5,926 | 1, and its nodes |
+| the same, compared by a table of 1 row | | 10,444 | 1 more |
+| the same, compared by a table of 1,000 rows | | 10,846 | 1 more |
 
 - **A placement that is not shared** costs far less, and nothing for an input. It pays the same, as the
   rule covers every placed `use` ([Annex C](../spec-sketch.md#annex-c-open-items) item 142).
+- **A table that checks the values of a `use`** takes 1,000 to 2,600 instructions, and each input it compares
+  1,200, where many tables compare the same input, to 4,900, where one table compares 400 inputs. The rows hardly
+  count, since the crate finds the row through an index. An input is 1 unit. A table is less than half a unit with one row. It
+  counts 1 all the same, because a definition can hold many tables and a price of 0 would let them pass any limit.
+  These rows were measured later than the others, on 2026-12-22 (Annex C item 153).
 - **Text has no price.** A shared placement writes and hashes it, about 220 instructions a byte.
   `limitValueBytes` allows 16 MiB of that for an instance, 3.7 × 10^9 instructions, about a second, wherever the
   text comes from. A price in Cost would miss what a binding passes, whose length load does not know.
