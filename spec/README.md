@@ -33,7 +33,8 @@ the text that moved here.
 each source example, every document embedded in an example IFCX file, every derived record in those
 files and every record set in [vectors/records.json](vectors/records.json); compares each inline
 `ifcxparam::` descriptor in those files, and the example tools' tables, with the core schema and
-the generated-schema projection; checks that the canonical schema is current; and runs mutation
+the generated-schema projection; checks that the canonical schema is current; checks the two
+example messages of the draft [host exchange contract](../docs/host-exchange.md); and runs mutation
 cases that must be rejected. Its one dependency is Ajv, pinned with its lockfile. Node 22 or
 later, from this directory:
 

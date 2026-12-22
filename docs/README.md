@@ -65,7 +65,8 @@ document and section.
 Read first: the [proposal](proposal.md), the [spec sketch](spec-sketch.md) (not yet a
 specification, but it governs where documents differ; terms in its
 [glossary](spec-sketch.md#glossary)), the [examples](examples/README.md) and the
-[export mapping](export-ifc4.md). Background: the [decision records](adr/README.md),
+[export mapping](export-ifc4.md). The [host exchange contract](host-exchange.md) is a separate draft,
+not part of v1.0. Background: the [decision records](adr/README.md),
 [what was run](review-log.md), the [implementation plan for ifc-lite](implementation.md), the
 [delivery plan](delivery-plan.md), the [authoring surfaces plan](authoring-plan.md) (draft) and
 research on [Revit](research/01-revit-families.md), [GDL](research/02-gdl-pythonparts.md),

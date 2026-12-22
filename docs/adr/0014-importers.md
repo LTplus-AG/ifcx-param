@@ -7,9 +7,9 @@ decision-makers: Louis Trümpler
 # Host exchange contract and ETIM MC reference definitions
 
 **Release:** v1.0 for ETIM MC reference definitions and the draft contract schema (milestone M1b
-of the [implementation plan](../implementation.md#milestones), before v1.0). The final host
-exchange contract is planned for M5, after v1.0. No contract exists yet. Importer and
-command-line tools are implementation plans, listed in the
+of the [implementation plan](../implementation.md#milestones), before v1.0). The
+[draft contract](../host-exchange.md) is published and is not part of v1.0. The final host
+exchange contract is planned for M5, after v1.0. Importer and command-line tools are implementation plans, listed in the
 [implementation plan](../implementation.md#importers-and-cli-m1b).
 
 
@@ -34,17 +34,27 @@ must never be parsed or written.
 Chosen option: "open host exchange contract".
 
 * **Host exchange contract**: a JSON document with a published schema and conformance cases.
-  A draft schema is planned for M1b and the final contract for M5. Host integrations
-  are out of scope; the standard defines only the open contract an integration would emit
-  or consume.
-  * Host to standard: inputs, formulas as text, type rows and baked geometry per type.
-  * Standard to host: a definition and values.
+  The [draft](../host-exchange.md), written for M1b, has one
+  [schema](../../spec/schemas/host-exchange-0.schema.json) with two messages, an example of each
+  and mutation cases. It is a draft, not part of v1.0, and nothing loads it before the final
+  contract in M5. Host integrations are out of scope; the standard defines only the open contract
+  an integration would emit or consume.
+  * Host to standard, `{format, definition, package, meshes, types, losses}`: a source definition with
+    inputs and formulas as ifcx-param expression text, type rows as a catalog package, one baked
+    mesh per type, and a list of what did not fit.
+  * Standard to host, `{format, definition, documents, meshes?, values}`: a canonical
+    definition, the documents it pins, the supplied meshes they name and input values in SI.
+  * `format` names the draft version, and a reader refuses a value it does not know.
+  * How closely a type's mesh must agree with the definition's own geometry is open until M5.
+  * Both reuse the [definition and package schemas](../../spec/wire-schemas.md) by reference. A
+    host's formula dialect is not accepted: each would need its own parser here, so the adapter
+    translates.
   * **Formulas are untrusted input.** In both directions a formula would be parsed by a
     bounded parser (the [resource limits](0017-resource-limits.md)) into the typed AST of
     [0003](0003-expression-language-units-and-geometric-types.md), and text outside the
-    supported dialect rejected. Towards the host the contract would carry the AST, and
+    supported dialect rejected. Towards the host the contract carries the AST, and
     formula text, literals and identifiers would never be interpolated into a host
-    expression. These are requirements; no parser implements them yet.
+    expression. These are requirements; no loader or adapter implements them yet.
 * **ETIM MC reference definitions** for MC classes in the bSDD dictionary
   `https://identifier.buildingsmart.org/uri/etim/etim-mc/2025` (status Preview), three in M1b. For a
   class with a reference definition that passes its flex cases, a proposed importer would map
