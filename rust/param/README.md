@@ -133,8 +133,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   nodes and occurrences, with the baked children, records and digests. The
   [Python wheel](https://github.com/LTplus-AG/ifcx-param/tree/main/python) uses it. It is
   as unstable as `conformance`. It builds in a checkout of the repository only: it needs the stock schemas
-  that buildingSMART publishes on ifcx.dev, and the published crate leaves them out because it is
-  [open](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence) whether they may be passed on.
+  that buildingSMART publishes on ifcx.dev, and the published crate leaves them out because they
+  [state no licence](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence).
 - `VERSION`.
 
 `tests/expr.rs` checks error codes and offsets the vectors do not pin, and round-trips every

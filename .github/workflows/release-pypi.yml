@@ -28,11 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # The wheel holds the stock schemas of ifcx.dev, whose licence is open (python/THIRD-PARTY.md, Stock
-      # schemas). Remove this step when a maintainer has settled it.
-      - run: |
-          echo "::error::no wheel is released before the licence of the stock schemas is settled"
-          exit 1
       # Full history, to see whether the tag is on main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

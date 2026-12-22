@@ -258,9 +258,9 @@ Questions for a lawyer:
 2. Where does the notice go, and does it sit well with our own licences and with output files that
    carry ETIM URIs? Ours are CC BY 4.0 for the specification text and, subject to dependency review,
    MPL-2.0 for the code and example tools; only the example definitions declare Apache-2.0
-   ([overview](../README.md#licence), [ADR 0018](../adr/0018-licence-and-output-grant.md)). The
-   rights to redistribute the examples and the inlined copies of the stock schemas are still open
-   (ADR 0018).
+   ([overview](../README.md#licence), [ADR 0018](../adr/0018-licence-and-output-grant.md)). Since
+   2026-12-23 the example files that we made may be passed on. For the inlined copies of the stock schemas, which
+   state no licence, the maintainer accepts the risk while IFCX is alpha (ADR 0018).
 3. Is a reference definition for an MC class a "derivative" in the licence's sense, or in the sense
    of ETIM's page?
 4. The drawings carry ETIM's logo. Does ODC-By cover them, and may a definition's geometry follow

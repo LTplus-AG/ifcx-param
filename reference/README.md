@@ -20,6 +20,10 @@ ETIM MC, which are made available under the
 [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/). What else that licence asks
 of a definition is [not settled](../docs/research/11-etim-mc-classes-and-xchange.md#rights).
 
+**Licence.** The definitions are Apache-2.0 and the catalogues CC0-1.0, as each file states. The importer
+profiles name no licence and are MPL-2.0, like the [repository](../docs/README.md#licence).
+The ETIM notice still applies to the codes in all of these files.
+
 ## Using one
 
 A definition here is a template. A maker who copies one changes in the copy:

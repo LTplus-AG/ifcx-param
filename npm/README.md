@@ -269,7 +269,7 @@ claim: the runner does not check its results, only that every case has an outcom
 
 Some hash and record cases name definitions that are only in two example files of the repository. The package leaves these
 files out, because the [licence](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence) of the stock
-schemas in them is open. The runner lists these cases and counts them as `not yet`, that is, not run.
+schemas in them is unclear. The runner lists these cases and counts them as `not yet`, that is, not run.
 
 The exit code is 0 when every case that ran passed, 1 when a case failed, 2 for wrong arguments, and 3 when there are no
 vector files or no case ran.
