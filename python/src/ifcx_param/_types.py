@@ -109,7 +109,7 @@ class FlexValues(Report):
     derived: dict[str, Any]
     checks: Outcomes
     #: The inputs that declare ``ui.enabled`` or ``ui.visible``. Absent when the values were rejected
-    #: or a watchdog stopped this work: keep what was shown last.
+    #: or a watchdog stopped this work or that of the derived values: keep what was shown last.
     ui: NotRequired[dict[str, InputState]]
     sourceHash: NotRequired[str]
     properties: NotRequired[dict[str, Any]]
