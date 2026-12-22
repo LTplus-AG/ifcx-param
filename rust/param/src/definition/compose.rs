@@ -17,6 +17,7 @@ use super::{
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
+use crate::schema::listed;
 
 impl Loader<'_> {
     /// A `group` or a `switch`: its own members, then those every op takes. The ops it holds
@@ -147,12 +148,11 @@ impl Loader<'_> {
         };
         match m.get("keyKind") {
             None => {}
-            Some(Value::String(kind)) if kind == "ordinal" => {}
-            Some(Value::String(_)) => self.report(unsupported(
+            Some(kind) if listed("keyKind", kind) => {}
+            Some(_) => self.report(invalid(
                 &p("keyKind"),
-                "a keyKind other than \"ordinal\": the set is not listed yet (Annex C item 42)",
+                "not a keyKind, whose one value is \"ordinal\"",
             )),
-            Some(_) => self.report(invalid(&p("keyKind"), "not a string")),
         }
         let index = self.keep(str_member(m, "index", path)).map(str::to_string);
         // The index is in scope in `key` and `body`. An index that cannot be bound is reported at

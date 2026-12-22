@@ -45,12 +45,12 @@ const VECTORS: &[Vectors] = vectors![
     ("hashes.json", Hashes, 118, 118),
     ("identity.json", Identity, 23, 23),
     ("limits.json", Limits, 89, 89),
-    ("load.json", Load, 87, 87),
+    ("load.json", Load, 92, 92),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 113, 113),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 20, 20),
-    ("resolution.json", Resolution, 278, 278),
+    ("resolution.json", Resolution, 285, 285),
     ("transforms.json", Transforms, 19, 19),
 ];
 

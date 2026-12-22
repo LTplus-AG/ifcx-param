@@ -28,7 +28,7 @@ use std::pin::{pin, Pin};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Wake, Waker};
 
-use crate::definition::{declaration, token};
+use crate::definition::{declaration, token, Member};
 use crate::jcs::{parse, Value};
 use compile::{Compiled, Node, Pick, Shape};
 
@@ -64,23 +64,35 @@ fn check_root(doc: &Value, id: &str) -> Vec<Failure> {
     walk.failed.take().into_values().collect()
 }
 
-/// The schemas by `$id`, parsed and compiled once.
-fn compiled() -> &'static Compiled {
+/// The schemas by `$id`, parsed once.
+fn schemas() -> &'static BTreeMap<&'static str, Value> {
     static SCHEMAS: OnceLock<BTreeMap<&'static str, Value>> = OnceLock::new();
-    static COMPILED: OnceLock<Compiled> = OnceLock::new();
-    COMPILED.get_or_init(|| {
-        let schemas = SCHEMAS.get_or_init(|| {
-            [
-                (PACKAGE_ID, PACKAGE),
-                (COMMON_ID, COMMON),
-                (DEFINITION_ID, DEFINITION),
-            ]
-            .into_iter()
-            .map(|(id, text)| (id, parse(text).expect("the embedded schemas parse")))
-            .collect()
-        });
-        compile::compile(schemas)
+    SCHEMAS.get_or_init(|| {
+        [
+            (PACKAGE_ID, PACKAGE),
+            (COMMON_ID, COMMON),
+            (DEFINITION_ID, DEFINITION),
+        ]
+        .into_iter()
+        .map(|(id, text)| (id, parse(text).expect("the embedded schemas parse")))
+        .collect()
     })
+}
+
+/// The schemas, compiled once.
+fn compiled() -> &'static Compiled {
+    static COMPILED: OnceLock<Compiled> = OnceLock::new();
+    COMPILED.get_or_init(|| compile::compile(schemas()))
+}
+
+/// Whether `v` is in the closed set `set`, an `enum` under `$defs` of the common schema.
+pub(crate) fn listed(set: &str, v: &Value) -> bool {
+    let sets = schemas()[COMMON_ID].get_member("$defs");
+    let set = sets.and_then(|s| s.get_member(set)?.get_member("enum"));
+    let Some(Value::Array(values)) = set else {
+        panic!("the common schema lists the set");
+    };
+    values.contains(v)
 }
 
 /// A location in the document, written out only on failure: the root, or a value taken from a

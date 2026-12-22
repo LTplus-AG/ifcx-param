@@ -35,6 +35,9 @@ const LOAD_AT = [
   ['/tables/*/**', 'A table has columns and rows, or package and digest, or catalog. Every row has a cell for each column, of the type of the column; null is an empty cell.'],
   ['/representations/*/ops/*/of/**', 'of names ops of the same representation entry by id, in the same repeat body or switch case.'],
   ['/representations/*/ops/**', `An op takes only the members of its kind. ${EXPRESSION}`],
+  ['/interface/ports/*/domain', 'A port domain is CABLE, CABLECARRIER, DUCT or PIPE, in upper case.'],
+  ['/interface/ports/*/flow', 'A port flow is SOURCE, SINK or SOURCEANDSINK, in upper case.'],
+  ['/interface/ports/*/system', 'A port system is a member of IfcDistributionSystemEnum in upper case, such as VENTILATION, HEATING, DOMESTICCOLDWATER or ELECTRICAL, but not USERDEFINED or NOTDEFINED. Leave system out when none fits.'],
   ['/interface/*/**', `Only the members of its kind are allowed here. ${EXPRESSION}`],
   ['/properties/**', EXPRESSION],
   ['/ifc/**', 'Only the settable attributes of the definition\'s class are allowed here, each a value or expression of the attribute\'s type.'],
@@ -54,7 +57,7 @@ const square = { op: 'rectangle', x: '= 100 mm', y: '= 100 mm' };
 const property = (expr) => ({ properties: { 'org.example::prop::Value': expr } });
 const integer = (n) => ({ type: 'integer', default: n });
 const width = (members) => ({ width: { type: 'length', default: V('600'), ...members } });
-const ports = (phases) => ({ interface: { ports: { mains: { frame: {}, domain: 'CABLE', flow: 'SINK', size: '= 10 mm', phases } } } });
+const ports = (members) => ({ interface: { ports: { mains: { frame: {}, domain: 'CABLE', flow: 'SINK', size: '= 10 mm', ...members } } } });
 const repeat = (members) => op([{ op: 'repeat', count: '= 2', max: 4, index: 'i', body: block(), ...members }]);
 const table = (tables, expr) => ({ tables: { sizes: tables }, ...property(expr) });
 const sizes = (od) => ({ keys: ['dn'], columns: { dn: { role: 'lookup', type: 'integer' }, od: { role: 'lookup', type: 'length' } }, rows: { R15: { dn: 15, od } } });
@@ -93,7 +96,9 @@ const HINTS = {
   ifcBound: ['Keep the attribute inside the bound its IFC type states, such as a positive length.'],
   meshDigest: ['The digest of a mesh op is sha256- and 64 lowercase hex digits. Compute it with param_pin.',
     op([{ op: 'mesh', digest: 'sha256-TODO' }])],
-  portPhases: ['Give phases 1, 2 or 3.', ports('= 4'), ports('= 3')],
+  portPhases: ['Give phases 1, 2 or 3.', ports({ phases: '= 4' }), ports({ phases: '= 3' })],
+  portSize: ['Make the size and the height of a port positive for every allowed input: give the input a range above zero, or hide the port with when.',
+    ports({ size: '= 10 mm - 10 mm' }), ports({ size: '= 20 mm - 10 mm' })],
   repeatCount: ['Keep count between 0 and max: raise max, or bound the input count is computed from.',
     repeat({ count: '= 5' }), repeat({ count: '= 4' })],
   duplicateKey: ['Make key differ in every iteration, for example by using index in it.',

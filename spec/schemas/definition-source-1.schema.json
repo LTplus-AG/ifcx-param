@@ -577,7 +577,7 @@
         "max": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/safeInteger", "minimum": 0 },
         "index": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/name" },
         "key": { "$ref": "#/$defs/expr" },
-        "keyKind": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
+        "keyKind": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/keyKind" },
         "body": { "$ref": "#/$defs/opOrList" }
       },
       "unevaluatedProperties": false
@@ -694,9 +694,9 @@
       "additionalProperties": false,
       "properties": {
         "frame": { "$ref": "#/$defs/frame" },
-        "domain": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
-        "flow": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
-        "system": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
+        "domain": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/portDomain" },
+        "flow": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/portFlow" },
+        "system": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/portSystem" },
         "code": { "$ref": "#/$defs/expr" },
         "connectionTypes": { "$ref": "#/$defs/expr" },
         "nominalSize": { "$ref": "#/$defs/expr" },

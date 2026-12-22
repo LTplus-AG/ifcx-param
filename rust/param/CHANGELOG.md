@@ -13,6 +13,10 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   JSON values or `write_attributes(out)` for their RFC 8785 text.
 - A flex case may not expect a quantity as a bare number. Write `{"q": "0.35", "u": "1"}` for
   a dimensionless value and `{"q": "2", "u": "m"}` for a length.
+- A definition with a port `domain`, `flow` or `system` or a `keyKind` outside its closed set, or a port
+  `size` or `height` of zero or below, no longer loads or evaluates, and a stored record with such a port
+  is invalid. Correct the definition or the input value, repin the definition if it changed, and evaluate
+  again.
 
 - **Breaking:** `document`, `schema`: a flex case's `expect.derived` and `expect.properties` take a
   quantity as `{q, u}` only (Annex C item 55). Refused from now on:
@@ -40,6 +44,12 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
   `BakeError::marker` writes that code for it, where it gave `None`.
 - **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
+- **Breaking:** `definition`: a port's `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed
+  sets (Annex C item 42, provisional lists). A definition with another value is refused with the load
+  error `load`: `WIRELESS`, `USERDEFINED`, `NOTDEFINED`, a lower-case name or an empty string. A `keyKind`
+  other than `ordinal` was `LoadError::Unsupported`.
+- **Breaking:** `definition`: a port `size` or `height` of zero or below is `portSize`, a new code: a load
+  error for a literal, an evaluation error for a computed value (provisional, Annex C item 143).
 - `definition`: load data packages. `Package::load` loads one by itself, `Package::check` checks it as
   a catalog package of a definition version, and `Definition::catalog` resolves the one a type node
   pins and does both (`spec/evaluation.md`, Data packages). They give a `Catalog`, whose rows are

@@ -41,6 +41,33 @@
       "type": "string",
       "pattern": "^(?:[^=]|$)"
     },
+    "portDomain": {
+      "description": "The closed set of a port's domain (Annex C item 42).",
+      "enum": ["CABLE", "CABLECARRIER", "DUCT", "PIPE"]
+    },
+    "portFlow": {
+      "description": "The closed set of a port's flow (Annex C item 42).",
+      "enum": ["SINK", "SOURCE", "SOURCEANDSINK"]
+    },
+    "portSystem": {
+      "description": "The closed set of a port's system (Annex C item 42).",
+      "enum": [
+        "AIRCONDITIONING", "AUDIOVISUAL", "CATENARY_SYSTEM", "CHEMICAL", "CHILLEDWATER",
+        "COMMUNICATION", "COMPRESSEDAIR", "CONDENSERWATER", "CONTROL", "CONVEYING", "DATA",
+        "DISPOSAL", "DOMESTICCOLDWATER", "DOMESTICHOTWATER", "DRAINAGE", "EARTHING", "ELECTRICAL",
+        "ELECTROACOUSTIC", "EXHAUST", "FIREPROTECTION", "FIXEDTRANSMISSIONNETWORK", "FUEL", "GAS",
+        "HAZARDOUS", "HEATING", "LIGHTING", "LIGHTNINGPROTECTION", "MOBILENETWORK",
+        "MONITORINGSYSTEM", "MUNICIPALSOLIDWASTE", "OIL", "OPERATIONAL",
+        "OPERATIONALTELEPHONYSYSTEM", "OVERHEAD_CONTACTLINE_SYSTEM", "POWERGENERATION",
+        "RAINWATER", "REFRIGERATION", "RETURN_CIRCUIT", "SECURITY", "SEWAGE", "SIGNAL",
+        "STORMWATER", "TELEPHONE", "TV", "VACUUM", "VENT", "VENTILATION", "WASTEWATER",
+        "WATERSUPPLY"
+      ]
+    },
+    "keyKind": {
+      "description": "The closed set of a repeat's keyKind (Annex C item 42).",
+      "enum": ["ordinal"]
+    },
     "notAst": {
       "description": "Any JSON value but an AST node.",
       "not": { "$ref": "#/$defs/astShape" }

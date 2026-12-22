@@ -272,7 +272,7 @@ three first choices builds with v1.0 operators and length, angle, integer, boole
 | Optional inputs | Flange features, unused for threads | `optional` and `isSet`; a `null` input cell reads its default, or is unset without one | No spec change. Declare them without a default, and test them with `isSet`, not through `lookup` (item 60) |
 | Same feature on two ports | MC000092 EF020311 | `portCode` on the input | None needed |
 | Domes | MC000037 | `revolve` of a polygon, no arcs | Accept facets |
-| Closed sets for `domain`, `flow`, `system` | all | To be listed (item 42) | Check the list against pipe, duct and cable before M1b |
+| Closed sets for `domain`, `flow`, `system` | all | Listed 2026-12-22, provisional (item 42) | None: the three classes fit `PIPE` with `HEATING`, `DUCT` with `VENTILATION`, `CABLE` with `ELECTRICAL` |
 
 **The axes.** Guidelines 5.4.2 says Y's "positive direction points away from the viewer", which with
 X right and Z up is right-handed and is what `etim-mc` takes. Guidelines 6.4.1, on coordinates,

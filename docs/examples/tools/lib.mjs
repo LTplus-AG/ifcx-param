@@ -12,5 +12,6 @@ export * from './lower.mjs';
 export * from './packages.mjs';
 export * from './records.mjs';
 export * from './booleans.mjs';
+export * from './ports.mjs';
 export * from './evaluate.mjs';
 export * from './mesh.mjs';

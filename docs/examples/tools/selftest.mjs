@@ -352,6 +352,14 @@ const direct = [
   ['a rectangular port loads with a height and writes it in metres', () => {
     const p = lowered({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: {}, size: '= 400 mm', height: '= 200 mm' } } } }).interface.ports.p;
     return evalPort({ ...supply, size: p.size, height: p.height }, evaluator(basin, {}).ev).height === 0.2; }],
+  ['a port whose frame is empty or has only an origin takes the axes of the object frame', () => {
+    const frame = (f) => evalPort(lowered({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: f, size: '= 1 m' } } } }).interface.ports.p, evaluator(basin, {}).ev).frame;
+    const at = (origin) => jcs({ origin, axis: [0, 0, 1], refDirection: [1, 0, 0] });
+    return jcs(frame({})) === at([0, 0, 0]) && jcs(frame({ origin: ['= 1 m', '= 0 m', '= 0 m'] })) === at([1, 0, 0]); }],
+  ['a port frame with a rotate, or one that is an expression, is a tool error, so its flex case fails', () => {
+    const problems = (frame) => runFlex(lowered({ language: 'ifcx-param/1.3', interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame, size: '= 1 m' } } }, flex: [{ values: {}, expect: {} }] }))[0].problems.join();
+    const rotate = { axis: [0, 0, 1], angle: '= 90 deg' };
+    return problems({}) === '' && [{ rotate }, { origin: ['= 1 m', '= 0 m', '= 0 m'], rotate }, { op: 'lit', args: [1] }].every((f) => /^port p: evaluator does not implement a port frame with (rotate|op)$/.test(problems(f))); }],
   ['a port with a height and no size does not load, on a CABLE port too; a CABLE port may omit both', () => {
     const d = (p) => ({ inputs: {}, interface: { ports: { p: { frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'CABLE', flow: 'SINK', ...p } } } });
     return rejects(d({ height: '= 1 m' }), /has a height and no size/) && rejects(d({ domain: 'DUCT', height: '= 1 m' }), /needs size/)
@@ -361,6 +369,17 @@ const direct = [
     const code = (f) => { try { f(); } catch (e) { return e.code; } };
     return cable(3).phases === 3 && code(() => cable(4)) === 'portPhases' && code(() => cable(0)) === 'portPhases';
   }],
+  ['a port size or height of zero or below is portSize, a literal one when the port is lowered', () => {
+    const p = (m) => ({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: {}, size: '= 400 mm', height: '= 200 mm', ...m } } } });
+    const code = (f) => { try { f(); } catch (e) { return e.code; } };
+    const evaluated = (m) => code(() => evalPort(lowered(p(m)).interface.ports.p, evaluator(basin, {}).ev));
+    return ['size', 'height'].every((k) => ['= 0 mm', { q: '-1', u: 'mm' }].every((v) => code(() => lowered(p({ [k]: v }))) === 'portSize')
+      && evaluated({ [k]: '= 1 mm - 1 mm' }) === 'portSize' && evaluated({ [k]: '= -(1 mm)' }) === 'portSize' && evaluated({ [k]: '= 1 mm' }) === undefined); }],
+  ['a port domain, flow or system and a keyKind outside the closed set do not load, and one that only IFC4.3 has does', () => {
+    const p = (m) => ({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: {}, size: '= 1 m', ...m } } } });
+    const repeat = (keyKind) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 1, max: 1, keyKind, body: { op: 'block', x: ['= 0 m', '= 1 m'], y: ['= 0 m', '= 1 m'], z: ['= 0 m', '= 1 m'] } }] }] });
+    return [{ domain: 'WIRELESS' }, { domain: 'duct' }, { flow: 'NOTDEFINED' }, { system: 'USERDEFINED' }, { system: '' }].every((m) => rejects(p(m), /is not in the set of a port's/))
+      && !throws(() => lowered(p({ system: 'RETURN_CIRCUIT' }))) && rejects(repeat('index'), /is not a keyKind/) && !throws(() => lowered(repeat('ordinal'))); }],
   ['lowering rejects a ref whose argument is not a name', () => throws(() => lowered({ derived: { a: { type: 'length', expr: { op: 'ref', args: [{ op: 'lit', args: ['x'] }] } } } }))],
   ['derived values and checks named step, max, label lower by position, not by name', () => {
     const d = lowered({ derived: { step: { type: 'length', expr: '= 1 m' }, max: { type: 'length', expr: 2 } }, checks: { label: { severity: 'error', expr: '= 1 < 2' } } });
@@ -755,7 +774,7 @@ const direct = [
       && !run({ values: { w: len('1') }, expect: { ports: {} } }); }],
   ['a rejected value or an error reaching a port or property means no geometry, whatever the case expects', () => {
     const base = { inputs: { w: { type: 'length', default: len('1'), range: [len('0.4'), len('3')] } },
-      properties: { 'x::W': '= 1 / (w - 1 m)' }, interface: { ports: { p: { frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'PIPE', flow: 'SINK', size: '= 1 / (w - 2 m)' } } } };
+      properties: { 'x::W': '= 1 / (w - 1 m)' }, interface: { ports: { p: { frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'PIPE', flow: 'SINK', size: '= abs(1 / (w - 2 m))' } } } };
     const run = (c) => runFlex(lowered({ ...base, flex: [c] }))[0].problems.length === 0;
     return run({ values: { w: len('3.25') }, expect: { error: 'range', geometry: 'none' } }) && !run({ values: { w: len('3.25') }, expect: { error: 'range' } })
       && run({ values: { w: len('1') }, expect: { error: 'evaluation', geometry: 'none' } }) && !run({ values: { w: len('1') }, expect: { error: 'evaluation' } })

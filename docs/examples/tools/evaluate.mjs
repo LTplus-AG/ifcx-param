@@ -7,6 +7,7 @@ import { jcs, own } from './canon.mjs';
 import { VALUE_TYPES, norm, rangeStepError, si, unitOf } from './units.mjs';
 import { combineDims, ifcAttributes, ifcValueError, scaleDim, typeOf } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, propExpr } from './lower.mjs';
+import { portValueError } from './ports.mjs';
 
 // Unset rule: a missing value key or null cell leaves an input unset. Reading it gives its declared
 // default; without a default every read is an error except inside isSet().
@@ -434,9 +435,11 @@ export function runFlex(doc, packages = {}) {
     return { index: i + 1, problems: tool.length ? tool : problems, derived: r.derived, checks: r.checks };
   });
 }
+// The members of a port's frame it leaves out, as the crate writes them.
+const OBJECT_FRAME = { axis: [0, 0, 1], origin: [0, 0, 0], refDirection: [1, 0, 0] };
 // Evaluated port record: `system` and the PORT_VALUES are written only when the definition
 // declares them; the PORT_VALUES are expressions. Members, and a frame's members, evaluate in name
-// order as in the crate, so the first failure is the same; a phases outside 1 to 3 is portPhases.
+// order as in the crate, so the first failure is the same; ports.mjs has the values a member refuses.
 // The record keeps `frame` first, the key order the committed .ifcx files were written in.
 export function evalPort(p, ev) {
   const r = { frame: undefined, domain: p.domain, flow: p.flow };
@@ -444,10 +447,14 @@ export function evalPort(p, ev) {
   for (const k of ['frame', ...PORT_VALUES].sort()) {
     if (p[k] === undefined) continue;
     if (k === 'frame') {
-      const axis = ev(p.frame.axis); const origin = ev(p.frame.origin); const refDirection = ev(p.frame.refDirection);
+      // A `rotate`, or a frame that is an expression, is no frame of these members.
+      const other = Object.keys(p.frame).find((m) => !Object.hasOwn(OBJECT_FRAME, m));
+      if (other !== undefined) throw new Error(`evaluator does not implement a port frame with ${other}`);
+      const [axis, origin, refDirection] = Object.entries(OBJECT_FRAME).map(([m, d]) => (p.frame[m] === undefined ? [...d] : ev(p.frame[m])));
       r.frame = { origin, axis, refDirection };
     } else r[k] = ev(p[k]);
-    if (k === 'phases' && !(r[k] >= 1 && r[k] <= 3)) fail(`phases ${r[k]} is outside 1 to 3`, 'portPhases');
+    const code = portValueError(k, r[k]);
+    if (code) fail(`${k} ${r[k]} is not a value of a port`, code);
   }
   return r;
 }

@@ -373,7 +373,7 @@ fn points_round_once_halves_up() {
 
 /// A definition without `interface.ports` writes no `ports`; one whose port `when` is false
 /// writes `ports` without that port. A frame without axes is written with the object axes, and
-/// an empty label is kept.
+/// a stated system is kept.
 #[test]
 fn ports_follow_the_definition() {
     let eval = handle();
@@ -398,7 +398,7 @@ fn ports_follow_the_definition() {
     let Some(Value::Object(waste)) = ports.get_mut("waste") else {
         panic!("the waste port")
     };
-    waste.insert("system".into(), Value::String(String::new()));
+    waste.insert("system".into(), Value::String("SEWAGE".into()));
     let height = parse(r#"{"op": "lit", "args": [0.2, {"m": 1}]}"#).expect("parses");
     waste.insert("height".into(), height);
     let Some(Value::Object(frame)) = waste.get_mut("frame") else {
@@ -422,7 +422,10 @@ fn ports_follow_the_definition() {
             && frame.ends_with(r#""refDirection":[1,0,0]}"#),
         "{frame}"
     );
-    assert_eq!(get(waste, "system").map(canon).as_deref(), Some(r#""""#));
+    assert_eq!(
+        get(waste, "system").map(canon).as_deref(),
+        Some(r#""SEWAGE""#)
+    );
     assert_eq!(get(waste, "height").map(canon).as_deref(), Some("0.2"));
 }
 

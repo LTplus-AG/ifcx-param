@@ -1383,6 +1383,30 @@ fn load_rulings() {
         }
     }
 
+    // A port `size` and `height` are above zero (Annex C item 143): a literal is tested at load, a
+    // computed value at evaluation, on a CABLE port too.
+    let zero = call("-", &m(0.1), &m(0.1));
+    for member in ["size", "height"] {
+        let sized = |v: &str| match member {
+            "size" => port("", &format!(r#", "size": {v}"#)),
+            _ => port("", &format!(r#", "size": {}, "height": {v}"#, m(0.1))),
+        };
+        let path = format!("/interface/ports/p/{member}");
+        for literal in [0.0, -0.1] {
+            let errors = Definition::load(&sized(&m(literal))).expect_err("does not load");
+            let found: Vec<_> = errors
+                .iter()
+                .map(|e| (e.registry_code(), e.path()))
+                .collect();
+            assert_eq!(found, [("portSize", path.as_str())]);
+        }
+        assert!(Definition::load(&sized(&m(0.1))).is_ok());
+        assert_eq!(
+            evaluation(&failure(&sized(&zero), "{}")),
+            ("portSize", format!("#{path}").as_str(), None)
+        );
+    }
+
     // One id grammar for every id: upper case and `_` inside, never a leading `_`.
     let ids = definition(&format!(
         r#""enums": {{"DN": [{{"id": "DN15"}}]}}, "derived": {{"Area_m": {{"type": "length", "expr": {}}}}}, "checks": {{"Fits": {{"expr": {}, "severity": "error", "message": {{"en": "m"}}}}}}, {}"#,
