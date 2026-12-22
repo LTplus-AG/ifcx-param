@@ -54,7 +54,7 @@ before it.
 |---|---|---|---|
 | `rectangle` | `x`, `y` lengths; `origin` the lower-left corner | `x` or `y` is not positive | four corners |
 | `rectangleHollow` | `x`, `y`, `wall` lengths; `origin` the lower-left corner | `x` or `y` is not positive; `wall` is not positive or not below half the smaller of `x` and `y` | outer and inner rectangle |
-| `circle` | `radius` length; `origin` the centre | `radius` is not positive | ring of 16 points |
+| `circle` | `radius` length; `origin` the centre | `radius` is not positive | ring of 32 points |
 | `circleHollow` | `radius`, `wall` lengths; `origin` the centre | `radius` is not positive; `wall` is not positive or not below `radius` | outer and inner ring |
 | `polygon` | `points`, a `list` of 2D points | fewer than 3 points; two points equal; zero signed area; the outline intersects itself ([O3](#decisions)); [ear clipping](#cap-triangulation) finds no ear, each tested on the outline (below) | the points, counter-clockwise |
 
@@ -67,7 +67,7 @@ self-intersecting polygon is an evaluation error ([O3](#decisions)).
 |---|---|---|---|
 | `block` | `x`, `y`, `z`, length intervals in the op's frame | a first bound is not below its second | an `extrude` record in block form: the rectangle and the depth given by the bounds x0, x1, y0, y1, z0 and z1 themselves |
 | `extrude` | `profile` (one profile op), `depth` a length | `depth` is not positive; the profile fails | an `extrude` record: the profile at local z = 0, swept along local +z by `depth` |
-| `revolve` | `profile`, `angle` an angle | `angle` is outside (0, 360 deg], compared in binary64 with the lowered `360 deg` (2π); a point of the [placed outline](#placed-outlines) has local x < 0; the profile fails | a `revolve` record ([orientation](#revolve-orientation)) |
+| `revolve` | `profile`, `angle` an angle | `angle` is outside (0, 360 deg], compared in binary64 with the lowered `360 deg` (2π); a point of the [placed outline](#placed-outlines) has local x < 0, or no point of the outer one has x > 0 (provisional, Annex C item 179); the profile fails | a `revolve` record ([orientation](#revolve-orientation)) |
 | `difference` | `of`, a list of op ids | the kernel rejects the boolean ([step 7](../docs/spec-sketch.md#steps)). A supplied mesh in an operand is a load error at step 3, or an evaluation error at step 7 when a `use` brings it ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)). | a boolean record: the first operand minus the others, in `of` order |
 | `union` | `of`, a list of op ids | the kernel rejects the boolean | a boolean record: the union of the operands |
 | `mesh` | `digest`, a string expression | the value is not `sha256-` and 64 lowercase hex digits | a placement of the supplied mesh ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)); the op takes `material` and `part` but no other solid member |
@@ -99,9 +99,16 @@ Provisional, until the maintainer rules on them:
 
 The axis is local y through the local origin. A positive `angle` turns by the right-hand rule about
 local +y, so local +x turns towards local −z. An outline point (u, v) at sweep angle t lies at local
-(u × cos t, v, −(u × sin t)). Outline points may lie on the axis (u = 0). An `angle` of exactly 2π
-closes the solid. The profile's winding does not matter: every outline is taken counter-clockwise
+(u × cos t, v, −(u × sin t)). Outline points may lie on the axis (u = 0), but not all of them. A
+definition whose outline ends on the axis, as that of a dome or a cone does, writes the 0 there and does not
+compute it: `cos(90 deg)` is 6e-17, which is a point beside the axis with a ring of its own
+([Solids](#solids-1)). An `angle` of exactly 2π closes the solid. The profile's winding does not matter: every outline is taken counter-clockwise
 ([Outlines](#outlines)).
+
+To stand a `revolve` upright, its axis along the object's z, give the op
+`"at": { "axis": [0, -1, 0], "refDirection": [1, 0, 0] }`. The outline point (u, v) at sweep angle t then
+lies at (u × cos t, u × sin t, v): v is the height, the profile starts in the object's xz plane and
+turns from +x towards +y, as an `extrude` of a `circle` along z does.
 
 ### Structure
 
@@ -177,6 +184,10 @@ when it is drawn in the boolean's place, with the boolean's material: the same p
 and counted once. So the kernel gets at least two operands, and a `difference` whose only cutter is
 switched off bakes without a kernel.
 
+An operand of a `difference` that cuts through another should run past both of its faces, by 1 mm for
+example. Faces that coincide leave the result to the kernel's rounding: a skin of no thickness may
+stay, or the kernel may reject the call.
+
 What the kernel returns is not trusted. A mesh with an index outside its points, or with a point that
 is not finite, is a rejection. Otherwise it is counted ([Counting a mesh](limits.md#counting-a-mesh))
 before it is used.
@@ -202,13 +213,22 @@ The Fails columns above and the frame errors of [Frames](transforms-identity.md#
 
 The segment-count rule. Counts depend on nothing but the op and its angle, never on size.
 
-* **Circles.** Every ring of a `circle` or `circleHollow`, inner rings included, has 16 points.
-  Point k, for k = 0 to 15, is at angle φk = ((2 × π) × k) / 16.
+* **Circles.** Every ring of a `circle` or `circleHollow`, inner rings included, has 32 points.
+  Point k, for k = 0 to 31, is at angle φk = ((2 × π) × k) / 32.
 * **Revolve sweeps.** A `revolve` of angle a has m = 8 × ceil(a / (π / 2)) sweep segments, the
   quotient in binary64: 8 up to 90 deg, 16 up to 180 deg, 24 up to 270 deg and 32 up to 360 deg.
   Since `90 deg` lowers to π / 2 exactly, a 90 deg revolve has 8. Ring j, for j = 0 to m, is at
   sweep angle tj = (a × j) / m.
 * **Straight edges** are never subdivided.
+
+A circle and a full `revolve` both have 32 sides, so round parts of one radius fit. Around the same axis,
+from the same direction, their corners are the same numbers. Started a quarter turn on or seen from the
+other end, they differ by about 1e-15 m at the size of a building part, which the baked mesh almost
+always rounds away. A `revolve` of 90 or 180 deg has the circle's corners over its part of the turn, one
+of 270 deg has them within about 1e-15 m in the same way, and one of another angle in general has not.
+The mesh lies inside the true surface: the corners at the radius r, the middle of a side at 0.995 r. Two
+parts whose corners do not meet, such as a circle turned by half a side, leave gaps of up to 0.005 r
+where they should touch, so a definition lets them overlap by more than that.
 
 ## Meshes
 
@@ -290,18 +310,18 @@ Which points each rule reads:
   op's members alone and are not repeated on the placed outline. So are the ears of every
   [cap](#cap-triangulation), with or without F.
 * **The placed outline**: the test that each point is finite (`nonFinite` at `profile`, a `circle`'s
-  centre included), a `revolve`'s test for x < 0, the tests of a placed
+  centre included), a `revolve`'s test of the profile against its axis, the tests of a placed
   [cap](#cap-triangulation) (its extent, that the outline does not touch itself and that its area is
   positive), and the points of the [solids](#solids-1). So a frame can take an
   outline across the axis of a `revolve`, or bring one back from x < 0.
 
 No test of a placed outline has a tolerance, so rounding can fail an outline that is valid as
 given: one that a frame turns until it touches the axis can have an x just below 0
-(`revolveProfile`), and one whose parts meet in binary64 once placed has no valid cap
+(`revolveProfile`), or just above it, where it is no point [on the axis](#solids-1), and one whose parts meet in binary64 once placed has no valid cap
 (`capTriangulation`). Moving any outline far enough does that, and a turn can do it to one with a
 point that nearly touches another edge. Points on one line that a turn rounds off it fail nothing,
 since the ears are found before F. A frame that rounds nothing gives no outline that is valid as
-given `capTriangulation`.
+given `capTriangulation`, unless the area of the whole outline is within the rounding of its orients.
 
 A flip is written with an exact −1, as `axis` [0, 0, −1]: the plane test of
 [Profile frames](transforms-identity.md#profile-frames) is exact, so a half turn computed from an
@@ -320,7 +340,10 @@ point indices, initially 0 to n − 1:
    b is an ear when orient(a, b, c) > 0 and no other remaining point q has orient(a, b, q) ≥ 0,
    orient(b, c, q) ≥ 0 and orient(c, a, q) ≥ 0. The first ear found gives the triangle (a, b, c)
    and is removed from R.
-2. Repeat while R holds three or more indices. A pass that finds no ear is an evaluation error.
+2. Repeat while R holds three or more indices. Every orient is computed in binary64, as written.
+   A pass that finds no ear is an evaluation error, for a `polygon` only after a second search: start
+   over once from step 1 with all n points in R and exact orients, those of the binary64 coordinates
+   without rounding (provisional, Annex C item 180).
    For a rectangle in an `extrude` or a partial `revolve`, report `capTriangulation` at
    `profile` in step 6 after the other O7 tests. For a `block`, check the cap after all
    three interval checks and report the same code at the op. Before these ears, a `rectangle`'s or
@@ -338,7 +361,7 @@ point indices, initially 0 to n − 1:
    * The extent e of the placed outline, the larger of its width and height, gives a finite
      2 × (e × e), the bound of [O7](#decisions), or it is `nonFinite`. The sides of a placed
      `rectangle` need not be parallel to the axes.
-   * Every pass of step 2 finds an ear, or it is `capTriangulation`. Only a `rectangle` can fail
+   * Step 2 finds its ears, or it is `capTriangulation`. Only a `rectangle` can fail
      this: a `polygon` without an ear has failed at `points`.
    * The placed outline does not touch itself by the [self-intersection](#outlines) test, or it is
      `capTriangulation`. The test reads the placed points in the order of the outline as given,
@@ -357,10 +380,22 @@ point indices, initially 0 to n − 1:
    rounding a baked point turns over is ([O6](#decisions)); failing them would fail such an outline
    at many angles.
 
+The second search is for an outline with a point on the line of the edge (c, a), or a rounding away
+from it: such an orient can come out just below 0, and the ear clipped there cuts the outline through
+that point, so that a later pass finds none. With exact orients an outline that is counter-clockwise
+and does not touch itself always has an ear, points on one line included. So a `polygon` that passes
+the tests of [Outlines](#outlines) fails here only when rounding has decided one of these tests: its
+exact area has the other sign, or two of its edges do touch. An outline whose first search ends is
+never searched again. A `rectangle` or `block` has no ear only when a side is lost in binary64, and
+no second search. A tool needs only the sign of the exact orient, which integers or a
+floating-point expansion give, and may take the binary64 orient where its error bound proves the sign.
+
 A full-turn `revolve` (a = 2π) builds no caps, so it clips no cap, and a `rectangle` profile whose
 cap would have no ear revolves. Its profile's own conditions still apply, a `polygon`'s ear
 clipping among them, as do the `revolve`'s other conditions in [O7](#decisions)'s order (ruled
-2026-12-11, Annex C item 99; vector `revolve-full-turn-no-cap`).
+2026-12-11, Annex C item 99; vector `revolve-full-turn-no-cap`). A `polygon` keeps its ear clipping in
+a full turn because no other test can refuse an outline whose area has the wrong sign by rounding,
+which would be baked inside out. It finds most of them: one whose first search ends is accepted.
 
 Steps 1 and 2 give a strictly convex outline the fan (0, 1, 2), (0, 2, 3), …. The cap's triangle
 list is T.
@@ -387,14 +422,26 @@ for `block` the corners (x0, y0), (x1, y0), (x1, y1), (x0, y1) at z0 and z1.
 
 **`revolve`.** Each outline is swept: ring j, for j = 0 to m, is the outline turned to tj, each
 point at (u × cos tj, v, −(u × sin tj)). With r rings, r = m + 1, or r = m for a full turn (a = 2π),
-where ring m is ring 0 and every index j below is taken mod r. O(j, k) = j × n + k on the outer
-surface and I(j, k) = r × n + j × n + k on the inner one, k mod n.
+where ring m is ring 0 and every index j below is taken mod r.
 
-* Points: every ring of the outer surface, then every ring of the inner one (hollow only), then,
-  for a `circle` that does not make a full turn, the centre turned to t0 (cs) and to tm (ce).
+A point of a placed outline is on the axis when its u is 0 in binary64, −0 included. No tolerance
+applies, as for every other test of a placed outline. The turn does not move such a point, so it is
+one point of the mesh, a pole, and not one in every ring (provisional, Annex C item 179).
+
+* Points: the outer surface, then the inner one (hollow only), then, for a `circle` that does not
+  make a full turn, the centre turned to t0 (cs) and to tm (ce). A surface has ring 0 with all n
+  points of its outline, then rings 1 to r − 1, each without the points on the axis. Within a ring
+  the points keep the order of the outline.
+* Indices: let a surface start at point b, let n′ of its outline's points be off the axis, and k′ of
+  those come before point k. The index of point k, k mod n, in ring j is b + k when j = 0 or point k
+  is on the axis, and b + n + (j − 1) × n′ + k′ otherwise. O(j, k) is that index on the outer surface,
+  where b = 0, and I(j, k) that on the inner one. For an outline that does not touch the axis,
+  O(j, k) = j × n + k.
 * Triangles: for j = 0 to m − 1 and, within it, k = 0 to n − 1: (O(j,k), O(j+1,k), O(j+1,k+1)) and
   (O(j,k), O(j+1,k+1), O(j,k+1)), then, when hollow, (I(j,k), I(j+1,k+1), I(j+1,k)) and
-  (I(j,k), I(j,k+1), I(j+1,k+1)). Then the caps, none for a full turn, which therefore clips no
+  (I(j,k), I(j,k+1), I(j+1,k+1)). One of these with the same point at two corners is left out. So an
+  edge of the outline with one end on the axis gives one triangle a segment, and an edge that lies
+  on the axis none. Then the caps, none for a full turn, which therefore clips no
   cap ([Cap triangulation](#cap-triangulation)):
   * hollow, for k = 0 to n − 1: (O(0,k), O(0,k+1), I(0,k+1)), (O(0,k), I(0,k+1), I(0,k)),
     (O(m,k), I(m,k+1), O(m,k+1)), (O(m,k), I(m,k), I(m,k+1));
@@ -402,7 +449,15 @@ surface and I(j, k) = r × n + j × n + k on the inner one, k mod n.
   * polygonal: for each (a, b, c) of T, (O(0,a), O(0,b), O(0,c)); then for each,
     (O(m,a), O(m,c), O(m,b)).
 
-No points are merged: a point on the axis appears in every ring, and its triangles have zero area.
+  A cap triangle with all three corners on the axis is left out of both caps. Only the profile's own
+  frame can bring one about, when it rounds a point of the outline onto the axis.
+
+The mesh is closed by its indices: each edge belongs to two triangles, in opposite directions. Only a
+profile's own frame can round points of the outline so that an edge on the axis belongs to four. The
+two caps of a partial turn share an edge that lies on the axis. In a full turn a point between two others
+on the axis is in no triangle. It stays in the list of points; an author avoids it by leaving it out of the
+outline. An outline that only touches the axis
+in a point gives a mesh whose parts meet in the pole alone.
 
 **`mesh`.** The supplied mesh's points, each placed and rounded as above; its triangles keep their
 order and index order ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)).
@@ -413,7 +468,7 @@ A representation, or one part of it, concatenates its solids in op order: repres
 in list order (when two layers give an entry with one identifier and view, the last layer's entry wins whole, Annex C item 25), the ops of each in list order, a `group` or taken `switch` case in place, `repeat`
 iterations by index, and a non-shared `use`'s geometry at the `use`. Each solid's points are
 appended and its indices offset by the points before them, with no union and no shared points. The
-basin `Body` is the block's 8 points then the tail's 34: 42 points and 76 triangles.
+basin `Body` is the block's 8 points then the tail's 66: 74 points and 140 triangles.
 
 A `difference` or `union` contributes its result at its position, already in the object frame,
 so no frame of its record moves it ([H2](hashes-records.md#decisions)). The points and triangles a
@@ -425,10 +480,22 @@ skips the kernel, and their triangles follow in the order of the records (provis
 item 124). They follow the result of the outermost boolean, not that of the inner one that names
 them, each mesh placed and rounded once (provisional, Annex C item 134).
 
+Solids of one representation may overlap, as a pipe that ends inside a vessel does. Each keeps its own
+closed mesh and nothing is cut. The volume or area a tool computes from such a mesh counts the overlap
+more than once, so it is no quantity of the object; a definition states one in a property.
+
 For every valid record but a boolean's, these rules give a closed mesh with each triangle
-counter-clockwise seen from outside, before rounding. Rounding can collapse a triangle to zero
-area, as when two bounds round to the same value, or turn a nearly degenerate one over; such a
-triangle is kept, as on the revolve axis. A supplied mesh keeps the winding it was published with.
+counter-clockwise seen from outside, before rounding. In exact arithmetic none of them has zero
+area. Rounding can collapse a triangle to zero area or turn a nearly degenerate one over, and such a
+triangle is kept. It happens in three places:
+
+* in the baked coordinates, where two bounds of a `block` or two points of an outline round to the
+  same micrometre, and so do the rings of a `revolve` around a point less than that from its axis;
+* in binary64, where a size is lost beside a large `origin`, such as the radius of a `circle` at
+  1e17 m, and in the cap of an outline its own frame has placed ([Cap
+  triangulation](#cap-triangulation));
+* in what these rules do not make: a supplied mesh keeps the triangles and the winding it was
+  published with, and a kernel's result is the kernel's own.
 
 ### Status of the meshes
 
@@ -456,7 +523,7 @@ cap's ear clipping reads those coordinates, in triangle order.
 [vectors/meshes.json](vectors/meshes.json) holds the rounding rule, sweep
 segment counts, `block`, `extrude` and `revolve` meshes of every profile kind, among them profiles with their own
 frames, turned and turned over, I, T and HEA 200 sections at angles where the placed points have no ear, a polygon turned over that has ears only in its given order, one turned over exactly whose points nearly touch its edges, a `cutOut` envelope in no frame and in a turned one (`envelope` names its kind, and its one frame is the envelope's `at`), and the failing cases with
-their reason, profile frames that leave the plane, a section whose web a frame collapses, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. A `cutOut` case alone does not show that an implementation knows envelopes, since its op has the same mesh as a solid; the `cutOut` example of [vectors/records.json](vectors/records.json) does. Where a case trips more than one
+their reason, profile frames that leave the plane, a section whose web a frame collapses, `revolve` outlines with an edge or a point on the axis, near it and on it as a whole, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. A `cutOut` case alone does not show that an implementation knows envelopes, since its op has the same mesh as a solid; the `cutOut` example of [vectors/records.json](vectors/records.json) does. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
 mesh coordinate that is not finite is reported at its op, in step 7, [E1](evaluation.md#decisions)). Meshes that need `sin` or
@@ -506,7 +573,7 @@ item 99).
   after the count and equality tests and before the zero-area test, then the self-intersection
   test (ruled 2026-12-11), then outline points, then ear clipping; its own `at` before all of these,
   and the placed outline's points after them; the tests of a placed cap,
-  [Cap triangulation](#cap-triangulation) step 4, follow the other tests of the solid), and a `revolve`'s profile, then `angle`, then x < 0 (ruled 2026-12-11: these three follow every member of the `revolve`, so an unset `material` comes first); rounding comes last. An
+  [Cap triangulation](#cap-triangulation) step 4, follow the other tests of the solid), and a `revolve`'s profile, then `angle`, then the profile against the axis, x < 0 or all of it on the axis (ruled 2026-12-11: these three follow every member of the `revolve`, so an unset `material` comes first); rounding comes last. An
   orientation or signed area that overflows while every point is finite is an evaluation error.
   Ruled 2026-12-11: the orientation case is caught by one test that does not depend on the order
   a tool takes pairs or corners in, `nonFinite` at `points`, right after the area overflow test

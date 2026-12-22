@@ -63,7 +63,7 @@ fn a_digest_holds_no_canonical_text() {
 }
 
 fn a_bake_near_the_byte_limit() {
-    // Full turns of a circleHollow, 1,024 points each. The 959th would pass the limit.
+    // Full turns of a circleHollow, 2,048 points each. The 473rd would pass the limit.
     let metres = |v: f64| format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#);
     let turn = format!(
         r#""op": "revolve", "angle": {{"op": "lit", "args": [{turn:?}, {{"rad": 1}}]}},
@@ -75,7 +75,7 @@ fn a_bake_near_the_byte_limit() {
         x = metres(2.0),
         y = metres(0.0),
     );
-    near_the_limit(&turn, 958, None);
+    near_the_limit(&turn, 472, None);
 
     // Almost all indices: 680,000 triangles on 4 points, just within limitEmbedded, placed 11
     // times. JSON values take the most memory for their text here.

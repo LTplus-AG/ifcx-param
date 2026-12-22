@@ -211,6 +211,28 @@ fn conditions_in_o7_order() {
     );
 }
 
+/// The ops table and O7: an outline that its own frame brings onto the axis as a whole has no
+/// solid, tested after the angle. A full turn has no cap whose area would tell. Here 1 + 1e-20
+/// is 1, and the frame takes both to 0.
+#[test]
+fn a_profile_on_the_axis_as_a_whole_fails() {
+    let flat = json(r#"{"op": "rectangle", "x": 1e-20, "y": 1, "origin": [1, 0]}"#);
+    let origin = |u: f64| format!(r#""origin": {}"#, list([u, 0.0, 0.0].map(|v| lit(v, "m"))));
+    let run = |angle: f64, u: f64| {
+        let p = framed(&profile(&flat, None), &origin(u));
+        evaluate(&definition(&[revolve(angle, &p)]))
+    };
+    assert_eq!(
+        failure(run(TAU, -1.0)),
+        ("revolveProfile", format!("{OP}/profile"))
+    );
+    assert_eq!(
+        failure(run(7.0, -1.0)),
+        ("revolveAngle", format!("{OP}/angle"))
+    );
+    assert!(run(TAU, 0.0).is_ok());
+}
+
 /// O7's tests follow every member, so a material a use site leaves unset comes before the
 /// angle (ruled 2026-12-11; `revolve-material-before-angle` in resolution.json).
 #[test]
@@ -256,6 +278,11 @@ fn every_profile_revolves_closed_and_outward() {
         r#"{"op": "circle", "radius": 0.5, "origin": [1, 0.5]}"#,
         r#"{"op": "circleHollow", "radius": 0.5, "wall": 0.1, "origin": [1, 0.5]}"#,
         r#"{"op": "polygon", "points": [[0, 0], [0.1, 0], [0.1, 1.9], [0.9, 1.9], [0.9, 0], [1, 0], [1, 2], [0, 2]]}"#,
+        // On the axis: with an edge, and in one point only.
+        r#"{"op": "rectangle", "x": 2, "y": 1}"#,
+        r#"{"op": "rectangleHollow", "x": 2, "y": 1, "wall": 0.2}"#,
+        r#"{"op": "circle", "radius": 0.5, "origin": [0.5, 0]}"#,
+        r#"{"op": "polygon", "points": [[0, 0.5], [0.4, 0], [0.4, 1]]}"#,
     ];
     // Its own frame turns the profile, or turns it over, 5 m from the axis.
     let origin = format!(
@@ -307,11 +334,11 @@ fn the_elbow_digest_is_pinned() {
         .expect("bakes");
     let body = &bake.children()["Body"];
     let mesh = &body.mesh;
-    // 9 rings of 16 points on each surface; 8 × 16 × 4 side triangles and 16 × 4 cap ones.
-    assert_eq!((mesh.points.len(), mesh.triangles.len()), (288, 512 + 64));
+    // 9 rings of 32 points on each surface; 8 × 32 × 4 side triangles and 32 × 4 cap ones.
+    assert_eq!((mesh.points.len(), mesh.triangles.len()), (576, 1024 + 128));
     assert_eq!(
         body.output_digest,
-        "sha256-c1cdaeb0bee128f2912a520b0f64e9e5053bcb85b76dffc470579a7e8a93e703"
+        "sha256-e34ed5b9ee8404780b0d22048ebca339a7636a97a23ea52de9204c16dcdedb5c"
     );
 }
 

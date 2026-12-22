@@ -214,7 +214,8 @@ fn every_turn_of_a_section_meshes() {
         [0.0, 2.05],
     ];
     // Points rounded off a slanted line, so that turned over and clipped again the outline would
-    // have no ear (`a_wedge_has_ears_only_as_given` in `src/kernel.rs`).
+    // have no ear by binary64 orients (`a_wedge_turned_over_needs_exact_orients` in
+    // `src/kernel.rs`).
     let wedges = [
         [[0.0, 0.0], [0.5, 0.3], [1.0, 0.6], [1.5, 0.9], [-0.4, 0.0]],
         [[0.0, 0.0], [0.5, 0.6], [1.0, 1.2], [1.5, 1.8], [-0.3, 0.0]],

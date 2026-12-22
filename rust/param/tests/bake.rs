@@ -218,7 +218,7 @@ fn the_basin_bakes_as_the_example() {
     // The circle tail reads the pinned `cos` and `sin`.
     assert_eq!(
         bake.children()["Body"].output_digest,
-        "sha256-0597f039ab1085541a8a2601fd3862e3482bc38966443604e0cc6ba1eac7bcbb"
+        "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2"
     );
 }
 
@@ -254,12 +254,12 @@ fn bad_points() {
     );
 }
 
-/// `limitOutput` counts the bytes of every solid of a node: full turns of a `circleHollow`, 1,024
-/// points each. With the 959th the node passes 64 MiB. (Their points fit: 976 solids reach the
+/// `limitOutput` counts the bytes of every solid of a node: full turns of a `circleHollow`, 2,048
+/// points each. With the 473rd the node passes 64 MiB. (Their points fit: 489 solids pass the
 /// vertex limit.)
 #[test]
 fn the_byte_limit_sums_the_solids() {
-    let eval = turns(959);
+    let eval = turns(473);
     assert!(!eval.exceeds_output_vertices());
     assert_eq!(eval.bake(&mut NoKernel), Err(BakeError::LimitOutput));
 }
@@ -623,11 +623,11 @@ fn cut_out_envelopes_bake_beside_the_body() {
         let child = &with.children()[&format!("Clearance.{name}")];
         assert!(child.envelope && child.inherits.is_empty(), "{name}");
         let mesh = &child.mesh;
-        assert_eq!((mesh.points.len(), mesh.triangles.len()), (34, 64));
+        assert_eq!((mesh.points.len(), mesh.triangles.len()), (66, 128));
         assert!(common::closed(mesh) && common::volume(mesh) > 0.0, "{name}");
         let levels: Vec<f64> = mesh.points.iter().map(|p| p[axis]).collect();
-        assert!(levels[..16].iter().all(|v| *v == 0.0), "{name}");
-        assert!(levels[16..32].iter().all(|v| *v == 0.1), "{name}");
+        assert!(levels[..32].iter().all(|v| *v == 0.0), "{name}");
+        assert!(levels[32..64].iter().all(|v| *v == 0.1), "{name}");
     }
     // A depth of zero or below fails at the envelope, and only where the profile bakes it.
     for depth in [0.0, -0.1] {
@@ -700,8 +700,8 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
     assert_eq!(got, want);
 }
 
-/// `limitOutput` on bytes is per instance: 13,500 `circleHollow` extrudes, 9,900 in
-/// `Body.accent` and 3,600 in `Body.material`. Neither part's mesh is over 64 MiB, their sum is,
+/// `limitOutput` on bytes is per instance: 6,750 `circleHollow` extrudes, 4,950 in
+/// `Body.accent` and 1,800 in `Body.material`. Neither part's mesh is over 64 MiB, their sum is,
 /// and it is found before either part is hashed. Their 864,000 points are within the point bound.
 #[test]
 fn the_byte_limit_sums_the_parts() {
@@ -711,9 +711,9 @@ fn the_byte_limit_sums_the_parts() {
         4.234567890123457e27,
         1.2345678901234568e27,
     );
-    let ops: Vec<String> = (0..13_500)
+    let ops: Vec<String> = (0..6_750)
         .map(|i| {
-            let material = if i < 9_900 { "accent" } else { "material" };
+            let material = if i < 4_950 { "accent" } else { "material" };
             format!(
                 r#"{{"id": "s{i}", "op": "extrude", "depth": {d},
                     "material": {{"op": "ref", "args": ["{material}"]}},

@@ -25,7 +25,7 @@ import { supplied } from './supplied-meshes.mjs';
 import { firstNaming } from '../../docs/examples/tools/booleans.mjs';
 import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
 import { portValueError } from '../../docs/examples/tools/ports.mjs';
-import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
+import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, revolveFault, sweepSegments, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
@@ -379,7 +379,7 @@ function walkOp(ctx, op, ptr) {
     testCap(ctx, { outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }, ptr);
   }
   // After every member, O7's revolve tests: the profile's outline points finite, the angle,
-  // then x < 0; the angle even when the profile's `when` is false (O1, and evaluation.md,
+  // then the profile against the axis; the angle even when the profile's `when` is false (O1, and evaluation.md,
   // ruled 2026-12-11).
   if (op.op === 'revolve' || op.op === 'extrude') {
     // A full turn checks its outline but has no caps (#57).
@@ -387,7 +387,7 @@ function walkOp(ctx, op, ptr) {
       : geometryTest(ctx, 'nonFinite', `${ptr}/profile`, () => profileOutlines({ op: op.profile.op, ...profile }, trig));
     if (op.op === 'revolve') {
       geometryTest(ctx, 'revolveAngle', `${ptr}/angle`, () => sweepSegments(v.angle));
-      if (lp && reachesNegativeX(lp)) fail(ctx, 'revolveProfile', `${ptr}/profile`);
+      if (lp && revolveFault(lp)) fail(ctx, 'revolveProfile', `${ptr}/profile`);
     }
     if (lp?.capped && v.angle !== 2 * Math.PI) testCap(ctx, lp, `${ptr}/profile`);
   }

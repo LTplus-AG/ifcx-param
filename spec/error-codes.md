@@ -69,7 +69,7 @@ expression.
 | `frameAxis` | evaluation | 6 | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal within 2^-44 | [Frames](transforms-identity.md#frames) |
 | `profileFrame` | evaluation | 6 | a profile op's own `at` that leaves the profile plane: an `origin` with a z, an `axis` with an x or y, or a `refDirection` with a z, at that member | [Profile frames](transforms-identity.md#profile-frames) |
 | `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
-| `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0, as its own `at` places it | same |
+| `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0 or lying on the axis as a whole, as its own `at` places it | same |
 | `capTriangulation` | evaluation | 6 | a required cap that cannot be triangulated in binary64: at `profile`, the cap of a `rectangle` has no ear, or the outline of a `rectangle` or `polygon` that its own `at` has placed touches itself or has no positive area; at the op, the cap of a `block` has no ear | [Cap triangulation](ops.md#cap-triangulation) |
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |

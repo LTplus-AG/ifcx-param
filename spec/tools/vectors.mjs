@@ -189,6 +189,58 @@ const oneWayEars = [
   ['revolve of a polygon turned over by 30 deg, with ears as given and none in the reversed order',
     { op: 'revolve', angle: DEG90 / 2, profile: { op: 'polygon', at: turnedBy(over, 2, 30), points: ONE_WAY } }],
 ];
+
+// Outlines with points on the axis (ops.md, Solids, revolve): an edge there, a point where the outline
+// only touches it, an inner outline there, and a point that is only close to it and so keeps its ring.
+const FULL = 2 * Math.PI;
+const vessel = [[0, 0], [0.3, 0.1], [0.3, 0.8], [0, 0.9]];
+// Three points on the line u = v, one a rounding away from it. A turn by 45 deg takes them to u = 0 in binary64.
+const ON_LINE = [[1.3, 1.3], [4.3, 1.3], [3.4000000000000004, 3.4000000000000004], [1.7000000000000002, 1.7000000000000004]];
+const touching = [[0, 0.5], [0.4, 0], [0.4, 1]];
+const onAxis = [
+  ['revolve of a rectangle on the axis by 90 deg: the two caps share the edge on the axis', { op: 'revolve', angle: DEG90,
+    profile: { op: 'rectangle', x: 0.2, y: 0.1 } }],
+  ['revolve of a polygon by 360 deg, a pole at each end', { op: 'revolve', angle: FULL, profile: { op: 'polygon', points: vessel } }],
+  ['revolve of a polygon by 90 deg, a pole at each end, the first point off the axis', { op: 'revolve', angle: DEG90,
+    profile: { op: 'polygon', points: [...vessel.slice(1), vessel[0]] } }],
+  ['revolve of a polygon by 360 deg that touches the axis in one point', { op: 'revolve', angle: FULL, profile: { op: 'polygon', points: touching } }],
+  ['revolve of a circle by 90 deg that touches the axis in one point of its ring', { op: 'revolve', angle: DEG90,
+    profile: { op: 'circle', radius: 0.05, origin: [0.05, 0] } }],
+  ['revolve of a hollow rectangle by 360 deg, its outer outline on the axis', { op: 'revolve', angle: FULL,
+    profile: { op: 'rectangleHollow', x: 0.2, y: 0.1, wall: 0.02 } }],
+  ['revolve of a hollow rectangle by 90 deg, its outer outline on the axis', { op: 'revolve', angle: DEG90,
+    profile: { op: 'rectangleHollow', x: 0.2, y: 0.1, wall: 0.02 } }],
+  ['revolve of a polygon by 90 deg that its frame turns over onto the axis', { op: 'revolve', angle: DEG90,
+    profile: { op: 'polygon', at: over([0.3, 0, 0], [-1, 0, 0]), points: vessel.map(([u, v]) => [0.3 - u, v]) } }],
+  ['revolve of a polygon by 360 deg with a point 1e-9 m from the axis, which keeps its ring', { op: 'revolve', angle: FULL,
+    profile: { op: 'polygon', points: [[1e-9, 0], [0.3, 0.1], [0, 0.2]] } }],
+  ['revolve of a polygon by 360 deg with a point at cos(90 deg) m from the axis, which keeps its ring', { op: 'revolve', angle: FULL,
+    profile: { op: 'polygon', points: [[pinned.cos(Math.PI / 2), 0], [0.3, 0.1], [0, 0.2]] } }],
+  ['revolve of a polygon by 360 deg with a point between two others on the axis, which no triangle uses', { op: 'revolve', angle: FULL,
+    profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0.5]] } }],
+  // The frame moves points onto the axis or off it, so points counted before it are too many or too few.
+  ['revolve of a rectangle by 360 deg that its frame moves off the axis', { op: 'revolve', angle: FULL,
+    profile: { op: 'rectangle', at: { origin: [1, 0, 0] }, x: 2, y: 1 } }],
+  ['revolve of a rectangle by 360 deg that its frame moves onto the axis', { op: 'revolve', angle: FULL,
+    profile: { op: 'rectangle', at: { origin: [-1, 0, 0] }, x: 2, y: 1, origin: [1, 0] } }],
+  ['revolve of a polygon by 90 deg whose frame rounds three points onto the axis: both caps leave out the triangle between them', { op: 'revolve', angle: DEG90,
+    profile: { op: 'polygon', at: turned([0, 0, 0], [1, 1, 0]), points: ON_LINE } }],
+];
+// Valid outlines whose ears binary64 clips through a point, so that a later pass finds none: a duct
+// valve of 1 mm sheet, 12 points, and two short ones. In the valve and in LEFT_OPEN binary64 leaves the
+// sign of an orient open that is not 0, so a tool that takes 0 there gives other triangles.
+const DUCT = [[0.297, -0.105], [0.297, -0.03], [0.3005, 0.12575], [0.3005, 0.43724999999999997], [0.299, 0.593], [0.299, 0.615],
+  [0.298, 0.615], [0.298, 0.593], [0.2995, 0.43724999999999997], [0.2995, 0.12575], [0.296, -0.03], [0.296, -0.105]];
+const LEFT_OPEN = [[1.4, 2.2], [0, 1.4], [0.3, 0], [1.9, 2.6], [0.6, 0.6], [2, 3]];
+const FIVE = [[0.5, 2.1], [1.5, 0.9], [2.6, 2.3], [2, 0.3], [0.5, 0.4]];
+const secondSearch = [
+  ['extrude of an outline of 12 points that has ears only by exact orients', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: DUCT } }],
+  ['the same outline revolved by 360 deg, without caps', { op: 'revolve', angle: FULL, profile: { op: 'polygon', points: DUCT } }],
+  ['the same outline revolved by 90 deg, turned over by its frame', { op: 'revolve', angle: DEG90,
+    profile: { op: 'polygon', at: over([0, 0, 0], [1, 0, 0]), points: DUCT } }],
+  ['extrude of an outline of 6 points that has ears only by exact orients', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: LEFT_OPEN } }],
+  ['extrude of an outline of 5 points that has ears only by exact orients', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: FIVE } }],
+];
 // Two points that nearly touch the edges beside them. Mirrored exactly and then reversed, the outline
 // touches itself in binary64: a tool that tests it in that order fails.
 const NEAR_TOUCH = [[2.7, 2.5], [2.3, 1.9], [0.4, 0.8], [2.34, 1.96], [0, 1.6]];
@@ -239,6 +291,7 @@ const meshes = {
       profile: { op: 'rectangle', x: 0.2, y: 0.1, origin: [0.3, 0] } }),
     mCase('revolve of a rectangle on the axis by 360 deg, no caps', { op: 'revolve', angle: 2 * Math.PI,
       profile: { op: 'rectangle', x: 0.2, y: 0.1 } }),
+    ...onAxis.map(([name, op]) => mCase(name, op)),
     mCase('revolve of a circle by 90 deg, a centre point for each cap', { op: 'revolve', angle: DEG90,
       profile: { op: 'circle', radius: 0.05, origin: [0.2, 0] } }),
     mCase('revolve of a hollow circle by 45 deg in the frame of a group (pipe elbow)', { op: 'revolve', angle: DEG90 / 2,
@@ -272,6 +325,7 @@ const meshes = {
     // The cap is clipped before the frame places the outline.
     ...placedSections.map(([name, op]) => mCase(name, op)),
     ...oneWayEars.map(([name, op]) => mCase(name, op)),
+    ...secondSearch.map(([name, op]) => mCase(name, op)),
     mCase('extrude of a polygon with points on a slanted line: its frame turns a triangle of no height over, which is kept',
       { op: 'extrude', depth: 1, profile: { op: 'polygon', at: turnedBy(turned, 0, 38), points: SLANTED } }),
     mCase('extrude of a polygon whose points nearly touch its edges, turned over exactly: the touch test reads the placed points in the order given',
@@ -310,6 +364,9 @@ const meshes = {
     // x1 - x0 overflows, so an orient of the cap is inf x 0 (O7, ruled 2026-12-11).
     ['block whose width is not finite', { op: 'block', x: [-1e308, 1e308], y: [0, 1], z: [0, 1] }],
     ['block whose width and height are not finite', { op: 'block', x: [-1e308, 1e308], y: [-1e308, 1e308], z: [0, 1] }],
+    // The rectangle's sides meet in binary64, and its frame takes them to x = 0.
+    ['revolve profile that lies on the axis as a whole', { op: 'revolve', angle: 2 * Math.PI,
+      profile: { op: 'rectangle', at: { origin: [-1, 0, 0] }, x: 1e-20, y: 1, origin: [1, 0] } }],
     ['revolve polygon with one point at x < 0', { op: 'revolve', angle: 1.5707963267948966,
       profile: { op: 'polygon', points: [[1, 0], [2, 0], [2, 1], [-0.1, 1]] } }],
     ['extrude depth zero with a polygon whose edges cross: the depth comes first (O7)', { op: 'extrude', depth: 0,
@@ -338,6 +395,8 @@ const meshes = {
     // Its area stays positive; only its web has gone.
     ['section whose web collapses once its frame places it, so its outline touches itself', { op: 'extrude', depth: 1,
       profile: { op: 'polygon', at: { origin: [1e14, 0, 0] }, points: HEA200 } }],
+    // Its area is -8.9e-16 in binary64, so it is reversed, and above 0 exactly: no search finds an ear.
+    ['polygon whose area has the wrong sign by rounding', { op: 'revolve', angle: 2 * Math.PI, profile: { op: 'polygon', points: [[3.6, 2.2], [1, 3.5], [3, 2.5]] } }],
     // Three equal points: no two edges fold back, so only the area tells.
     ['triangle that collapses to one point once its frame places it', { op: 'extrude', depth: 1,
       profile: { op: 'polygon', at: { origin: [1e17, 1e17, 0] }, points: [[0, 0], [1, 0], [0, 1]] } }],
@@ -375,7 +434,7 @@ function examplesFollowRules() {
   const od = 0.028; const wall = 0.0012; const R = 0.042;
   for (let deg = 15; deg <= 90; deg += 15) {
     const a = deg * 0.017453292519943295; const setback = R * Math.tan(a / 2);
-    const ex = usdMesh(translate(hollowBend(R, od / 2, od / 2 - wall, a, 8, 16), -R, -setback, 0));
+    const ex = usdMesh(translate(hollowBend(R, od / 2, od / 2 - wall, a, 8, 32), -R, -setback, 0));
     const ours = G.bake(G.revolve({ angle: a, profile: { op: 'circleHollow', radius: od / 2, wall, origin: [R, 0] } }, trig),
       [G.frame({ origin: [-R, -setback, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] })]);
     if (!isDeepStrictEqual(ex, ours)) throw new Error(`the example elbow at ${deg} deg does not follow the mesh rules`);
@@ -409,7 +468,7 @@ function blockKeepsBounds() {
 }
 
 // Every profile kind, extruded and revolved, in its own frame or none, must give a closed mesh (each directed edge once, its
-// reverse once) with positive volume.
+// reverse once) with positive volume. No triangle of it has two corners at one place, before rounding.
 function closedAndOutward() {
   const profiles = [
     { op: 'rectangle', x: 2, y: 1, origin: [1, 0.5] },
@@ -423,14 +482,45 @@ function closedAndOutward() {
     for (let i = 0; i < F.length; i += 3) for (let e = 0; e < 3; e++) { const k = F[i + e] * n + F[i + (e + 1) % 3]; E.set(k, (E.get(k) ?? 0) + 1); }
     for (const [k, c] of E) if (c !== 1 || E.get((k % n) * n + Math.floor(k / n)) !== 1) throw new Error(`${name}: not closed`);
     if (!(stats(usdMesh(m)).volume > 0)) throw new Error(`${name}: not outward`);
+    const at = m.points.map((p) => p.map((v) => v + 0).join());
+    for (let i = 0; i < F.length; i += 3) if (new Set([0, 1, 2].map((e) => at[F[i + e]])).size !== 3) throw new Error(`${name}: triangle ${i / 3} has no area`);
   };
-  for (const [name, op] of [...placedSections, ...oneWayEars]) check(name, solid(op));
+  for (const [name, op] of [...placedSections, ...oneWayEars, ...onAxis, ...secondSearch]) check(name, solid(op));
   check('cutOut envelope', G.envelope('cutOut', CUT_OUT, pinned));
   // Each in no frame of its own, one turned about z and one turned over, all at x > 0.
   for (const [how, at] of [['', undefined], [' turned', turned([5, 0, 0], [3, 4, 0])], [' turned over', over([5, 0, 0], [3, 4, 0])]]) {
     for (const profile of profiles.map((p) => ({ ...p, at }))) {
       check(`extrude ${profile.op}${how}`, G.extrude({ profile, depth: 2 }, pinned));
       for (const deg of [30, 90, 200, 360]) check(`revolve ${profile.op}${how} ${deg} deg`, G.revolve({ profile, angle: deg * 0.017453292519943295 }, pinned));
+    }
+  }
+}
+
+// Each outline of the second search has no ears by binary64, or its cases would not show that search.
+function secondSearchIsNeeded() {
+  for (const [name, L] of Object.entries({ DUCT, LEFT_OPEN, FIVE })) {
+    const T = G.signedArea2(L) > 0 ? L : [L[0], ...L.slice(1).reverse()];
+    if (G.clipEars(T)) throw new Error(`${name} has ears by binary64`);
+  }
+}
+
+// A circle extruded upright and a full revolve stood upright (ops.md, Revolve orientation) have the same
+// corners, bit for bit, also in the frame of a group, and so have the hole of a tube and a turn of 90 deg
+// (Annex C item 14).
+function roundPartsFit() {
+  const upright = { axis: [0, -1, 0], refDirection: [1, 0, 0] };
+  const corners = (m, frames) => new Set(m.points.map((p) => G.applyAll(frames.map(G.frame), p)).map((p) => p.map((v) => v + 0).join()));
+  for (const radius of [0.0145, 0.1095, 0.3, 1 / 3, 0.625]) for (const outer of [[], [{ origin: [1, 2, 3], axis: [1, 1, 1], refDirection: [1, -1, 0] }]]) {
+    const pipe = G.extrude({ depth: 1, profile: { op: 'circle', radius } }, pinned);
+    const turn = G.revolve({ angle: FULL, profile: { op: 'rectangle', x: radius, y: 1 } }, pinned);
+    const [a, b] = [corners(pipe, outer), corners(turn, [upright, ...outer])];
+    if (a.size !== b.size || [...a].some((p) => !b.has(p))) throw new Error(`a circle and a full revolve of radius ${radius} have other corners`);
+    // A tube with its hole, turned in full and by a quarter.
+    const wall = radius / 8; const inner = radius - wall;
+    const tube = corners(G.extrude({ depth: 1, profile: { op: 'circleHollow', radius, wall } }, pinned), outer);
+    for (const [angle, count] of [[FULL, 128], [DEG90, 36]]) {
+      const part = corners(G.revolve({ angle, profile: { op: 'polygon', points: [[inner, 0], [radius, 0], [radius, 1], [inner, 1]] } }, pinned), [upright, ...outer]);
+      if (part.size !== count || [...part].some((p) => !tube.has(p))) throw new Error(`a circleHollow and a revolve of radius ${radius} have other corners`);
     }
   }
 }
@@ -453,6 +543,8 @@ axes.search(0.1);
 examplesFollowRules();
 blockKeepsBounds();
 closedAndOutward();
+secondSearchIsNeeded();
+roundPartsFit();
 const files = { 'identity.json': identity, 'transforms.json': transforms, 'meshes.json': meshes };
 const read = (url) => { try { return readFileSync(url, 'utf8'); } catch { return null; } };
 let failed = 0;

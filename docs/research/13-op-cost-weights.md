@@ -16,6 +16,11 @@ Date: 2026-12-22. Where the [op weights](../../spec/limits.md#op-weights) of `li
 - **Step 4 can take about 6 seconds** at `limitNodeOps`. Naming the slot key of a failed charge adds about 2
   seconds at most, since it stops where the slot values times the ops pass 1,000,000.
 
+**After this note**, on the same day, a circle got 32 points in place of 16 (Annex C item 14). The weights of
+`circle` and `circleHollow` are doubled to 668 and 1290 until the bench has run again. By that count 14,903
+extruded circles or 7,727 extruded `circleHollow` fit in `limitCost`, 983,598 and 989,056 vertices, and the
+railing weighs about 2,850,000 units. Everything below is as measured, with 16 points.
+
 ## Method
 
 The bench builds the crate to wasm and counts the instructions it executes in wasmtime. A second run

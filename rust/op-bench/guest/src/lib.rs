@@ -36,6 +36,8 @@ enum Kind {
     Fails(fn(u32) -> Case),
     /// A document of docs/examples, at its defaults; `n` changes nothing.
     Example(&'static str),
+    /// As `Example`, a document made here.
+    Whole(fn() -> String),
 }
 
 struct Case {
@@ -126,6 +128,54 @@ fn polygon(n: u32) -> String {
         r#"{{"op": "polygon", "points": "= [{}]"}}"#,
         points.join(", ")
     )
+}
+
+/// A polygon of these points, in metres, each number as the decimal that gives it exactly.
+fn drawn(points: &[[f64; 2]]) -> String {
+    let length = |x: f64| format!(r#"{{"q": "{x}", "u": "m"}}"#);
+    let points: Vec<String> = points
+        .iter()
+        .map(|p| format!("[{}, {}]", length(p[0]), length(p[1])))
+        .collect();
+    let points = points.join(", ");
+    format!(r#"{{"op": "polygon", "points": [{points}]}}"#)
+}
+
+/// A circle of 1e-160 m drawn with 2,200 points. Its corners have no area in binary64, so its ears
+/// take the second search of `spec/ops.md`, which spends most of the kernel steps.
+fn tiny() -> String {
+    let n = 2200;
+    let points: Vec<[f64; 2]> = (0..n)
+        .map(|k| {
+            let t = 2.0 * std::f64::consts::PI * f64::from(k) / f64::from(n);
+            [1e-160 * math::cos(t), 1e-160 * math::sin(t)]
+        })
+        .collect();
+    drawn(&points)
+}
+
+/// Five corners, one side of them bent outwards by 1,988 points so little that binary64 leaves
+/// about 2,000,000 signs of the second search open. It spends 9,900,000 kernel steps.
+fn doubtful() -> String {
+    // In units of 2^-51 m. Each step along the side adds `BEND` to the step before.
+    const CORNERS: [[i64; 2]; 5] = [
+        [3377699720527872, 2026619832316723],
+        [1125899906842624, 4728779608739021],
+        [1125899906842624, 900719925474099],
+        [4503599627370496, 675539944105574],
+        [5854679515581645, 5179139571476070],
+    ];
+    const FIRST: [i64; 2] = [-1002285113, -1275635598];
+    const BEND: [i64; 2] = [-1252856394, -1594544501];
+    let mut points = CORNERS.to_vec();
+    let mut last = CORNERS[4];
+    for k in 0..1988 {
+        last = [0, 1].map(|i| last[i] + FIRST[i] + k * BEND[i]);
+        points.push(last);
+    }
+    let unit = 1.0 / (1_i64 << 51) as f64;
+    let points: Vec<[f64; 2]> = points.iter().map(|p| p.map(|x| x as f64 * unit)).collect();
+    drawn(&points)
 }
 
 fn extrude(profile: &str) -> String {
@@ -780,6 +830,15 @@ const CASES: &[(&str, Kind)] = &[
         "wall-basin",
         Kind::Example(include_str!("../../../../docs/examples/wall-basin.json")),
     ),
+    // The most work the kernel-steps watchdog lets ear clipping do.
+    (
+        "ears: 2,200 points, 1e-160 m",
+        Kind::Whole(|| extrude(&tiny())),
+    ),
+    (
+        "ears: 1,993 points, signs in doubt",
+        Kind::Whole(|| extrude(&doubtful())),
+    ),
 ];
 
 /// How many cases there are, and each one's name and group: `op`, `node`, `placed`, `walk` or `example`.
@@ -790,7 +849,7 @@ pub fn cases() -> impl Iterator<Item = (&'static str, &'static str)> {
             Kind::Nodes(_) => "node",
             Kind::Placed(_) => "placed",
             Kind::Walk(_) | Kind::Fails(_) => "walk",
-            Kind::Example(_) => "example",
+            Kind::Example(_) | Kind::Whole(_) => "example",
         };
         (*name, group)
     })
@@ -816,6 +875,7 @@ fn case(index: u32, n: u32) -> Case {
         }
         Kind::Nodes(when) => GROUP.replacen('{', &format!(r#"{{"when": "{}", "#, when(n)), 1),
         Kind::Placed(case) | Kind::Walk(case) | Kind::Fails(case) => return case(n),
+        Kind::Whole(ops) => ops(),
         Kind::Example(text) => {
             return Case {
                 root: (*text).into(),

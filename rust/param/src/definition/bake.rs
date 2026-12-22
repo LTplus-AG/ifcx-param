@@ -26,6 +26,10 @@ const LIMIT_VERTICES: usize = 1_000_000;
 /// `limitOutput`: the RFC 8785 bytes of every mesh of one instance, as the baked nodes store
 /// them.
 const LIMIT_BYTES: u64 = 64 << 20;
+
+/// The points of a circle's ring (`spec/ops.md`, Tessellation), as many as a full `revolve` has
+/// segments, so that two round parts of one radius have the same corners.
+const RING: u32 = 32;
 /// The least RFC 8785 bytes of a triangle, `0,0,0,`, at which the triangles of every mesh the
 /// kernel returns count against [`LIMIT_BYTES`] (`spec/limits.md`, Counting a mesh).
 const TRIANGLE_BYTES: u64 = 6;
@@ -346,7 +350,7 @@ impl Evaluation {
 
     /// `total` and the points of this instance's meshes and its shared children's, or None past the
     /// limit.
-    fn vertices(&self, total: usize) -> Option<usize> {
+    pub(crate) fn vertices(&self, total: usize) -> Option<usize> {
         let total = self.own_vertices(total)?;
         let mut children = self.shared_children().values();
         children.try_fold(total, |total, (_, child)| child.vertices(total))
@@ -361,10 +365,9 @@ impl Evaluation {
                     .get(text(record.get_member("digest")))
                     .map_or(0, |mesh| mesh.points.len()),
                 "boolean" => 0,
-                _ => unplaced_outline(record).map_or(0, |(outline, sweep)| match sweep {
-                    Sweep::Levels(_) => spec_mesh_points(&outline),
-                    Sweep::Angle(angle) => spec_revolve_points(&outline, angle),
-                }),
+                // Placed by the profile's own frame, which can move a point onto the axis or off it.
+                _ => placed_outline(record, false)
+                    .map_or(0, |(outline, sweep)| rule_points(&outline, &sweep)),
             };
             if total > LIMIT_VERTICES {
                 return None;
@@ -527,6 +530,7 @@ impl<'a> Solids<'a, '_, '_> {
         match text(record.get_member("record")) {
             "mesh" => {
                 let local = self.supplied(record)?;
+                self.budget.vertices(local.points.len(), path)?;
                 place(local, record, path, mesh, self.budget)
             }
             "boolean" => {
@@ -543,7 +547,10 @@ impl<'a> Solids<'a, '_, '_> {
                     .into_iter()
                     .try_for_each(|record| self.add(record, mesh))
             }
-            _ => place(&rule_mesh(record)?, record, path, mesh, self.budget),
+            _ => {
+                let local = rule_mesh(record, path, self.budget)?;
+                place(&local, record, path, mesh, self.budget)
+            }
         }
     }
 
@@ -596,8 +603,7 @@ impl<'a> Solids<'a, '_, '_> {
     #[inline(never)]
     fn operand(&mut self, record: &Record) -> Result<Mesh, BakeError> {
         let path = text(record.get_member("path"));
-        let mut mesh = rule_mesh(record)?;
-        self.budget.vertices(mesh.points.len(), path)?;
+        let mut mesh = rule_mesh(record, path, self.budget)?;
         let frames: Vec<_> = record.frames.placements().collect();
         for p in &mut mesh.points {
             *p = placed(*p, &frames);
@@ -670,10 +676,11 @@ fn non_finite(path: &str) -> BakeError {
 }
 
 /// The mesh `spec/ops.md` (Solids) fixes for the outline of a `block`, `extrude` or `revolve`
-/// record, in its local frame.
-fn rule_mesh(record: &Record) -> Result<Mesh, BakeError> {
-    let (outline, sweep) =
-        outline(record).ok_or_else(|| bug(record, "not a block, extrude or revolve record"))?;
+/// record, in its local frame. Its points are counted at `path` before it is made.
+fn rule_mesh(record: &Record, path: &str, budget: &mut Budget<'_>) -> Result<Mesh, BakeError> {
+    let (outline, sweep) = placed_outline(record, true)
+        .ok_or_else(|| bug(record, "not a block, extrude or revolve record"))?;
+    budget.vertices(rule_points(&outline, &sweep), path)?;
     match sweep {
         Sweep::Levels(levels) => spec_mesh(&outline, levels),
         Sweep::Angle(angle) => spec_revolve(&outline, angle),
@@ -681,13 +688,22 @@ fn rule_mesh(record: &Record) -> Result<Mesh, BakeError> {
     .ok_or_else(|| bug(record, "an angle or a cap that evaluation rejects"))
 }
 
+/// The points of the mesh [`rule_mesh`] makes of a placed outline, the one count of them, whether or
+/// not the mesh is made.
+fn rule_points(outline: &Outline, sweep: &Sweep) -> usize {
+    match *sweep {
+        Sweep::Levels(_) => spec_mesh_points(outline),
+        Sweep::Angle(angle) => spec_revolve_points(outline, angle),
+    }
+}
+
 /// A point of a record's mesh in the object's frame, through the record's frames, innermost first.
 fn placed(p: [f64; 3], frames: &[&Placement]) -> [f64; 3] {
     frames.iter().fold(p, |p, f| f.apply(p))
 }
 
-/// Counts the points of `local`, the mesh of the record at `path` in its local frame, and
-/// [`append`]s it through the record's frames.
+/// [`append`]s `local`, the mesh of the record at `path` in its local frame, whose points are
+/// counted, through the record's frames.
 fn place(
     local: &Mesh,
     record: &Record,
@@ -695,7 +711,6 @@ fn place(
     mesh: &mut Mesh,
     budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
-    budget.vertices(local.points.len(), path)?;
     let frames: Vec<_> = record.frames.placements().collect();
     append(local, &frames, path, mesh, budget)
 }
@@ -895,19 +910,20 @@ enum Sweep {
 
 /// A record's outline and sweep (`spec/ops.md`, Outlines and Solids): a block's corners from
 /// z0 to z1, an extrude's profile from 0 to `depth`, or a revolve's profile by its `angle`, as the
-/// profile's own frame places it. None for any other record.
-fn outline(record: &Record) -> Option<(Outline, Sweep)> {
+/// profile's own frame places it. None for any other record. Without `caps` a placed polygonal
+/// outline has no ears: its points can be counted, but not meshed.
+fn placed_outline(record: &Record, caps: bool) -> Option<(Outline, Sweep)> {
     let (mut outline, sweep) = unplaced_outline(record)?;
     let profile = record.get_member("profile");
     if let Some(frame) = profile.and_then(|p| p.get_member("frame")) {
-        let capped = !matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
+        let capped = caps && !matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
         let cap = if capped { outline.ears() } else { Vec::new() };
         outline = Placement::of(frame).outline(outline, cap);
     }
     Some((outline, sweep))
 }
 
-/// [`outline`] before the profile's own frame places it, with as many points.
+/// [`placed_outline`] before the profile's own frame places it.
 fn unplaced_outline(record: &Record) -> Option<(Outline, Sweep)> {
     if let Some(block) = record.get_member("block") {
         let [x0, x1] = pair(block.get_member("x"))?;
@@ -949,9 +965,9 @@ pub(super) fn profile_outline(profile: &Value) -> Option<Outline> {
         ]
     };
     let ring = |r: f64| {
-        (0..16)
+        (0..RING)
             .map(|k| {
-                let phi = ((2.0 * std::f64::consts::PI) * f64::from(k)) / 16.0;
+                let phi = ((2.0 * std::f64::consts::PI) * f64::from(k)) / f64::from(RING);
                 [ou + r * math::cos(phi), ov + r * math::sin(phi)]
             })
             .collect::<Vec<_>>()
