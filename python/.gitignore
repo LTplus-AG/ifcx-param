@@ -1,0 +1,11 @@
+/dist/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+/src/ifcx_param/_native.*
+!/src/ifcx_param/_native.pyi
+# Copied from the repository by build.py.
+/src/ifcx_param/suite/
+/LICENSE
+/NOTICE.md
+/LICENSE-libm.txt

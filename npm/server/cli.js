@@ -3,7 +3,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// The standalone MCP server over stdio: one JSON-RPC message a line on stdin and stdout, and
+// The command of the package: `ifcx-param conformance` runs the conformance suite (../conformance/run.js).
+// Without it, the standalone MCP server over stdio: one JSON-RPC message a line on stdin and stdout, and
 // notes for the operator on stderr. It opens no connection and writes no file; it reads this
 // package and, once at start, the directory --bundle names.
 import { once } from 'node:events';
@@ -16,7 +17,8 @@ import { Evaluator } from './evaluator.js';
 import { lines } from './lines.js';
 import { Server } from './mcp.js';
 
-const USAGE = `Usage: ifcx-param-mcp [--bundle <directory>] [--time-limit <seconds>]
+const USAGE = `Usage: ifcx-param [--bundle <directory>] [--time-limit <seconds>]
+       ifcx-param conformance [--help | ...]
 
 An MCP server over stdio with read-only tools for IFCX parametric definitions.
 
@@ -26,6 +28,8 @@ An MCP server over stdio with read-only tools for IFCX parametric definitions.
                         stop a tool call that takes longer (default 30, at most 86400)
   --version             print the version
   --help                print this text
+
+ifcx-param conformance runs the conformance suite of the specification instead.
 `;
 
 const log = (line) => process.stderr.write(`ifcx-param-mcp: ${line}\n`);
@@ -93,4 +97,9 @@ async function main() {
   }
 }
 
-await main();
+if (process.argv[2] === 'conformance') {
+  const { main: conformance } = await import('../conformance/run.js');
+  process.exitCode = conformance(process.argv.slice(3));
+} else {
+  await main();
+}

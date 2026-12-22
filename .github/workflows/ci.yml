@@ -75,7 +75,8 @@ jobs:
           cargo test -p ifcx-param --locked --test conformance --
           --ignored --exact the_medium_intake_files_build --nocapture
       # The shipping wasm32 target; the tests run on wasm32 in the next steps.
-      - run: cargo build --workspace --locked --target wasm32-unknown-unknown
+      # Python loads a native module, so its bindings stay out.
+      - run: cargo build --workspace --exclude ifcx-param-py --locked --target wasm32-unknown-unknown
         if: matrix.os == 'ubuntu-latest'
       # Those steps are the job `rust-wasm`, so that the two halves share no time limit.
       # Keep this step last, and on Ubuntu only: `rust-ubuntu` reads it as proof that every step
@@ -203,9 +204,32 @@ jobs:
         run: |
           npm run build
           npm test
+          # The files of the package and its size, for the log.
+          npm pack --dry-run
       # The scorer, the seeded errors and the hidden cases of the authoring evals. No model runs here.
       - name: Eval scorer
         run: node --test evals/test/*.test.mjs
+
+  python:
+    name: Python wheel (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: ./.github/actions/python-wheel
+      - name: Types
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python -m pip install mypy==2.5.0
+          python -m mypy --strict python/src python/tests python/build.py
 
   docs:
     name: Docs and examples

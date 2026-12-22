@@ -99,6 +99,27 @@ pub enum Kind {
     Load,
 }
 
+impl Kind {
+    /// The kind of the file `name` of `spec/vectors`; `None` for a file that is not one of them.
+    pub fn of_file(name: &str) -> Option<Self> {
+        Some(match name {
+            "builtins.json" | "numerics.json" => Self::Expressions,
+            "file-limits.json" => Self::FileLimits,
+            "hashes.json" => Self::Hashes,
+            "identity.json" => Self::Identity,
+            "intake.json" => Self::Intake,
+            "limits.json" => Self::Limits,
+            "load.json" => Self::Load,
+            "lowering.json" => Self::Lowering,
+            "meshes.json" => Self::Meshes,
+            "records.json" => Self::Records,
+            "resolution.json" => Self::Resolution,
+            "transforms.json" => Self::Transforms,
+            _ => return None,
+        })
+    }
+}
+
 /// What a case that this crate cannot decide yet waits for; a scenario waits for the reason of
 /// its first waiting case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -279,6 +300,59 @@ pub fn run_with(kind: Kind, source: &str, documents: &[&str]) -> Result<Report, 
         }
     }
     Ok(report)
+}
+
+/// Every definition and package that an IFCX file embeds, the text of each `ifcxparam::definition`: the
+/// documents that the hash and record vectors name are in the example files. An error when `carrier` is no
+/// JSON.
+pub fn embedded_documents(carrier: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut stack = vec![parse(carrier).map_err(|e| e.to_string())?];
+    while let Some(v) = stack.pop() {
+        match v {
+            Value::Object(m) => {
+                for (k, x) in m {
+                    match (k.as_str(), x) {
+                        ("ifcxparam::definition", Value::String(t)) => out.push(t),
+                        (_, x) => stack.push(x),
+                    }
+                }
+            }
+            Value::Array(a) => stack.extend(a),
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+/// Runs the file `name` of `spec/vectors`, whose text is `source`, with the documents that the example
+/// files `carriers` embed, and gives what the runners of the packages read, as JSON text: `{"cases": [{"id",
+/// "outcome", "why"?}]}` in file order, `outcome` one of `pass`, `fail` and `notYet`. An error as [`run`]
+/// gives it, and for a file of another name.
+pub fn run_json(name: &str, source: &str, carriers: &[&str]) -> Result<String, String> {
+    let kind = Kind::of_file(name).ok_or_else(|| format!("{name} is no vector file"))?;
+    let mut documents = Vec::new();
+    for carrier in carriers {
+        documents.extend(embedded_documents(carrier)?);
+    }
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
+    let report = run_with(kind, source, &documents)?;
+    let cases = report.cases.into_iter().map(|case| {
+        let (outcome, why) = match case.outcome {
+            Outcome::Pass => ("pass", None),
+            Outcome::Fail(why) => ("fail", Some(why)),
+            Outcome::NotYet(why) => ("notYet", Some(why.to_string())),
+        };
+        let mut members = BTreeMap::from([
+            ("id".to_string(), Value::String(case.id)),
+            ("outcome".to_string(), Value::String(outcome.to_string())),
+        ]);
+        members.extend(why.map(|why| ("why".to_string(), Value::String(why))));
+        Value::Object(members)
+    });
+    let cases = Value::Array(cases.collect());
+    let report = Value::Object(BTreeMap::from([("cases".to_string(), cases)]));
+    canonical_string(&report).map_err(|e| e.to_string())
 }
 
 /// A vector file and the documents its cases may name.

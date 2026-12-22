@@ -1,0 +1,48 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# The wheel `ifcx-param`: the package in src/ over the bindings crate rust/param-py. build.py runs
+# maturin here.
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "ifcx-param"
+description = "Load, evaluate and bake parametric building product definitions, and write IFCX layers"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MPL-2.0 AND MIT AND Unicode-3.0"
+license-files = ["LICENSE", "NOTICE.md", "LICENSE-libm.txt", "THIRD-PARTY.md"]
+authors = [{ name = "ifcx-param contributors" }]
+keywords = ["ifc", "ifcx", "bim", "parametric"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Programming Language :: Rust",
+  "Typing :: Typed",
+]
+# The version of the crate.
+dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/LTplus-AG/ifcx-param"
+Documentation = "https://github.com/LTplus-AG/ifcx-param/tree/main/python#readme"
+Issues = "https://github.com/LTplus-AG/ifcx-param/issues"
+
+[tool.maturin]
+manifest-path = "../rust/param-py/Cargo.toml"
+python-source = "src"
+module-name = "ifcx_param._native"
+strip = true
+# Copied by build.py and not in Git, which maturin would leave out.
+include = [{ path = "src/ifcx_param/suite/**/*", format = "wheel" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

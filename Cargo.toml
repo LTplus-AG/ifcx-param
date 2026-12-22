@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust/param", "rust/param-wasm"]
+members = ["rust/param", "rust/param-py", "rust/param-wasm"]
 
 [workspace.package]
 version = "0.5.0"

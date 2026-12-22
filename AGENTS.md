@@ -14,6 +14,8 @@ implementation and the first consumer. This repository must not depend on ifc-li
 | `spec/` | Normative text written for M0, one file per deliverable, with its schemas and checks |
 | `rust/param/` | `ifcx-param`, the reference evaluator crate |
 | `rust/param-wasm/` | Its JavaScript bindings (wasm-bindgen), unpublished |
+| `rust/param-py/` | Its Python bindings (PyO3), unpublished |
+| `python/` | The Python wheel `ifcx-param` over those bindings, with a writer of IFCX layers |
 | `npm/` | The npm package `ifcx-param` over those bindings, with the authoring tools, MCP server and agent skill, tested under Node, released by tag |
 | `evals/` | Authoring evals for LLM agents, run on demand; CI tests the scorer |
 
