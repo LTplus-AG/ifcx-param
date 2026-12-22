@@ -100,8 +100,8 @@ op's `context` (item 37), a flex case's `context` values, and the `default` of a
 `layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
 since it takes the form of the derived record's `ports` ([Derived record](hashes-records.md#derived-record)).
 `expect.derived` and `expect.properties` map an id or a property key to a literal of a scalar type
-(item 55): a quantity, an integer, a boolean, a string or an enum member. A bare fraction and an AST
-node are none, a load error at that value; a malformed `{q, u}` is one at the member at fault. The schemas do not know the value's type, so a bare
+(item 55): a quantity, an integer, a boolean, a string or an enum member. A bare number that is no
+safe integer and an AST node are none, a load error at that value; a malformed `{q, u}` is one at the member at fault. The schemas do not know the value's type, so a bare
 integer for a quantity passes them and fails the case.
 
 Map keys are free, except ids, `switch` case keys and the keys of a `use` op's `values`. Every id
@@ -294,9 +294,9 @@ shared namespace and unique op ids; typechecking and builtin arity; range order,
 `default` within its constraint, duplicates in `allowed` and overlapping `steps`; the `deg` mixing
 rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7) and the
 value kind and bound of each `ifc` value; cell values
-against their column types, an `input` column's against its input's type and
-[units](types-numerics.md#units-of-an-inputs-literals) (the localised-text key pattern also admits objects such as
-`{"uri": ...}` in a numeric column); a `successor` naming an existing row; unique key tuples
+against their column types, an `input` column's against its input's type,
+[units](types-numerics.md#units-of-an-inputs-literals) and value test (the localised-text key pattern also admits objects such as
+`{"uri": ...}` in a numeric column); a `successor` naming an existing row; single-valued column roles and `property` targets used twice; unique key tuples
 within a table; a `key` on a `repeat` that holds a `use` or `element`; and every resource limit,
 [`limitName`](limits.md#names) included, which a loader counts after NFC.
 

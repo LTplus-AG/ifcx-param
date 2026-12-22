@@ -13,6 +13,8 @@ import { spawnSync } from 'node:child_process';
 import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
 import { ifcErrors } from './types.mjs';
 import { verify, duplicateKey } from './verify.mjs';
+import { inlineTableErrors, packageErrors } from './packages.mjs';
+import { valueTest } from './units.mjs';
 
 const EX = process.argv[2] || '.';
 // The fixtures name undeclared inputs freely, so the cases here lower without the declared-name
@@ -122,7 +124,7 @@ const cases = [
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.articleNumber = 'WB-600-451'; d.version = '2026.1.1'; });
     typeRow(f, 'B600').attributes[P + 'catalog'].articleNumber = 'WB-600-451'; }],
   ['catalog input cell past the largest finite double', 'caught', (f) => editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => {
-    d.rows.B600.width = { q: `2${'0'.repeat(320)}`, u: 'mm' }; d.version = '2026.1.1'; }), /input cells of .* B600\.width/],
+    d.rows.B600.width = { q: `2${'0'.repeat(320)}`, u: 'mm' }; d.version = '2026.1.1'; }), /is a catalog package of .*: load #\/rows\/B600\/width/],
   ['catalog accessory selected by a length input', 'caught', accessory('width')],
   ['catalog accessory selected by an input the definition lacks', 'caught', accessory('wasteSet')],
   ['catalog accessory selected by a boolean, type-scoped input', 'ignored', wasteSet('type')],
@@ -855,7 +857,7 @@ const direct = [
     const good = [['p', cellOf('250', 'mbar')], ['f', cellOf('36', 'm3/h')], ['r', cellOf('1', '1')], ['w', cellOf('600', 'mm')], ['f', null]];
     const bad = [['p', cellOf('1200', 'N/mm2')], ['f', cellOf('600', 'l/min')], ['r', cellOf('1', 'm/m')], ['r', 1], ['w', cellOf('600', 'mm.m/m')], ['w', cellOf('1', 'kg')], ['p', cellOf(`2${'0'.repeat(303)}`, 'bar')]];
     const lookup = { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'volumetricFlow' } }, rows: { a: { k: cellOf('600', 'l/min') } } } } };
-    return good.every(([id, c]) => lowered(doc(id, c))) && bad.every(([id, c]) => rejects(doc(id, c), /rows\.a\.\w is not a literal/)) && !!lowered({ inputs: {}, ...lookup }); }],
+    return good.every(([id, c]) => lowered(doc(id, c))) && bad.every(([id, c]) => rejects(doc(id, c), /\/rows\/a\/\w: not a literal/)) && !!lowered({ inputs: {}, ...lookup }); }],
   ['a derived value read inside a repeat does not see the repeat index', () => {
     const e = evaluator(lowered({ derived: { d: { type: 'length', expr: '= i * 1 m' } } }), {});
     return throws(() => e.evWith({ i: 2 }, ref('d'))) && throws(() => e.ev(ref('d'))); }],
@@ -1264,6 +1266,24 @@ const direct = [
     return loads(rep({ key: '= concat("k", format(i, "0"))' })) && loads(rep({ body: box('= [0 m, i * 1 m]') })) && loads(rep({ body: nested }))
       && unnamed(rep({ count: '= i' })) && unnamed(rep({}, { derived: { d: { type: 'integer', expr: '= i' } } }))
       && unnamed(rep({}, { derived: { d: { type: 'integer', expr: '= r' } } })); }],
+  ['a table reads neither its repeated keys nor a list of its input or enum once for each row', () => {
+    const N = 1000; const ids = Array.from({ length: N }, (_, i) => `r${i}`); const mm = (i) => ({ q: String(i), u: 'mm' });
+    let reads = 0;
+    const counted = (x) => new Proxy(x, { get: (o, k, self) => { reads++; return Reflect.get(o, k, self); } });
+    const rowsOf = (cells) => Object.fromEntries(ids.map((id, i) => [id, counted(cells(i))]));
+    const few = (errors, count) => { const n = reads; reads = 0; return errors.length === count && n > N && n < 20 * N; };
+    const keyed = { keys: Array(N).fill('k'), columns: { k: { role: 'lookup', type: 'integer' } }, rows: rowsOf((i) => ({ k: i })) };
+    const of = (input, cells, enums) => inlineTableErrors({ enums, inputs: { x: input }, tables: { t: { columns: { x: { role: 'input' } }, rows: rowsOf((i) => ({ x: cells(i) })) } } });
+    const steps = ids.map((_, i) => counted({ range: [mm(2 * i), mm(2 * i + 1)], step: mm(1) }));
+    return few(packageErrors(keyed), 0) && few(inlineTableErrors({ tables: { t: keyed } }), 0)
+      && few(of({ type: 'length', allowed: counted(ids.map((_, i) => mm(i))) }, (i) => mm(i + 1)), 1)
+      && few(of({ type: 'length', steps: counted(steps) }, (i) => mm(2 * i + 1)), 0)
+      && few(of({ type: { enum: 'E' } }, (i) => ({ enum: 'E', member: ids[i] }), { E: counted(ids.slice(1)) }), 1); }],
+  ['a value at the end two steps segments share passes the step of either; one between segments is out of range', () => {
+    const mm = (q) => ({ q: String(q), u: 'mm' }); const seg = (a, b, s) => ({ range: [mm(a), mm(b)], step: mm(s) });
+    const at = valueTest({ type: 'length', steps: [seg(0, 100, 30), seg(100, 200, 50), seg(300, 400, 100)] });
+    const got = [0, 90, 95, 100, 150, 160, 200, 250, 300, 350, 400, 401, -1].map((q) => at(si(mm(q))));
+    return JSON.stringify(got) === JSON.stringify([null, null, 'step', null, null, 'step', null, 'range', null, 'step', null, 'range', 'range']); }],
 ];
 for (const [name, fn] of direct) {
   let pass = false; try { pass = fn(); } catch { pass = false; }

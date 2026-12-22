@@ -40,7 +40,29 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
   `BakeError::marker` writes that code for it, where it gave `None`.
 - **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
-- `conformance`: `limits.json` runs 73/73 and `file-limits.json` 46/46, with new cases for
+- `definition`: load data packages. `Package::load` loads one by itself, `Package::check` checks it as
+  a catalog package of a definition version, and `Definition::catalog` resolves the one a type node
+  pins and does both (`spec/evaluation.md`, Data packages). They give a `Catalog`, whose rows are
+  indexed by the values of their `input` cells. A package outside the family the definition's
+  catalog table names is the load error `catalogFamily`, a new code.
+- `definition`: an inline table may mix every column role, and an `input` column of a material or slot
+  loads. Both were `LoadError::Unsupported`.
+- **Breaking:** `definition`: a second catalog table, a second column with one metadata role in a
+  table or lookup package, and in an inline table a cell of no column or an `article` cell that is
+  no string, are load errors.
+- **Breaking:** `definition`: in a table or package, a row id outside the id grammar, a second
+  `property` column of one property, and an `input` cell that fails its input's range, step,
+  `allowed` or `steps` are load errors; so is a catalog package of a later release than its
+  definition, and at its table a pinned lookup package of a later one. A cell of a slot input holds
+  a slot value.
+- `definition`: `keys` that name one column many times cost no memory for each row.
+- `hash::evaluation_projection`: a slot value in a table cell reduces its pin to the id.
+- `definition`: value resolution looks for a type node's row in every inline table, as
+  `spec/value-resolution.md` says, those with only `lookup` columns included.
+- `conformance`: a `Load` or `Limits` case may hold a data package, and a `Resolution` file
+  `packages`.
+- `conformance`: `limits.json` runs 83/83 and `file-limits.json` 46/46, with new cases for
+  data packages and for
   `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, both numbers of
   `limitOutput`, `limitUseDepth`, `limitUseCount` and `limitCost` in step 4, and `limitString` on a
   string read from an input, a slot value or a `lookup`. A `Limits` case may have a `part`.

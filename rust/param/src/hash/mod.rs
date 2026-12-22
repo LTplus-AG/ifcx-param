@@ -77,13 +77,14 @@ pub fn evaluation_projection(definition: &Value) -> Value {
         remove(check, &["message"]);
     }
     for table in values_mut(top.get_mut("tables")) {
-        if let Value::Object(t) = table {
-            if t.contains_key("package") {
-                t.remove("digest");
-                unpin(t.get_mut("package"));
-            }
-        }
         strip_columns(table);
+        let Value::Object(t) = table else {
+            continue;
+        };
+        if t.contains_key("package") {
+            t.remove("digest");
+            unpin(t.get_mut("package"));
+        }
     }
     if let Some(reps) = top.get_mut("representations") {
         project_ops(reps);
@@ -387,6 +388,7 @@ fn bare_properties(props: &mut BTreeMap<String, Value>) {
 }
 
 /// Removes every column whose role is not `input` or `lookup`, with its cells; a row keeps its id.
+/// The pin of a slot value in a cell that is left reduces to its id.
 fn strip_columns(table: &mut Value) {
     let Value::Object(t) = table else {
         return;
@@ -407,6 +409,15 @@ fn strip_columns(table: &mut Value) {
     }
     for row in values_mut(t.get_mut("rows")) {
         remove(row, &gone.iter().map(String::as_str).collect::<Vec<_>>());
+        for cell in values_mut(Some(row)) {
+            // No other cell of these roles has a `definition`.
+            if let Value::Object(cell) = cell {
+                if cell.contains_key("definition") {
+                    cell.remove("digest");
+                    unpin(cell.get_mut("definition"));
+                }
+            }
+        }
     }
 }
 

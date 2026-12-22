@@ -177,6 +177,7 @@ that meets it as passed.
 | Code | Kind | Condition |
 |---|---|---|
 | `load` | load | any load error no other row names ([E2](evaluation.md#decisions)) |
+| `catalogFamily` | load | a data package checked against a definition version that is not in the package family its catalog table names, or whose definition has no catalog table (provisional, Annex C item 136; [Data packages](evaluation.md#data-packages)) |
 
 ### Marker reasons
 

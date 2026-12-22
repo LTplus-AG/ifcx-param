@@ -145,10 +145,10 @@
     },
     "safeInteger": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
     "cell": {
-      "description": "A table or package row cell: a typed literal, a localised text (text role) or null.",
+      "description": "A table or package row cell: a typed literal (a material's or slot's in an input column), a localised text (text role) or null.",
       "anyOf": [
         { "type": "null" },
-        { "$ref": "#/$defs/scalarLiteral" },
+        { "$ref": "#/$defs/typedLiteral" },
         { "$ref": "#/$defs/localisedText", "not": { "anyOf": [{ "required": ["enum"] }, { "required": ["member"] }] } }
       ]
     },
@@ -203,6 +203,7 @@
     },
     "rows": {
       "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": { "$ref": "#/$defs/cell" }

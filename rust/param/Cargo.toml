@@ -34,7 +34,7 @@ conformance = []
 # with `conformance` on, for tests/conformance.rs.
 [dev-dependencies]
 libm = "=0.2.16"
-# The allocator that caps memory in tests/memory.rs, as in rust/param-wasm.
+# The allocator that caps memory in tests/memory.rs and tests/memory_keys.rs, as in rust/param-wasm.
 cap = { version = "=0.1.2", default-features = false }
 ifcx-param = { path = ".", features = ["conformance"] }
 

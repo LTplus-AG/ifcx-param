@@ -5,6 +5,7 @@
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
 import { ofErrors } from './booleans.mjs';
+import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { ifcAttributes, ifcError } from './types.mjs';
 import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
@@ -245,13 +246,6 @@ function inputLiteral(t, b, enums) {
   if (t === 'boolean' || t === 'string') return typeof b === t;
   return !t?.enum || (isTypedLiteral(b) && b.enum === t.enum && memberIds(enums[t.enum]).includes(b.member));
 }
-// The cells, `<row>.<column>`, of `input` columns that hold no literal of their input of definition
-// `doc`. The table is the definition's own or its catalog package's; a `null` cell is no value.
-export const inputCellErrors = (doc, columns, rows) => Object.entries(columns || {})
-  .filter(([id, c]) => c?.role === 'input' && Object.hasOwn(doc.inputs || {}, id))
-  .flatMap(([id]) => Object.entries(rows || {})
-    .filter(([, r]) => (own(r, id) ?? null) !== null && !inputLiteral(doc.inputs[id].type, r[id], doc.enums || {}))
-    .map(([row]) => `${row}.${id}`));
 export const isMap = (x) => isPlainObject(x) && !isAstNode(x) && !isTypedLiteral(x);
 // A property's expression: the value itself, or the expr of {expr, displayUnit}.
 export const propExpr = (p) => (isMap(p) ? p.expr : p);
@@ -580,7 +574,7 @@ function loadChecks(d, checkNames) {
   }
   // A package's accessories: id to {input, article, gtin?, text?}. Whether `input` names a boolean,
   // type-scoped input of the `for` definition needs that definition, which the loader does not
-  // have; verify.mjs checks it where it resolves the catalog package.
+  // have; catalogErrors in packages.mjs checks it.
   if (Object.hasOwn(d, 'accessories') && !isPlainObject(d.accessories)) throw new Error('accessories is a map of accessory id to an accessory');
   for (const [id, a] of Object.entries(d.accessories || {})) {
     if (!isPlainObject(a)) throw new Error(`accessories.${id} is not an object`);
@@ -656,17 +650,9 @@ function loadChecks(d, checkNames) {
   for (const [where, cols] of columns) for (const [id, c] of Object.entries(cols || {})) {
     if (Object.hasOwn(c, 'type') || c.role === 'lookup' || c.role === 'property') valueType(c.type, `${where}.${id}`);
   }
-  for (const [t, x] of Object.entries(d.tables || {})) {
-    const [bad] = inputCellErrors(d, x.columns, x.rows);
-    if (bad) throw new Error(`tables.${t}.rows.${bad} is not a literal of the input's type`);
-  }
-  // Lookup key tuples are unique; a row with a null key cell takes no part.
-  for (const [where, t] of [['document', d], ...Object.entries(d.tables || {})]) {
-    if (!Array.isArray(t?.keys) || !isPlainObject(t.rows)) continue;
-    const cell = (v) => (isTypedLiteral(v) && 'q' in v ? si(v) : v ?? null);
-    const tuples = Object.values(t.rows).map((r) => t.keys.map((k) => cell(own(r, k)))).filter((k) => !k.includes(null)).map(jcs);
-    if (new Set(tuples).size !== tuples.length) throw new Error(`${where}: two rows have one key tuple`);
-  }
+  // The other rules of tables and of a package by itself: roles, cells, unique keys and limitTable.
+  const [bad] = d.kind === 'package' ? packageErrors(d) : inlineTableErrors(d);
+  if (bad) throw Object.assign(new Error(`${bad.path}: ${bad.what}`), { code: bad.code });
   for (const [id, c] of Object.entries(d.checks || {})) closed(c, ['expr', 'severity', 'message', ...TEXT_MEMBERS], `checks.${id}`);
   for (const [id, p] of Object.entries(d.interface?.ports || {})) {
     closed(p, PORT_MEMBERS, `interface.ports.${id}`);

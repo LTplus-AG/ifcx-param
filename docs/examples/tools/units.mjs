@@ -145,13 +145,24 @@ export function onStep(v, step, base) {
 }
 // Why a stored SI value is rejected by an input's range (inclusive) or step, its `allowed` list or its
 // `steps` segments: 'range', 'step', 'allowed' or null. With `steps`, a value in no segment is 'range'.
-export const rangeStepError = (inp, v) => {
-  if (inp.allowed) return inp.allowed.some((a) => si(a) === v) ? null : 'allowed';
+export const rangeStepError = (inp, v) => valueTest(inp)(v);
+// That test for many values of one input: the two lists are read once, not for each value.
+export function valueTest(inp) {
+  if (inp.allowed) { const values = new Set(inp.allowed.map(si)); return (v) => (values.has(v) ? null : 'allowed'); }
   if (inp.steps) {
-    const segs = inp.steps.filter((s) => v >= si(s.range[0]) && v <= si(s.range[1]));
-    if (!segs.length) return 'range';
-    return segs.some((s) => onStep(v, s.step, s.range[0])) ? null : 'step';
+    const segments = inp.steps.map((s) => ({ lo: si(s.range[0]), hi: si(s.range[1]), base: s.range[0], step: s.step }));
+    return (v) => {
+      // In order, so those that hold v stand together: a search finds the first that ends at v or later.
+      let first = 0; let end = segments.length;
+      while (first < end) { const mid = (first + end) >> 1; if (segments[mid].hi < v) first = mid + 1; else end = mid; }
+      if (first === segments.length || segments[first].lo > v) return 'range';
+      for (let i = first; i < segments.length && segments[i].lo <= v; i++) if (onStep(v, segments[i].step, segments[i].base)) return null;
+      return 'step';
+    };
   }
+  return (v) => rangeError(inp, v);
+}
+const rangeError = (inp, v) => {
   const range = Array.isArray(inp.range) ? inp.range : null;
   if (range && (v < si(range[0]) || v > si(range[1]))) return 'range';
   return inp.step !== undefined && !onStep(v, inp.step, range ? range[0] : null) ? 'step' : null;

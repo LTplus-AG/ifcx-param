@@ -142,7 +142,7 @@ pub(crate) fn language_tag(s: &str) -> bool {
 
 /// `https://` in any case, a host of characters but white space and `/?#@\"<>^`{|}`, then
 /// optionally `/`, `?` or `#` and anything without white space or `\`.
-fn https_uri(s: &str) -> bool {
+pub(crate) fn https_uri(s: &str) -> bool {
     let Some(scheme) = s.get(..8) else {
         return false;
     };

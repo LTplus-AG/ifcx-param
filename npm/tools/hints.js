@@ -8,13 +8,16 @@
 
 /** The id grammar (spec sketch, Definition documents). */
 const ID = 'An id is a letter, then letters, digits or _ (`frameWidth`, not `frame-width`), and not `true` or `false`.';
+const ROW = 'A row id is a letter, then letters, digits or _, and not `true` or `false`. Put an article number or a GTIN in the `article` or `gtin` column, and give the row an id such as `B600` or `r4005176123456`.';
+const isNoId = (token) => !/^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$/.test(token);
 const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text. A dimensionless one has the unit 1: {"q": "0.35", "u": "1"}.';
 const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
 const EXPECTED = 'An expected value is a typed literal such as {"q": "0.76", "u": "m"} (or 3, true, "text", {"enum": "E", "member": "m"}): a quantity as the decimal of the evaluated double in SI, a dimensionless one with the unit 1, {"q": "0.35", "u": "1"}. A bare number is an integer.';
 const PIN = 'Compute the digest with param_pin and put the pinned document in the bundle.';
 
 /** The hint for the code `load` at a location pattern, `*` standing for one token and a last
- * `**` for any rest. The first that matches applies. */
+ * `**` for any rest. The first that matches applies, if its test, where it has one, holds for the
+ * last token: two rows with one key tuple are an error at a row too, whose id is a good one. */
 const LOAD_AT = [
   ['/inputs/*/default', `${LITERAL} It must pass the input's own range, step or allowed list.`],
   ['/inputs/*/range/**', `${LITERAL} A range is two of them, the lower first.`],
@@ -27,6 +30,8 @@ const LOAD_AT = [
   ['/derived/*', `A derived value is {"type", "expr"}. ${ID}`],
   ['/checks/*', `A check is {"expr", "severity": "error" or "warning", "message": {"en": ...}}, its expr a boolean. ${EXPRESSION}`],
   ['/enums/*/**', `An enum is a list of members, each an id or {"id", "label"}. ${ID}`],
+  ['/tables/*/rows/*', ROW, isNoId],
+  ['/rows/*', ROW, isNoId],
   ['/tables/*/**', 'A table has columns and rows, or package and digest, or catalog. Every row has a cell for each column, of the type of the column; null is an empty cell.'],
   ['/representations/*/ops/*/of/**', 'of names ops of the same representation entry by id, in the same repeat body or switch case.'],
   ['/representations/*/ops/**', `An op takes only the members of its kind. ${EXPRESSION}`],
@@ -170,6 +175,7 @@ const HINTS = {
   unsupported: ['The document is not at fault: this evaluator does not cover the member yet. Leave it, or express the part another way to evaluate it now.'],
   load: ['Correct the member at the path: the message names the rule. Member lists are closed, so a misspelt or misplaced member is an error.',
     { derived: { half: { type: 'length', expr: '= width / 2mm' } }, inputs: width() }, { derived: { half: { type: 'length', expr: '= width / 2' } }, inputs: width() }],
+  catalogFamily: ['Give the package the id the definition\'s catalog table names, or that id, a slash and a name of its own. Without a catalog table the definition takes no catalog package.'],
   stale: ['Evaluate the instance again.'],
   checkFailed: ['Change the inputs until the check named by `check` holds. Its message says what it guards.'],
 };
@@ -188,7 +194,7 @@ function matches(pattern, at) {
 export function hintFor(code = 'checkFailed', location) {
   const entry = Object.hasOwn(HINTS, code) ? HINTS[code] : undefined;
   const at = code === 'load' && location !== undefined ? place(location) : undefined;
-  return (at && LOAD_AT.find(([pattern]) => matches(pattern, at))?.[1]) ?? entry?.[0];
+  return (at && LOAD_AT.find(([pattern, , test]) => matches(pattern, at) && (!test || test(at.at(-1))))?.[1]) ?? entry?.[0];
 }
 
 /** `{failing, fixed}`, each absent where a few members cannot show it. */

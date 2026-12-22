@@ -238,6 +238,27 @@ fn allowed_and_steps_test_flex_values() {
     assert_eq!(flex(&steps, &mm("700")), None);
     assert_eq!(flex(&steps, &mm("650")), fails("step", "#/inputs/w"));
     assert_eq!(flex(&steps, &mm("1300")), fails("range", "#/inputs/w"));
+    // 100 mm ends the first segment off its step and starts the second; 250 mm is in none.
+    let seg = |lo: &str, hi: &str, step: &str| {
+        let q = |q: &str| format!(r#"{{"q": "{q}", "u": "mm"}}"#);
+        let (lo, hi, step) = (q(lo), q(hi), q(step));
+        format!(r#"{{"range": [{lo}, {hi}], "step": {step}}}"#)
+    };
+    let steps = one(&format!(
+        r#""type": "length", "default": {{"q": "0", "u": "mm"}}, "steps": [{}, {}, {}]"#,
+        seg("0", "100", "30"),
+        seg("100", "200", "50"),
+        seg("300", "400", "100")
+    ));
+    for q in ["0", "90", "100", "150", "200", "300", "400"] {
+        assert_eq!(flex(&steps, &mm(q)), None, "{q}");
+    }
+    for q in ["95", "160", "350"] {
+        assert_eq!(flex(&steps, &mm(q)), fails("step", "#/inputs/w"), "{q}");
+    }
+    for q in ["-1", "250", "401"] {
+        assert_eq!(flex(&steps, &mm(q)), fails("range", "#/inputs/w"), "{q}");
+    }
 }
 
 /// Flex values are tested in input id order, and a value outside its range and off its step is

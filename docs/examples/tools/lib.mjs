@@ -9,6 +9,7 @@ export * from './canon.mjs';
 export * from './units.mjs';
 export * from './types.mjs';
 export * from './lower.mjs';
+export * from './packages.mjs';
 export * from './records.mjs';
 export * from './booleans.mjs';
 export * from './evaluate.mjs';
