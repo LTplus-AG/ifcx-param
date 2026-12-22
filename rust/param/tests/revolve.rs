@@ -10,7 +10,7 @@ mod common;
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use common::{baked_mesh, canon, closed, get, items, number, pair, text, volume, NoKernel};
+use common::{canon, closed, get, items, number, pair, text, volume, NoKernel};
 
 use ifcx_param::definition::{Definition, Evaluation, Failure};
 use ifcx_param::jcs::{parse, Value};
@@ -280,9 +280,9 @@ fn every_profile_revolves_closed_and_outward() {
                 .expect("evaluates")
                 .bake(&mut NoKernel)
                 .expect("bakes");
-            let mesh = baked_mesh(&bake.children()["Body"]);
-            assert!(closed(&mesh), "{name}: not closed");
-            assert!(volume(&mesh) > 0.0, "{name}: not outward");
+            let mesh = &bake.children()["Body"].mesh;
+            assert!(closed(mesh), "{name}: not closed");
+            assert!(volume(mesh) > 0.0, "{name}: not outward");
         }
     }
 }
@@ -305,7 +305,7 @@ fn the_elbow_digest_is_pinned() {
         .bake(&mut NoKernel)
         .expect("bakes");
     let body = &bake.children()["Body"];
-    let mesh = baked_mesh(body);
+    let mesh = &body.mesh;
     // 9 rings of 16 points on each surface; 8 × 16 × 4 side triangles and 16 × 4 cap ones.
     assert_eq!((mesh.points.len(), mesh.triangles.len()), (288, 512 + 64));
     assert_eq!(

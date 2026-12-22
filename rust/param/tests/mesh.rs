@@ -114,7 +114,7 @@ fn a_placed_mesh_bakes_without_a_kernel() {
     let bake = eval.bake(&mut NoKernel).expect("bakes");
     let body = &bake.children()["Body"];
     // x̂ = (0, 1, 0), ŷ = ẑ × x̂ = (-1, 0, 0): (u, v, w) goes to (1 - v, 2 + u, 3 + w).
-    let geometry = canon(&body.attributes["usd::usdgeom::mesh"]);
+    let geometry = canon(&body.to_attributes()["usd::usdgeom::mesh"]);
     assert_eq!(
         geometry,
         r#"{"faceVertexIndices":[0,1,2],"points":[[1,2.25,3],[0.5,2,3],[1,2,4]]}"#
