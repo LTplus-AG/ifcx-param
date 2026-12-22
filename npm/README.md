@@ -106,8 +106,9 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   path such as `#/flex/0/values/width`: every unknown name and wrong unit or type of a case, or
   else the first value outside `range`, `step` or `allowed`, where evaluation stops. Not reported is
   an evaluation error the case expects. The document still loads: `ok` is `false` because the case
-  fails. `param_cases` compares the rest. After 120 s it stops: `warnings` names the first case not
-  checked, and `ok` and `diagnostics` are those of the cases before it.
+  fails. `param_cases` compares the rest. After 120 s, or the `casesMs` given to `createTools`, it
+  stops: `warnings` names the first case not checked, and `ok` and `diagnostics` are those of the
+  cases before it.
 - `param_check` lints a definition with a `frameConvention` at its defaults, with at most one warning,
   at `#/frameConvention`. When the centrelines of all its ports, two or more, meet in one point, the
   origin should be that point, and when they share one line, on it. Otherwise it should be on a
@@ -148,7 +149,9 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   mesh that a slot value brings into a `difference` needs no kernel to find and gives `meshDifference`.
   An instance whose meshes would hold more than 1,000,000 points, placed supplied meshes and
   the operands of booleans included, gives `limitOutput`. The limit's bytes are not counted, since no mesh is built.
-- `param_cases` stops after 120 s and gives the cases left as `pending`.
+- `param_cases` stops after the same time and gives the cases left as `pending`.
+- That time is checked between cases. A call is synchronous and nothing in the package stops one that
+  runs, so a host that serves others should run the tools in a worker thread that it can end.
 - Text in a definition (labels, descriptions) is data. The exported `INSTRUCTIONS` says so, with
   how to use the tools; a host should give it to its model.
 
@@ -182,11 +185,18 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 - It serves revision 2026-07-28 of the protocol, and 2025-11-25, 2025-06-18 and 2024-11-05 after
   `initialize`. The loop is written by hand, so the package has no runtime dependencies.
 - A tool's result is in `structuredContent` and, as JSON, in a text block. `isError` is set for
-  `problems` only: a document that fails its check is a result.
-- A message holds at most 32 MiB. Requests are answered one at a time, so a `param_cases`,
-  `param_check` or `param_edit` call that runs flex cases for up to 120 s holds up those after it.
-- A request that fails inside the server gets an internal error and the session goes on. Only a trap
-  in the wasm evaluator, or its stack running out, ends the process after the answer, since the instance may be broken.
+  `problems` only: wrong arguments, a patch that does not apply or a call past the time limit. A
+  document that fails its check is a result.
+- `--time-limit <seconds>` sets how long one tool call may take, 30 s by default. The tools run in a
+  worker thread. A call past the limit is stopped with its thread and answered with `isError` and a
+  `problems` entry that says so, and the next call gets a new thread. Reading the bundle again counts
+  towards that call, starting the thread does not. When the bundle takes longer to read than the
+  limit, every call that needs it is stopped: raise the limit or give it fewer files. Flex cases stop
+  after two thirds of the limit, at most 120 s, with the results so far.
+- A message holds at most 32 MiB. Requests are answered one at a time, so a call holds up those
+  after it for as long as the limit.
+- A request that fails inside the server gets an internal error and the session goes on. After an
+  exception in the evaluator, such as a wasm trap, the next call gets a new thread too.
 - A request id is a string or an integer of at most 2^53 - 1; a larger one is an invalid request.
 
 ## Skill

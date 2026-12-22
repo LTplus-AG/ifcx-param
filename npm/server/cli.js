@@ -10,18 +10,20 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
-import * as evaluator from '../index.js';
 import { INSTRUCTIONS, createTools } from '../tools/index.js';
 import { readBundle } from './bundle.js';
+import { Evaluator } from './evaluator.js';
 import { lines } from './lines.js';
 import { Server } from './mcp.js';
 
-const USAGE = `Usage: ifcx-param-mcp [--bundle <directory>]
+const USAGE = `Usage: ifcx-param-mcp [--bundle <directory>] [--time-limit <seconds>]
 
 An MCP server over stdio with read-only tools for IFCX parametric definitions.
 
   --bundle <directory>  read the definitions, data packages and meshes a document may pin from
                         the .json files directly in this directory, once at start
+  --time-limit <seconds>
+                        stop a tool call that takes longer (default 30, at most 86400)
   --version             print the version
   --help                print this text
 `;
@@ -35,7 +37,9 @@ function stop(message) {
 
 function options() {
   try {
-    return parseArgs({ options: { bundle: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean' } } }).values;
+    return parseArgs({
+      options: { bundle: { type: 'string' }, 'time-limit': { type: 'string', default: '30' }, version: { type: 'boolean' }, help: { type: 'boolean' } },
+    }).values;
   } catch (e) {
     return stop(e.message);
   }
@@ -51,34 +55,41 @@ function bundleAt(dir) {
   }
 }
 
-/** A server over the tools and the bundle in `dir`, whose texts only the tools then hold. */
-function serverOver(dir, info) {
-  const bundle = bundleAt(dir);
-  evaluator.initSync(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
-  // JSON.stringify: a file name may hold control characters, and a message text of the file.
-  const skipped = ({ name, message }) => log(`left out ${JSON.stringify(name)} of the bundle: ${JSON.stringify(message)}`);
-  return new Server(createTools(evaluator, { bundle, skipped }), info, INSTRUCTIONS, log);
+/** The time limit of a call in milliseconds, from `text` in seconds. */
+function limitOf(text) {
+  const ms = /^\d+(\.\d+)?$/.test(text) ? Number(text) * 1000 : NaN;
+  // A timer has whole milliseconds and takes a delay below one as one.
+  return ms >= 1 && ms <= 86_400_000 ? Math.round(ms) : stop('--time-limit needs a number of seconds from 0.001 to 86400');
+}
+
+/** A server over the tools, which run in a thread with the bundle in `dir` for at most `limitMs`. */
+function serverOver(dir, limitMs, info) {
+  const data = {
+    bundle: bundleAt(dir),
+    // Compiled here once, so a wasm that is missing stops the start and a new thread starts fast.
+    wasm: new WebAssembly.Module(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url))),
+  };
+  const evaluator = new Evaluator(new URL('./worker.js', import.meta.url), data, limitMs, log);
+  // Without an evaluator the tools can be listed, not called.
+  const tools = createTools().map(({ name, description, inputSchema }) => (
+    { name, description, inputSchema, call: (_, request) => evaluator.call(name, request) }));
+  return new Server(tools, info, INSTRUCTIONS, log);
 }
 
 async function main() {
-  const { bundle: dir, version, help } = options();
+  const { bundle: dir, 'time-limit': limit, version, help } = options();
   const info = { name: 'ifcx-param-mcp', version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version };
   if (help || version) {
     process.stdout.write(help ? USAGE : `${info.version}\n`);
     return;
   }
-  const server = serverOver(dir, info);
+  const server = serverOver(dir, limitOf(limit), info);
 
   // The client is gone.
   process.stdout.on('error', () => process.exit(0));
   for await (const line of lines(process.stdin)) {
-    const response = server.answer(line);
+    const response = await server.answer(line);
     if (response && !process.stdout.write(`${response}\n`)) await once(process.stdout, 'drain');
-    if (server.broken) {
-      log('stopping: the evaluator may be left in a broken state');
-      process.stdout.write('', () => process.exit(1));
-      return;
-    }
   }
 }
 

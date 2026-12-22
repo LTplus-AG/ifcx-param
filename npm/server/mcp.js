@@ -27,12 +27,6 @@ const invalidParams = (message) => new RpcError(-32602, message);
 const failure = (id, code, message, data) => (
   { jsonrpc: '2.0', ...(id !== undefined && { id }), error: { code, message, ...(data && { data }) } });
 
-/** Whether an exception may have left the wasm instance in a broken state: a trap, or the stack
- * running out inside the module, which V8 throws as a RangeError with a wasm frame. Any other
- * RangeError, such as a string too long, is one request's. */
-const isFatal = (e) => e instanceof WebAssembly.RuntimeError
-  || (e instanceof RangeError && /wasm-function\[/.test(e.stack));
-
 export class Server {
   #tools;
   #info;
@@ -40,10 +34,9 @@ export class Server {
   #log;
   /** Whether the client opened with `initialize`. */
   #legacy = false;
-  /** Set once an exception may have left the evaluator broken: answer, then stop. */
-  broken = false;
 
-  /** `tools` as `createTools` returns them, `info` the server's `{name, version}`,
+  /** `tools` as `createTools` returns them, but `call` may return a promise and also gets the JSON
+   * text of the whole message; `info` the server's `{name, version}`,
    * `instructions` the text for its model, and `log` a function that takes a line for the
    * operator. */
   constructor(tools, info, instructions, log = () => {}) {
@@ -55,8 +48,8 @@ export class Server {
 
   /** As `handle`, the response as JSON text. One that cannot be written is an error of its own
    * request only. */
-  answer(line) {
-    const response = this.handle(line);
+  async answer(line) {
+    const response = await this.handle(line);
     if (!response) return undefined;
     try {
       return JSON.stringify(response);
@@ -67,7 +60,7 @@ export class Server {
   }
 
   /** The response to one message as `lines` gives it, or undefined where none is due. */
-  handle({ text, problem }) {
+  async handle({ text, problem }) {
     if (problem) {
       // Its id is not known, so the client cannot tell which request failed: note it here too.
       this.#log(problem);
@@ -92,23 +85,22 @@ export class Server {
     // read, so `notifications/cancelled` always comes too late to act on.
     if (!('id' in message)) return undefined;
     try {
-      return { jsonrpc: '2.0', id, result: this.#request(method, message.params ?? {}) };
+      return { jsonrpc: '2.0', id, result: await this.#request(method, message.params ?? {}, text) };
     } catch (e) {
       if (e instanceof RpcError) return failure(id, e.code, e.message, e.data);
       this.#log(`${method} failed: ${e?.stack ?? e}`);
-      this.broken ||= isFatal(e);
       return failure(id, -32603, 'Internal error');
     }
   }
 
-  #request(method, params) {
+  async #request(method, params, text) {
     if (!isObject(params)) throw invalidParams('params must be an object');
     const meta = isObject(params._meta) ? params._meta : {};
     const version = meta[`${META}/protocolVersion`];
     if (version === undefined) {
       if (method === 'initialize') return this.#initialize(params);
       if (method === 'ping') return {};
-      if (this.#legacy) return this.#serve(method, params, {});
+      if (this.#legacy) return this.#serve(method, params, {}, text);
     }
     if (typeof version !== 'string') throw invalidParams(`_meta must hold ${META}/protocolVersion, or the client must initialize first`);
     if (version !== MODERN) throw new RpcError(-32022, 'Unsupported protocol version', { supported: [MODERN], requested: version });
@@ -118,7 +110,7 @@ export class Server {
     const cache = { ttlMs: 3_600_000, cacheScope: 'public' };
     const result = method === 'server/discover'
       ? { supportedVersions: [MODERN], capabilities: { tools: {} }, instructions: this.#instructions, ...cache }
-      : this.#serve(method, params, cache);
+      : await this.#serve(method, params, cache, text);
     return { resultType: 'complete', ...result, _meta: { [`${META}/serverInfo`]: this.#info } };
   }
 
@@ -133,8 +125,9 @@ export class Server {
     };
   }
 
-  /** The methods every revision has; `cache` holds the members a list carries. */
-  #serve(method, params, cache) {
+  /** The methods every revision has; `cache` holds the members a list carries, and `text` is the
+   * whole message. */
+  async #serve(method, params, cache, text) {
     if (method === 'tools/list') {
       if (params.cursor !== undefined) throw invalidParams('unknown cursor: the list is one page');
       const tools = [...this.#tools.values()].map(({ name, description, inputSchema }) => (
@@ -145,7 +138,7 @@ export class Server {
       if (typeof params.name !== 'string') throw invalidParams('name must be a string');
       const tool = this.#tools.get(params.name);
       if (!tool) throw invalidParams(`Unknown tool: ${params.name}`);
-      const result = tool.call(params.arguments);
+      const result = await tool.call(params.arguments, text);
       return {
         content: [{ type: 'text', text: JSON.stringify(result) }],
         structuredContent: result,

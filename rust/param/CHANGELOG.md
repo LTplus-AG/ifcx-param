@@ -122,6 +122,11 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `definition`: `IfcTendon` `FrictionCoefficient` and `PreStress` are settable. A
   `FrictionCoefficient` outside 0..1 is `ifcBound`, a load error as a literal and an evaluation
   error when computed (`spec/settable-attributes.md`, decision 4).
+- npm: `ifcx-param-mcp` runs the tools in a worker thread and stops a call after 30 s with a tool
+  error. `--time-limit <seconds>` changes the limit. A wasm trap no longer ends the server: the next
+  call gets a new thread. Its flex cases stop after two thirds of the limit instead of 120 s.
+- npm: `createTools` takes `casesMs`, the wall time the flex cases of one call have. The default is
+  120 s as before.
 
 ## 0.4.0 (2026-12-18)
 

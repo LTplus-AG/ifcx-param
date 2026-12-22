@@ -257,6 +257,15 @@ test('param_check stops its cases at the time param_cases has', (c) => {
   assert.match(r.warnings[0].message, /not checked/);
 });
 
+test('casesMs sets the time the flex cases of a call have', (c) => {
+  let now = 0;
+  c.mock.method(Date, 'now', () => { now += 1000; return now; });
+  const tools = Object.fromEntries(createTools(evaluator, { casesMs: 2000 }).map((x) => [x.name, x.call]));
+  const doc = source({ inputs: width, flex: Array(9).fill({ values: { width: mm(650) }, expect: {} }) });
+  assert.deepEqual(tools.param_cases({ doc }).summary, { cases: 9, passed: 2, failed: 0, pending: 7 });
+  assert.match(tools.param_check({ doc }).warnings[0].message, /the cases before took 2 s$/);
+});
+
 test('param_check warns of an origin that does not fit the frame convention', () => {
   const zero = mm(0);
   const port = (origin, axis) => ({ frame: { origin, axis, refDirection: [0, 0, 1] }, domain: 'PIPE', flow: 'SOURCEANDSINK', size: mm(15) });
