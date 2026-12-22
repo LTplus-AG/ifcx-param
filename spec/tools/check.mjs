@@ -58,8 +58,10 @@ const projection = (input, version = generated.at(-1)) => (input.type?.slot !== 
 const addsKind = (descriptor, published) => typeof descriptor?.value?.quantityKind === 'string'
   && isDeepStrictEqual(descriptor, { value: { ...published.value, quantityKind: descriptor.value.quantityKind } });
 // What is wrong with the ifcxparam:: descriptors of a file's `schemas`, given the definitions it embeds:
-// [key, issue] each, the issue 'differs' (a validation error), 'addedKind' (valid, a lint warning) or
-// 'noInput', a key that names no input of a definition under its key family.
+// the diagnostic of a descriptor that differs, or `{lint, attribute}`: 'addedKind', or 'noInput' for a key
+// that names no input of its family in these definitions. A reader takes a file with either; the
+// repository's own examples may have neither.
+const schemaIssue = (attribute, issue) => (issue === 'differs' ? { kind: 'validation', code: 'schemaDiffers', attribute } : { lint: issue, attribute });
 function schemaIssues(schemas, definitions, versions = { core, generated }) {
   const byKey = Map.groupBy(definitions, (d) => definitionKey(d.id));
   const issueOf = (key, descriptor) => {
@@ -77,7 +79,8 @@ function schemaIssues(schemas, definitions, versions = { core, generated }) {
     });
     return found.find((i) => i === 'differs') ?? found.find((i) => i) ?? null;
   };
-  return Object.entries(schemas).filter(([key]) => key.startsWith(PARAM)).map(([key, d]) => [key, issueOf(key, d)]).filter(([, i]) => i);
+  return Object.entries(schemas).filter(([key]) => key.startsWith(PARAM)).map(([key, d]) => [key, issueOf(key, d)])
+    .filter(([, i]) => i).map(([key, i]) => schemaIssue(key, i));
 }
 
 ok(isDeepStrictEqual(CORE_SCHEMAS, core.at(-1)), 'the example tools\' core schema equals the newest published one');
@@ -120,9 +123,10 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
     ok(doc.form === 'canonical', `${f}: embedded ${doc.id} is canonical`);
     if (doc.kind === 'definition') definitions.push(doc);
   }
-  const issues = new Map(schemaIssues(file.schemas, definitions));
+  // Stricter than a reader: a lint fails too (schemaIssues).
+  const issues = new Map(schemaIssues(file.schemas, definitions).map((i) => [i.attribute, i]));
   for (const key of Object.keys(file.schemas).filter((k) => k.startsWith(PARAM))) {
-    ok(!issues.has(key), `${f}: the descriptor of ${key} equals a published version: ${issues.get(key)}`);
+    ok(!issues.has(key), `${f}: the descriptor of ${key} equals a published version: ${JSON.stringify(issues.get(key))}`);
   }
 }
 
@@ -500,7 +504,7 @@ v2.generated[1].value.voltage.value.quantityKind = VOLT;
 delete v2.generated[1].mayGainQuantityKind;
 // Sets the quantityKind of an input's descriptor.
 const kindOf = (t, quantityKind, family) => (s) => { s[inputKey(t, family)].value.quantityKind = quantityKind; };
-const issue = (t, i, family) => [[inputKey(t, family), i]];
+const issue = (t, i, family) => [schemaIssue(inputKey(t, family), i)];
 const other = (type) => ({ id: kinds.id, inputs: { voltage: { type } } });
 // [what, edit, the issues expected, versions, definitions].
 const schemaCases = [
@@ -516,8 +520,8 @@ const schemaCases = [
   ['a quantity kind added beside the value of voltage', (s) => { s[inputKey('voltage')].quantityKind = VOLT; }, issue('voltage', 'differs')],
   ['a quantity kind on voltage with another data type', (s) => { s[inputKey('voltage')].value = { dataType: 'Integer', quantityKind: VOLT }; }, issue('voltage', 'differs')],
   ['a null descriptor', (s) => { s[inputKey('voltage')] = null; }, issue('voltage', 'differs')],
-  ['a member added to the derived record\'s descriptor', (s) => { s[PARAM + 'derived'] = v2.core[1][PARAM + 'derived']; }, [[PARAM + 'derived', 'differs']]],
-  ['a quantity kind added to a core descriptor', (s) => { s[PARAM + 'row'].value.quantityKind = VOLT; }, [[PARAM + 'row', 'differs']]],
+  ['a member added to the derived record\'s descriptor', (s) => { s[PARAM + 'derived'] = v2.core[1][PARAM + 'derived']; }, [schemaIssue(PARAM + 'derived', 'differs')]],
+  ['a quantity kind added to a core descriptor', (s) => { s[PARAM + 'row'].value.quantityKind = VOLT; }, [{ kind: 'validation', code: 'schemaDiffers', attribute: 'ifcxparam::row' }]],
   ['a member order of its own', (s) => { s[inputKey('length')].value = { quantityKind: 'Length', dataType: 'Real' }; }, []],
   ['a key that names no input', (s) => { s[inputKey('none')] = s[inputKey('length')]; }, issue('none', 'noInput')],
   ['a slot key for an input that is no slot', (s) => { s[inputKey('length', 'slot')] = s[inputKey('length')]; }, issue('length', 'noInput', 'slot')],

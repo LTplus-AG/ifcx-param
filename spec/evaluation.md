@@ -190,7 +190,7 @@ free text and is not compared.
 | `path` | an evaluation error other than a failed check or a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
-| `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)) | the node's path and the key |
+| `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; provisional, Annex C item 135) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitOutput`)
@@ -199,7 +199,8 @@ whole expansion, and the limit is a validation error that also carries `node`. A
 `limitListBytes` that reaches the failing check is reported in its place ([Canonical
 order](#canonical-order) items 2 and 3) ([E1](#decisions)); no vector holds one yet. A failed check that no such limit replaces carries `kind` `evaluation` and `check` alone;
 an error that reached it is not reported. A validation error of the file, such as an intake limit,
-carries `kind` and `code` alone. A validation error found by evaluating a type node, other than a
+carries `kind` and `code` alone, except that `schemaDiffers` also carries `attribute`, the key whose
+descriptor differs; no node holds it. A validation error found by evaluating a type node, other than a
 limit metered per instance, also carries `node` and `attribute`, the attribute being the value key,
 property key or `ifcxparam::ifc` whose value failed.
 A load error carries `kind` `load` and its [registry](error-codes.md) code.

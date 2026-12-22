@@ -135,8 +135,9 @@ stored body is shown with a diagnostic (Annex C item 52).
 
 ### Schemas in files
 
-Provisional (Annex C item 135). A descriptor with an added quantity kind is a lint warning, which has no
-code.
+Provisional (Annex C item 135). The diagnostic carries `attribute`, the key whose descriptor differs, and no
+`node` ([Diagnostics](evaluation.md#diagnostics)). A descriptor with an added quantity kind is a lint
+warning, which has no code.
 
 | Code | Kind | Condition | Defined at |
 |---|---|---|---|

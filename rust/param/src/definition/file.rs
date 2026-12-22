@@ -346,8 +346,8 @@ impl fmt::Display for SchemaIssue {
 
 /// Compares the descriptors in `schemas`, the `schemas` of an IFCX file, with every published
 /// version of the core schema and of the generated-schema projection (`spec/wire-schemas.md`,
-/// Schema versions). Gives each key with an issue, in key order. Each key is compared by itself, so
-/// a file may mix versions.
+/// Schema versions). Gives each key with an issue, in key order: the `attribute` of the diagnostic.
+/// Each key is compared by itself, so a file may mix versions.
 ///
 /// `definitions` are the loaded definitions the file pins. They give each input's type; the
 /// descriptor never does. A value or slot key is compared with its input in every definition of its

@@ -257,8 +257,8 @@ such as a quantity kind for volume flow or voltage, and a file written before th
    it. Version 1 of each is published with the release of v1.0 and may change until then.
 2. **Any published version is valid.** A reader compares each inline descriptor of an `ifcxparam::` key
    with that key's descriptor in every published version it knows. One that equals any of them is
-   valid; one that equals none is a validation error of the file, `schemaDiffers`, unless rule 3
-   applies. A file stores no version number, since the descriptor identifies itself. Each key is
+   valid; one that equals none is a validation error of the file, `schemaDiffers`, whose `attribute` is
+   the key, unless rule 3 applies. A file stores no version number, since the descriptor identifies itself. Each key is
    compared by itself, so one file, or several layers merged, may mix versions.
 3. **An added quantity kind is a warning.** For an input whose type `generated-1.json` lists in
    `mayGainQuantityKind` (`volumetricFlow` and `voltage`), a descriptor that is version 1 with one
@@ -270,7 +270,12 @@ such as a quantity kind for volume flow or voltage, and a file written before th
 Rule 3 does not extend to the core schema: an unknown member of a derived record can carry meaning, so
 a reader refuses a core descriptor of a version it does not know. A type or key that a later version
 adds is compared with the versions that have it. The type comes from the definition, so a reader
-compares no value or slot key of a definition it has not resolved.
+compares no value or slot key of a definition it has not resolved. A value or slot key in `schemas`
+that names no input of its family in a resolved definition is harmless and no error; a tool may give a
+lint warning.
+
+A writer inlines the newest version it knows, but version 1 of the core schema for as long as the file
+is meant for v1.0 readers.
 
 ## What the schemas do not check
 
