@@ -761,9 +761,11 @@ fn hidden_and_absent_operands() {
     }
 }
 
-/// The result goes to the part and the material of the boolean, whatever those of its operands.
+/// The result goes to the part and the material that the boolean's own `material` gives, whatever
+/// those of its operands. The material input names the part, not the op's `part`
+/// (`spec/hashes-records.md`, Procedural records).
 #[test]
-fn a_boolean_takes_its_own_material_and_part() {
+fn a_boolean_takes_the_part_of_its_own_material() {
     let inputs = [("mat", "steel"), ("glass", "glass")].map(|(id, uri)| {
         format!(
             r#""{id}": {{"type": "material", "default": {{"uri": "https://example.org/{uri}"}}}}"#
@@ -789,8 +791,8 @@ fn a_boolean_takes_its_own_material_and_part() {
         })
         .collect();
     let expected = [
+        ("Body.glass", "glass", 6.0 * 7.0),
         ("Body.mat", "steel", 6.0),
-        ("Body.pane", "glass", 6.0 * 7.0),
     ];
     assert_eq!(children, expected);
 }
