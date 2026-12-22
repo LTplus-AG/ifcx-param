@@ -65,4 +65,7 @@ export function createTools(evaluator: Evaluator, options?: {
   /** Called for each file of `bundle` left out, once it is read: no definition, data package or
    * mesh, or one that does not load. */
   skipped?: (file: { name?: string; message: string }) => void;
+  /** The wall time in milliseconds after which `param_cases`, `param_check` and `param_edit` start
+   * no further flex case (default 120,000). It does not stop a case that runs. */
+  casesMs?: number;
 }): Tool[];

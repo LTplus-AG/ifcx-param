@@ -5,6 +5,7 @@
 // The standalone MCP server as a process, over its real streams, and its parts.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs, { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 import { readBundle } from '../server/bundle.js';
 import { lines } from '../server/lines.js';
@@ -144,49 +146,38 @@ test('requests of the 2026-07-28 revision need no handshake', async () => {
   assert.equal((await server.stop()).code, 0);
 });
 
-test('an unknown legacy version is answered with the latest one', () => {
+test('an unknown legacy version is answered with the latest one', async () => {
   const server = new Server([], {});
   const ask = (protocolVersion) => handle(server, 'initialize', { protocolVersion });
-  assert.equal(ask('2023-01-01').result.protocolVersion, '2025-11-25');
-  assert.equal(ask(undefined).error.code, -32602);
+  assert.equal((await ask('2023-01-01')).result.protocolVersion, '2025-11-25');
+  assert.equal((await ask(undefined)).error.code, -32602);
 });
 
-test('a call with wrong arguments is an error the model can read, a failed check is a result', () => {
+test('a call with wrong arguments is an error the model can read, a failed check is a result', async () => {
   const tool = (result) => ({ name: 't', description: '', inputSchema: {}, call: () => result });
-  const call = (result) => handle(new Server([tool(result)], {}), 'tools/call', modern({ name: 't' })).result.isError;
-  assert.equal(call({ ok: false, problems: [{ path: '/doc', message: 'is required' }] }), true);
-  assert.equal(call({ ok: false, diagnostics: [] }), false);
+  const call = async (result) => (await handle(new Server([tool(result)], {}), 'tools/call', modern({ name: 't' }))).result.isError;
+  assert.equal(await call({ ok: false, problems: [{ path: '/doc', message: 'is required' }] }), true);
+  assert.equal(await call({ ok: false, diagnostics: [] }), false);
 });
 
-test('an exception is an internal error without its text, and a trap stops the server', () => {
+test('an exception is an internal error without its text', async () => {
   const logged = [];
-  const run = (error) => {
-    const server = new Server([{ name: 't', call: () => { throw error; } }], {}, '', (line) => logged.push(line));
-    const { error: e } = handle(server, 'tools/call', modern({ name: 't' }));
-    assert.deepEqual(e, { code: -32603, message: 'Internal error' });
-    return server.broken;
-  };
-  assert.equal(run(new Error('secret path')), false);
-  assert.equal(run(new WebAssembly.RuntimeError('unreachable')), true);
-  assert.match(logged[0], /secret path/);
-  // A RangeError is one request's, unless the stack ran out inside wasm: `(func $f call $f)`.
-  assert.equal(run(new RangeError('Invalid string length')), false);
-  const recurse = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 5, 1, 1, 102, 0, 0, 10, 6, 1, 4, 0, 16, 0, 11]);
-  const { f } = new WebAssembly.Instance(new WebAssembly.Module(recurse)).exports;
-  let overflow;
-  try { f(); } catch (e) { overflow = e; }
-  assert.ok(overflow instanceof RangeError);
-  assert.equal(run(overflow), true);
+  const failing = [() => { throw new Error('secret path'); }, () => Promise.reject(new Error('secret path'))];
+  for (const call of failing) {
+    const server = new Server([{ name: 't', call }], {}, '', (line) => logged.push(line));
+    const { error } = await handle(server, 'tools/call', modern({ name: 't' }));
+    assert.deepEqual(error, { code: -32603, message: 'Internal error' });
+    assert.match(logged.pop(), /secret path/);
+  }
 });
 
-test('a response that cannot be written is an error of its request only', () => {
+test('a response that cannot be written is an error of its request only', async () => {
   // Written once for the text block, it fails when the response is.
-  const once = () => { let n = 0; return { ok: true, toJSON() { n += 1; if (n > 1) throw new RangeError('Invalid string length'); return {}; } }; };
-  const server = new Server([{ name: 't', call: once }], {});
-  const ask = (id, method, params) => JSON.parse(server.answer({ text: JSON.stringify({ jsonrpc: '2.0', id, method, params }) }));
-  assert.deepEqual(ask(1, 'tools/call', modern({ name: 't' })), { jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'Internal error' } });
-  assert.equal(server.broken, false);
-  assert.deepEqual(ask(2, 'ping').result, {});
+  const failing = () => { let n = 0; return { ok: true, toJSON() { n += 1; if (n > 1) throw new RangeError('Invalid string length'); return {}; } }; };
+  const server = new Server([{ name: 't', call: failing }], {});
+  const ask = async (id, method, params) => JSON.parse(await server.answer({ text: JSON.stringify({ jsonrpc: '2.0', id, method, params }) }));
+  assert.deepEqual(await ask(1, 'tools/call', modern({ name: 't' })), { jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'Internal error' } });
+  assert.deepEqual((await ask(2, 'ping')).result, {});
 });
 
 test('a long result is cut and the session goes on', async () => {
@@ -201,6 +192,59 @@ test('a long result is cut and the session goes on', async () => {
   assert.ok(result.content[0].text.length <= 1_048_576);
   assert.deepEqual((await server.ask('ping')).result, {});
   assert.equal((await server.stop()).code, 0);
+});
+
+test('a call past --time-limit is stopped and the session goes on', async () => {
+  const server = start('--time-limit', '0.001');
+  // Reading two million numbers takes far longer than 1 ms on any machine.
+  const doc = `[${'0,'.repeat(2_000_000)}0]`;
+  const { result } = await server.ask('tools/call', modern({ name: 'param_check', arguments: { doc } }));
+  assert.equal(result.isError, true);
+  assert.match(result.structuredContent.problems[0].message, /^param_check did not finish within 0\.001 s/);
+  assert.deepEqual((await server.ask('ping')).result, {});
+  assert.deepEqual(await server.stop(), { code: 0, done: true, stderr: '' });
+});
+
+test('the nesting of an argument is for the tool to judge', async () => {
+  const server = start();
+  const request = JSON.stringify({ jsonrpc: '2.0', id: 'deep', method: 'tools/call', params: modern({ name: 'param_check', arguments: { doc: 0 } }) });
+  server.send(request.replace('"doc":0', `"doc":{"a":${'['.repeat(100_000)}${']'.repeat(100_000)}}`));
+  const { result } = await server.next();
+  assert.equal(result.structuredContent.diagnostics[0].diagnostic.code, 'limitJsonDepth');
+  assert.equal((await server.stop()).code, 0);
+});
+
+test('a result that nests too deep to be written is refused by the tool', async () => {
+  const server = start();
+  const request = JSON.stringify({ jsonrpc: '2.0', id: 'deep', method: 'tools/call', params: modern({ name: 'param_edit', arguments: { doc: {}, ops: [{ op: 'add', path: '/a', value: 0 }] } }) });
+  const edit = async (depth) => {
+    server.send(request.replace('"value":0', `"value":${'['.repeat(depth)}${']'.repeat(depth)}`));
+    return server.next();
+  };
+  // The stack of the thread takes the first few of these and not the last, wherever that of the
+  // server ends in between.
+  for (let depth = 3000; depth <= 9000; depth += 250) assert.equal((await edit(depth)).error, undefined, `${depth}`);
+  for (const depth of [10_000, 20_000, 60_000]) {
+    const { result } = await edit(depth);
+    assert.equal(result.isError, true);
+    assert.deepEqual(result.structuredContent.problems, [{ path: '/ops/0', message: 'the document nests too deep' }]);
+  }
+  assert.deepEqual(await server.stop(), { code: 0, done: true, stderr: '' });
+});
+
+test('the thread runs flex cases for the time it is given', async () => {
+  const wasm = new WebAssembly.Module(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
+  const request = JSON.stringify({ params: { arguments: { doc: readFileSync(example('wall-basin.json'), 'utf8') } } });
+  // Time that is over before the first case, and more than the cases need.
+  for (const [casesMs, member] of [[-1, 'pending'], [120_000, 'passed']]) {
+    const worker = new Worker(new URL('../server/worker.js', import.meta.url), { workerData: { wasm, bundle: [], casesMs } });
+    assert.deepEqual(await once(worker, 'message'), ['ready']);
+    worker.postMessage({ name: 'param_cases', request });
+    const [{ result }] = await once(worker, 'message');
+    await worker.terminate();
+    const { summary } = JSON.parse(result);
+    assert.deepEqual([summary.cases, summary[member]], [3, 3]);
+  }
 });
 
 test('the bundle is the directory given at start, and pins resolve in it', async () => {
@@ -295,8 +339,9 @@ test('a file that grows while it is read is read to the limit only', () => {
   assert.deepEqual(file, { name: 'a.json', problem: 'it is larger than 4194304 bytes' });
 });
 
-test('a bundle directory that cannot be read and an unknown option stop the start', async () => {
-  const runs = [start('--bundle', join(temp, 'none')), start('--bundle', ''), start('--bundel', temp), start('extra')];
+test('a bundle directory that cannot be read and a wrong option stop the start', async () => {
+  const limits = ['', '0', '0.0001', '-1', '1e3', '30s', 'Infinity', '86400.1'].map((limit) => start(`--time-limit=${limit}`));
+  const runs = [start('--bundle', join(temp, 'none')), start('--bundle', ''), start('--bundel', temp), start('extra'), ...limits];
   for (const { code, done, stderr } of await Promise.all(runs.map((s) => s.stop()))) {
     assert.deepEqual([code, done], [2, true]);
     assert.ok(stderr.startsWith('ifcx-param-mcp: '), stderr);
