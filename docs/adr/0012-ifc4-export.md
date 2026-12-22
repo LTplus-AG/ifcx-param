@@ -17,8 +17,8 @@ vendor exports retain evaluated geometry and properties but not portable formula
 ([01](../research/01-revit-families.md)). IFC reserves the `Pset_` prefix for buildingSMART.
 Typed occurrences must use their type's representation maps when the type has any. With
 `IfcRelVoidsElement`, the exporter writes the known uncut host body; whether target
-applications apply the relationship must be tested. The planned export is checked against
-the EN 17549-2 subset that ISO 16757-5 uses
+applications apply the relationship must be tested. The export is checked against
+a written [subset of EN 17549-2](../export-acceptance.md#the-en-17549-2-subset), the standard ISO 16757-5 builds on
 ([research 08](../research/08-iso-16757-vdi-3805.md)).
 
 ## Considered Options
@@ -89,9 +89,11 @@ published with the suite, and the scripted checks below. Opening in named author
 demo [before a formal submission](../proposal.md#before-a-formal-submission), not a conformance
 criterion.
 
-Not evaluable today: there is no suite, no IDS, no pinned version of the validation rules (an
-`ifc-gherkin-rules` commit, with a statement of whether warnings count) and no written
-EN 17549-2 subset. All four are M1d items ([plan](../implementation.md#milestones)).
+The version of the validation rules is pinned, with IfcOpenShell and the service's header policy: errors count,
+warnings do not, and each expected warning is listed with its reason
+([validation pin](../export-acceptance.md#validation-pin), 2026-12-22). The
+[EN 17549-2 subset](../export-acceptance.md#the-en-17549-2-subset) is written from public sources. Still open, both
+M1d items ([plan](../implementation.md#milestones)): the suite and its IDS.
 
 The IDS, one specification set each for `IFC4` and `IFC4X3_ADD2`, checks per suite case: the entity
 and `PredefinedType` of every type and occurrence; containment through

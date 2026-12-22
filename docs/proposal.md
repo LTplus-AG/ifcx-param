@@ -149,7 +149,7 @@ from public previews only, and authoring time was not measured in a way that cou
 example of ISO 16757-5 is not in the previews and was dropped from the study
 ([M0 exit record](milestones/m0-exit.md)).
 
-The planned IFC4 export will be checked against the EN 17549-2 subset. Options for building
+The planned IFC4 export will be checked against a [subset of EN 17549-2](export-acceptance.md#the-en-17549-2-subset); it will not be a file of that standard. Options for building
 services are an IFCX binding of ISO 16757, or feeding a non-executable expression layer into
 the part 1 revision. Whether to fold this work into an IFCX binding of ISO 16757 is still open.
 

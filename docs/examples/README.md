@@ -108,7 +108,7 @@ inline and the files carry no imports.
    checks nothing about parametric meaning. The two files carry identical descriptors for the 15 schema keys they share. With the
    inline `ifcxparam::derived` or `usd::usdgeom::mesh` schema removed, each file's check
    exits 1.
-5. `python3 -m json.tool` on all 17 files: all parse.
+5. `python3 -m json.tool` on all 18 files: all parse.
 
 Mesh checks against the hand numbers, from the `mesh … volume` lines that step 1 writes to
 `$EXT/build.log` (signed volume of the baked triangles): basin `B600` 0.043440 m³
