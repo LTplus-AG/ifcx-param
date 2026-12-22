@@ -31,6 +31,12 @@ const doc = (name, members) => ({
   form: 'source', kind: 'definition', id: `example.org/limits/${name}`, version: '1.0.0',
   language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', ...members,
 });
+// A data package, of one lookup column and no rows unless `members` says otherwise.
+const pkg = (name, members) => ({
+  form: 'canonical', kind: 'package', id: `example.org/limits/${name}`, version: '1.0.0', language: 'ifcx-param/1.0',
+  for: 'example.org/limits/product', licence: 'CC0-1.0', outputGrant: 'ifcx-param-output-1.0',
+  keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: {}, ...members,
+});
 const key = (d) => `${d.id}@${d.version}`;
 const block = { op: 'block', id: 'box', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };
 const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
@@ -45,8 +51,8 @@ const err = (code) => ({ kind: KIND[TABLE.get(code).checked].split(' ')[0].repla
 
 // ---- Cases ----
 
-// A case holds `text` or `value` (an expression, as numerics.json evaluates one) or `document`
-// (with `bundle`, the definitions its uses name), the count it reaches, and its outcome.
+// A case holds `text` or `value` (an expression, as numerics.json evaluates one) or `document`, a
+// definition or a data package (with `bundle`, the definitions its uses name), the count it reaches, and its outcome.
 const cases = [];
 const add = (code, id, count, fields, outcome) => cases.push({ id, code, count, ...fields, outcome });
 // For each limit: `make(n)` gives each case's id prefix and fields, at the limit (outcome `atLimit`)
@@ -72,6 +78,8 @@ const canonicalDepth = (name, groups, repeats) => {
 };
 pair('limitJsonDepth', (n) => [['json-depth-canonical', canonicalDepth(`json-depth-canonical-${n}`, (n - BASE) >> 1, (n - BASE) & 1)]]);
 add('limitJsonDepth', 'json-depth-canonical-42-groups', BASE + 2 * 42, canonicalDepth('json-depth-canonical-42-groups', 42, 0), err('limitJsonDepth'));
+// JSON nesting of a data package, in a migration, which the schema leaves open.
+pair('limitJsonDepth', (n) => [['package-depth', { document: pkg(`package-depth-${n}`, { migrations: nest(n - 1, 0, (v) => [v]) }) }]]);
 // Names: characters are code points, so a name holding one outside the BMP is a UTF-16 code unit
 // longer than its count. An input id, a document id, an op id, a property key, a row id and a part;
 // then an unknown member, which breaks another rule at the limit and only its own past it.
@@ -86,6 +94,10 @@ add('limitJsonDepth', 'json-depth-canonical-42-groups', BASE + 2 * 42, canonical
     named('property', n, { properties: { [wide(n)]: '= 1' } }),
     named('row', n, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { [wide(n)]: { k: 1 } } } } }),
     named('part', n, { inputs: { mat: { type: 'material', default: { uri: 'https://example.org/steel' } } }, ...body({ ...block, material: '= mat', part: wide(n) }) }),
+  ]);
+  pair('limitName', (n) => [
+    ['package-name-id', { document: pkg('p'.repeat(n - 'example.org/limits/'.length), {}) }],
+    ['package-name-row', { document: pkg(`package-name-row-${n}`, { rows: { [wide(n)]: { k: 1 } } }) }],
   ]);
   pair('limitName', (n) => [named('unknown', n, { [wide(n)]: 1 })], { kind: 'load' });
 }
@@ -165,17 +177,25 @@ pair('limitBooleanDepth', (n) => {
     ['boolean-depth-use', { document: doc(`boolean-depth-use-${n}`, body(union('top', 'u'), useOf(leaf))), bundle: { [key(leaf)]: leaf } }],
   ];
 });
-pair('limitTable', (n) => [['table-rows', { document: doc(`table-rows-${n}`, { tables: { t: {
-  keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: Object.fromEntries(list(n, (i) => [`r${i}`, { k: i }])),
-} } }) }]]);
+pair('limitTable', (n) => {
+  const rows = Object.fromEntries(list(n, (i) => [`r${i}`, { k: i }]));
+  return [
+    ['table-rows', { document: doc(`table-rows-${n}`, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows } } }) }],
+    ['package-rows', { document: pkg(`package-rows-${n}`, { rows }) }],
+  ];
+});
 // Table cells: a row may leave cells out, and rows times columns counts them all the same, so empty
 // rows keep the file small. 1,000,001 is 9,901 × 101, both within the rows.
 pair('limitTable', (n) => {
   const columns = n % 100 === 0 ? 100 : 101;
-  return [['table-cells', { part: 'cells', document: doc(`table-cells-${n}`, { tables: { t: {
+  const table = {
     keys: ['c0'], columns: Object.fromEntries(list(columns, (i) => [`c${i}`, { role: 'lookup', type: 'integer' }])),
     rows: Object.fromEntries(list(n / columns, (i) => [`r${i}`, {}])),
-  } } }) }]];
+  };
+  return [
+    ['table-cells', { part: 'cells', document: doc(`table-cells-${n}`, { tables: { t: table } }) }],
+    ['package-cells', { part: 'cells', document: pkg(`package-cells-${n}`, table) }],
+  ];
 }, 'ok', 'cells');
 // use depth: a chain of n uses, each definition using the next; the last holds a block.
 pair('limitUseDepth', (n) => {
@@ -302,7 +322,7 @@ const recount = {
     };
     return depth(c.document);
   },
-  limitTable: (c) => { const { rows, columns } = c.document.tables.t; return Object.keys(rows).length * (c.part === 'cells' ? Object.keys(columns).length : 1); },
+  limitTable: (c) => { const { rows, columns } = c.document.tables?.t ?? c.document; return Object.keys(rows).length * (c.part === 'cells' ? Object.keys(columns).length : 1); },
   // Uses: max × (1 + Uses of the leaf, which holds no use).
   limitUseCount: (c) => c.document.representations[0].ops[0].max * (c.document.representations[0].ops[0].body.op === 'use' ? 1 : 0),
   // The max call, its arguments, and the derived literal, read from the text so the recount does
@@ -323,6 +343,7 @@ const ENFORCED = {
   limitJsonDepth: (e) => /document nesting deeper than/.test(e.message), limitAstDepth: (e) => /an expression deeper than/.test(e.message),
   limitPow: (e) => /pow takes an integer literal exponent/.test(e.message), limitString: (e) => e.code === 'limitString',
   limitDigits: (e) => e.code === 'limitDigits', limitName: (e) => e.code === 'limitName',
+  limitTable: (e) => e.code === 'limitTable',
 };
 const { validate } = load();
 const ids = new Set();

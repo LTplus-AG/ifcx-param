@@ -2,15 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Inline and packaged lookup tables (`docs/spec-sketch.md`, Tables and data packages;
-//! `spec/builtins.md`, `lookup`): a lookup table has at least one `lookup` column and no
-//! `input` column. Each `lookup` and `property` column has a declared value type; other schema
-//! column roles carry literal metadata checked per role, and key tuples of complete rows are
-//! unique.
+//! The tables of definitions and data packages (`docs/spec-sketch.md`, Tables and data packages;
+//! `spec/builtins.md`, `lookup`). The columns of an inline table and of a catalog package may mix
+//! every role; a pinned lookup package has at least one `lookup` column and no `input` column.
+//! Each `lookup` and `property` column has a declared value type; the metadata roles carry
+//! literals checked per role, and key tuples of complete rows are unique. The cells of an
+//! `input` column are checked with [`input_cell`], once the inputs are known.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::{coded, expr_error, invalid, later_type, obj, token, Loader, Member};
+use super::{
+    coded, expr_error, invalid, later_type, obj, token, utf16_order, LoadError, Loader, Member,
+};
 use crate::expr::{input_literal, lower, Column, Lit, NodeKind, Row, Scope, Table, Type, Val};
 use crate::jcs::Value;
 
@@ -19,7 +22,21 @@ pub(super) const MAX_ROWS: usize = 10_000;
 /// `limitTable`: the cells of one table, rows times columns.
 pub(super) const MAX_CELLS: usize = 1_000_000;
 
-/// A lookup table as typing sees it, and its rows.
+/// The roles one column of a table may have: each copies one field of a row, so a second column
+/// would leave the field open. They count the product's columns; the columns of an accessory
+/// (Annex C item 69), once a column can name one, count for each accessory on their own.
+const SINGLE: &[&str] = &[
+    "article",
+    "gln",
+    "gtin",
+    "status",
+    "successor",
+    "text",
+    "validFrom",
+    "validTo",
+];
+
+/// A table as typing sees it, and the `lookup` and `property` cells of its rows.
 pub(super) struct LookupTable {
     pub(super) table: Table,
     pub(super) rows: Vec<Row>,
@@ -45,7 +62,7 @@ pub(super) fn within_limit(
 }
 
 /// A column's `role` string, if present.
-fn role_of(column: &Value) -> Option<&str> {
+pub(super) fn role_of(column: &Value) -> Option<&str> {
     match column.get_member("role") {
         Some(Value::String(r)) => Some(r.as_str()),
         _ => None,
@@ -66,7 +83,12 @@ pub(super) fn is_lookup_table(columns: &BTreeMap<String, Value>) -> bool {
 }
 
 enum ColKind {
-    Typed { lookup: bool, ty: Type },
+    /// Typed by an input, which the caller checks.
+    Input,
+    Typed {
+        lookup: bool,
+        ty: Type,
+    },
     Text,
     Localised,
     Status,
@@ -155,13 +177,14 @@ fn check_metadata_cell(
             }
             _ => loader.report(invalid(at, "expected a successor string")),
         },
-        ColKind::Typed { .. } => unreachable!("typed cells handled by caller"),
+        ColKind::Input | ColKind::Typed { .. } => unreachable!("handled by the caller"),
     }
 }
 
-/// Loads the lookup table at `path`, reporting each load error: the table as typing sees it and
-/// its rows, `None` if it has a load error.
-pub(super) fn lookup_table(
+/// Loads the table at `path` but for the cells of its `input` columns, reporting each load
+/// error: the table as typing sees it and its rows, `None` if it has a load error. The document
+/// of a package loaded by itself is the table, at the empty path.
+pub(super) fn load(
     loader: &mut Loader<'_>,
     keys: Option<&Value>,
     columns: &BTreeMap<String, Value>,
@@ -195,16 +218,24 @@ pub(super) fn lookup_table(
     }
     let mut kinds = BTreeMap::new();
     let mut broken_enum = false;
-    for (id, c) in columns {
+    let mut single = BTreeSet::new();
+    for (id, c) in utf16_order(columns) {
         let role = role_of(c);
+        if let Some(role) = role.filter(|r| SINGLE.contains(r) && !single.insert(*r)) {
+            let at = format!("{path}/columns/{}/role", token(id));
+            loader.report(invalid(&at, format!("a second {role} column")));
+        }
         match role {
+            Some("input") => {
+                kinds.insert(id.clone(), ColKind::Input);
+            }
             Some("lookup") | Some("property") => {
                 let at = format!("{path}/columns/{}/type", token(id));
                 let ty_json = c.get_member("type").unwrap_or(&Value::Null);
                 match Type::declared(ty_json) {
                     // As for an input of a broken enum, its error is already reported.
                     Some(Type::Enum(e)) if loader.broken.contains(&e) => broken_enum = true,
-                    Some(Type::Enum(e)) if !loader.enums.contains_key(&e) => {
+                    Some(Type::Enum(e)) if !loader.alone && !loader.enums.contains_key(&e) => {
                         loader.report(invalid(&at, format!("no enum {e:?}")));
                     }
                     Some(
@@ -251,7 +282,7 @@ pub(super) fn lookup_table(
                     ""
                 };
                 let at = format!("{path}/columns/{}{role}", token(id));
-                loader.report(invalid(&at, "unsupported lookup table column role"));
+                loader.report(invalid(&at, "not a column role"));
             }
         }
     }
@@ -279,6 +310,19 @@ pub(super) fn lookup_table(
                 continue;
             }
             match kind {
+                ColKind::Input => {}
+                // The enum is one of the definition the package is for: only its name is known.
+                ColKind::Typed {
+                    ty: Type::Enum(e), ..
+                } if loader.alone => match enum_member(cell, e) {
+                    Some(member) if within => {
+                        out.insert(column.clone(), Val::Enum(member.into()));
+                    }
+                    Some(_) => {}
+                    None => {
+                        loader.report(invalid(&at, format!("not a literal of type enum {e}")));
+                    }
+                },
                 ColKind::Typed { ty, .. } => {
                     let lit = cell_literal(cell, ty, &loader.scope).map_err(|e| expr_error(&at, e));
                     if let Some(lit) = loader.keep(lit) {
@@ -325,6 +369,42 @@ pub(super) fn lookup_table(
         table: Table::new(keys, columns),
         rows: cells,
     })
+}
+
+/// The member a cell names when it is a literal of the enum `name`, `{"enum", "member"}`.
+pub(super) fn enum_member<'a>(cell: &'a Value, name: &str) -> Option<&'a str> {
+    match (cell, cell.get_member("enum"), cell.get_member("member")) {
+        (Value::Object(m), Some(Value::String(e)), Some(Value::String(member)))
+            if m.len() == 2 && e == name =>
+        {
+            Some(member)
+        }
+        _ => None,
+    }
+}
+
+/// The value a cell of an `input` column sets, for an input of type `ty`: a literal as the
+/// input's `default` is, in the units its type lists. A `null` cell sets none, and that of a
+/// material, `{"uri"}`, is checked and gives none either, since a type node holds a node path in
+/// its place. A slot value fits no cell.
+pub(super) fn input_cell(
+    cell: &Value,
+    ty: &Type,
+    scope: &Scope,
+    at: impl Fn() -> String,
+) -> Result<Option<Val>, LoadError> {
+    match (cell, ty) {
+        (Value::Null, _) => Ok(None),
+        (Value::Object(m), Type::Material) => match m.get("uri") {
+            Some(Value::String(uri)) if m.len() == 1 && crate::schema::pattern::https_uri(uri) => {
+                Ok(None)
+            }
+            _ => Err(invalid(&at(), "not a {uri} with an https URI")),
+        },
+        _ => input_literal(cell, ty, scope)
+            .map(|lit| Some(Val::from_lit(&lit)))
+            .map_err(|e| expr_error(&at(), e)),
+    }
 }
 
 /// A table cell of its column's type: as [`input_literal`], but a quantity cell may take a
@@ -397,7 +477,7 @@ impl Loader<'_> {
             self.report(invalid(path, "expected lookup columns"));
             return None;
         }
-        let table = lookup_table(self, doc.get_member("keys"), columns, rows, path)?;
+        let table = load(self, doc.get_member("keys"), columns, rows, path)?;
         let evaluation = crate::hash::package_evaluation_projection(&doc);
         self.packages.insert(
             name.into(),

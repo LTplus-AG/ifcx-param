@@ -439,7 +439,7 @@ impl Diagnostic {
         }
     }
 
-    fn load(e: LoadError) -> Self {
+    pub(crate) fn load(e: LoadError) -> Self {
         let message = e.to_string();
         let path = Some(format!("#{}", e.path()));
         match e {

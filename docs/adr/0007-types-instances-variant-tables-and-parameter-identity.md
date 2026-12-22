@@ -97,6 +97,9 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   article number and GTIN vary per row, and they export as `IfcRelAggregates` children with their
   own type information; only an `article` column sets the article number, not a derived string;
   an input table rejects an off-table combination of input values as a validation error.
+* **Amended 2026-12-22 (provisional, [Annex C](../spec-sketch.md#annex-c-open-items) item 137):** a
+  definition has at most one catalog table, since a type node pins one package, and a table at most
+  one column of each metadata role. An inline table may mix every column role.
 * **Rows are authoring sugar.** Writing a row expands `input` columns to value keys and the
   commercial roles to fields of `ifcxparam::catalog`, and records
   `ifcxparam::row`.

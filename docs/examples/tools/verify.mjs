@@ -8,10 +8,10 @@
 // one `*Type` edge. Usage: node verify.mjs <file.ifcx>; exits 1 on any failure.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { inputCellErrors,
+import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   globalId, effectiveProfile, evaluator, checkValues, runFlex, evalPorts, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
-  lower, propExpr, releaseAllows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
+  lower, propExpr, releaseAllows, catalogErrors, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -159,7 +159,7 @@ export function verify(file) {
   const typeEdge = (n) => Object.entries(n.inherits || {}).find(([k]) => k.endsWith('Type'));
   const composed = (n) => { const e = typeEdge(n); return { ...(e ? nodes.get(e[1])?.attributes : {}), ...n.attributes }; };
   const pinned = (attrs) => docs.get(attrs?.['ifcxparam::ref']?.digest);
-  const accessoryPairs = new Set();
+  const catalogPairs = new Set();
   // Type nodes: targets of a `*Type` edge, and nodes marked as one by a `*Type` class, a row or
   // catalog fields and having no type edge of its own, so a type no occurrence inherits from is
   // still checked as a type and an occurrence carrying a row is not exempt from the record rule.
@@ -379,18 +379,13 @@ export function verify(file) {
     let columns = {}; let row;
     if (table?.catalog) {
       const pkg = docs.get(cat.digest);
-      if (!ok(pkg?.kind === 'package' && `${pkg.id}@${pkg.version}` === cat.package && pkg.id === table.catalog && pkg.for === doc.id, `catalog package identity ${p}`)) return;
-      // An accessory is selected by a boolean, type-scoped input of the `for` definition; checked
-      // once per package and definition pair.
+      if (!ok(pkg?.kind === 'package' && `${pkg.id}@${pkg.version}` === cat.package && pkg.for === doc.id, `catalog package identity ${p}`)) return;
+      // Its family, input columns, cells and accessories, checked once per package and definition pair.
       const pair = `${cat.digest} ${A['ifcxparam::ref'].digest}`;
-      if (!accessoryPairs.has(pair)) {
-        accessoryPairs.add(pair);
-        const cells = inputCellErrors(doc, pkg.columns, pkg.rows);
-        ok(!cells.length, `input cells of ${cat.package} are literals of the inputs of ${doc.id}@${doc.version}: ${cells.join(', ')}`);
-        for (const [id, a] of Object.entries(pkg.accessories || {})) {
-          const input = own(doc.inputs, a.input);
-          ok(input?.type === 'boolean' && (input.scope ?? 'type') === 'type', `accessory ${id} of ${cat.package} names a boolean, type-scoped input of ${doc.id}@${doc.version}`);
-        }
+      if (!catalogPairs.has(pair)) {
+        catalogPairs.add(pair);
+        const errors = catalogErrors(pkg, doc);
+        ok(!errors.length, `${cat.package} is a catalog package of ${doc.id}@${doc.version}: ${errors.map((e) => `${e.code} ${e.path}`).join(', ')}`);
       }
       columns = pkg.columns; row = own(pkg.rows, A['ifcxparam::row']);
     } else {

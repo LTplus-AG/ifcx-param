@@ -7,9 +7,9 @@
 //! by the mesh rules of `spec/ops.md` into baked children and a derived record.
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
-//! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
-//! expression reads), inline and pinned lookup tables, whose `lookup` calls charge one `limitLookup`
-//! meter per instance, representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
+//! checks, inline tables whose columns may mix every role, and pinned lookup packages, whose
+//! `lookup` calls read `lookup` columns only and charge one `limitLookup` meter per instance,
+//! representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`, each with an
 //! `at` that keeps its plane) composed through `group`, `switch` and
 //! `repeat`, `difference` and `union`, whose records hold those of the ops their `of` names,
@@ -25,14 +25,14 @@
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
 //! ([`Resolve::meshes`]). A boolean's record does not bake yet ([`BakeError::Unsupported`]).
-//! Anything else (such as mixed-role tables) is
-//! [`LoadError::Unsupported`], and a
-//! construct of a release later than the document's `language` is a load error. Value tests
+//! Anything else is [`LoadError::Unsupported`], and a construct of a release later than the
+//! document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
 //! evaluation is given and to each value a `use` by `ref` binds (`spec/value-resolution.md`,
 //! Range, step and allowed); slot values are tested once a slot evaluates.
 //! [`Definition::evaluate_node`] resolves an occurrence's values through its type node
-//! (`spec/value-resolution.md`, Resolution table) before evaluating them.
+//! (`spec/value-resolution.md`, Resolution table) before evaluating them. A [`Package`] loads a
+//! data package by itself, and [`Definition::catalog`] checks the catalog package a type node pins.
 //!
 //! The names of a document are checked first (`limitName`), and a longer one stops the load. Then
 //! it is checked against `spec/schemas/definition-canonical-1.schema.json`
@@ -65,6 +65,7 @@ mod file;
 mod mesh;
 mod names;
 mod nest;
+mod package;
 mod report;
 mod resolve;
 mod settable;
@@ -91,6 +92,7 @@ pub use file::{FileLimit, FileLimits, FileRun, FileStop, Given, Instance, Instan
 pub use mesh::Meshes;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
+pub use package::{Catalog, Package};
 pub(crate) use report::declaration;
 use report::Found;
 pub use report::LoadErrors;
@@ -324,8 +326,10 @@ pub struct Definition {
     defaults: Defaults,
     /// The `definitionKey` of its id, the infix of its value and slot keys.
     key: String,
-    /// The inline tables that have rows, which value resolution compares a type node with.
+    /// The inline tables, whose rows value resolution compares a type node with.
     rows: Vec<Rows>,
+    /// The package family its catalog table names.
+    catalog: Option<String>,
     /// The supplied meshes the load was given, which a `mesh` op places.
     meshes: Meshes,
 }
@@ -334,8 +338,10 @@ pub struct Definition {
 #[derive(Debug, Clone)]
 struct Rows {
     must_match: bool,
-    /// Each row's cell in each `input` column, in its stored form; `None` for a `null` cell.
-    rows: BTreeMap<String, BTreeMap<String, Option<Value>>>,
+    /// The `input` columns compared under `mustMatchRow`: those of neither a material nor a slot.
+    compared: BTreeSet<String>,
+    /// Each row's cells in those columns, in stored form; a `null` cell is left out.
+    rows: BTreeMap<String, BTreeMap<String, Value>>,
 }
 
 struct Derived {
@@ -373,7 +379,7 @@ struct Entry {
     ops: Vec<usize>,
 }
 
-/// An inline table of `input` and `article` columns, as [`Loader::tables`] found it.
+/// An inline table, whose `input` columns wait for the inputs, as [`Loader::tables`] found it.
 struct RowTable<'v> {
     name: &'v str,
     must_match: Option<&'v Value>,
@@ -1005,10 +1011,13 @@ struct Loader<'r> {
     /// tables. An expression that reads one is not checked further, so a failed declaration is
     /// reported once and not again at every reader.
     broken: BTreeSet<String>,
-    /// The inline tables that hold only rows, which no expression may read yet.
-    data_tables: BTreeSet<String>,
-    /// The inline and pinned lookup tables that loaded, which `lookup` reads.
+    /// Whether the document is a package loaded by itself, so its enums are not known.
+    alone: bool,
+    /// The package family the first catalog table names.
+    catalog: Option<String>,
+    /// The evaluation and document digests of each pinned lookup package that loaded.
     packages: BTreeMap<String, (String, String)>,
+    /// The inline and pinned tables that loaded, whose `lookup` columns `lookup` reads.
     lookup_tables: Vec<(String, table::LookupTable)>,
     /// The op graph so far; a slot stays empty when its op failed to load, which reports an
     /// error.
@@ -1378,6 +1387,7 @@ impl Loader<'_> {
                 _ => String::new(),
             },
             rows,
+            catalog: self.catalog,
             meshes: self.nested.meshes,
         };
         Ok((def, self.lowered))
@@ -1662,16 +1672,16 @@ impl Loader<'_> {
         }
     }
 
-    /// Catalog tables load and are not read. An inline table whose columns all have the role
-    /// `input` or `article`, with no `keys`, is returned to [`Loader::rows`] with its
-    /// `mustMatchRow`, columns and rows: it holds rows a writer expands into a type node, and
-    /// nothing evaluation reads. Lookup tables enter the expression environment.
+    /// A catalog table gives the family of its packages, and a definition has one at most, since
+    /// a type node pins one package. Inline tables and pinned packages enter the expression
+    /// environment, where `lookup` reads their `lookup` columns. Each inline table is also
+    /// returned to [`Loader::rows`], which checks its `input` columns once the inputs are known.
     fn tables<'v>(&mut self, tables: Option<&'v Value>) -> Vec<RowTable<'v>> {
         let mut out = Vec::new();
         let Some(tables) = tables.and_then(|t| self.keep(obj(t, "/tables"))) else {
             return out;
         };
-        for (name, t) in tables {
+        for (name, t) in utf16_order(tables) {
             let path = format!("/tables/{}", token(name));
             if self.stopped(&path) {
                 break;
@@ -1704,56 +1714,35 @@ impl Loader<'_> {
             );
             let has = |ks: &[&str]| ks.iter().any(|k| t.contains_key(*k));
             let all = |ks: &[&str]| ks.iter().all(|k| t.contains_key(*k));
-            let row_roles = |c: &Value| matches!(c.get_member("role"), Some(Value::String(r)) if r == "input" || r == "article");
             // The three exclusive forms: catalog, inline, pinned package.
             if t.contains_key("catalog") && !has(&["package", "digest", "columns", "rows", "keys"])
             {
-                // Not read by records or stamps.
-            } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"]) {
-                match (t.get("columns"), t.get("rows")) {
-                    (Some(Value::Object(columns)), Some(Value::Object(rows)))
-                        if table::is_lookup_table(columns) && !t.contains_key("mustMatchRow") =>
-                    {
-                        match table::lookup_table(self, t.get("keys"), columns, rows, &path) {
-                            Some(lookup) => {
-                                self.env.table(name, lookup.table.clone());
-                                self.lookup_tables.push((name.clone(), lookup));
-                            }
-                            None => {
-                                self.broken.insert(name.clone());
-                            }
-                        }
-                    }
-                    (Some(Value::Object(columns)), Some(Value::Object(rows)))
-                        if !table::within_limit(self, columns, rows, &path) =>
-                    {
-                        self.broken.insert(name.clone());
-                    }
-                    (Some(Value::Object(columns)), Some(Value::Object(rows)))
-                        if !t.contains_key("keys") && columns.values().all(row_roles) =>
-                    {
-                        self.data_tables.insert(name.clone());
-                        out.push(RowTable {
-                            name,
-                            must_match: t.get("mustMatchRow"),
-                            columns,
-                            rows,
-                        });
-                    }
-                    _ => {
-                        self.report(unsupported(&path, "a lookup table"));
-                        self.broken.insert(name.clone());
-                    }
+                if self.catalog.is_some() {
+                    self.report(invalid(&path, "a second catalog table"));
+                } else if let Some(Value::String(family)) = t.get("catalog") {
+                    self.catalog = Some(family.clone());
                 }
+            } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"]) {
+                let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
+                    (t.get("columns"), t.get("rows"))
+                else {
+                    self.report(invalid(&path, "columns and rows are not objects"));
+                    self.broken.insert(name.clone());
+                    continue;
+                };
+                self.lookups(name, |l| {
+                    table::load(l, t.get("keys"), columns, rows, &path)
+                });
+                out.push(RowTable {
+                    name,
+                    must_match: t.get("mustMatchRow"),
+                    columns,
+                    rows,
+                });
             } else if all(&["package", "digest"])
                 && !has(&["catalog", "columns", "rows", "keys", "mustMatchRow"])
             {
-                if let Some(lookup) = self.package_table(name, &path) {
-                    self.env.table(name, lookup.table.clone());
-                    self.lookup_tables.push((name.clone(), lookup));
-                } else {
-                    self.broken.insert(name.clone());
-                }
+                self.lookups(name, |l| l.package_table(name, &path));
             } else {
                 self.report(invalid(&path, "not a catalog, inline or package table"));
                 self.broken.insert(name.clone());
@@ -1762,12 +1751,23 @@ impl Loader<'_> {
         out
     }
 
-    /// Checks the inline tables [`Loader::tables`] returned (`spec/value-resolution.md`, Rows):
-    /// `mustMatchRow` is a boolean, each `input` column names a declared input, and each of its
-    /// cells is `null` or a literal of that input's type. An `article` cell is not read. An
-    /// expression that reads such a table is unsupported: `lookup` reads only `lookup` columns,
-    /// which these tables do not have. A material or slot input column is unsupported. Returns
-    /// each table's rows, which value resolution compares a type node with.
+    /// Adds the table `load` gives to those `lookup` reads, or marks `name` as broken.
+    fn lookups(&mut self, name: &str, load: impl FnOnce(&mut Self) -> Option<table::LookupTable>) {
+        match load(self) {
+            Some(lookup) => {
+                self.env.table(name, lookup.table.clone());
+                self.lookup_tables.push((name.to_string(), lookup));
+            }
+            None => {
+                self.broken.insert(name.to_string());
+            }
+        }
+    }
+
+    /// Checks what [`Loader::tables`] left of the inline tables (`spec/value-resolution.md`,
+    /// Rows): `mustMatchRow` is a boolean, each `input` column names a declared input, and each
+    /// of its cells fits that input ([`table::input_cell`]). Returns each table's rows, which
+    /// value resolution compares a type node with.
     fn rows(&mut self, tables: &[RowTable<'_>], inputs: &BTreeMap<String, Input>) -> Vec<Rows> {
         let mut out = Vec::new();
         for table in tables {
@@ -1776,52 +1776,54 @@ impl Loader<'_> {
                 self.report(invalid(&format!("{path}/mustMatchRow"), "not a boolean"));
             }
             let must_match = table.must_match == Some(&Value::Bool(true));
-            let mut rows: BTreeMap<String, BTreeMap<String, Option<Value>>> = table
-                .rows
-                .keys()
-                .map(|row| (row.clone(), BTreeMap::new()))
-                .collect();
+            let mut types = BTreeMap::new();
             for (column, c) in table.columns {
-                if c.get_member("role") != Some(&Value::String("input".into())) {
+                if table::role_of(c) != Some("input") {
                     continue;
                 }
-                let at = format!("{path}/columns/{}", token(column));
-                let Some(input) = inputs.get(column) else {
-                    if !self.broken.contains(column) {
+                match inputs.get(column) {
+                    Some(input) => {
+                        types.insert(column.as_str(), &input.ty);
+                    }
+                    None if self.broken.contains(column) => {}
+                    None => {
+                        let at = format!("{path}/columns/{}", token(column));
                         self.report(invalid(&at, "an input column that names no input"));
-                    }
-                    continue;
-                };
-                if matches!(input.ty, Type::Material | Type::Slot) {
-                    self.report(unsupported(&at, "a material or slot input column"));
-                    continue;
-                }
-                for (row, cells) in table.rows {
-                    if self.stopped(&path) {
-                        return out;
-                    }
-                    let cell = cells.get_member(column).unwrap_or(&Value::Null);
-                    let stored = match cell {
-                        Value::Null => None,
-                        _ => {
-                            let lit = input_literal(cell, &input.ty, &self.scope).map_err(|e| {
-                                expr_error(
-                                    &format!("{path}/rows/{}/{}", token(row), token(column)),
-                                    e,
-                                )
-                            });
-                            self.keep(lit).map(|lit| eval::json(&Val::from_lit(&lit)))
-                        }
-                    };
-                    // Only a table that must match keeps its cells.
-                    if must_match {
-                        rows.get_mut(row)
-                            .expect("a row")
-                            .insert(column.clone(), stored);
                     }
                 }
             }
-            out.push(Rows { must_match, rows });
+            let mut rows = BTreeMap::new();
+            for (row, cells) in table.rows {
+                if self.stopped(&path) {
+                    return out;
+                }
+                let mut stored = BTreeMap::new();
+                // Only the cells a row holds, so a table past `limitTable` costs its text.
+                if let (Value::Object(cells), false) = (cells, types.is_empty()) {
+                    for (column, cell) in cells {
+                        let Some(ty) = types.get(column.as_str()) else {
+                            continue;
+                        };
+                        let at = || format!("{path}/rows/{}/{}", token(row), token(column));
+                        let value = table::input_cell(cell, ty, &self.scope, at);
+                        // Only a table that must match keeps its cells.
+                        if let (Some(Some(v)), true) = (self.keep(value), must_match) {
+                            stored.insert(column.clone(), eval::json(&v));
+                        }
+                    }
+                }
+                rows.insert(row.clone(), stored);
+            }
+            let compared = types
+                .into_iter()
+                .filter(|(_, ty)| !matches!(ty, Type::Material | Type::Slot))
+                .map(|(column, _)| column.to_string())
+                .collect();
+            out.push(Rows {
+                must_match,
+                compared,
+                rows,
+            });
         }
         out
     }
@@ -2110,10 +2112,6 @@ impl Loader<'_> {
         }
         // The broken declaration is already reported: nothing more to say about this reader.
         if reads_broken {
-            return None;
-        }
-        if !self.data_tables.is_empty() && node.reads_any(&|n| self.data_tables.contains(n)) {
-            self.report(unsupported(path, "a read of an inline table"));
             return None;
         }
         let typed = match typecheck(&node, &self.env) {

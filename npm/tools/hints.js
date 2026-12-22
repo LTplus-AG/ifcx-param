@@ -167,6 +167,7 @@ const HINTS = {
   unsupported: ['The document is not at fault: this evaluator does not cover the member yet. Leave it, or express the part another way to evaluate it now.'],
   load: ['Correct the member at the path: the message names the rule. Member lists are closed, so a misspelt or misplaced member is an error.',
     { derived: { half: { type: 'length', expr: '= width / 2mm' } }, inputs: width() }, { derived: { half: { type: 'length', expr: '= width / 2' } }, inputs: width() }],
+  catalogFamily: ['Give the package the id the definition\'s catalog table names, or that id, a slash and a name of its own. Without a catalog table the definition takes no catalog package.'],
   stale: ['Evaluate the instance again.'],
   checkFailed: ['Change the inputs until the check named by `check` holds. Its message says what it guards.'],
 };

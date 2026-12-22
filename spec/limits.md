@@ -337,7 +337,8 @@ is the count of the second number, and one of:
 
 * `text` or `value`: an expression, with an optional `scope`, evaluated as the
   [numeric vectors](types-numerics.md#vectors) evaluate one, in a position that imposes no type;
-* `document`: a source definition, loaded, with `bundle` when its uses name other definitions, a
+* `document`: a source definition or a data package, loaded, the package
+  [by itself](evaluation.md#data-packages), with `bundle` when its uses name other definitions, a
   map from `<id>@<version>` to those definitions. Every digest is `sha256-` and 64 zeros; step 2 is outside these
   vectors. `canonical: true` marks a case whose `count` is the JSON nesting of the document's
   canonical form.
@@ -362,6 +363,11 @@ cells a row leaves out. The tables have 10,000 rows of 100 columns and 9,901 row
 `string-input`, `string-default` and `string-lookup` cases read a string from an input's stored
 value, from its default and from a table cell; each starts with `😀`, as the names do.
 
+The `package-*` cases hold a data package. `package-depth` nests arrays in a `migrations` entry,
+where the package schema takes any JSON. `package-name-id` has an id, and `package-name-row` a row id
+that starts with `😀`, of 256 and 257 characters. `package-rows` and `package-cells` are the tables of `table-rows`
+and `table-cells`.
+
 The `boolean-depth` cases chain unions; `boolean-depth-groups` nests half as many, each over a
 `group` that counts one more; `boolean-depth-use` has a `union` of a `use`.
 
@@ -372,8 +378,6 @@ No boundary vectors exist yet for:
 
 * the intake limits, which need a vector format for IFCX files, and some of whose cases are files of
   hundreds of megabytes; they follow in M1a;
-* `limitName`, `limitJsonDepth` and `limitTable` on a data package, since no format here carries a
-  package; they follow in M1b;
 * `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:

@@ -249,6 +249,35 @@ Three things stop a load before the other rules: JSON that does not parse or nes
 `limitJsonDepth`, names past `limitName`, all of which are reported, and a
 [watchdog](limits.md#watchdogs-and-per-file-limits), whose report holds no error.
 
+### Data packages
+
+A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in two steps, since its
+`for` names a definition id without a version (provisional, Annex C item 136):
+
+1. **By itself.** Its bytes are canonical, and it passes the wire schema and the
+   [limits](limits.md#the-table) `limitJsonDepth`, `limitName` and `limitTable`. `keys` names
+   `lookup` columns, and no two rows have one key tuple. No single-valued role has two columns.
+   Each cell names a column and fits its role: a `lookup` or `property` cell is a literal of the
+   column's type, and the metadata cells follow the
+   [role table](../docs/spec-sketch.md#tables-and-data-packages). The names and members of enums
+   and the cells of `input` columns wait for the second step.
+2. **Against a definition version**, for a catalog package that passed the first. Its `for` is the
+   definition's id; a package for another definition is not checked further. Its id is in the
+   package family of the definition's catalog table, else the code is `catalogFamily`. Each `input` column names an
+   input, and each accessory's `input` a boolean, type-scoped one. An `{"enum"}` column type names an
+   enum of the definition, and its cells members of it. Each cell of an `input` column is `null` or a literal of its input's type, in a
+   unit the type [lists](types-numerics.md#units-of-an-inputs-literals), and passes the input's
+   [value test](value-resolution.md#range-step-and-allowed), as a `default` does.
+
+Every error has kind `load` and, but for `catalogFamily` and the limits, the code `load`. Its `path`
+is `#` and a pointer into the package, such as `#/rows/B600/width`; the
+[load report](#load-report) applies to each step. Where a type node pins the package, the diagnostic also
+carries that `node` and the `attribute` `ifcxparam::catalog`. A package that does not resolve
+(`unresolved`), or is not the one the pin and digest name (`pinMismatch`), has no `path`. A pinned
+lookup package is part of the load of the definition that pins it, whose table is the path of a
+package that does not resolve or parse, breaks its schema, or is no lookup package for that
+definition; a cell keeps its place below the table, as `#/tables/dims/rows/DN25/od`.
+
 ## No partial writes
 
 Step 9 emits atomically ([Steps](../docs/spec-sketch.md#steps)). The unit is the top-level instance
@@ -286,12 +315,14 @@ is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) under that number.
 ```json
 { "format": "ifcx-param-resolution-vectors/1",
   "definitions": { "<id>@<version>": <a source-form definition> },
+  "packages": { "<id>@<version>": <a canonical data package> },
   "pins": [ "<mesh digest>", ... ],
   "meshes": { "<mesh digest>": { "points": [[x, y, z], ...], "faceVertexIndices": [...] } or "<bytes>" },
   "cases": [ <case>, ... ] }
 ```
 
-`pins` and `meshes` are optional and shared by every case: the fixed pin list of a conformance
+`packages`, `pins` and `meshes` are optional and shared by every case. `packages` holds the data
+packages the definitions and type nodes pin. The other two are the fixed pin list of a conformance
 run, absent meaning empty, and the supplied meshes of the file bundle. A `meshes` value is a mesh
 object, standing for its RFC 8785 bytes, or a string holding the bytes as they stand, which can be
 non-canonical or hold a number that is not finite, such as `1e999`
@@ -314,8 +345,9 @@ named here:
   or `enumMember`. No node holds a value, so a diagnostic on one has the input id as `attribute`
   and no `node`.
 
-A runner resolves every pin by its `<id>@<version>` among `definitions` and checks no digest; each
-digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
+A runner resolves every pin by its `<id>@<version>` among `definitions` and `packages` and checks no
+digest of a definition; each is `sha256-` and 64 zeros. The digest of a data package is its own, since a
+load compares it. Step 2 is otherwise outside these vectors.
 
 `expect` is one of:
 
@@ -350,20 +382,23 @@ example lowering and that every code in the bundle is in the registry ([Checks](
 [vectors/load.json](vectors/load.json) holds load error vectors, in strict JSON with one case per
 line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins` and `meshes` of
 [Vectors](#vectors), against which a literal mesh digest is `notPinned`, and `cases`. A case has `id`,
-`section`, an optional `note`, `document`, a canonical definition, an optional `bundle` of canonical definitions keyed by `id@version`, and `expect`, the document's
+`section`, an optional `note`, `document`, a canonical definition or data package, an optional
+`bundle` of canonical definitions and data packages keyed by `id@version`, and `expect`, the document's
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
-field path of the root definition, cut as the [load report](#load-report) says. `total` is the number
+field path of the document, cut as the [load report](#load-report) says. `total` is the number
 of errors in all, present when that is more than the 1,000 listed. A runner loads the document from its canonical bytes and
-compares the list and the total. Each document passes the wire schemas, or fails them only by lacking a
+compares the list and the total. A data package loads [by itself](#data-packages); `definition`, which only such a
+case has, names the definition of `bundle` it is then checked against. Each document passes the wire schemas, or fails them only by lacking a
 required member, which the case expects at that member, so a schema validator's choice of failures
 does not enter a case.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
-documents and bundle definitions the schemas accept but for such a missing member, codes of kind `load` in the registry or the codes of a [slot value](value-resolution.md#slots-and-nested-values) at a slot `default`, paths whose parent member is in
+documents and bundle documents the schemas accept but for such a missing member, codes of kind `load` in the registry or the codes of a [slot value](value-resolution.md#slots-and-nested-values) at a slot `default`, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
 that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):
 `load` at an attribute that is not settable, whose literal is not a member of its enumeration or
 whose value is not of its kind, and `ifcBound` at a literal outside its IFC bound and nowhere
-else, and every error at the `of` of a `difference` or `union`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
+else, every error at the `of` of a `difference` or `union`, and every error of a data package or
+below `/tables`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
 outcome.

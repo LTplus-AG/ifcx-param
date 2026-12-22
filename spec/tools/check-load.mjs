@@ -7,10 +7,11 @@
 // runner checks the outcomes.
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
-// 2. Every document passes the wire schemas as a canonical definition, or fails them only where a
-//    required member is missing, which the case then expects as `load` at that member. Each
-//    definition of a case's `bundle`, keyed by its `id@version`, passes: the definitions its uses
-//    name.
+// 2. Every document passes the wire schemas as a canonical definition or data package, or fails
+//    them only where a required member is missing, which the case then expects as `load` at that
+//    member. Each document of a case's `bundle`, keyed by its `id@version`, passes: the definitions
+//    its uses name and the lookup packages its tables pin, or for a package the `definition` it is
+//    checked against.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
 //    error-codes.md, or a carrier check code of a slot value at a slot `default`, a root field path (`#` and a pointer) whose parent member is in the document,
 //    sorted by the paths' UTF-16 code units with no path twice. A path past 4,096 characters is
@@ -27,6 +28,8 @@
 //    (ops.md, Solids; spec-sketch.md, Union only), found by docs/examples/tools/booleans.mjs, and
 //    `limitBooleanDepth` at `#` exactly where that tool counts booleans past the limit, those of a
 //    `use` with `ref` included. `#` is the path of such a definition-wide limit only.
+// 6. The errors of a data package, and those below `/tables` of a definition, are exactly the ones
+//    docs/examples/tools/packages.mjs finds, with those of the packages its tables pin.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -36,6 +39,8 @@ import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { booleanDepth, ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors } from '../../docs/examples/tools/types.mjs';
+import { catalogErrors, inlineTableErrors, packageErrors } from '../../docs/examples/tools/packages.mjs';
+import { digestOf } from '../../docs/examples/tools/canon.mjs';
 
 const [VECTORS] = process.argv.slice(2);
 if (!VECTORS) { console.error('usage: node tools/check-load.mjs <vectors file>'); process.exit(2); }
@@ -80,6 +85,26 @@ const unpinned = (doc, pins) => unpinnedIn(doc?.representations, pins, '/represe
 const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'))
   .reduce((v, t) => (v !== null && typeof v === 'object' && Object.hasOwn(v, t) ? v[t] : undefined), doc);
 
+const isPackage = (d) => d?.kind === 'package';
+// The error of a table that pins a lookup package, at the table, or null.
+const pinError = (doc, { package: pin, digest }, documents) => {
+  const pkg = documents?.[pin];
+  if (!isPackage(pkg)) return 'unresolved';
+  if (digestOf(pkg) !== digest) return 'pinMismatch';
+  const lookup = Object.values(pkg.columns).map((c) => c.role);
+  return pkg.for === doc.id && pkg.keys && !pkg.accessories && lookup.includes('lookup') && !lookup.includes('input') && !packageErrors(pkg).length ? null : 'load';
+};
+// The errors of a case's document that the rules of tables and data packages give, as `code path`.
+const tableErrors = ({ document: doc, definition, bundle: documents }) => {
+  if (isPackage(doc)) {
+    const own = packageErrors(doc);
+    return own.length || definition === undefined ? own : catalogErrors(doc, documents[definition]);
+  }
+  const pinned = Object.entries(doc.tables ?? {}).filter(([, t]) => t.package !== undefined)
+    .map(([name, t]) => ({ code: pinError(doc, t, documents), path: `#/tables/${name}` })).filter((e) => e.code);
+  return [...inlineTableErrors(doc), ...pinned];
+};
+
 ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vectors/1');
 ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
 const { pins } = supplied(bundle, ok, DIGEST);
@@ -91,7 +116,7 @@ const ids = new Set();
 for (const c of bundle.cases) {
   const id = c.id;
   ok(typeof id === 'string' && !ids.has(id), `case ${id}: a unique string id`); ids.add(id);
-  ok(Object.keys(c).every((k) => ['id', 'section', 'note', 'document', 'bundle', 'expect', 'total'].includes(k)), `case ${id}: only id, section, note, document, bundle, expect and total`);
+  ok(Object.keys(c).every((k) => ['id', 'section', 'note', 'document', 'bundle', 'definition', 'expect', 'total'].includes(k)), `case ${id}: only id, section, note, document, bundle, definition, expect and total`);
   const [file, anchor] = String(c.section).split('#');
   ok(anchors(file).has(anchor), `case ${id}: section ${c.section} names a heading`);
   // An `if` error only repeats that the branch under it failed.
@@ -100,8 +125,9 @@ for (const c of bundle.cases) {
   ok(missing.every((e) => Object.hasOwn(e.params, 'missingProperty')
     && c.expect?.some((d) => d.code === 'load' && d.path === `#${e.instancePath}/${e.params.missingProperty}`)),
   `case ${id}: a document the schemas accept but for an expected missing member: ${JSON.stringify(missing.slice(0, 2))}`);
+  ok(c.definition === undefined || (isPackage(c.document) && c.bundle?.[c.definition]?.kind === 'definition'), `case ${id}: definition names one of the bundle, for a data package`);
   for (const [pin, d] of Object.entries(c.bundle ?? {})) {
-    ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical definition keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+    ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical document keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
     // One that does not load is the use's error, at its `ref`.
     if (ifcErrors(d).length) ok(c.expect?.some((e) => e.code === 'load' && /\/ref$/.test(e.path)), `case ${id} bundle ${pin}: does not load, so the use that names it is expected`);
   }
@@ -119,6 +145,11 @@ for (const c of bundle.cases) {
     // JavaScript compares strings by UTF-16 code units.
     if (i > 0) ok(c.expect[i - 1].path < d.path, `case ${id} expect[${i}]: sorted by field path, no path twice`);
   });
+  if (!missing.length) {
+    const found = tableErrors(c).map((e) => `${e.code} ${e.path}`).sort();
+    const listed = c.expect.filter((d) => isPackage(c.document) || d.path.startsWith('#/tables/')).map((d) => `${d.code} ${d.path}`).sort();
+    ok(isDeepStrictEqual(listed, found), `case ${id}: the errors of tables and packages are ${JSON.stringify(found)}`);
+  }
   const unpinnedAt = unpinned(c.document, pins).map((p) => `#${p}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
   const ofAt = ofErrors(c.document, (pin) => c.bundle?.[pin]).map(({ path }) => `#${path}`);

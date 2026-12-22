@@ -357,6 +357,12 @@ lookup key column ids. A column's `role` is one of:
 | `validFrom`, `validTo` | ISO 8601 dates of availability | no |
 | `text` | a localised description, copied to `catalog.text` | no |
 
+The columns of an inline table and of a data package may mix these roles. A table has at most one
+column of each role from `article` to `text`, since each gives one field of its row; a second is a
+load error ([Annex C](#annex-c-open-items) item 137). A cell of an `input` column is a literal of the
+input's type, for a material its `{"uri"}`, and a cell of no column is a load error. The
+[wire schemas](../spec/wire-schemas.md) give a cell no form for a slot value.
+
 A `status` cell other than `active` or `discontinued`, a `validFrom` or `validTo` cell that is not
 an ISO 8601 date, and a `successor` row id that names no row of its own table, are load errors. A
 cell may be `null`. A null `input` cell writes no value key, so the input reads its default, or is
@@ -364,7 +370,8 @@ unset without one ([Unset and optional inputs](../spec/value-resolution.md#unset
 
 `lookup(table, keys, column, mode)` takes one key value per entry of `keys`, in that order, and may
 read only columns whose role is `lookup`, key columns included; reading any other column is a load
-error, and so is `lookup` on a catalog table (one declared with `catalog`, below). Inputs reach
+error, and so is `lookup` on a catalog table (one declared with `catalog`, below) or on a table with
+no `lookup` column. Inputs reach
 evaluation through value resolution ([step 4](#steps)), never through `lookup`. In v1.0 evaluation
 reads no `property` column, so a catalog property cannot change geometry or a derived value. The result type is
 known at load. Key tuples are unique within a table; a duplicate is a load error. `exact` compares
@@ -382,13 +389,17 @@ way to test for it ([Annex C](#annex-c-open-items) item 60).
 `for` (the definition id), `language`, `licence`, `outputGrant`, `columns`, `rows`, for a lookup
 package `keys`, and optionally `migrations`, `label`, `description` and, for a catalog package,
 `accessories`. A data package in source
-form, or without `for`, is a load error. A column type `{"enum": "<name>"}` in a package names an enum of the `for` definition. Who pins it depends on
-what reads it:
+form, or without `for`, is a load error. A column type `{"enum": "<name>"}` in a package names an enum of the `for` definition. A package is
+loaded by itself and, a catalog package, against the definition version of the type node that pins it
+([Data packages](../spec/evaluation.md#data-packages), [Annex C](#annex-c-open-items) item 136).
+Who pins it depends on what reads it:
 
 * **Lookup package.** The definition declares `{"package": "<id>@<version>", "digest"}`. Only
   packages whose `lookup` columns evaluation reads are pinned here.
 * **Catalog package.** The definition declares `{"catalog": "<package id>", "mustMatchRow"?}`. The
-  type node pins the exact version in `ifcxparam::catalog` (`package`, `digest`). Evaluation
+  type node pins the exact version in `ifcxparam::catalog` (`package`, `digest`). It pins one
+  package, so a definition has at most one catalog table; a second is a load error
+  ([Annex C](#annex-c-open-items) item 137). Evaluation
   never reads a catalog package. With `mustMatchRow`, a type node whose input values differ from the
   named row of the pinned package is a validation error. Occurrences are not compared, since they
   may override instance-scoped inputs. Without `mustMatchRow` the type node's values stand.
@@ -416,8 +427,9 @@ is open ([Annex C](#annex-c-open-items) item 69).
 **Splitting.** A catalog larger than the table limits ([Limits](../spec/limits.md#the-table)) is
 published as several packages with the same `for`, split along a column the publisher chooses, such
 as a product series. A type node pins the one package that holds its row. The definition's
-`catalog` member names the package family, an id that every package of the split catalog shares
-as its prefix; any package in the family may hold rows, and the type node's pin picks the one, so
+`catalog` member names the package family: a package is in it when its id is the family's, or
+starts with the family's id and a `/`, so `example.org/a/basin-old` is not in
+`example.org/a/basin`. Another package is the load error `catalogFamily` ([Annex C](#annex-c-open-items) item 136). Any package in the family may hold rows, and the type node's pin picks the one, so
 adding a package changes no definition pin ([Annex C](#annex-c-open-items) item 9).
 
 ### Derived values and checks
@@ -1321,13 +1333,13 @@ Each item names the section it belongs to.
 6. **Decided 2026-12-07 (maintainer).** The signatures of `switch`, `len`, `at`, `sum` and `flatten` are specified in M2; the branches of `switch` unify as those of `if` do. An empty list takes its element type from its declaration (an input, derived value or property); `sum` of an empty list with no declared element type is a type error, a load error. No input, derived value or property can declare a list type before the release that adds declared `list` types (item 37), so until then `sum` of an empty list is always that type error, checked once M2 specifies the signatures. T2 (item 101) now carries this rule: a list literal alone has no element type, and the declaration supplies one ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#decisions) T2).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md). **Decided 2026-12-07 (maintainer).** That file's items 2, 3, 5 and 6 stand as written: a wrong value kind is a load error, an `IfcPositiveLengthMeasure` of zero or below is an evaluation error when computed and a load error when literal, both with the code `ifcBound`, `ApplicableOccurrence` is excluded, and spatial element types and IFC4 `ElementedCase` classes are not covered ([Decisions](../spec/settable-attributes.md#decisions), [Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Limits](../spec/limits.md#the-table)).
-9. **Decided 2026-12-07 (maintainer).** A definition's `catalog` member names the package family, an id prefix every package of a split catalog shares; any package in the family may hold rows, and the type node's pin picks the one, so adding a package changes no definition pin ([Tables and data packages](#tables-and-data-packages)).
+9. **Decided 2026-12-07 (maintainer).** A definition's `catalog` member names the package family, an id prefix every package of a split catalog shares; any package in the family may hold rows, and the type node's pin picks the one, so adding a package changes no definition pin ([Tables and data packages](#tables-and-data-packages)). Whole path segments decide the prefix (item 136).
 10. **Decided 2026-12-07 (maintainer).** A reader that reads an object only as baked checks the shape of each port and that the derived record's port digest matches its stamp. The port digest, its preimage and the stamp value it is compared with are defined as follow-up work; [Hashes and records](../spec/hashes-records.md) does not define them yet ([Ports](#ports)).
 11. **Decided 2026-12-07 (maintainer).** LTplus-AG controls the `ifcxparam::` namespace and its migrations until the submission to buildingSMART in M6, which ships a key rename migration ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as a necessary, not sufficient, test set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
 14. Settled by the [Op catalogue](../spec/ops.md#tessellation): 16 points per circle and 8 sweep segments per started quarter turn of a revolve ([Tessellation](#tessellation), [ADR 0004](adr/0004-numeric-determinism.md)).
-15. A conformance case for each metered limit: [Limits](../spec/limits.md#vectors) gives boundary vectors for each but the intake limits, which get cases in M1a, `limitName`, `limitJsonDepth` and `limitTable` on a data package, in M1b, and `limitListLength`, with the 1.2 builtins ([ADR 0013](adr/0013-conformance-and-second-implementation.md)).
+15. A conformance case for each metered limit: [Limits](../spec/limits.md#vectors) gives boundary vectors for each but the intake limits, which get cases in M1a, and `limitListLength`, with the 1.2 builtins ([ADR 0013](adr/0013-conformance-and-second-implementation.md)).
 16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); the counting choices are items 111 to 115. Every number stays provisional until calibrated on real content; kernel weights and watchdog values follow in M1a.
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 18. **Decided 2026-12-07 (maintainer).** Migrations are `rename` for inputs in a definition's `migrations`, and `renameRow` and `removeRow` with `mapTo` for package rows, each an ordered list per version; value transforms may be added later. Specified with the M5 upgrade tool ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
@@ -1444,3 +1456,5 @@ Each item names the section it belongs to.
 129. **Provisional, 2026-12-22 (narrows item 47: the maintainer has to rule on it explicitly before v1.0).** Item 47 as decided speaks of all solids of a representation; this is the looser reading. Only drawn solids join a part and make a key split or unsplit; an operand and a hidden solid do not. Each op is evaluated where it stands in the list, an operand whatever becomes of its boolean, and `partMaterial` is tested on a drawn boolean where it stands, also when it turns out empty ([Material partition](../spec/hashes-records.md#material-partition), [Canonical order](../spec/evaluation.md#canonical-order), item 47).
 130. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A cycle of op references is one load error, at the `of` that closes it in document order ([The graph](../spec/evaluation.md#the-graph)).
 131. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `dependencies.meshes` lists every supplied mesh step 6 resolves, a hidden one and one in an empty boolean included, since a bundle packed from the list must evaluate again; one behind a false `when` or in a case that is not selected is not resolved and not listed. The meshes of a hidden shared child, which has no record of its own, are listed in its parent's ([dependencies](../spec/hashes-records.md#dependencies)).
+136. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A data package loads in two steps: by itself, then, a catalog package, against a definition version. In the second its id is the family's or starts with the family's id and a `/`, else the load error `catalogFamily`, which a definition without a catalog table gives for every package; and each cell of an `input` column passes its input's range, step or `allowed` list, so a publisher finds a size the definition refuses before release ([Data packages](../spec/evaluation.md#data-packages), item 9).
+137. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A definition has at most one catalog table, since a type node pins one package, and a table at most one column of each of the roles `article`, `gtin`, `gln`, `status`, `successor`, `validFrom`, `validTo` and `text`, inline or in a package; the columns of an accessory will count on their own (item 69). A second of either is a load error, for a catalog table at each after the first in name order, for a column at the `role` of each later one ([Tables and data packages](#tables-and-data-packages)).

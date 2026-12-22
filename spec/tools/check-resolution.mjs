@@ -5,7 +5,8 @@
 // Runs the value resolution and evaluation order vectors (spec/evaluation.md, Vectors).
 // Usage: node tools/check-resolution.mjs <examples dir> <vectors file>
 // 1. Every definition passes the source schema, lowers with the example lowering, and the result
-//    passes the canonical schema.
+//    passes the canonical schema. Every data package passes its schema and loads by itself, and one a
+//    lookup table pins has the digest pinned.
 // 2. Every case id is unique, every `section` names a heading of a spec file, and every code in an
 //    expected diagnostic is in error-codes.md.
 // 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
@@ -55,6 +56,12 @@ const CODES = new Set([...codesIn(REGISTRY)].filter((c) => !MARKER_REASONS.has(c
 
 ok(['stale', 'checkFailed'].every((c) => MARKER_REASONS.has(c)) && CODES.has('range'), 'error-codes.md: the marker reasons are read apart from the diagnostic codes');
 ok(bundle.format === 'ifcx-param-resolution-vectors/1', 'format is ifcx-param-resolution-vectors/1');
+// The data packages, and by table name those the lookup tables of a definition pin.
+const packages = bundle.packages ?? {};
+for (const [pin, d] of Object.entries(packages)) {
+  if (ok(d?.kind === 'package' && validate(d) && pin === `${d.id}@${d.version}`, `${pin}: a data package keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`)) ok(!lib.packageErrors(d).length, `${pin}: loads by itself`);
+}
+const packagesOf = (doc) => Object.fromEntries(Object.entries(doc.tables ?? {}).filter(([, t]) => t.package).map(([name, t]) => [name, own(packages, t.package)]));
 const defs = {};
 for (const [pin, src] of Object.entries(bundle.definitions)) {
   ok(pin === `${src.id}@${src.version}`, `${pin}: key is the definition's id@version`);
@@ -75,6 +82,7 @@ for (const [pin, src] of Object.entries(bundle.definitions)) {
     if (inp.default !== undefined) ok(rangeStepError(inp, si(inp.default)) === null, `${pin} ${id}: default passes the step test`);
   }
   ok(validate(defs[pin]), `${pin} lowered: canonical schema: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+  for (const [name, pkg] of Object.entries(packagesOf(defs[pin]))) ok(pkg && lib.digestOf(pkg) === defs[pin].tables[name].digest, `${pin}: the package of table ${name} has the digest pinned`);
 }
 
 const PIN = new RegExp(common.pin.pattern, 'u'); const DIGEST = new RegExp(common.digest.pattern, 'u');
@@ -467,7 +475,7 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes };
+  const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
   // A shared child is evaluated as its own instance, every entry of the profile, then its outputs
@@ -479,7 +487,7 @@ function expandUse(ctx, op, ptr) {
 }
 // Steps 5, 6 and the outputs for resolved root values.
 function evaluateRoot(doc, vals, holders, result) {
-  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn' };
+  const ctx = { doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn' };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;

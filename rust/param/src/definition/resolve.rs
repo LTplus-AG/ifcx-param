@@ -378,14 +378,16 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
         if !table.must_match {
             return Ok(());
         }
-        for (column, cell) in &table.rows[row.as_str()] {
+        let cells = &table.rows[row.as_str()];
+        for column in &table.compared {
+            let cell = cells.get(column);
             let key = format!("{}{column}", self.value_prefix);
             let held = t.attrs.get(key.as_str());
             if held.is_none() && removed.contains(key.as_str()) {
                 continue;
             }
             // A quantity compares as its double, which `==` takes as JSON numbers.
-            if cell.as_ref() != held.copied() {
+            if cell != held.copied() {
                 let node = t.holder.get(key.as_str()).copied().unwrap_or(type_name);
                 self.report("rowMismatch", node, &key);
             }

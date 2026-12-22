@@ -40,7 +40,11 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among them, each profile with a
   frame of its own in its plane if it has an `at`, composed through `group`, `switch` and
   `repeat`, `difference` and `union` of these solids, block envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
-  packages. Inline and pinned lookup tables share a per-instance lookup budget. Only reads
+  packages. Inline tables, whose columns may mix every role, and pinned lookup packages share a
+  per-instance lookup budget. `Package::load` loads a data package by itself, `Package::check`
+  checks it as a catalog package of a definition version, and `Definition::catalog` does both for
+  the package a type node pins. The `Catalog` they give finds the rows that match a set of input
+  values without a scan: keep one for a run over a file. Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
   placement frames and separate evaluation, including its outputs and nested children, and
@@ -154,8 +158,8 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | every case: rounding, segment counts, each op baked as a definition and its points and triangles compared bit for bit, an error's code and path |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` and `bodyKey` for a definition in the slice subset, each `use` resolved by its digest, from the documents given to `run_with` and the file's canonical documents. |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
-| `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order |
-| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, a source document's nesting counted in canonical form too, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
+| `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order; a data package by itself, then against the case's `definition` |
+| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, a data package loaded by itself, a source document's nesting counted in canonical form too, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
 | `FileLimits` | `file-limits.json` | `spec/limits.md`, File vectors | every case: each instance's status, code and vertices in evaluation order, and the limit and instance that stopped the file |
 
 The runner relies on these members:

@@ -259,6 +259,15 @@ pub fn ifcx_param::definition::BakedChild::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::BakedChild
 pub fn ifcx_param::definition::BakedChild::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::BakedChild
+pub struct ifcx_param::definition::Catalog
+impl ifcx_param::definition::Catalog
+pub fn ifcx_param::definition::Catalog::digest(&self) -> &str
+pub fn ifcx_param::definition::Catalog::pin(&self) -> &str
+pub fn ifcx_param::definition::Catalog::rows(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>) -> impl core::iter::traits::iterator::Iterator<Item = &str>
+impl core::clone::Clone for ifcx_param::definition::Catalog
+pub fn ifcx_param::definition::Catalog::clone(&self) -> ifcx_param::definition::Catalog
+impl core::fmt::Debug for ifcx_param::definition::Catalog
+pub fn ifcx_param::definition::Catalog::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ifcx_param::definition::Context
 pub ifcx_param::definition::Context::base: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Context::cuts: alloc::vec::Vec<ifcx_param::definition::Cut>
@@ -286,6 +295,8 @@ impl core::fmt::Debug for ifcx_param::definition::Cut
 pub fn ifcx_param::definition::Cut::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Cut
 pub struct ifcx_param::definition::Definition
+impl ifcx_param::definition::Definition
+pub fn ifcx_param::definition::Definition::catalog(&self, package: &str, digest: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::Catalog, ifcx_param::definition::LoadErrors>
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
 pub fn ifcx_param::definition::Definition::evaluate_in(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String], context: &ifcx_param::definition::Context, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
@@ -409,6 +420,16 @@ pub fn ifcx_param::definition::Meshes::default() -> ifcx_param::definition::Mesh
 impl core::fmt::Debug for ifcx_param::definition::Meshes
 pub fn ifcx_param::definition::Meshes::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Meshes
+pub struct ifcx_param::definition::Package
+impl ifcx_param::definition::Package
+pub fn ifcx_param::definition::Package::check(&self, definition: &ifcx_param::definition::Definition) -> core::result::Result<ifcx_param::definition::Catalog, ifcx_param::definition::LoadErrors>
+pub fn ifcx_param::definition::Package::digest(&self) -> &str
+pub fn ifcx_param::definition::Package::load(bytes: &str) -> core::result::Result<Self, ifcx_param::definition::LoadErrors>
+pub fn ifcx_param::definition::Package::pin(&self) -> &str
+impl core::clone::Clone for ifcx_param::definition::Package
+pub fn ifcx_param::definition::Package::clone(&self) -> ifcx_param::definition::Package
+impl core::fmt::Debug for ifcx_param::definition::Package
+pub fn ifcx_param::definition::Package::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct ifcx_param::definition::SourceSpan
 pub ifcx_param::definition::SourceSpan::pointer: alloc::string::String
 pub ifcx_param::definition::SourceSpan::span: ifcx_param::expr::Span

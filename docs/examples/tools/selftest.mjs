@@ -822,7 +822,7 @@ const direct = [
     const good = [['p', cellOf('250', 'mbar')], ['f', cellOf('36', 'm3/h')], ['r', cellOf('1', '1')], ['w', cellOf('600', 'mm')], ['f', null]];
     const bad = [['p', cellOf('1200', 'N/mm2')], ['f', cellOf('600', 'l/min')], ['r', cellOf('1', 'm/m')], ['r', 1], ['w', cellOf('600', 'mm.m/m')], ['w', cellOf('1', 'kg')]];
     const lookup = { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'volumetricFlow' } }, rows: { a: { k: cellOf('600', 'l/min') } } } } };
-    return good.every(([id, c]) => lowered(doc(id, c))) && bad.every(([id, c]) => rejects(doc(id, c), /rows\.a\.\w is not a literal/)) && !!lowered({ inputs: {}, ...lookup }); }],
+    return good.every(([id, c]) => lowered(doc(id, c))) && bad.every(([id, c]) => rejects(doc(id, c), /\/rows\/a\/\w: not a literal/)) && !!lowered({ inputs: {}, ...lookup }); }],
   ['a derived value read inside a repeat does not see the repeat index', () => {
     const e = evaluator(lowered({ derived: { d: { type: 'length', expr: '= i * 1 m' } } }), {});
     return throws(() => e.evWith({ i: 2 }, ref('d'))) && throws(() => e.ev(ref('d'))); }],

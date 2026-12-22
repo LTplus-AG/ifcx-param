@@ -378,7 +378,14 @@ fn layout(kind: Kind) -> Layout {
         }),
         Kind::Resolution => (
             &["cases"],
-            &["format", "description", "definitions", "pins", "meshes"],
+            &[
+                "format",
+                "description",
+                "definitions",
+                "packages",
+                "pins",
+                "meshes",
+            ],
             |x, _, c| resolution::run(x.file, c),
         ),
         Kind::Identity => (
@@ -442,17 +449,18 @@ fn bundle_resolver(bundle: Option<&Value>) -> impl Fn(&str, &str) -> Option<Stri
     }
 }
 
-/// The definitions of a vector file's `definitions` by pin, as [`bundle_resolver`] finds them,
-/// and its supplied meshes.
+/// The definitions of a vector file's `definitions` and the data packages of its `packages` by
+/// pin, as [`bundle_resolver`] finds them, and its supplied meshes.
 struct Bundle<'a> {
     definitions: Option<&'a Value>,
+    packages: Option<&'a Value>,
     meshes: crate::definition::Meshes,
 }
 
 impl<'a> Bundle<'a> {
     /// The bundle of `file`: its `pins` and `meshes` (`spec/evaluation.md`, Vectors), each mesh
     /// object as its RFC 8785 bytes and each string as the bytes it holds, and its
-    /// `definitions`.
+    /// `definitions` and `packages`.
     fn of(file: &'a Value) -> Result<Self, String> {
         let mut meshes = crate::definition::Meshes::new();
         let pins = match get(file, "pins") {
@@ -489,6 +497,7 @@ impl<'a> Bundle<'a> {
         }
         Ok(Self {
             definitions: get(file, "definitions"),
+            packages: get(file, "packages"),
             meshes,
         })
     }
@@ -527,6 +536,7 @@ fn deeper_than(s: &str, limit: usize) -> bool {
 impl crate::definition::Resolve for Bundle<'_> {
     fn resolve(&self, definition: &str, digest: &str) -> Option<String> {
         bundle_resolver(self.definitions)(definition, digest)
+            .or_else(|| bundle_resolver(self.packages)(definition, digest))
     }
 
     fn meshes(&self) -> Option<&crate::definition::Meshes> {
@@ -2384,7 +2394,13 @@ mod limits {
         Broken(String),
     }
 
-    /// Loads a document case as a tool loads a definition document in either form, at load only
+    /// Whether a case's document is a data package.
+    fn is_package(case: &Value) -> bool {
+        get(case, "document").and_then(|d| string(get(d, "kind"))) == Some("package")
+    }
+
+    /// Loads a document case as a tool loads a definition document in either form, or a data
+    /// package by itself, at load only
     /// (an "ok" case is not evaluated): accepted, or a load error. Its code is the case's `own`
     /// when that limit tripped and the outcome names another `code`, else `code` (the
     /// outcome's, else `own`) when one of the errors has it, else the first error's. A document
@@ -2394,7 +2410,13 @@ mod limits {
         let text = document_text(case)?;
         // The bundle resolves each pin; its digests are all zeros, step 2 being outside these.
         let resolve = bundle_resolver(get(case, "bundle"));
-        let Err(diagnostics) = crate::document::Document::load_with(&text, &resolve) else {
+        let loaded = if is_package(case) {
+            let package = crate::definition::Package::load(&text).map(drop);
+            package.map_err(|e| e.map(crate::document::Diagnostic::load))
+        } else {
+            crate::document::Document::load_with(&text, &resolve).map(drop)
+        };
+        let Err(diagnostics) = loaded else {
             return Ok(Verdict::Accepted);
         };
         let codes: Vec<&'static str> = diagnostics
@@ -2610,12 +2632,14 @@ mod file_limits {
 mod load {
     //! `Kind::Load`: a case's canonical `document` must fail to load against the file pins with exactly the `expect`
     //! diagnostics, in order: each `{kind: "load", code, path}`, the path a field path of the
-    //! root definition (`#` and a pointer), `total` of them in all where the report is cut. The
-    //! case's `bundle` resolves the definitions its uses name. A document that also holds a member
+    //! document (`#` and a pointer), `total` of them in all where the report is cut. The
+    //! case's `bundle` resolves the definitions its uses name and the lookup packages its tables
+    //! pin. A `document` that is a data package loads by itself and, when the case names a
+    //! `definition` of the bundle, is checked as a catalog package of it. A document that also holds a member
     //! this crate does not evaluate waits, since load errors inside that member go unreported.
 
     use super::*;
-    use crate::definition::{Definition, LoadError};
+    use crate::definition::{Definition, LoadError, LoadErrors, Package, Resolve};
 
     const DIAGNOSTIC: Shape = Shape::Object(
         &[
@@ -2632,11 +2656,35 @@ mod load {
             ("note", Shape::Str),
             ("document", Shape::Any),
             ("bundle", Shape::Any),
+            ("definition", Shape::Str),
             ("expect", Shape::List(&DIAGNOSTIC)),
             ("total", Shape::Any),
         ],
         &["id", "section", "document", "expect"],
     );
+
+    /// Loads a case's data package by itself and, when `definition` names one of the bundle,
+    /// against it. A bundle that does not hold a definition that loads breaks the case.
+    fn package(
+        text: &str,
+        definition: Option<&str>,
+        bundle: &Bundle<'_>,
+    ) -> Result<Result<(), LoadErrors>, String> {
+        let definition = match definition {
+            None => None,
+            Some(pin) => {
+                let text = bundle
+                    .resolve(pin, "")
+                    .ok_or(format!("no {pin} in bundle"))?;
+                let loaded = Definition::load_with(&text, bundle);
+                Some(loaded.map_err(|e| format!("{pin} does not load: {e:?}"))?)
+            }
+        };
+        Ok(Package::load(text).and_then(|p| match &definition {
+            None => Ok(()),
+            Some(d) => p.check(d).map(drop),
+        }))
+    }
 
     pub(super) fn run(file: &Value, case: &Value) -> Outcome {
         if let Err(e) = check(case, CASE, "case") {
@@ -2681,8 +2729,19 @@ mod load {
             definitions: get(case, "bundle"),
             ..bundle
         };
-        let errors = match Definition::load_with(&text, &bundle) {
-            Ok(_) => return Outcome::Fail(format!("loads, expected {want:?}")),
+        let kind = get(case, "document").and_then(|d| string(get(d, "kind")));
+        let loaded = match (kind, string(get(case, "definition"))) {
+            (Some("package"), definition) => match package(&text, definition, &bundle) {
+                Ok(loaded) => loaded,
+                Err(e) => return Outcome::Fail(e),
+            },
+            (_, None) => Definition::load_with(&text, &bundle).map(drop),
+            (_, Some(_)) => {
+                return Outcome::Fail("definition is for a case whose document is a package".into())
+            }
+        };
+        let errors = match loaded {
+            Ok(()) => return Outcome::Fail(format!("loads, expected {want:?}")),
             Err(errors) => errors,
         };
         let mut got = Vec::new();

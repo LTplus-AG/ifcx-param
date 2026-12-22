@@ -269,18 +269,16 @@ fn a_deep_slot_default_value_loads_on_a_small_stack() {
     });
 }
 
-/// An inline table's `input` column of a slot input waits, as one of a material input does.
+/// An inline table may have the `input` column of a slot input, but the wire schema gives a cell no
+/// form for a slot value.
 #[test]
-fn a_slot_input_column_is_unsupported() {
+fn a_cell_holds_no_slot_value() {
     let table = format!(
         r#""tables": {{"t": {{"columns": {{"s": {{"role": "input"}}}}, "rows": {{"A": {{"s": {}}}}}}}}}, "representations""#,
         slot_value("door", "")
     );
     let root = holder("root", DOOR, "", "[]").replacen(r#""representations""#, &table, 1);
-    assert_eq!(
-        errors(&root, &[door()]),
-        ["unsupported #/tables/t/columns/s"]
-    );
+    assert_eq!(errors(&root, &[door()]), ["load #/tables/t/rows/A/s"]);
 }
 
 // Step 4: the slot values in effect, their candidates, and what they count.
