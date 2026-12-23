@@ -46,7 +46,7 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
 - `ui` in the result of `flex` says which inputs a panel shows and which it lets a user change:
   `{ hinge: { enabled: false, visible: true } }`. It lists the inputs that declare `ui.enabled` or `ui.visible`.
   Take a missing member as `true`. `ui` is there when a check failed too, and absent when the values were
-  rejected or a watchdog stopped this work: keep what you showed last.
+  rejected or a watchdog stopped this work or that of the derived values: keep what you showed last.
 - `flex` with `part: 'values'` or `part: 'geometry'` returns that part only, and `maxBytes` there, in
   `runCase` and in `load` cuts each list and map at about that many bytes, with `truncated` as the
   [tools](#tools) give it.
@@ -308,7 +308,7 @@ hand on such a tag.
 the crate bumps it too. To release, tag the merged commit on `main` and push the tag:
 
 ```sh
-git tag ifcx-param-npm-v0.5.0 && git push origin ifcx-param-npm-v0.5.0
+git tag ifcx-param-npm-v0.6.0 && git push origin ifcx-param-npm-v0.6.0
 ```
 
 To retry a failed release, re-run the tag's run. If the fix is in the repository, move the tag to

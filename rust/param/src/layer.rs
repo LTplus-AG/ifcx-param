@@ -53,7 +53,8 @@ const STALE: &str = "ifcxparam::stale";
 const DEFINITION: &str = "ifcxparam::definition";
 const MESH: &str = "ifcxparam::mesh";
 const BAKE_PROFILE: &str = "ifcxparam::bakeProfile";
-/// What stands before the code in the URI of a class. It always names IFC 4.3 (Annex C item 200).
+/// What stands before the code in the URI of a class. The writer names IFC 4.3 for now; which release
+/// it should name is open (Annex C item 200).
 const CLASS_URI: &str = "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/";
 /// The `evaluator` of the derived records.
 const EVALUATOR: &str = concat!("ifcx-param@", env!("CARGO_PKG_VERSION"));

@@ -2,97 +2,158 @@
 
 ## Unreleased
 
-- `definition`: in `limitCost` a `circle` weighs 669 and a `circleHollow` 1339, as measured with 32 points
-  a ring. 0.5.0 had 668 and 1290, doubled from a measurement with 16. A definition whose Cost was just
-  within `limitCost` may now fail to load. `difference` and `union` still weigh 1, now measured
-  (`spec/limits.md`, Op weights; Annex C item 22).
-- `concat`: a text that is not ASCII counts 16 units per code point towards the watchdog on table scans,
-  1,000,000,000 units an instance. Past it the instance is pending. One instance can join 62,500,000 such
-  code points; no result changes (`spec/limits.md`, Watchdogs and per-file limits).
-- `definition`: bake meshes a `polygon` with the ears that its evaluation found, and a field path is written
-  out only where a failure or a pending instance names it. No mesh, digest or diagnostic changes.
-- `definition`: a check that an evaluation error reaches gives the new `Failure::CheckError`, which holds the
-  error, where it gave `Failure::Check` or `Failure::NestedCheck`. Its `Diagnostic` has the `code`, `path`,
-  `at` and `source` of the error beside `check`; one of a check that is false has `check` alone. The check
-  still fails, the marker still says `checkFailed`, and a flex case still expects no `error`
-  (`spec/evaluation.md`, Diagnostics; Annex C item 185).
-- `conformance`: a material or slot input of a vector is held to the patterns of its URI, pin, digest and
-  the ids of its `values`. A `Records` file may hold `meshes`, which its examples place. `records.json` is
-  at 21, `file-limits.json` at 112, `lowering.json` at 257 and `resolution.json` at 458.
-- npm: an argument that is no string where a function takes one, such as an object as the `digest` of
-  `typeNode`, is a `TypeError`. It was an error inside the wasm module. `representations` must be an array of
-  strings.
-- `conformance`: a `sourceHash` case with a `useSite` is evaluated from the values its use site gives, where a
-  material left out is its default URI, and one with a `root` through that instance too. `hashes.json` is at
-  203. The digests that the crate gives are as before; two in the example `casement-in-wall.ifcx` and
-  one vector were wrong.
-- `layer`: a new module behind the feature `layer`, off by default and unstable like `conformance`. It writes
-  an IFCX layer: the documents, type nodes, occurrences, generated and baked children and derived records. It
-  builds in a checkout of the repository only, since the package of the crate leaves out the stock schemas.
-- `conformance`: `Kind::of_file` gives the kind of a vector file by its name, `embedded_documents` the documents
-  in an example file, and `run_json` the outcomes of a file as JSON text, for the runners in the npm package
-  and the Python wheel.
-- `Evaluation::check_children` checks that the generated children in a file store the values their use sites
-  give, and gives a `childValue` for each key that is not so. `Diagnostic` has a new member `node`, the path of
-  the node an error is on. npm: `document.checkChildren(path, nodes, values, options)`. The Python wheel has no
-  such function yet (`spec/value-resolution.md`, Generated children; Annex C item 187).
-- **Breaking:** `CompositionError::Unsupported` is gone. Two `*Type` edges at one node, an edge to a node that is
-  not there and `inherits` past 8 levels are errors of the file now, `typeAmbiguous`, `inheritsMissing` and
-  `limitInherits`, in the new `CompositionError::Invalid`, which holds an `EdgeError` for each. They were
-  `unsupported`, which says nothing about the file (Annex C item 188).
-- `definition`: an object in place of a typed literal that is none, such as `{"enum": "E"}`, is reported at the
-  member at fault of the literal whose member names it has, else at the object. It was always reported as if a
-  quantity were meant, at `/q` (`spec/evaluation.md`, Literals that are objects; Annex C item 189).
-- `definition::check_record` checks the stored form of a derived record, `recordShape`, and gives a
-  `RecordIssue` at each member at fault. `PortIssue` is another name of that type now (`spec/hashes-records.md`,
-  Record shape; Annex C item 190).
-- **Breaking:** `limitCost` counts, for each placed `use`, the inline tables of its definition that compare an
-  input, and the inputs they compare. A document just within the limit may now fail to load. The watchdog on
-  table scans no longer counts that work (`spec/limits.md`; Annex C item 153).
-- `conformance`: a part of an intake case may be bytes, `{"hex"}`, and a case may expect `fileEncoding`, for a file
-  that is not UTF-8 or starts with a byte order mark (`spec/limits.md`, Counting at intake; Annex C
-  item 164). The crate reads text, so the check is the host's. `hashes.json` is at 261, `intake.json` at 128,
-  `load.json` at 136, `limits.json` at 125 and `resolution.json` at 496.
-- **Breaking:** an object whose values are those of another row than the one its type node names is `rowMismatch`, and
-  so is such a type node, with or without `mustMatchRow` (Annex C item 155). `Evaluation::other_row` was the warning
-  for it, and is left for an object that differs only by inputs its type node leaves open. The new `NodeError::row` is
-  the first row that has the values: give the object the type of that row.
+## 0.6.0 (2026-12-23)
+
+Rules that were provisional in 0.5.0 are decided, and several are stricter. Stored files need their derived records
+written anew. The result of `flex` says what an editor shows, `typeNode` gives the whole type node, and the crate
+checks more of a stored file.
+
+New in the repository is a Python package over this crate, in `python/`. It is not on PyPI yet, so this release is the
+crate and the npm package.
+
+**Breaking:** marks a change that alters an API, refuses something 0.5.0 took or gives another result, and
+says what to do. Every rule named here is decided; the items are those of
+[Annex C](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/spec-sketch.md#annex-c-open-items). The
+[registry](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/error-codes.md) lists every error code.
+
+### Files written with 0.5.0
+
+A definition loads as before, unless it breaks one of the rules in the table below. Values, slots and type nodes stay
+as they are, under the same condition. The stored derived record of an object with a definition holds no
+`bakeProfileDigest`, so it has the error `recordShape` until the object is evaluated again. A reader finds this with
+`definition::check_record`, which the npm package does not have; `flex` and an evaluation do not look at a stored
+record. The stored geometry is still there to show.
+
+### What breaks for a file or a definition
+
+| In 0.5.0 | In 0.6.0 | What to do |
+|---|---|---|
+| The derived record of an object with a definition was valid without `bakeProfileDigest` | `recordShape` | Evaluate every such object of the file and write its record anew. Inputs and definitions stay |
+| Text that is not in Unicode NFC gave `rowNoMatch`, `lookupMiss`, `load` or nothing | `notNfc` | Write text in NFC, and evaluate the objects of a corrected file again |
+| An object with the values of another row than its type node names was a warning | `rowMismatch` | Give the object the type of the row that `NodeError::row` names. For a type node, write it again from that row, or name that row on it |
+| A `displayUnit` of another dimension than its value, or on a value that is no quantity, loaded | A load error | Correct the unit, or leave it out |
+| A file that is not UTF-8 or starts with a byte order mark had no code of its own | `fileEncoding`, checked by the host | Save the file as UTF-8 without a byte order mark |
+| `emit: false` hid a shared `use` | A load error, or `sharedHidden` where a slot value brings the `use` | Switch the `use` off with `when` |
+| Two `*Type` edges at one node, an edge to a missing node and `inherits` past 8 levels were `unsupported` | `typeAmbiguous`, `inheritsMissing` and `limitInherits` | Correct the edges |
+| `limitCost` did not count the inline tables of a placed `use` | It counts them and the inputs they compare | Place fewer copies of a definition with many tables |
+| In `limitCost` a `circle` weighed 668 and a `circleHollow` 1290 | 669 and 1339 | Nothing, unless the definition was just within the limit |
+
+A corrected definition or data package has another digest, so it is a new version. Publish it, pin it on the type nodes
+and evaluate their objects again.
+
+The sections below have the details.
+
+### Stored files
+
 - **Breaking:** a derived record has a new member `bakeProfileDigest`, the digest of the effective bake profile, and
-  one without it is `recordShape` (`spec/hashes-records.md`, Bake profile digest; Annex C item 71).
-  `Evaluation::derived` writes it. `Definition::bake_profile_digest` gives the one an instance has under a project's
-  profile, so that a reader finds an object baked under another without evaluating it;
-  `hash::bake_profile_digest` and `hash::bake_profile_preimage` take the effective profile.
-  `conformance` has the new list `bakeProfileDigest`. A file written with 0.5.0 or older holds no such member, so
-  every object with a derived record in it is reported as `recordShape` until it is evaluated again. Evaluate all objects of the
-  file and write their records anew; inputs and definitions stay as they are.
-- **Breaking:** `emit: false` on a shared `use`, or on an op that holds one, is a load error at the `emit` in a document
-  of release 1.0, and `unsupported` in a later one (`spec/ops.md`, A shared use is not hidden; Annex C items 126 and
-  131). One that only a slot value brings there is the new evaluation error `sharedHidden`. Switch the `use` off with
-  `when`. So `dependencies` in the records of a file name everything its evaluation read.
-- **Breaking:** text that is not in Unicode NFC has the code `notNfc` (`spec/value-resolution.md`, Stored values; Annex C
-  item 156). A stored string value, or one in a slot value's `values`, is that validation error, where it gave
-  `rowNoMatch`, `lookupMiss` or nothing; a string or member name of a canonical document or a data package is that
-  load error, where it gave `load`. Write text in NFC, and evaluate the objects of a corrected file again.
-- npm: `param_check` and `param_preview` warn of a supplied mesh that is not closed. Such a mesh is allowed (Annex C
-  item 51).
-- **Breaking:** a `displayUnit` of another dimension than its value, or on a value that is no quantity, is a load error,
-  on an input, a property and a `property` column. An `integer` takes none, not even `1` (`spec/types-numerics.md`, The
-  unit a value is shown in; Annex C item 198). Correct the unit, or leave it out.
-- `carrier::missing_materials` lists the stored materials whose `ref` names no node, each a `MissingMaterial`. A reader
-  warns of them once all layers it opens are composed: it is no error, has no code, and changes no geometry and no
-  `sourceHash` (`spec/value-resolution.md`, Material nodes; Annex C item 191). npm: `missingMaterials(nodes)`. The
-  Python wheel has no such function yet. `resolution.json` is at 501.
-- `document`, npm, Python: the result of `flex` has `ui`, what `ui.enabled` and `ui.visible` of each input come to
-  (`Flex::ui`). An editor no longer evaluates expressions to know which inputs to show. An error leaves the
-  member out, a failed check changes nothing, and with rejected values, or when a watchdog stops this work or
-  that of the derived values, there is no `ui`.
-- `document`, npm, Python: the result of `flex` has `ifc`, the attributes of `ifc.occurrence`, and a generated
-  child those of `ifc.type` too (`Evaluation::ifc`). `describe` lists the properties, each with the type of
-  its value.
-- **Breaking:** npm, Python: `typeNode` evaluates the type node. Its `attributes` have the properties that belong
-  there and `ifcxparam::ifc`, so a writer no longer adds them itself. A row can now give `ok: false` where it gave
-  a type node: for an error in one of these, or a value outside its range or off its step. `part: 'values'` is as
-  before. In the crate this is the new `TypeNodes::evaluated`, and `TypeNodes::row` still leaves the evaluation out.
+  one without it is `recordShape` (`spec/hashes-records.md`, Bake profile digest; Annex C item 71). A file written
+  with 0.5.0 or older holds none, so `check_record` gives the error for every object with a definition until it is
+  evaluated again. `Evaluation::derived` writes the member. `Definition::bake_profile_digest` gives the one an
+  instance has under a project's profile, so a reader finds an object baked under another profile without evaluating
+  it. `hash::bake_profile_digest` and `hash::bake_profile_preimage` take the effective profile. A writer in JavaScript
+  that makes its own records gets it as the `digest` in the result of
+  `digest({ v: 'ifcx-param-profile/1', bakeProfile })`, with the effective profile too.
+- **Breaking:** text that is not in Unicode NFC has the code `notNfc` (`spec/value-resolution.md`, Stored values;
+  Annex C item 156). For a stored string value, or one in the `values` of a slot value, it is a validation error,
+  where 0.5.0 gave `rowNoMatch`, `lookupMiss` or nothing. For a string or a member name of a canonical document or a
+  data package it is a load error, where 0.5.0 gave `load`.
+- **Breaking:** an object whose values are those of another row than the one its type node names is `rowMismatch`, and
+  so is such a type node, with or without `mustMatchRow` (Annex C item 155). The new `NodeError::row` is the first row
+  that has the values. `Evaluation::other_row`, the warning of 0.5.0, is left for an object that differs only by inputs
+  its type node leaves open.
+- **Breaking:** `CompositionError::Unsupported` is gone. Two `*Type` edges at one node, an edge to a node that is not
+  there and `inherits` past 8 levels are the errors `typeAmbiguous`, `inheritsMissing` and `limitInherits`, in the new
+  `CompositionError::Invalid`, which holds an `EdgeError` for each (Annex C item 188).
+- `Evaluation::check_children` checks that the generated children in a file store the values their use sites give, and
+  gives a `childValue` for each key that is not so. `Diagnostic` has a new member `node`, the path of the node an error
+  is on. npm: `document.checkChildren(path, nodes, values, options)`. The Python package has no such function yet
+  (`spec/value-resolution.md`, Generated children; Annex C item 187).
+- `definition::check_record` checks the stored form of a derived record, `recordShape`, and gives a `RecordIssue` for
+  the first member at fault, in name order. `PortIssue` is another name of that type now (`spec/hashes-records.md`,
+  Record shape; Annex C item 190).
+- `carrier::missing_materials` lists the stored materials whose `ref` names no node, each a `MissingMaterial`. A
+  reader warns of them once all layers it opens are composed: it is no error, has no code, and changes no geometry and
+  no `sourceHash` (`spec/value-resolution.md`, Material nodes; Annex C item 191). npm: `missingMaterials(nodes)`. The
+  Python package has no such function yet.
+- For a host that reads files, since the crate reads none: a file that is not UTF-8 or starts with a byte order mark is
+  `fileEncoding` (`spec/limits.md`, Counting at intake; Annex C item 164).
+
+### Definitions
+
+- **Breaking:** `emit: false` on a shared `use`, or on an op that holds one, is a load error at the `emit` in a
+  document of release 1.0, and `unsupported` in a later one (`spec/ops.md`, A shared use is not hidden; Annex C items
+  126 and 131). One that only a slot value brings there is the new evaluation error `sharedHidden`. So `dependencies`
+  in the records of a file name everything its evaluation read.
+- **Breaking:** a `displayUnit` of another dimension than its value, or on a value that is no quantity, is a load
+  error, on an input, a property and a `property` column. An `integer` takes none, not even `1`
+  (`spec/types-numerics.md`, The unit a value is shown in; Annex C item 198).
+- An object in place of a typed literal that is none, such as `{"enum": "E"}`, is reported at the member at fault of
+  the literal whose member names it has, else at the object. It was always reported as if a quantity were meant, at
+  `/q`. The document was invalid before too, so only the reported path is new (`spec/evaluation.md`, Literals that are
+  objects; Annex C item 189).
+- **Breaking:** a check that an evaluation error reaches gives the new `Failure::CheckError`, which holds the error,
+  where it gave `Failure::Check` or `Failure::NestedCheck`. Its `Diagnostic` has the `code`, `path`, `at` and `source`
+  of the error beside `check`; one of a check that is false has `check` alone. The check still fails, the marker still
+  says `checkFailed`, and a flex case still expects no `error` (`spec/evaluation.md`, Diagnostics; Annex C item 185).
+  In Rust, match `CheckError` too. In npm, tell a failed check by its `check`, not by a missing `code`.
+
+### Editors and writers
+
+- **Breaking:** npm: `typeNode` evaluates the type node. Its `attributes` have the properties that belong there and
+  `ifcxparam::ifc`, so a writer no longer adds them itself. A row can now give `ok: false` where it gave a type node:
+  for an error in one of these, or a value outside its range or off its step. `part: 'values'` is as before. In the
+  crate this is the new `TypeNodes::evaluated`, and `TypeNodes::row` still leaves the evaluation out.
+- The result of `flex` has `ui`, what `ui.enabled` and `ui.visible` of each input come to (`Flex::ui`). An editor no
+  longer evaluates expressions to know which inputs to show. An error leaves the member out, a failed check changes
+  nothing, and with rejected values, or when a watchdog stops this work or that of the derived values, there is no
+  `ui`.
+- The result of `flex` has `ifc`, the attributes of `ifc.occurrence`, and a generated child those of `ifc.type` too
+  (`Evaluation::ifc`). `describe` lists the properties, each with the type of its value.
+
+### Limits
+
+- **Breaking:** `limitCost` counts, for each placed `use`, the inline tables of its definition that compare an input,
+  and the inputs they compare. A document just within the limit may now fail to load. The watchdog on table scans no
+  longer counts that work (`spec/limits.md`; Annex C item 153).
+- **Breaking:** in `limitCost` a `circle` weighs 669 and a `circleHollow` 1339, as measured with 32 points a ring.
+  0.5.0 had 668 and 1290, doubled from a measurement with 16. A definition just within the limit may now fail to load.
+  `difference` and `union` still weigh 1, now measured (`spec/limits.md`, Op weights; Annex C item 22).
+- `concat`: a text that is not ASCII counts 16 units per code point towards the watchdog on table scans, 1,000,000,000
+  units an instance. Past it the instance is pending. One instance can join 62,500,000 such code points; no result
+  changes (`spec/limits.md`, Watchdogs and per-file limits).
+- Known limit, as in 0.5.0: the kernel-steps watchdog does not count the extra work of the exact signs that the ear
+  clipping of an outline takes in integers. A host that opens files it does not trust needs a time limit of its own.
+  The count comes before 1.0 (`spec/limits.md`, Watchdogs and per-file limits).
+- Bake meshes a `polygon` with the ears that its evaluation found, and a field path is written out only where a failure
+  or a pending instance names it. No mesh, digest or diagnostic changes.
+
+### npm package
+
+- **Breaking:** `representations` must be an array of strings. The string `'Body'` gave a result and is a `TypeError`
+  now: pass `['Body']`.
+- An argument that is no string where a function takes one, such as an object as the `digest` of `typeNode`, is a
+  `TypeError`. It was an error inside the wasm module.
+- `npx ifcx-param conformance` runs the vector files against this evaluator or against a runner of your own. For it the
+  package has a second command, `ifcx-param`, and holds the vectors and a wasm of its own, so it is larger: about 3 MB
+  packed and 14 MB unpacked, where 0.5.0 had 1.1 MB and 3.8 MB. The document API does not load that wasm.
+- `param_check` and `param_preview` warn of a supplied mesh that is not closed. Such a mesh is allowed (Annex C item
+  51).
+
+### Conformance runner and layer writer
+
+- `layer`: a new module behind the feature `layer`, off by default and unstable like `conformance`. It writes an IFCX
+  layer: the documents, type nodes, occurrences, generated and baked children and derived records. It builds in a
+  checkout of the repository only, since the package of the crate leaves out the stock schemas.
+- `Kind::of_file` gives the kind of a vector file by its name, `embedded_documents` the documents in an example file,
+  and `run_json` the outcomes of a file as JSON text, for the runners in the npm and the Python package.
+- A `sourceHash` case with a `useSite` is evaluated from the values its use site gives, where a material left out is
+  its default URI, and one with a `root` through that instance too. The digests that the crate gives are as before;
+  two in the example `casement-in-wall.ifcx` and one vector were wrong.
+- A material or slot input of a vector is held to the patterns of its URI, pin, digest and the ids of its `values`. A
+  `Records` file may hold `meshes`, which its examples place. A part of an intake case may be bytes, `{"hex"}`, and a
+  case may expect `fileEncoding`. `hashes.json` has the new list `bakeProfileDigest`.
+- `hashes.json` is at 261 cases, `intake.json` at 128, `load.json` at 138, `limits.json` at 125, `resolution.json` at
+  501, `records.json` at 21, `file-limits.json` at 112 and `lowering.json` at 257.
 
 ## 0.5.0 (2026-12-22)
 

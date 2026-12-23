@@ -28,7 +28,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "ifcx-param"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "cap",
  "ifcx-param",
@@ -38,7 +38,7 @@ dependencies = [
 
 [[package]]
 name = "ifcx-param-py"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "cap",
  "ifcx-param",
@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "ifcx-param-wasm"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "cap",
  "ifcx-param",
