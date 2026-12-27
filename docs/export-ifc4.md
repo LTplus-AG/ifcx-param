@@ -379,8 +379,18 @@ that type ([Annex C items 69 and 174](spec-sketch.md#annex-c-open-items)).
 | On the type | when every occurrence of the type has the same evaluated ports and none is mirrored; `PlacementRelTo` `$`, frame in the object frame (the map origin) | settled for the same-ports condition ([sketch](spec-sketch.md#ifcx-carrier)); the mirrored exclusion and the rest confirmed |
 | On each instance | always, so instances can be connected; `PlacementRelTo` the instance placement | confirmed |
 | Type ports to instance ports | matched by equal `Name`, the port id. No `IfcRelDefinesByObject`: the schema allows it between ports, but neither Reference View has it | decided |
-| Placement | `Location` frame `origin`, `Axis` frame `axis`, `RefDirection` frame `refDirection`; for `flow` `SINK` both directions are negated. The documentation of `IfcDistributionPort` points the axis into the product for `SINK` and out of it for every other `flow`, so that the axes of two connected ports are equal, while a frame's `axis` always points out. The page on port nesting asks only that the placement shows the outward orientation: that is the axis, or for `SINK` its opposite. Negating `RefDirection` too keeps the local Y of the frame, as Revit's open-source exporter does; it matters only for a connector whose section is not symmetric. On a mirrored occurrence or mirrored generated child (after the negation in [Mirrored](#placement-and-geometry)), the z of all three negated as well | decided for `SINK`; the rest confirmed |
+| Placement | Use the frame's `origin` for `Location`, `axis` for `Axis` and `refDirection` for `RefDirection`. For a [mirrored](#placement-and-geometry) occurrence or generated child, negate the z component of all three. For `SINK` only, then reverse both directions, leaving `Location` unchanged. | decided |
 | `IfcxParam_Port` | per port with any of these fields: `Code` `IfcIdentifier`; `ConnectionTypes` `IfcPropertyListValue` of `IfcLabel` (IFC4) or `IfcURIReference` (IFC4.3); `NominalSize` `IfcLabel`; `Size` `IfcPositiveLengthMeasure`; `Height` `IfcPositiveLengthMeasure`, when the port states it; the cable fields `Voltage` `IfcElectricVoltageMeasure`, `VoltageType` `IfcLabel` (`AC`, `DC` or `ACDC`), `Phases` `IfcInteger`, `CrossSection` `IfcAreaMeasure` | confirmed |
+
+IFCX frames point out of the product. The [IFC port placement](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcDistributionPort.htm)
+points into the product for a `SINK`. We reverse `RefDirection` along with `Axis` to keep
+the height direction. This matters for asymmetric connectors.
+
+Compare the two port frames in a common coordinate system. Derive local Y as
+`Axis` × `RefDirection` **after** transforming both directions, including any reflection.
+A joined `SOURCE` and `SINK` then have the same exported placement, even when only one
+product is mirrored. The exporter uses the same rule for circular ports. A `SOURCEANDSINK`
+keeps its outward axis, so two bidirectional ports facing each other retain opposite axes.
 
 ## Materials, classification, library reference
 
