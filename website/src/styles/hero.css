@@ -110,6 +110,6 @@
 /* Five columns are too narrow for the taglines here, and a taller row would cover the controls above it. */
 @media (min-width: 1080px) and (max-width: 1279px) {
   .products span { display: none; }
-  /* The presets take three lines here, and the product stands right above them. */
+  /* The presets can take three lines here, which leaves no room for a caption below the product. */
   .tries > p { display: none; }
 }

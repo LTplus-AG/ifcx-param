@@ -17,9 +17,11 @@ const FRAME = 8.5;
 const SETTLED = 1e-4;
 /** An arrival starts a little to the side, higher and further away, and comes to rest at the product. */
 const ARRIVAL = { seconds: 1.5, azimuth: 0.52, elevation: 0.1, distance: 1.14 };
-/** The camera stays above the middle of what it frames, and so above the floor: from below, the floor is a black disc in front of the product. */
+/** The camera rests above the middle of what it frames, and so above the floor: from below, the floor is a black disc in front of the product. */
 export const LOWEST = 0.1;
 const HIGHEST = 1.45;
+/** How far above the floor the camera stays while a product that was lifted takes the floor up with it, as a share of its distance. */
+const CLEAR = 0.02;
 export const FOV = (24 * Math.PI) / 180;
 
 /** `direction` points from the target to the camera, Y up. */
@@ -46,6 +48,8 @@ export class Orbit {
   goal: Pose = this.current;
   /** Without motion the camera is always where it should be. */
   still = false;
+  /** The height of the floor. The camera is never below it, not even on its way. */
+  floor = -Infinity;
   private speed: Channels = [0, 0, 0, 0, 0, 0];
   private arrival?: { from: Pose; seconds: number };
   private limits = { near: 0.5, far: 20 };
@@ -118,6 +122,14 @@ export class Orbit {
 
   /** Moves one frame on; false once at rest. */
   step(seconds: number): boolean {
+    const moved = this.advance(seconds);
+    const { target: [x, y, z], distance } = this.current;
+    const short = this.floor + distance * CLEAR - positionOf(this.current)[1];
+    if (short > 0) this.current = { ...this.current, target: [x, y + short, z] };
+    return moved;
+  }
+
+  private advance(seconds: number): boolean {
     const time = Math.min(0.1, Math.max(0, seconds));
     const goal = channelsOf(this.goal);
     const from = channelsOf(this.current);

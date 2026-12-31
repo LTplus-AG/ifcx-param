@@ -117,6 +117,25 @@ describe('the camera', () => {
     above(orbit);
   });
 
+  it('goes up at once with a floor that rises past it, and comes to rest where the product is', () => {
+    const orbit = new Orbit();
+    orbit.floor = 0;
+    orbit.to(POSE, true);
+    orbit.drag(0, -5000);
+    orbit.zoom(0.01);
+    rest(orbit);
+    expect(positionOf(orbit.current)[1]).toBeLessThan(5);
+    orbit.floor = 5;
+    orbit.follow([0, 6, 0], 4);
+    for (let frame = 0; frame < 120; frame += 1) {
+      orbit.step(FRAME);
+      expect(positionOf(orbit.current)[1]).toBeGreaterThan(5);
+    }
+    rest(orbit);
+    expect(orbit.current).toEqual(orbit.goal);
+    expect(orbit.current.target).toEqual([0, 6, 0]);
+  });
+
   it('is where it should be at once without motion', () => {
     const orbit = new Orbit();
     orbit.still = true;
