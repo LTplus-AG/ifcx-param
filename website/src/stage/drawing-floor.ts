@@ -25,7 +25,7 @@ const clamp = (value: number, most: number) => (value < 0 ? 0 : value > most ? m
 export function drawFloor(maps: ShadowMaps, { eye, ahead, right, down, centreX, centreY, scale }: Lens, width: number, height: number, pixels: Uint8ClampedArray): void {
   const { floorAt: { x, y, z, reach }, pool: middle } = maps;
   const drop = y - eye[1];
-  // Seen from below there is no floor, so that the camera can look at an underside.
+  // The camera stays above the floor. From below there would be nothing to draw.
   if (drop >= 0) return;
   const floor = maps.soften(soft);
   const [aside, back] = [x - middle.x, z - middle.z];

@@ -17,7 +17,8 @@ const FRAME = 8.5;
 const SETTLED = 1e-4;
 /** An arrival starts a little to the side, higher and further away, and comes to rest at the product. */
 const ARRIVAL = { seconds: 1.5, azimuth: 0.52, elevation: 0.1, distance: 1.14 };
-const LOWEST = -0.22;
+/** The camera stays above the middle of what it frames, and so above the floor: from below, the floor is a black disc in front of the product. */
+export const LOWEST = 0.1;
 const HIGHEST = 1.45;
 export const FOV = (24 * Math.PI) / 180;
 
@@ -52,7 +53,8 @@ export class Orbit {
   private front: Pick<Pose, 'azimuth' | 'elevation'> = this.current;
 
   /** Go to a pose: at once, or as an arrival. */
-  to(pose: Pose, now = false): void {
+  to(asked: Pose, now = false): void {
+    const pose = { ...asked, elevation: upright(asked.elevation) };
     this.goal = pose;
     this.front = pose;
     this.limits = { near: pose.distance * 0.35, far: pose.distance * 2.4 };

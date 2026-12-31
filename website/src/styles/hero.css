@@ -67,8 +67,9 @@
   .tries { position: absolute; left: 39%; right: calc(var(--gutter) + 344px); bottom: 204px; padding: 0; }
   .tries > p { display: block; margin-bottom: 9px; color: var(--ifl-ink-2); font-size: 0.875rem; line-height: 1.35; text-align: center; text-wrap: balance; }
   .tries > p b { display: inline; margin-right: 6px; font-size: inherit; color: var(--ifl-ink); }
-  .tries > div { flex-wrap: wrap; justify-content: center; padding: 0; overflow: visible; }
-  .tries button { padding: 6px 11px 7px; }
+  /* Lines of text and not a flexbox, because only text is balanced: no button is left alone on the last line. */
+  .tries > div { display: block; margin: -3px 0; padding: 0; overflow: visible; text-align: center; text-wrap: balance; }
+  .tries button { margin: 3px; padding: 6px 11px 7px; }
   .tries b { font-size: 0.875rem; font-weight: 550; }
   .tries span { display: none; }
   .hero-foot { position: absolute; inset: auto 0 0; background: var(--ifl-paper); }
@@ -109,4 +110,6 @@
 /* Five columns are too narrow for the taglines here, and a taller row would cover the controls above it. */
 @media (min-width: 1080px) and (max-width: 1279px) {
   .products span { display: none; }
+  /* The presets take three lines here, and the product stands right above them. */
+  .tries > p { display: none; }
 }
