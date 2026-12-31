@@ -1,0 +1,75 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+:root[data-theme="dark"] {
+  --ifl-paper: #16181a;
+  --ifl-paper-2: #1c1f21;
+  --ifl-card: #1c1f21;
+  --ifl-ink: #ebe9e3;
+  --ifl-ink-2: #b1b2ae;
+  --ifl-ink-3: #8c9092;
+  --ifl-line: #2e3235;
+  --ifl-line-strong: #5b6164;
+  --ifl-control: #6d7376;
+  --ifl-focus: #ebe9e3;
+  /* What the last change touched. Nothing else is brass. */
+  --brass: #d9ab5c;
+  --gutter: clamp(20px, 3.4vw, 56px);
+}
+
+html { background: var(--ifl-paper); scroll-behavior: smooth; scroll-padding-top: 0; }
+body { margin: 0; background: var(--ifl-paper); color: var(--ifl-ink); font: 400 1rem/1.55 var(--ifl-sans); -webkit-font-smoothing: antialiased; }
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, h3, p, dl, dd, ol, ul, figure, fieldset { margin: 0; padding: 0; }
+fieldset { border: 0; min-width: 0; }
+output { display: block; }
+legend { padding: 0; }
+ol, ul { list-style: none; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+button, input, select { font: inherit; color: inherit; }
+code, pre, small.mono { font-family: var(--ifl-mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+main:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--ifl-focus); outline-offset: 3px; }
+
+h1, h2 { font-variation-settings: "wght" 640, "wdth" 112; letter-spacing: -0.022em; line-height: 1.02; text-wrap: balance; }
+h2 { font-size: clamp(2rem, 1.2rem + 2.9vw, 3.75rem); }
+
+.skip { position: absolute; left: -999px; z-index: 20; padding: 10px 16px; background: var(--ifl-ink); color: var(--ifl-paper); }
+.skip:focus { left: 12px; top: 12px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 1px solid var(--ifl-line-strong); background: transparent; color: var(--ifl-ink); text-decoration: none; font-size: 0.9375rem; font-weight: 550; white-space: nowrap; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.btn:hover { border-color: var(--ifl-ink); }
+.btn.solid { background: var(--ifl-ink); border-color: var(--ifl-ink); color: var(--ifl-paper); }
+.btn.solid:hover { background: #fff; }
+.btn:disabled { opacity: 0.45; pointer-events: none; }
+.btn.small { min-height: 36px; padding: 0 14px; font-size: 0.875rem; }
+
+.top { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: center; gap: 28px; height: 60px; padding: 0 var(--gutter); background: var(--ifl-paper); }
+.wordmark { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; color: var(--ifl-ink); text-decoration: none; font-variation-settings: "wght" 700, "wdth" 108; white-space: nowrap; }
+.wordmark span { font-variation-settings: "wght" 420, "wdth" 100; color: var(--ifl-ink-2); }
+.wordmark .ifl-mark { height: 24px; width: auto; }
+.wordmark .ifl-mark .a { color: var(--ifl-red); }
+.top nav { display: flex; gap: 24px; font-size: 0.875rem; }
+.top nav a { color: var(--ifl-ink-2); text-decoration: none; }
+.top nav a:hover { color: var(--ifl-ink); }
+.menu { display: none; }
+@media (max-width: 960px) {
+  .top { gap: 8px; }
+  .top > nav { display: none; }
+  .menu { display: block; position: relative; }
+  .menu summary { list-style: none; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu[open] summary { border-color: var(--ifl-ink); }
+  .menu nav { position: absolute; top: calc(100% + 12px); right: 0; flex-direction: column; gap: 0; width: 220px; border: 1px solid var(--ifl-line-strong); background: var(--ifl-paper); font-size: 1rem; }
+  .menu nav a { padding: 11px 16px; color: var(--ifl-ink); }
+  .menu nav a + a { border-top: 1px solid var(--ifl-line); }
+}
+@media (max-width: 479px) { .wordmark span { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

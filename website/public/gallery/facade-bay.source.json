@@ -1,0 +1,748 @@
+{
+  "form": "source",
+  "kind": "definition",
+  "id": "ifclite.dev/gallery/facade/louvred-bay",
+  "version": "1.0.0",
+  "language": "ifcx-param/1.0",
+  "class": "IfcCurtainWall",
+  "label": {"en": "Timber-aluminium façade with louvres", "de": "Holz-Aluminium-Fassade mit Lamellen"},
+  "description": {
+    "en": "A stick façade with oak mullions inside, an aluminium cladding outside and turning aerofoil louvres in front. Bays, louvres and brackets follow the size: widen it and a bay appears, turn the louvres with one angle, swing the sash open.",
+    "de": "Eine Pfosten-Riegel-Fassade mit Eichenpfosten innen, Aluminiumschale außen und drehbaren Lamellen davor. Felder, Lamellen und Konsolen folgen der Größe: Breiter ergibt ein Feld mehr, ein Winkel dreht alle Lamellen, der Flügel lässt sich öffnen."
+  },
+  "frameConvention": "etim-mc",
+  "manufacturer": "IFC-Lite Gallery",
+  "uri": "https://param.ifclite.dev/gallery",
+  "licence": "CC0-1.0",
+  "outputGrant": "ifcx-param-output-1.0",
+  "disclaimer": {
+    "en": "Showcase geometry with invented products. Not for ordering, design or verification.",
+    "de": "Schaugeometrie mit erfundenen Produkten. Nicht für Bestellung, Planung oder Nachweis."
+  },
+  "inputs": {
+    "width": {
+      "type": "length",
+      "default": {"q": "4200", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "1500", "u": "mm"}, {"q": "9000", "u": "mm"}],
+      "step": {"q": "100", "u": "mm"},
+      "label": {"en": "Width", "de": "Breite"},
+      "ui": {"group": "main", "order": 1}
+    },
+    "height": {
+      "type": "length",
+      "default": {"q": "3000", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "2400", "u": "mm"}, {"q": "4200", "u": "mm"}],
+      "step": {"q": "50", "u": "mm"},
+      "label": {"en": "Height", "de": "Höhe"},
+      "ui": {"group": "main", "order": 2}
+    },
+    "maxBay": {
+      "type": "length",
+      "default": {"q": "1400", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "900", "u": "mm"}, {"q": "1800", "u": "mm"}],
+      "step": {"q": "50", "u": "mm"},
+      "label": {"en": "Largest bay", "de": "Größte Feldbreite"},
+      "ui": {"group": "main", "order": 3}
+    },
+    "louvreAngle": {
+      "type": "angle",
+      "default": {"q": "25", "u": "deg"},
+      "displayUnit": "deg",
+      "range": [{"q": "0", "u": "deg"}, {"q": "75", "u": "deg"}],
+      "step": {"q": "5", "u": "deg"},
+      "label": {"en": "Louvre angle", "de": "Lamellenwinkel"},
+      "ui": {"group": "main", "order": 4}
+    },
+    "louvrePitch": {
+      "type": "length",
+      "default": {"q": "200", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "150", "u": "mm"}, {"q": "400", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Louvre spacing", "de": "Lamellenabstand"},
+      "ui": {"group": "main", "order": 5}
+    },
+    "coverage": {
+      "type": "dimensionless",
+      "default": {"q": "0.55", "u": "1"},
+      "range": [{"q": "0", "u": "1"}, {"q": "1", "u": "1"}],
+      "step": {"q": "0.05", "u": "1"},
+      "label": {"en": "Shaded share of the height", "de": "Beschatteter Anteil der Höhe"},
+      "ui": {"group": "main", "order": 6}
+    },
+    "ventBay": {
+      "type": "integer",
+      "default": 2,
+      "range": [0, 10],
+      "label": {"en": "Opening bay, 0 for none", "de": "Öffnungsfeld, 0 für keines"},
+      "ui": {"group": "main", "order": 7}
+    },
+    "ventAngle": {
+      "type": "angle",
+      "default": {"q": "35", "u": "deg"},
+      "displayUnit": "deg",
+      "range": [{"q": "0", "u": "deg"}, {"q": "90", "u": "deg"}],
+      "step": {"q": "5", "u": "deg"},
+      "label": {"en": "Sash opening", "de": "Flügelöffnung"},
+      "ui": {"group": "main", "order": 8}
+    },
+    "louvreDepth": {
+      "type": "length",
+      "default": {"q": "180", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "120", "u": "mm"}, {"q": "260", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Louvre depth", "de": "Lamellentiefe"},
+      "ui": {"group": "details", "order": 1}
+    },
+    "transom": {
+      "type": "length",
+      "default": {"q": "850", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "600", "u": "mm"}, {"q": "1100", "u": "mm"}],
+      "step": {"q": "50", "u": "mm"},
+      "label": {"en": "Height of the lower transom", "de": "Höhe des unteren Riegels"},
+      "ui": {"group": "details", "order": 2}
+    },
+    "seat": {"type": "boolean", "default": true, "label": {"en": "Window seat", "de": "Sitzbank"}, "ui": {"group": "details", "order": 3}},
+    "aluminium": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/ANODIZED_ALUMINIUM"},
+      "label": {"en": "Outer cladding", "de": "Äußere Schale"},
+      "ui": {"group": "materials", "order": 1}
+    },
+    "louvreFinish": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/ANODIZED_ALUMINIUM"},
+      "label": {"en": "Louvres", "de": "Lamellen"},
+      "ui": {"group": "materials", "order": 2}
+    },
+    "oak": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/OAK"},
+      "label": {"en": "Oak", "de": "Eiche"},
+      "ui": {"group": "materials", "order": 3}
+    },
+    "glass": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/SOLAR_CONTROL_GLASS"},
+      "label": {"en": "Glass", "de": "Glas"},
+      "ui": {"group": "materials", "order": 4}
+    },
+    "gasket": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/RUBBER"},
+      "label": {"en": "Gaskets and spacers", "de": "Dichtungen und Abstandhalter"},
+      "ui": {"group": "materials", "order": 5}
+    },
+    "metal": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/Stainless_Steel"},
+      "label": {"en": "Pins and handles", "de": "Bolzen und Griffe"},
+      "ui": {"group": "materials", "order": 6}
+    },
+    "concrete": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CONCRETE"},
+      "label": {"en": "Floor slab", "de": "Geschossdecke"},
+      "ui": {"group": "materials", "order": 7}
+    }
+  },
+  "derived": {
+    "bays": {"type": "integer", "expr": "= max(1, ceil((width - 60 mm) / maxBay - 0.000001))"},
+    "bay": {"type": "length", "expr": "= (width - 60 mm) / bays", "description": {"en": "From mullion to mullion"}},
+    "sill": {"type": "length", "expr": "= 60 mm"},
+    "headZ": {"type": "length", "expr": "= height - 60 mm"},
+    "clear": {"type": "length", "expr": "= bay - 60 mm", "description": {"en": "Between two mullions"}},
+    "finTop": {"type": "length", "expr": "= height - 40 mm"},
+    "shaded": {"type": "length", "expr": "= coverage * (height - 200 mm)"},
+    "louvres": {"type": "integer", "expr": "= floor(shaded / louvrePitch + 0.000001)", "description": {"en": "Per bay"}},
+    "hasLouvres": {"type": "boolean", "expr": "= louvres > 0"},
+    "finDepth": {"type": "length", "expr": "= louvreDepth + 60 mm"},
+    "finBottom": {"type": "length", "expr": "= finTop - 100 mm - (louvres - 1) * louvrePitch - 110 mm"},
+    "axisY": {"type": "length", "expr": "= -86 mm - 30 mm - louvreDepth / 2", "description": {"en": "Where the louvres turn"}},
+    "vented": {"type": "boolean", "expr": "= ventBay >= 1 && ventBay <= bays"},
+    "upperH": {"type": "length", "expr": "= headZ - transom - 60 mm", "description": {"en": "Clear height of the upper field"}}
+  },
+  "checks": {
+    "louvresClear": {
+      "expr": "= !hasLouvres || louvrePitch * cos(louvreAngle) >= 0.19 * louvreDepth",
+      "severity": "error",
+      "message": {
+        "en": "The louvres touch each other. Space them wider or make them narrower",
+        "de": "Die Lamellen berühren sich. Größerer Abstand oder schmalere Lamellen"
+      }
+    },
+    "ventExists": {
+      "expr": "= ventBay <= bays",
+      "severity": "warning",
+      "message": {"en": "There is no bay with this number, so nothing opens", "de": "Dieses Feld gibt es nicht, deshalb öffnet nichts"}
+    },
+    "paneSize": {
+      "expr": "= clear * upperH <= 4.5 m2",
+      "severity": "warning",
+      "message": {"en": "A pane this large needs a thicker build-up", "de": "Eine so große Scheibe braucht einen dickeren Aufbau"}
+    },
+    "sashWidth": {
+      "expr": "= !vented || clear <= 1500 mm",
+      "severity": "error",
+      "message": {
+        "en": "The opening sash is too wide for its hinges. Allow smaller bays",
+        "de": "Der Flügel ist zu breit für seine Bänder. Kleinere Felder wählen"
+      }
+    }
+  },
+  "representations": [
+    {
+      "identifier": "Body",
+      "ops": [
+        {
+          "id": "mullions",
+          "op": "repeat",
+          "count": "= bays + 1",
+          "max": 11,
+          "index": "m",
+          "body": {
+            "id": "mullion",
+            "op": "group",
+            "at": {"origin": ["= 30 mm + m * bay", "= 0 mm", "= 0 mm"]},
+            "ops": [
+              {
+                "id": "mullionOak",
+                "op": "extrude",
+                "material": "= oak",
+                "depth": "= height",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= -30 mm", "= 0 mm"], ["= 30 mm", "= 0 mm"], ["= 30 mm", "= 122 mm"], ["= 22 mm", "= 130 mm"], ["= -22 mm", "= 130 mm"],
+                    ["= -30 mm", "= 122 mm"]
+                  ]
+                }
+              },
+              {
+                "id": "mullionCap",
+                "op": "extrude",
+                "material": "= aluminium",
+                "depth": "= height - 4 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= -30 mm", "= -44 mm"], ["= -30 mm", "= -78 mm"], ["= -24 mm", "= -84 mm"], ["= -8 mm", "= -84 mm"], ["= -6 mm", "= -80 mm"],
+                    ["= 6 mm", "= -80 mm"], ["= 8 mm", "= -84 mm"], ["= 24 mm", "= -84 mm"], ["= 30 mm", "= -78 mm"], ["= 30 mm", "= -44 mm"]
+                  ]
+                }
+              },
+              {
+                "id": "mullionGasket",
+                "op": "extrude",
+                "material": "= gasket",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= 1 mm"]},
+                "depth": "= height - 6 mm",
+                "profile": {"op": "rectangle", "x": "= 44 mm", "y": "= 44 mm", "origin": ["= -22 mm", "= -44 mm"]}
+              },
+              {
+                "id": "fin",
+                "op": "group",
+                "when": "= hasLouvres",
+                "ops": [
+                  {
+                    "id": "finPlate",
+                    "op": "extrude",
+                    "material": "= aluminium",
+                    "at": {"origin": ["= -5 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                    "depth": "= 10 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= -86 mm - finDepth", "= finBottom + 60 mm"],
+                        ["= -86 mm - finDepth + 90 mm", "= finBottom"],
+                        ["= -84 mm", "= finBottom"],
+                        ["= -84 mm", "= finTop"],
+                        ["= -86 mm - finDepth + 14 mm", "= finTop"],
+                        ["= -86 mm - finDepth", "= finTop - 14 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "finBolts",
+                    "op": "repeat",
+                    "count": 2,
+                    "max": 2,
+                    "index": "b",
+                    "body": {
+                      "id": "finBolt",
+                      "op": "extrude",
+                      "material": "= metal",
+                      "at": {
+                        "origin": ["= -13 mm", "= -101 mm", "= if(b == 0, finTop - 40 mm, finBottom + 40 mm)"],
+                        "axis": [1, 0, 0],
+                        "refDirection": [0, 1, 0]
+                      },
+                      "depth": "= 26 mm",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= 11 mm * cos(0 deg)", "= 11 mm * sin(0 deg)"],
+                          ["= 11 mm * cos(60 deg)", "= 11 mm * sin(60 deg)"],
+                          ["= 11 mm * cos(120 deg)", "= 11 mm * sin(120 deg)"],
+                          ["= 11 mm * cos(180 deg)", "= 11 mm * sin(180 deg)"],
+                          ["= 11 mm * cos(240 deg)", "= 11 mm * sin(240 deg)"],
+                          ["= 11 mm * cos(300 deg)", "= 11 mm * sin(300 deg)"]
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "bayRow",
+          "op": "repeat",
+          "count": "= bays",
+          "max": 10,
+          "index": "i",
+          "body": {
+            "id": "bayAt",
+            "op": "group",
+            "at": {"origin": ["= 60 mm + i * bay", "= 0 mm", "= 0 mm"]},
+            "ops": [
+              {
+                "id": "lowerPane",
+                "op": "group",
+                "ops": [
+                  {
+                    "id": "lowerOuter",
+                    "op": "block",
+                    "material": "= glass",
+                    "x": ["= -46 mm + 30 mm", "= clear + 16 mm"],
+                    "y": ["= 0 mm - 38 mm", "= 0 mm - 30 mm"],
+                    "z": ["= sill - 16 mm", "= transom - 14 mm"]
+                  },
+                  {
+                    "id": "lowerInner",
+                    "op": "block",
+                    "material": "= glass",
+                    "x": ["= -46 mm + 30 mm", "= clear + 16 mm"],
+                    "y": ["= 0 mm - 12 mm", "= 0 mm - 4 mm"],
+                    "z": ["= sill - 16 mm", "= transom - 14 mm"]
+                  },
+                  {
+                    "id": "lowerSpacer",
+                    "op": "extrude",
+                    "material": "= gasket",
+                    "at": {
+                      "origin": ["= -46 mm + 30 mm + 8 mm", "= 0 mm - 12.5 mm", "= sill - 16 mm + 8 mm"],
+                      "axis": [0, -1, 0],
+                      "refDirection": [1, 0, 0]
+                    },
+                    "depth": "= 17 mm",
+                    "profile": {
+                      "op": "rectangleHollow",
+                      "x": "= (clear + 16 mm) - (-46 mm + 30 mm) - 16 mm",
+                      "y": "= (transom - 14 mm) - (sill - 16 mm) - 16 mm",
+                      "wall": "= 14 mm"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "upperPane",
+                "op": "group",
+                "when": "= i + 1 != ventBay",
+                "ops": [
+                  {
+                    "id": "upperOuter",
+                    "op": "block",
+                    "material": "= glass",
+                    "x": ["= -16 mm", "= clear + 16 mm"],
+                    "y": ["= 0 mm - 38 mm", "= 0 mm - 30 mm"],
+                    "z": ["= transom + 14 mm", "= headZ + 16 mm"]
+                  },
+                  {
+                    "id": "upperInner",
+                    "op": "block",
+                    "material": "= glass",
+                    "x": ["= -16 mm", "= clear + 16 mm"],
+                    "y": ["= 0 mm - 12 mm", "= 0 mm - 4 mm"],
+                    "z": ["= transom + 14 mm", "= headZ + 16 mm"]
+                  },
+                  {
+                    "id": "upperSpacer",
+                    "op": "extrude",
+                    "material": "= gasket",
+                    "at": {"origin": ["= -16 mm + 8 mm", "= 0 mm - 12.5 mm", "= transom + 14 mm + 8 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 17 mm",
+                    "profile": {
+                      "op": "rectangleHollow",
+                      "x": "= (clear + 16 mm) - (-16 mm) - 16 mm",
+                      "y": "= (headZ + 16 mm) - (transom + 14 mm) - 16 mm",
+                      "wall": "= 14 mm"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "transoms",
+                "op": "repeat",
+                "count": 3,
+                "max": 3,
+                "index": "t",
+                "body": {
+                  "id": "transomAt",
+                  "op": "group",
+                  "at": {"origin": ["= 0 mm", "= 0 mm", "= if(t == 0, sill - 30 mm, if(t == 1, transom, headZ + 30 mm))"]},
+                  "ops": [
+                    {
+                      "id": "transomOak",
+                      "op": "extrude",
+                      "material": "= oak",
+                      "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                      "depth": "= clear",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= 0 mm", "= -30 mm"], ["= 112 mm", "= -30 mm"], ["= 118 mm", "= -24 mm"], ["= 118 mm", "= 24 mm"], ["= 112 mm", "= 30 mm"],
+                          ["= 0 mm", "= 30 mm"]
+                        ]
+                      }
+                    },
+                    {
+                      "id": "transomCap",
+                      "op": "extrude",
+                      "material": "= aluminium",
+                      "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                      "depth": "= clear",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= -44 mm", "= -26 mm"], ["= -44 mm", "= 26 mm"], ["= -72 mm", "= 26 mm"], ["= -80 mm", "= 18 mm"],
+                          ["= -80 mm", "= -26 mm"]
+                        ]
+                      }
+                    },
+                    {
+                      "id": "transomGasket",
+                      "op": "extrude",
+                      "material": "= gasket",
+                      "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                      "depth": "= clear",
+                      "profile": {"op": "rectangle", "x": "= 42 mm", "y": "= 40 mm", "origin": ["= -44 mm", "= -20 mm"]}
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "sash",
+                "op": "group",
+                "when": "= i + 1 == ventBay",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= transom + 30 mm"], "axis": [0, 0, 1], "refDirection": ["= cos(ventAngle)", "= sin(ventAngle)", 0]},
+                "ops": [
+                  {
+                    "id": "sashFrame",
+                    "op": "extrude",
+                    "material": "= oak",
+                    "at": {"origin": ["= 6 mm", "= 78 mm", "= 6 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 78 mm",
+                    "profile": {"op": "rectangleHollow", "x": "= clear - 12 mm", "y": "= upperH - 12 mm", "wall": "= 62 mm"}
+                  },
+                  {
+                    "id": "sashShell",
+                    "op": "extrude",
+                    "material": "= aluminium",
+                    "at": {"origin": ["= 4 mm", "= 0 mm", "= 4 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 14 mm",
+                    "profile": {"op": "rectangleHollow", "x": "= clear - 8 mm", "y": "= upperH - 8 mm", "wall": "= 58 mm"}
+                  },
+                  {
+                    "id": "sashOuter",
+                    "op": "block",
+                    "material": "= glass",
+                    "x": ["= 56 mm", "= clear - 56 mm"],
+                    "y": ["= 44 mm - 38 mm", "= 44 mm - 30 mm"],
+                    "z": ["= 56 mm", "= upperH - 56 mm"]
+                  },
+                  {
+                    "id": "sashInner",
+                    "op": "block",
+                    "material": "= glass",
+                    "x": ["= 56 mm", "= clear - 56 mm"],
+                    "y": ["= 44 mm - 12 mm", "= 44 mm - 4 mm"],
+                    "z": ["= 56 mm", "= upperH - 56 mm"]
+                  },
+                  {
+                    "id": "sashSpacer",
+                    "op": "extrude",
+                    "material": "= gasket",
+                    "at": {"origin": ["= 56 mm + 8 mm", "= 44 mm - 12.5 mm", "= 56 mm + 8 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 17 mm",
+                    "profile": {
+                      "op": "rectangleHollow",
+                      "x": "= (clear - 56 mm) - (56 mm) - 16 mm",
+                      "y": "= (upperH - 56 mm) - (56 mm) - 16 mm",
+                      "wall": "= 14 mm"
+                    }
+                  },
+                  {
+                    "id": "sashHandle",
+                    "op": "group",
+                    "at": {
+                      "origin": ["= clear - 37 mm", "= 78 mm", "= min(upperH / 2, 1050 mm - transom + 200 mm)"],
+                      "axis": [0, 1, 0],
+                      "refDirection": [-1, 0, 0]
+                    },
+                    "ops": [
+                      {
+                        "id": "handlePlate",
+                        "op": "extrude",
+                        "material": "= metal",
+                        "depth": "= 6 mm",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= -13 mm", "= -34 mm"], ["= -9 mm", "= -38 mm"], ["= 9 mm", "= -38 mm"], ["= 13 mm", "= -34 mm"], ["= 13 mm", "= 34 mm"],
+                            ["= 9 mm", "= 38 mm"], ["= -9 mm", "= 38 mm"], ["= -13 mm", "= 34 mm"]
+                          ]
+                        }
+                      },
+                      {
+                        "id": "handleNeck",
+                        "op": "extrude",
+                        "material": "= metal",
+                        "depth": "= 46 mm",
+                        "profile": {"op": "circle", "radius": "= 8 mm"}
+                      },
+                      {
+                        "id": "handleLever",
+                        "op": "extrude",
+                        "material": "= metal",
+                        "at": {
+                          "origin": ["= 0 mm", "= 0 mm", "= 40 mm"],
+                          "axis": [0, 0, 1],
+                          "refDirection": ["= if(ventAngle > 0 deg, 0, -1)", "= if(ventAngle > 0 deg, -1, 0)", 0]
+                        },
+                        "depth": "= 13 mm",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= -11 mm", "= -11 mm"], ["= 11 mm", "= -11 mm"], ["= 9 mm", "= 118 mm"], ["= 5 mm", "= 124 mm"], ["= -5 mm", "= 124 mm"],
+                            ["= -9 mm", "= 118 mm"]
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "hinges",
+                    "op": "repeat",
+                    "count": 2,
+                    "max": 2,
+                    "index": "n",
+                    "body": {
+                      "id": "hinge",
+                      "op": "extrude",
+                      "material": "= metal",
+                      "at": {"origin": ["= 2 mm", "= 84 mm", "= if(n == 0, 150 mm, upperH - 240 mm)"]},
+                      "depth": "= 90 mm",
+                      "profile": {"op": "circle", "radius": "= 8 mm"}
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "louvreStack",
+                "op": "repeat",
+                "when": "= hasLouvres",
+                "count": "= louvres",
+                "max": 28,
+                "index": "n",
+                "body": {
+                  "id": "louvre",
+                  "op": "group",
+                  "at": {"origin": ["= 0 mm", "= axisY", "= finTop - 100 mm - n * louvrePitch"]},
+                  "ops": [
+                    {
+                      "id": "louvreBlade",
+                      "op": "extrude",
+                      "material": "= louvreFinish",
+                      "at": {"origin": ["= -17 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, "= cos(louvreAngle)", "= sin(louvreAngle)"]},
+                      "depth": "= bay - 26 mm",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= -0.5 * louvreDepth", "= 0 * louvreDepth"],
+                          ["= -0.485 * louvreDepth", "= 0.045 * louvreDepth"],
+                          ["= -0.44 * louvreDepth", "= 0.078 * louvreDepth"],
+                          ["= -0.36 * louvreDepth", "= 0.102 * louvreDepth"],
+                          ["= -0.24 * louvreDepth", "= 0.114 * louvreDepth"],
+                          ["= -0.08 * louvreDepth", "= 0.108 * louvreDepth"],
+                          ["= 0.1 * louvreDepth", "= 0.086 * louvreDepth"],
+                          ["= 0.28 * louvreDepth", "= 0.054 * louvreDepth"],
+                          ["= 0.42 * louvreDepth", "= 0.024 * louvreDepth"],
+                          ["= 0.5 * louvreDepth", "= 0.004 * louvreDepth"],
+                          ["= 0.5 * louvreDepth", "= -0.0022 * louvreDepth"],
+                          ["= 0.42 * louvreDepth", "= -0.0132 * louvreDepth"],
+                          ["= 0.28 * louvreDepth", "= -0.0297 * louvreDepth"],
+                          ["= 0.1 * louvreDepth", "= -0.0473 * louvreDepth"],
+                          ["= -0.08 * louvreDepth", "= -0.0594 * louvreDepth"],
+                          ["= -0.24 * louvreDepth", "= -0.0627 * louvreDepth"],
+                          ["= -0.36 * louvreDepth", "= -0.0561 * louvreDepth"],
+                          ["= -0.44 * louvreDepth", "= -0.0429 * louvreDepth"],
+                          ["= -0.485 * louvreDepth", "= -0.0248 * louvreDepth"]
+                        ]
+                      }
+                    },
+                    {
+                      "id": "louvreShaft",
+                      "op": "extrude",
+                      "material": "= metal",
+                      "at": {"origin": ["= -34 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                      "depth": "= bay + 8 mm",
+                      "profile": {"op": "circle", "radius": "= 8 mm"}
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "flashing",
+          "op": "extrude",
+          "material": "= aluminium",
+          "at": {"origin": ["= -20 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+          "depth": "= width + 40 mm",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= -40 mm", "= 34 mm"], ["= -40 mm", "= 26 mm"], ["= -142 mm", "= 6 mm"], ["= -142 mm", "= -22 mm"], ["= -139 mm", "= -22 mm"],
+              ["= -139 mm", "= 3.5 mm"], ["= -46 mm", "= 21 mm"], ["= -46 mm", "= 0 mm"], ["= -30 mm", "= 0 mm"], ["= -30 mm", "= 34 mm"]
+            ]
+          }
+        },
+        {
+          "id": "coping",
+          "op": "extrude",
+          "material": "= aluminium",
+          "at": {"origin": ["= -20 mm", "= 0 mm", "= height"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+          "depth": "= width + 40 mm",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= -100 mm", "= -34 mm"], ["= -97 mm", "= -34 mm"], ["= -97 mm", "= 3 mm"], ["= 140 mm", "= 13 mm"], ["= 140 mm", "= 16 mm"],
+              ["= -100 mm", "= 6 mm"]
+            ]
+          }
+        },
+        {
+          "id": "slab",
+          "op": "extrude",
+          "material": "= concrete",
+          "at": {"origin": ["= -80 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+          "depth": "= width + 160 mm",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= -100 mm", "= -260 mm"], ["= 760 mm", "= -260 mm"], ["= 760 mm", "= 0 mm"], ["= -100 mm", "= 0 mm"], ["= -110 mm", "= -10 mm"],
+              ["= -110 mm", "= -250 mm"]
+            ]
+          }
+        },
+        {
+          "id": "windowSeat",
+          "op": "group",
+          "when": "= seat",
+          "ops": [
+            {"id": "seatBoard", "op": "difference", "material": "= oak", "of": ["seatBlank", "seatSlots"]},
+            {
+              "id": "seatSlots",
+              "op": "repeat",
+              "count": "= bays",
+              "max": 10,
+              "index": "i",
+              "body": {
+                "id": "seatSlot",
+                "op": "extrude",
+                "material": "= oak",
+                "at": {"origin": ["= i * bay", "= 0 mm", "= 400 mm"]},
+                "depth": "= 80 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= 105 mm", "= 178 mm"],
+                    ["= bay - 105 mm", "= 178 mm"],
+                    ["= bay - 105 mm + 18 mm * cos(292.5 deg)", "= 196 mm + 18 mm * sin(292.5 deg)"],
+                    ["= bay - 105 mm + 18 mm * cos(315 deg)", "= 196 mm + 18 mm * sin(315 deg)"],
+                    ["= bay - 105 mm + 18 mm * cos(337.5 deg)", "= 196 mm + 18 mm * sin(337.5 deg)"],
+                    ["= bay - 105 mm + 18 mm", "= 196 mm"],
+                    ["= bay - 105 mm + 18 mm * cos(382.5 deg)", "= 196 mm + 18 mm * sin(382.5 deg)"],
+                    ["= bay - 105 mm + 18 mm * cos(405 deg)", "= 196 mm + 18 mm * sin(405 deg)"],
+                    ["= bay - 105 mm + 18 mm * cos(427.5 deg)", "= 196 mm + 18 mm * sin(427.5 deg)"],
+                    ["= bay - 105 mm", "= 196 mm + 18 mm"],
+                    ["= 105 mm", "= 214 mm"],
+                    ["= 105 mm + 18 mm * cos(112.5 deg)", "= 196 mm + 18 mm * sin(112.5 deg)"],
+                    ["= 105 mm + 18 mm * cos(135 deg)", "= 196 mm + 18 mm * sin(135 deg)"],
+                    ["= 105 mm + 18 mm * cos(157.5 deg)", "= 196 mm + 18 mm * sin(157.5 deg)"],
+                    ["= 105 mm - 18 mm", "= 196 mm"],
+                    ["= 105 mm + 18 mm * cos(202.5 deg)", "= 196 mm + 18 mm * sin(202.5 deg)"],
+                    ["= 105 mm + 18 mm * cos(225 deg)", "= 196 mm + 18 mm * sin(225 deg)"],
+                    ["= 105 mm + 18 mm * cos(247.5 deg)", "= 196 mm + 18 mm * sin(247.5 deg)"]
+                  ]
+                }
+              }
+            },
+            {
+              "id": "seatBlank",
+              "op": "extrude",
+              "material": "= oak",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= 420 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+              "depth": "= width",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= 130 mm", "= 0 mm"], ["= 556 mm", "= 0 mm"], ["= 560 mm", "= 4 mm"], ["= 560 mm", "= 41 mm"], ["= 556 mm", "= 45 mm"],
+                  ["= 130 mm", "= 45 mm"]
+                ]
+              }
+            },
+            {
+              "id": "seatBrackets",
+              "op": "repeat",
+              "count": "= bays + 1",
+              "max": 11,
+              "index": "m",
+              "body": {
+                "id": "seatBracket",
+                "op": "extrude",
+                "material": "= aluminium",
+                "at": {"origin": ["= 30 mm + m * bay - 22 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                "depth": "= 44 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= 130 mm", "= 0 mm"], ["= 142 mm", "= 0 mm"], ["= 142 mm", "= 388 mm"], ["= 182 mm", "= 408 mm"], ["= 530 mm", "= 408 mm"],
+                    ["= 530 mm", "= 420 mm"], ["= 130 mm", "= 420 mm"]
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "interface": {"anchors": {"leftEdge": {"point": ["= 0 mm", "= 0 mm", "= 0 mm"]}, "rightEdge": {"point": ["= width", "= 0 mm", "= 0 mm"]}}},
+  "properties": {
+    "dev.ifclite::prop::Bays": {"expr": "= bays"},
+    "dev.ifclite::prop::Louvres": {"expr": "= bays * louvres"},
+    "dev.ifclite::prop::BayWidth": {"expr": "= bay", "displayUnit": "mm"},
+    "dev.ifclite::prop::GlassArea": {"expr": "= bays * (clear + 32 mm) * (headZ - sill)", "displayUnit": "m2"},
+    "dev.ifclite::prop::ShadedHeight": {"expr": "= louvres * louvrePitch", "displayUnit": "mm"}
+  },
+  "ifc": {"type": {"PredefinedType": "NOTDEFINED"}}
+}

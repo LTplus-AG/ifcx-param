@@ -1,3 +1,5 @@
 target/
 node_modules/
+website/dist/
+website/test-results/
 .DS_Store

@@ -1,0 +1,1196 @@
+{
+  "form": "source",
+  "kind": "definition",
+  "id": "ifclite.dev/gallery/heating/expansion-vessel",
+  "version": "1.0.0",
+  "language": "ifcx-param/1.0",
+  "class": "IfcTank",
+  "label": {"en": "Membrane expansion vessel", "de": "Membran-Ausdehnungsgefäß"},
+  "description": {
+    "en": "A pressure expansion vessel that opens up. The section angle turns the shell back to show the wall, the rubber membrane and the water above it; the flange follows EN 1092-1 PN 16 sizes from a table and is drilled for real. Built on ifcx-param's ETIM reference definition of the same product class.",
+    "de": "Ein Druckausdehnungsgefäß, das sich öffnen lässt. Der Schnittwinkel dreht den Mantel auf und zeigt Wand, Gummimembran und das Wasser darüber; der Flansch folgt Maßen nach EN 1092-1 PN 16 aus einer Tabelle und ist wirklich gebohrt. Aufgebaut auf der ETIM-Referenzdefinition von ifcx-param für dieselbe Produktklasse."
+  },
+  "classification": [
+    {"system": "ETIM", "code": "EC010958", "version": "6", "uri": "https://identifier.buildingsmart.org/uri/etim/etim/10.0/class/EC010958"},
+    {"system": "ETIM MC", "code": "MC000037", "version": "2", "uri": "https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000037"}
+  ],
+  "frameConvention": "etim-mc",
+  "manufacturer": "IFC-Lite Gallery",
+  "uri": "https://param.ifclite.dev/gallery",
+  "licence": "CC0-1.0",
+  "outputGrant": "ifcx-param-output-1.0",
+  "disclaimer": {
+    "en": "Showcase geometry with invented products. Not for ordering, design or verification.",
+    "de": "Schaugeometrie mit erfundenen Produkten. Nicht für Bestellung, Planung oder Nachweis."
+  },
+  "enums": {
+    "Nozzle": [
+      {"id": "dn50", "code": "DN 50", "label": {"en": "DN 50"}}, {"id": "dn65", "code": "DN 65", "label": {"en": "DN 65"}},
+      {"id": "dn80", "code": "DN 80", "label": {"en": "DN 80"}}, {"id": "dn100", "code": "DN 100", "label": {"en": "DN 100"}},
+      {"id": "dn125", "code": "DN 125", "label": {"en": "DN 125"}}
+    ]
+  },
+  "inputs": {
+    "height": {
+      "type": "length",
+      "default": {"q": "1500", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "900", "u": "mm"}, {"q": "2600", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "uri": "https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF000040",
+      "label": {"en": "Height of the body", "de": "Höhe des Körpers"},
+      "ui": {"group": "main", "order": 1}
+    },
+    "diameter": {
+      "type": "length",
+      "default": {"q": "640", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "450", "u": "mm"}, {"q": "1200", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "uri": "https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF000551",
+      "ifcProperty": {"set": "Pset_TankTypeCommon", "name": "NominalLengthOrDiameter"},
+      "label": {"en": "Diameter", "de": "Durchmesser"},
+      "ui": {"group": "main", "order": 2}
+    },
+    "section": {
+      "type": "angle",
+      "default": {"q": "90", "u": "deg"},
+      "displayUnit": "deg",
+      "range": [{"q": "0", "u": "deg"}, {"q": "105", "u": "deg"}],
+      "step": {"q": "5", "u": "deg"},
+      "label": {"en": "Section angle", "de": "Schnittwinkel"},
+      "ui": {"group": "main", "order": 3}
+    },
+    "waterShare": {
+      "type": "dimensionless",
+      "default": {"q": "0.45", "u": "1"},
+      "range": [{"q": "0.15", "u": "1"}, {"q": "0.8", "u": "1"}],
+      "step": {"q": "0.05", "u": "1"},
+      "label": {"en": "Water share", "de": "Wasseranteil"},
+      "ui": {"group": "main", "order": 4}
+    },
+    "pressure": {
+      "type": "pressure",
+      "default": {"q": "2.5", "u": "bar"},
+      "displayUnit": "bar",
+      "range": [{"q": "0", "u": "bar"}, {"q": "10", "u": "bar"}],
+      "step": {"q": "0.5", "u": "bar"},
+      "label": {"en": "Pressure on the gauge", "de": "Druck am Manometer"},
+      "ui": {"group": "main", "order": 5, "enabled": "= gauge"}
+    },
+    "nozzle": {
+      "type": {"enum": "Nozzle"},
+      "default": {"enum": "Nozzle", "member": "dn80"},
+      "label": {"en": "Nozzle size", "de": "Stutzengröße"},
+      "ui": {"group": "main", "order": 6}
+    },
+    "legs": {"type": "integer", "default": 3, "range": [3, 6], "label": {"en": "Legs", "de": "Füße"}, "ui": {"group": "main", "order": 7}},
+    "companion": {
+      "type": "boolean",
+      "default": true,
+      "label": {"en": "Bolted companion flange", "de": "Verschraubter Gegenflansch"},
+      "ui": {"group": "main", "order": 8}
+    },
+    "legClearance": {
+      "type": "length",
+      "default": {"q": "190", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "150", "u": "mm"}, {"q": "500", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Clearance under the body", "de": "Freiraum unter dem Körper"},
+      "ui": {"group": "details", "order": 1}
+    },
+    "shellThickness": {
+      "type": "length",
+      "default": {"q": "8", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "4", "u": "mm"}, {"q": "14", "u": "mm"}],
+      "step": {"q": "1", "u": "mm"},
+      "label": {"en": "Shell thickness", "de": "Wanddicke"},
+      "ui": {"group": "details", "order": 2}
+    },
+    "gauge": {"type": "boolean", "default": true, "label": {"en": "Pressure gauge", "de": "Manometer"}, "ui": {"group": "details", "order": 3}},
+    "paint": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Shell paint", "de": "Mantellack"},
+      "ui": {"group": "materials", "order": 1}
+    },
+    "liner": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Bare steel at the cut", "de": "Blanker Stahl am Schnitt"},
+      "ui": {"group": "materials", "order": 2}
+    },
+    "legSteel": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Legs and lugs", "de": "Füße und Ösen"},
+      "ui": {"group": "materials", "order": 3}
+    },
+    "flangeSteel": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Nozzle and flange", "de": "Stutzen und Flansch"},
+      "ui": {"group": "materials", "order": 4}
+    },
+    "fasteners": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/GALVANIZED_STEEL"},
+      "label": {"en": "Bolts", "de": "Schrauben"},
+      "ui": {"group": "materials", "order": 5}
+    },
+    "membrane": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/RUBBER"},
+      "label": {"en": "Membrane", "de": "Membran"},
+      "ui": {"group": "materials", "order": 6}
+    },
+    "water": {
+      "type": "material",
+      "optional": true,
+      "label": {"en": "Water", "de": "Wasser"},
+      "ui": {"group": "materials", "order": 7}
+    },
+    "brass": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/BRASS"},
+      "label": {"en": "Valve and bezel", "de": "Ventil und Lünette"},
+      "ui": {"group": "materials", "order": 8}
+    },
+    "dial": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/ALUMINIUM"},
+      "label": {"en": "Dial and name plate", "de": "Zifferblatt und Typenschild"},
+      "ui": {"group": "materials", "order": 9}
+    },
+    "needle": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/ALUMINIUM"},
+      "label": {"en": "Needle", "de": "Zeiger"},
+      "ui": {"group": "materials", "order": 10}
+    }
+  },
+  "tables": {
+    "nozzles": {
+      "keys": ["size"],
+      "columns": {
+        "size": {"role": "lookup", "type": {"enum": "Nozzle"}},
+        "pipe": {"role": "lookup", "type": "length"},
+        "flangeD": {"role": "lookup", "type": "length"},
+        "circle": {"role": "lookup", "type": "length"},
+        "holeD": {"role": "lookup", "type": "length"},
+        "flangeT": {"role": "lookup", "type": "length"},
+        "faceD": {"role": "lookup", "type": "length"},
+        "bolt": {"role": "lookup", "type": "length"},
+        "flats": {"role": "lookup", "type": "length"},
+        "bolts": {"role": "lookup", "type": "integer"},
+        "text": {"role": "lookup", "type": "string"}
+      },
+      "rows": {
+        "dn50": {
+          "size": {"enum": "Nozzle", "member": "dn50"},
+          "pipe": {"q": "60.3", "u": "mm"},
+          "flangeD": {"q": "165", "u": "mm"},
+          "circle": {"q": "125", "u": "mm"},
+          "holeD": {"q": "18", "u": "mm"},
+          "flangeT": {"q": "18", "u": "mm"},
+          "faceD": {"q": "102", "u": "mm"},
+          "bolt": {"q": "16", "u": "mm"},
+          "flats": {"q": "24", "u": "mm"},
+          "bolts": 4,
+          "text": "DN 50"
+        },
+        "dn65": {
+          "size": {"enum": "Nozzle", "member": "dn65"},
+          "pipe": {"q": "76.1", "u": "mm"},
+          "flangeD": {"q": "185", "u": "mm"},
+          "circle": {"q": "145", "u": "mm"},
+          "holeD": {"q": "18", "u": "mm"},
+          "flangeT": {"q": "18", "u": "mm"},
+          "faceD": {"q": "122", "u": "mm"},
+          "bolt": {"q": "16", "u": "mm"},
+          "flats": {"q": "24", "u": "mm"},
+          "bolts": 8,
+          "text": "DN 65"
+        },
+        "dn80": {
+          "size": {"enum": "Nozzle", "member": "dn80"},
+          "pipe": {"q": "88.9", "u": "mm"},
+          "flangeD": {"q": "200", "u": "mm"},
+          "circle": {"q": "160", "u": "mm"},
+          "holeD": {"q": "18", "u": "mm"},
+          "flangeT": {"q": "20", "u": "mm"},
+          "faceD": {"q": "138", "u": "mm"},
+          "bolt": {"q": "16", "u": "mm"},
+          "flats": {"q": "24", "u": "mm"},
+          "bolts": 8,
+          "text": "DN 80"
+        },
+        "dn100": {
+          "size": {"enum": "Nozzle", "member": "dn100"},
+          "pipe": {"q": "114.3", "u": "mm"},
+          "flangeD": {"q": "220", "u": "mm"},
+          "circle": {"q": "180", "u": "mm"},
+          "holeD": {"q": "18", "u": "mm"},
+          "flangeT": {"q": "20", "u": "mm"},
+          "faceD": {"q": "158", "u": "mm"},
+          "bolt": {"q": "16", "u": "mm"},
+          "flats": {"q": "24", "u": "mm"},
+          "bolts": 8,
+          "text": "DN 100"
+        },
+        "dn125": {
+          "size": {"enum": "Nozzle", "member": "dn125"},
+          "pipe": {"q": "139.7", "u": "mm"},
+          "flangeD": {"q": "250", "u": "mm"},
+          "circle": {"q": "210", "u": "mm"},
+          "holeD": {"q": "18", "u": "mm"},
+          "flangeT": {"q": "22", "u": "mm"},
+          "faceD": {"q": "188", "u": "mm"},
+          "bolt": {"q": "16", "u": "mm"},
+          "flats": {"q": "24", "u": "mm"},
+          "bolts": 8,
+          "text": "DN 125"
+        }
+      }
+    }
+  },
+  "derived": {
+    "pipe": {"type": "length", "expr": "= lookup(nozzles, [nozzle], \"pipe\", \"exact\")"},
+    "flangeD": {"type": "length", "expr": "= lookup(nozzles, [nozzle], \"flangeD\", \"exact\")"},
+    "circle": {"type": "length", "expr": "= lookup(nozzles, [nozzle], \"circle\", \"exact\")"},
+    "holeD": {"type": "length", "expr": "= lookup(nozzles, [nozzle], \"holeD\", \"exact\")"},
+    "flangeT": {"type": "length", "expr": "= lookup(nozzles, [nozzle], \"flangeT\", \"exact\")"},
+    "faceD": {"type": "length", "expr": "= lookup(nozzles, [nozzle], \"faceD\", \"exact\")"},
+    "bolt": {"type": "length", "expr": "= lookup(nozzles, [nozzle], \"bolt\", \"exact\")"},
+    "flats": {"type": "length", "expr": "= lookup(nozzles, [nozzle], \"flats\", \"exact\")"},
+    "bolts": {"type": "integer", "expr": "= lookup(nozzles, [nozzle], \"bolts\", \"exact\")"},
+    "radius": {"type": "length", "expr": "= diameter / 2"},
+    "dome": {"type": "length", "expr": "= diameter / 4", "description": {"en": "A 2:1 elliptical head"}},
+    "bottom": {"type": "length", "expr": "= legClearance", "description": {"en": "Lowest point of the body"}},
+    "shellBottom": {"type": "length", "expr": "= bottom + dome"},
+    "shellTop": {"type": "length", "expr": "= height - dome"},
+    "innerRadius": {"type": "length", "expr": "= radius - shellThickness"},
+    "innerDome": {"type": "length", "expr": "= dome - shellThickness"},
+    "clampLevel": {"type": "length", "expr": "= (shellBottom + shellTop) / 2", "description": {"en": "Where the membrane is held"}},
+    "sag": {
+      "type": "length",
+      "expr": "= (0.475 - waterShare) * (shellTop - shellBottom + dome)",
+      "description": {"en": "How far the middle of the membrane stands above its rim, below 0 when it hangs"}
+    },
+    "opened": {"type": "boolean", "expr": "= section > 0 deg"},
+    "turn": {"type": "angle", "expr": "= 360 deg - section"},
+    "lugIn": {"type": "length", "expr": "= 0.62 * radius - 42 mm"},
+    "lugOut": {"type": "length", "expr": "= 0.62 * radius + 42 mm"},
+    "flangeBase": {"type": "length", "expr": "= height + 70 mm", "description": {"en": "Underside of the welding-neck flange"}},
+    "flangeTop": {"type": "length", "expr": "= flangeBase + flangeT"},
+    "content": {"type": "volume", "expr": "= 3.141592653589793 * innerRadius * innerRadius * (shellTop - shellBottom + 4 * innerDome / 3)"}
+  },
+  "checks": {
+    "straightShell": {
+      "expr": "= shellTop - shellBottom >= 300 mm",
+      "severity": "error",
+      "message": {
+        "en": "The heads leave too little straight shell. Raise the height or reduce the diameter",
+        "de": "Die Böden lassen zu wenig geraden Mantel. Höhe vergrößern oder Durchmesser verkleinern"
+      }
+    },
+    "sectionBetweenLegs": {
+      "expr": "= radius * sin(180 deg / legs - section / 2) >= 40 mm",
+      "severity": "error",
+      "message": {
+        "en": "The section would cut the shell away behind a leg. Close it a little or use fewer legs",
+        "de": "Der Schnitt nähme einem Fuß den Mantel. Schnitt verkleinern oder weniger Füße wählen"
+      }
+    },
+    "flangeOnHead": {
+      "expr": "= flangeD <= 0.6 * diameter",
+      "severity": "error",
+      "message": {"en": "The flange is too wide for this body", "de": "Der Flansch ist zu breit für diesen Körper"}
+    },
+    "gaugeInRange": {
+      "expr": "= pressure <= 6 bar",
+      "severity": "warning",
+      "message": {"en": "Above the usual 6 bar of a heating vessel", "de": "Über den üblichen 6 bar eines Heizungsgefäßes"}
+    }
+  },
+  "representations": [
+    {
+      "identifier": "Body",
+      "ops": [
+        {
+          "id": "shell",
+          "op": "group",
+          "at": {
+            "origin": ["= 0 mm", "= 0 mm", "= 0 mm"],
+            "axis": [0, 0, 1],
+            "refDirection": ["= cos(section / 2 - 50 deg)", "= sin(section / 2 - 50 deg)", 0]
+          },
+          "ops": [
+            {
+              "id": "shellWall",
+              "op": "revolve",
+              "material": "= paint",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= turn",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= 0 mm", "= shellBottom - dome"],
+                  ["= radius * cos(78.75 deg)", "= shellBottom - dome * sin(78.75 deg)"],
+                  ["= radius * cos(67.5 deg)", "= shellBottom - dome * sin(67.5 deg)"],
+                  ["= radius * cos(56.25 deg)", "= shellBottom - dome * sin(56.25 deg)"],
+                  ["= radius * cos(45 deg)", "= shellBottom - dome * sin(45 deg)"],
+                  ["= radius * cos(33.75 deg)", "= shellBottom - dome * sin(33.75 deg)"],
+                  ["= radius * cos(22.5 deg)", "= shellBottom - dome * sin(22.5 deg)"],
+                  ["= radius * cos(11.25 deg)", "= shellBottom - dome * sin(11.25 deg)"],
+                  ["= radius", "= shellBottom"],
+                  ["= radius", "= shellTop"],
+                  ["= radius * cos(11.25 deg)", "= shellTop + dome * sin(11.25 deg)"],
+                  ["= radius * cos(22.5 deg)", "= shellTop + dome * sin(22.5 deg)"],
+                  ["= radius * cos(33.75 deg)", "= shellTop + dome * sin(33.75 deg)"],
+                  ["= radius * cos(45 deg)", "= shellTop + dome * sin(45 deg)"],
+                  ["= radius * cos(56.25 deg)", "= shellTop + dome * sin(56.25 deg)"],
+                  ["= radius * cos(67.5 deg)", "= shellTop + dome * sin(67.5 deg)"],
+                  ["= radius * cos(78.75 deg)", "= shellTop + dome * sin(78.75 deg)"],
+                  ["= 0 mm", "= shellTop + dome"],
+                  ["= 0 mm", "= shellTop + innerDome"],
+                  ["= innerRadius * cos(78.75 deg)", "= shellTop + innerDome * sin(78.75 deg)"],
+                  ["= innerRadius * cos(67.5 deg)", "= shellTop + innerDome * sin(67.5 deg)"],
+                  ["= innerRadius * cos(56.25 deg)", "= shellTop + innerDome * sin(56.25 deg)"],
+                  ["= innerRadius * cos(45 deg)", "= shellTop + innerDome * sin(45 deg)"],
+                  ["= innerRadius * cos(33.75 deg)", "= shellTop + innerDome * sin(33.75 deg)"],
+                  ["= innerRadius * cos(22.5 deg)", "= shellTop + innerDome * sin(22.5 deg)"],
+                  ["= innerRadius * cos(11.25 deg)", "= shellTop + innerDome * sin(11.25 deg)"],
+                  ["= innerRadius", "= shellTop"],
+                  ["= innerRadius", "= shellBottom"],
+                  ["= innerRadius * cos(11.25 deg)", "= shellBottom - innerDome * sin(11.25 deg)"],
+                  ["= innerRadius * cos(22.5 deg)", "= shellBottom - innerDome * sin(22.5 deg)"],
+                  ["= innerRadius * cos(33.75 deg)", "= shellBottom - innerDome * sin(33.75 deg)"],
+                  ["= innerRadius * cos(45 deg)", "= shellBottom - innerDome * sin(45 deg)"],
+                  ["= innerRadius * cos(56.25 deg)", "= shellBottom - innerDome * sin(56.25 deg)"],
+                  ["= innerRadius * cos(67.5 deg)", "= shellBottom - innerDome * sin(67.5 deg)"],
+                  ["= innerRadius * cos(78.75 deg)", "= shellBottom - innerDome * sin(78.75 deg)"],
+                  ["= 0 mm", "= shellBottom - innerDome"]
+                ]
+              }
+            },
+            {
+              "id": "seamBottom",
+              "op": "revolve",
+              "material": "= paint",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= turn",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= radius - 2 mm", "= shellBottom - 7 mm"], ["= radius + 1 mm", "= shellBottom - 7 mm"],
+                  ["= radius + 3.4 mm", "= shellBottom - 3.5 mm"], ["= radius + 4 mm", "= shellBottom"],
+                  ["= radius + 3.4 mm", "= shellBottom + 3.5 mm"], ["= radius + 1 mm", "= shellBottom + 7 mm"],
+                  ["= radius - 2 mm", "= shellBottom + 7 mm"]
+                ]
+              }
+            },
+            {
+              "id": "seamTop",
+              "op": "revolve",
+              "material": "= paint",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= turn",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= radius - 2 mm", "= shellTop - 7 mm"], ["= radius + 1 mm", "= shellTop - 7 mm"], ["= radius + 3.4 mm", "= shellTop - 3.5 mm"],
+                  ["= radius + 4 mm", "= shellTop"], ["= radius + 3.4 mm", "= shellTop + 3.5 mm"], ["= radius + 1 mm", "= shellTop + 7 mm"],
+                  ["= radius - 2 mm", "= shellTop + 7 mm"]
+                ]
+              }
+            },
+            {
+              "id": "clampBand",
+              "op": "revolve",
+              "material": "= paint",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= turn",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= radius - 2 mm", "= clampLevel - 22 mm"], ["= radius + 6 mm", "= clampLevel - 22 mm"],
+                  ["= radius + 9 mm", "= clampLevel - 19 mm"], ["= radius + 9 mm", "= clampLevel - 4 mm"], ["= radius + 5 mm", "= clampLevel - 2 mm"],
+                  ["= radius + 5 mm", "= clampLevel + 2 mm"], ["= radius + 9 mm", "= clampLevel + 4 mm"], ["= radius + 9 mm", "= clampLevel + 19 mm"],
+                  ["= radius + 6 mm", "= clampLevel + 22 mm"], ["= radius - 2 mm", "= clampLevel + 22 mm"]
+                ]
+              }
+            },
+            {
+              "id": "innerSkin",
+              "op": "revolve",
+              "when": "= opened",
+              "material": "= liner",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= turn",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= 0 mm", "= shellTop + innerDome"],
+                  ["= innerRadius * cos(78.75 deg)", "= shellTop + innerDome * sin(78.75 deg)"],
+                  ["= innerRadius * cos(67.5 deg)", "= shellTop + innerDome * sin(67.5 deg)"],
+                  ["= innerRadius * cos(56.25 deg)", "= shellTop + innerDome * sin(56.25 deg)"],
+                  ["= innerRadius * cos(45 deg)", "= shellTop + innerDome * sin(45 deg)"],
+                  ["= innerRadius * cos(33.75 deg)", "= shellTop + innerDome * sin(33.75 deg)"],
+                  ["= innerRadius * cos(22.5 deg)", "= shellTop + innerDome * sin(22.5 deg)"],
+                  ["= innerRadius * cos(11.25 deg)", "= shellTop + innerDome * sin(11.25 deg)"],
+                  ["= innerRadius", "= shellTop"],
+                  ["= innerRadius", "= shellBottom"],
+                  ["= innerRadius * cos(11.25 deg)", "= shellBottom - innerDome * sin(11.25 deg)"],
+                  ["= innerRadius * cos(22.5 deg)", "= shellBottom - innerDome * sin(22.5 deg)"],
+                  ["= innerRadius * cos(33.75 deg)", "= shellBottom - innerDome * sin(33.75 deg)"],
+                  ["= innerRadius * cos(45 deg)", "= shellBottom - innerDome * sin(45 deg)"],
+                  ["= innerRadius * cos(56.25 deg)", "= shellBottom - innerDome * sin(56.25 deg)"],
+                  ["= innerRadius * cos(67.5 deg)", "= shellBottom - innerDome * sin(67.5 deg)"],
+                  ["= innerRadius * cos(78.75 deg)", "= shellBottom - innerDome * sin(78.75 deg)"],
+                  ["= 0 mm", "= shellBottom - innerDome"],
+                  ["= 0 mm", "= shellBottom - (innerDome - 1 mm)"],
+                  ["= (innerRadius - 1 mm) * cos(78.75 deg)", "= shellBottom - (innerDome - 1 mm) * sin(78.75 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(67.5 deg)", "= shellBottom - (innerDome - 1 mm) * sin(67.5 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(56.25 deg)", "= shellBottom - (innerDome - 1 mm) * sin(56.25 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(45 deg)", "= shellBottom - (innerDome - 1 mm) * sin(45 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(33.75 deg)", "= shellBottom - (innerDome - 1 mm) * sin(33.75 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(22.5 deg)", "= shellBottom - (innerDome - 1 mm) * sin(22.5 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(11.25 deg)", "= shellBottom - (innerDome - 1 mm) * sin(11.25 deg)"],
+                  ["= (innerRadius - 1 mm)", "= shellBottom"],
+                  ["= (innerRadius - 1 mm)", "= shellTop"],
+                  ["= (innerRadius - 1 mm) * cos(11.25 deg)", "= shellTop + (innerDome - 1 mm) * sin(11.25 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(22.5 deg)", "= shellTop + (innerDome - 1 mm) * sin(22.5 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(33.75 deg)", "= shellTop + (innerDome - 1 mm) * sin(33.75 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(45 deg)", "= shellTop + (innerDome - 1 mm) * sin(45 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(56.25 deg)", "= shellTop + (innerDome - 1 mm) * sin(56.25 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(67.5 deg)", "= shellTop + (innerDome - 1 mm) * sin(67.5 deg)"],
+                  ["= (innerRadius - 1 mm) * cos(78.75 deg)", "= shellTop + (innerDome - 1 mm) * sin(78.75 deg)"],
+                  ["= 0 mm", "= shellTop + (innerDome - 1 mm)"]
+                ]
+              }
+            },
+            {
+              "id": "membraneSkin",
+              "op": "revolve",
+              "when": "= opened",
+              "material": "= membrane",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= turn",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= (innerRadius - 1 mm) * 1", "= clampLevel"],
+                  ["= (innerRadius - 1 mm) * 0.95", "= clampLevel + sag * 0.12933"],
+                  ["= (innerRadius - 1 mm) * 0.89", "= clampLevel + sag * 0.26995"],
+                  ["= (innerRadius - 1 mm) * 0.82", "= clampLevel + sag * 0.41481"],
+                  ["= (innerRadius - 1 mm) * 0.73", "= clampLevel + sag * 0.57246"],
+                  ["= (innerRadius - 1 mm) * 0.62", "= clampLevel + sag * 0.72492"],
+                  ["= (innerRadius - 1 mm) * 0.48", "= clampLevel + sag * 0.86217"],
+                  ["= (innerRadius - 1 mm) * 0.32", "= clampLevel + sag * 0.95388"],
+                  ["= (innerRadius - 1 mm) * 0.16", "= clampLevel + sag * 0.9929"],
+                  ["= 0 mm", "= clampLevel + sag * 1.0"],
+                  ["= 0 mm", "= clampLevel + sag * 1.0 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 0.16", "= clampLevel + sag * 0.9929 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 0.32", "= clampLevel + sag * 0.95388 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 0.48", "= clampLevel + sag * 0.86217 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 0.62", "= clampLevel + sag * 0.72492 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 0.73", "= clampLevel + sag * 0.57246 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 0.82", "= clampLevel + sag * 0.41481 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 0.89", "= clampLevel + sag * 0.26995 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 0.95", "= clampLevel + sag * 0.12933 - 9 mm"],
+                  ["= (innerRadius - 1 mm) * 1", "= clampLevel - 9 mm"]
+                ]
+              }
+            },
+            {
+              "id": "waterBody",
+              "op": "revolve",
+              "when": "= opened",
+              "material": "= water",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= turn",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= 0 mm", "= clampLevel + sag * 1.0 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 0.16", "= clampLevel + sag * 0.9929 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 0.32", "= clampLevel + sag * 0.95388 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 0.48", "= clampLevel + sag * 0.86217 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 0.62", "= clampLevel + sag * 0.72492 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 0.73", "= clampLevel + sag * 0.57246 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 0.82", "= clampLevel + sag * 0.41481 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 0.89", "= clampLevel + sag * 0.26995 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 0.95", "= clampLevel + sag * 0.12933 + 0.5 mm"],
+                  ["= (innerRadius - 2 mm) * 1", "= clampLevel + 0.5 mm"],
+                  ["= (innerRadius - 2 mm)", "= shellTop"],
+                  ["= (innerRadius - 2 mm) * cos(11.25 deg)", "= shellTop + (innerDome - 2 mm) * sin(11.25 deg)"],
+                  ["= (innerRadius - 2 mm) * cos(22.5 deg)", "= shellTop + (innerDome - 2 mm) * sin(22.5 deg)"],
+                  ["= (innerRadius - 2 mm) * cos(33.75 deg)", "= shellTop + (innerDome - 2 mm) * sin(33.75 deg)"],
+                  ["= (innerRadius - 2 mm) * cos(45 deg)", "= shellTop + (innerDome - 2 mm) * sin(45 deg)"],
+                  ["= (innerRadius - 2 mm) * cos(56.25 deg)", "= shellTop + (innerDome - 2 mm) * sin(56.25 deg)"],
+                  ["= (innerRadius - 2 mm) * cos(67.5 deg)", "= shellTop + (innerDome - 2 mm) * sin(67.5 deg)"],
+                  ["= (innerRadius - 2 mm) * cos(78.75 deg)", "= shellTop + (innerDome - 2 mm) * sin(78.75 deg)"],
+                  ["= 0 mm", "= shellTop + (innerDome - 2 mm)"]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "nozzlePipe",
+          "op": "revolve",
+          "material": "= flangeSteel",
+          "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+          "angle": "= 360 deg",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= pipe / 2 - 4 mm", "= height - 22 mm"],
+              ["= pipe / 2", "= height - 22 mm"],
+              ["= pipe / 2", "= flangeBase - 40 mm"],
+              ["= pipe / 2 - 4 mm", "= flangeBase - 40 mm"]
+            ]
+          }
+        },
+        {
+          "id": "nozzleWeld",
+          "op": "revolve",
+          "material": "= flangeSteel",
+          "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+          "angle": "= 360 deg",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= pipe / 2 - 1 mm", "= height - 14 mm"],
+              ["= pipe / 2 + 12 mm", "= height - 14 mm"],
+              ["= pipe / 2 + 7 mm", "= height + 3 mm"],
+              ["= pipe / 2 - 1 mm", "= height + 10 mm"]
+            ]
+          }
+        },
+        {
+          "id": "nozzleFlange",
+          "op": "group",
+          "ops": [
+            {
+              "id": "lowerNeck",
+              "op": "revolve",
+              "material": "= flangeSteel",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= pipe / 2 - 4 mm", "= flangeTop - (flangeT - 1 mm)"],
+                  ["= pipe / 2 + 12 mm", "= flangeTop - (flangeT - 1 mm)"],
+                  ["= pipe / 2 + 10 mm", "= flangeTop - (flangeT + 8 mm)"],
+                  ["= pipe / 2", "= flangeTop - (flangeT + 34 mm)"],
+                  ["= pipe / 2", "= flangeTop - (flangeT + 44 mm)"],
+                  ["= pipe / 2 - 4 mm", "= flangeTop - (flangeT + 44 mm)"]
+                ]
+              }
+            },
+            {"id": "lowerDrilled", "op": "difference", "material": "= flangeSteel", "of": ["lowerPlate", "lowerHoles"]},
+            {
+              "id": "lowerPlate",
+              "op": "revolve",
+              "material": "= flangeSteel",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= pipe / 2 - 4 mm", "= flangeTop - 3 mm"],
+                  ["= faceD / 2", "= flangeTop - 3 mm"],
+                  ["= flangeD / 2 - 1.5 mm", "= flangeTop - 3 mm"],
+                  ["= flangeD / 2", "= flangeTop - 4.5 mm"],
+                  ["= flangeD / 2", "= flangeTop - (flangeT - 1.5 mm)"],
+                  ["= flangeD / 2 - 1.5 mm", "= flangeTop - flangeT"],
+                  ["= pipe / 2 - 4 mm", "= flangeTop - flangeT"]
+                ]
+              }
+            },
+            {
+              "id": "lowerHoles",
+              "op": "repeat",
+              "count": "= bolts",
+              "max": 8,
+              "index": "h",
+              "body": {
+                "id": "lowerHole",
+                "op": "extrude",
+                "material": "= flangeSteel",
+                "at": {
+                  "origin": [
+                    "= circle / 2 * cos((h + 0.5) * 360 deg / bolts)",
+                    "= circle / 2 * sin((h + 0.5) * 360 deg / bolts)",
+                    "= flangeTop - flangeT - 1 mm"
+                  ]
+                },
+                "depth": "= flangeT + 2 mm",
+                "profile": {"op": "circle", "radius": "= holeD / 2"}
+              }
+            },
+            {
+              "id": "lowerFace",
+              "op": "revolve",
+              "material": "= flangeSteel",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= pipe / 2 - 4 mm", "= flangeTop - 0 mm"], ["= faceD / 2 - 1 mm", "= flangeTop - 0 mm"], ["= faceD / 2", "= flangeTop - 1 mm"],
+                  ["= faceD / 2", "= flangeTop - 4 mm"], ["= pipe / 2 - 4 mm", "= flangeTop - 4 mm"]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "companionFlange",
+          "op": "group",
+          "when": "= companion",
+          "ops": [
+            {
+              "id": "gasket",
+              "op": "revolve",
+              "material": "= membrane",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= pipe / 2", "= flangeTop"],
+                  ["= faceD / 2", "= flangeTop"],
+                  ["= faceD / 2", "= flangeTop + 3 mm"],
+                  ["= pipe / 2", "= flangeTop + 3 mm"]
+                ]
+              }
+            },
+            {
+              "id": "upperNeck",
+              "op": "revolve",
+              "material": "= flangeSteel",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= pipe / 2 - 4 mm", "= flangeTop + 3 mm + (flangeT - 1 mm)"],
+                  ["= pipe / 2 + 12 mm", "= flangeTop + 3 mm + (flangeT - 1 mm)"],
+                  ["= pipe / 2 + 10 mm", "= flangeTop + 3 mm + (flangeT + 8 mm)"],
+                  ["= pipe / 2", "= flangeTop + 3 mm + (flangeT + 34 mm)"],
+                  ["= pipe / 2", "= flangeTop + 3 mm + (flangeT + 44 mm)"],
+                  ["= pipe / 2 - 4 mm", "= flangeTop + 3 mm + (flangeT + 44 mm)"]
+                ]
+              }
+            },
+            {"id": "upperDrilled", "op": "difference", "material": "= flangeSteel", "of": ["upperPlate", "upperHoles"]},
+            {
+              "id": "upperPlate",
+              "op": "revolve",
+              "material": "= flangeSteel",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= pipe / 2 - 4 mm", "= flangeTop + 3 mm + 3 mm"],
+                  ["= faceD / 2", "= flangeTop + 3 mm + 3 mm"],
+                  ["= flangeD / 2 - 1.5 mm", "= flangeTop + 3 mm + 3 mm"],
+                  ["= flangeD / 2", "= flangeTop + 3 mm + 4.5 mm"],
+                  ["= flangeD / 2", "= flangeTop + 3 mm + (flangeT - 1.5 mm)"],
+                  ["= flangeD / 2 - 1.5 mm", "= flangeTop + 3 mm + flangeT"],
+                  ["= pipe / 2 - 4 mm", "= flangeTop + 3 mm + flangeT"]
+                ]
+              }
+            },
+            {
+              "id": "upperHoles",
+              "op": "repeat",
+              "count": "= bolts",
+              "max": 8,
+              "index": "h",
+              "body": {
+                "id": "upperHole",
+                "op": "extrude",
+                "material": "= flangeSteel",
+                "at": {
+                  "origin": ["= circle / 2 * cos((h + 0.5) * 360 deg / bolts)", "= circle / 2 * sin((h + 0.5) * 360 deg / bolts)", "= flangeTop + 3 mm - 1 mm"]
+                },
+                "depth": "= flangeT + 2 mm",
+                "profile": {"op": "circle", "radius": "= holeD / 2"}
+              }
+            },
+            {
+              "id": "upperFace",
+              "op": "revolve",
+              "material": "= flangeSteel",
+              "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= pipe / 2 - 4 mm", "= flangeTop + 3 mm + 0 mm"], ["= faceD / 2 - 1 mm", "= flangeTop + 3 mm + 0 mm"],
+                  ["= faceD / 2", "= flangeTop + 3 mm + 1 mm"], ["= faceD / 2", "= flangeTop + 3 mm + 4 mm"],
+                  ["= pipe / 2 - 4 mm", "= flangeTop + 3 mm + 4 mm"]
+                ]
+              }
+            },
+            {
+              "id": "studs",
+              "op": "repeat",
+              "count": "= bolts",
+              "max": 8,
+              "index": "h",
+              "body": {
+                "id": "stud",
+                "op": "group",
+                "at": {"origin": ["= circle / 2 * cos((h + 0.5) * 360 deg / bolts)", "= circle / 2 * sin((h + 0.5) * 360 deg / bolts)", "= flangeTop"]},
+                "ops": [
+                  {
+                    "id": "studShank",
+                    "op": "revolve",
+                    "material": "= fasteners",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= -flangeT - 24 mm"], ["= bolt / 2 - 1.5 mm", "= -flangeT - 24 mm"], ["= bolt / 2", "= -flangeT - 22.5 mm"],
+                        ["= bolt / 2", "= flangeT + 20 mm"], ["= 0 mm", "= flangeT + 20 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "studWashers",
+                    "op": "revolve",
+                    "material": "= fasteners",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= flangeT + 3 mm"],
+                        ["= 15 mm", "= flangeT + 3 mm"],
+                        ["= 15 mm", "= flangeT + 6 mm"],
+                        ["= 0 mm", "= flangeT + 6 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "studHead",
+                    "op": "extrude",
+                    "material": "= fasteners",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= flangeT + 6 mm"]},
+                    "depth": "= 10 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= flats / sqrt(3) * cos(0 deg)", "= flats / sqrt(3) * sin(0 deg)"],
+                        ["= flats / sqrt(3) * cos(60 deg)", "= flats / sqrt(3) * sin(60 deg)"],
+                        ["= flats / sqrt(3) * cos(120 deg)", "= flats / sqrt(3) * sin(120 deg)"],
+                        ["= flats / sqrt(3) * cos(180 deg)", "= flats / sqrt(3) * sin(180 deg)"],
+                        ["= flats / sqrt(3) * cos(240 deg)", "= flats / sqrt(3) * sin(240 deg)"],
+                        ["= flats / sqrt(3) * cos(300 deg)", "= flats / sqrt(3) * sin(300 deg)"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "studCrown",
+                    "op": "revolve",
+                    "material": "= fasteners",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= flangeT + 16 mm"], ["= 0.497 * flats", "= flangeT + 16 mm"], ["= 0.44 * flats", "= flangeT + 18 mm"],
+                        ["= bolt / 2 - 1 mm", "= flangeT + 18 mm"], ["= bolt / 2 - 3 mm", "= flangeT + 22 mm"], ["= 0 mm", "= flangeT + 22 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "studWasherBelow",
+                    "op": "revolve",
+                    "material": "= fasteners",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [["= 0 mm", "= -flangeT - 3 mm"], ["= 15 mm", "= -flangeT - 3 mm"], ["= 15 mm", "= -flangeT"], ["= 0 mm", "= -flangeT"]]
+                    }
+                  },
+                  {
+                    "id": "studNut",
+                    "op": "extrude",
+                    "material": "= fasteners",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= -flangeT - 16 mm"]},
+                    "depth": "= 13 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= flats / sqrt(3) * cos(0 deg)", "= flats / sqrt(3) * sin(0 deg)"],
+                        ["= flats / sqrt(3) * cos(60 deg)", "= flats / sqrt(3) * sin(60 deg)"],
+                        ["= flats / sqrt(3) * cos(120 deg)", "= flats / sqrt(3) * sin(120 deg)"],
+                        ["= flats / sqrt(3) * cos(180 deg)", "= flats / sqrt(3) * sin(180 deg)"],
+                        ["= flats / sqrt(3) * cos(240 deg)", "= flats / sqrt(3) * sin(240 deg)"],
+                        ["= flats / sqrt(3) * cos(300 deg)", "= flats / sqrt(3) * sin(300 deg)"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "studNutCrown",
+                    "op": "revolve",
+                    "material": "= fasteners",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= -flangeT - 18 mm"],
+                        ["= 0.44 * flats", "= -flangeT - 18 mm"],
+                        ["= 0.497 * flats", "= -flangeT - 16 mm"],
+                        ["= 0 mm", "= -flangeT - 16 mm"]
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "legSet",
+          "op": "repeat",
+          "count": "= legs",
+          "max": 6,
+          "index": "k",
+          "body": {
+            "id": "leg",
+            "op": "group",
+            "at": {
+              "origin": ["= 0 mm", "= 0 mm", "= 0 mm"],
+              "axis": [0, 0, 1],
+              "refDirection": ["= cos((k + 0.5) * 360 deg / legs - 50 deg)", "= sin((k + 0.5) * 360 deg / legs - 50 deg)", 0]
+            },
+            "ops": [
+              {
+                "id": "legAngle",
+                "op": "extrude",
+                "material": "= legSteel",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= 8 mm"]},
+                "depth": "= shellBottom + 0.16 * (shellTop - shellBottom) - 8 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= radius - 6 mm", "= -34 mm"], ["= radius + 2 mm", "= -38 mm"], ["= radius + 34 mm", "= -5 mm"], ["= radius + 34 mm", "= 5 mm"],
+                    ["= radius + 2 mm", "= 38 mm"], ["= radius - 6 mm", "= 34 mm"], ["= radius + 23 mm", "= 3 mm"], ["= radius + 23 mm", "= -3 mm"]
+                  ]
+                }
+              },
+              {"id": "footPlate", "op": "difference", "material": "= legSteel", "of": ["footBlank", "footHole"]},
+              {
+                "id": "footBlank",
+                "op": "extrude",
+                "material": "= legSteel",
+                "depth": "= 10 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= radius - 40 mm", "= -60 mm"], ["= radius + 74 mm", "= -60 mm"], ["= radius + 84 mm", "= -50 mm"],
+                    ["= radius + 84 mm", "= 50 mm"], ["= radius + 74 mm", "= 60 mm"], ["= radius - 40 mm", "= 60 mm"]
+                  ]
+                }
+              },
+              {
+                "id": "footHole",
+                "op": "extrude",
+                "material": "= legSteel",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= -1 mm"]},
+                "depth": "= 12 mm",
+                "profile": {"op": "circle", "radius": "= 9 mm", "origin": ["= radius + 60 mm", "= 0 mm"]}
+              }
+            ]
+          }
+        },
+        {
+          "id": "lugs",
+          "op": "repeat",
+          "count": 2,
+          "max": 2,
+          "index": "k",
+          "body": {
+            "id": "lug",
+            "op": "group",
+            "at": {
+              "origin": ["= 0 mm", "= 0 mm", "= 0 mm"],
+              "axis": [0, 0, 1],
+              "refDirection": ["= cos(k * 180 deg + 40 deg)", "= sin(k * 180 deg + 40 deg)", 0]
+            },
+            "ops": [
+              {"id": "lugPlate", "op": "difference", "material": "= legSteel", "of": ["lugBlank", "lugHole"]},
+              {
+                "id": "lugBlank",
+                "op": "extrude",
+                "material": "= legSteel",
+                "at": {"origin": ["= 0 mm", "= 6 mm", "= shellTop"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                "depth": "= 12 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= lugIn", "= dome * sqrt(1 - pow(lugIn / radius, 2)) - 4 mm"],
+                    ["= lugOut", "= dome * sqrt(1 - pow(lugOut / radius, 2)) - 4 mm"],
+                    ["= 0.62 * radius + 40 mm", "= 0.784 * dome + 30 mm"],
+                    ["= 0.62 * radius + 32 mm", "= 0.784 * dome + 50 mm"],
+                    ["= 0.62 * radius + 32 mm * cos(22.5 deg)", "= 0.784 * dome + 50 mm + 32 mm * sin(22.5 deg)"],
+                    ["= 0.62 * radius + 32 mm * cos(45 deg)", "= 0.784 * dome + 50 mm + 32 mm * sin(45 deg)"],
+                    ["= 0.62 * radius + 32 mm * cos(67.5 deg)", "= 0.784 * dome + 50 mm + 32 mm * sin(67.5 deg)"],
+                    ["= 0.62 * radius", "= 0.784 * dome + 50 mm + 32 mm"],
+                    ["= 0.62 * radius + 32 mm * cos(112.5 deg)", "= 0.784 * dome + 50 mm + 32 mm * sin(112.5 deg)"],
+                    ["= 0.62 * radius + 32 mm * cos(135 deg)", "= 0.784 * dome + 50 mm + 32 mm * sin(135 deg)"],
+                    ["= 0.62 * radius + 32 mm * cos(157.5 deg)", "= 0.784 * dome + 50 mm + 32 mm * sin(157.5 deg)"],
+                    ["= 0.62 * radius - 32 mm", "= 0.784 * dome + 50 mm"],
+                    ["= 0.62 * radius - 40 mm", "= 0.784 * dome + 30 mm"]
+                  ]
+                }
+              },
+              {
+                "id": "lugHole",
+                "op": "extrude",
+                "material": "= legSteel",
+                "at": {"origin": ["= 0 mm", "= 7 mm", "= shellTop"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                "depth": "= 14 mm",
+                "profile": {"op": "circle", "radius": "= 15 mm", "origin": ["= 0.62 * radius", "= 0.784 * dome + 52 mm"]}
+              }
+            ]
+          }
+        },
+        {
+          "id": "gaugeUnit",
+          "op": "group",
+          "when": "= gauge",
+          "at": {
+            "origin": ["= (radius) * cos(-128 deg)", "= (radius) * sin(-128 deg)", "= clampLevel + 0.18 * (shellTop - shellBottom)"],
+            "axis": ["= cos(-128 deg)", "= sin(-128 deg)", 0],
+            "refDirection": ["= -sin(-128 deg)", "= cos(-128 deg)", 0]
+          },
+          "ops": [
+            {
+              "id": "gaugeStem",
+              "op": "extrude",
+              "material": "= brass",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= -8 mm"]},
+              "depth": "= 46 mm",
+              "profile": {"op": "circle", "radius": "= 8 mm"}
+            },
+            {
+              "id": "gaugeNut",
+              "op": "extrude",
+              "material": "= brass",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= 8 mm"]},
+              "depth": "= 12 mm",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= 15 mm * cos(0 deg)", "= 15 mm * sin(0 deg)"],
+                  ["= 15 mm * cos(60 deg)", "= 15 mm * sin(60 deg)"],
+                  ["= 15 mm * cos(120 deg)", "= 15 mm * sin(120 deg)"],
+                  ["= 15 mm * cos(180 deg)", "= 15 mm * sin(180 deg)"],
+                  ["= 15 mm * cos(240 deg)", "= 15 mm * sin(240 deg)"],
+                  ["= 15 mm * cos(300 deg)", "= 15 mm * sin(300 deg)"]
+                ]
+              }
+            },
+            {
+              "id": "gaugeCase",
+              "op": "revolve",
+              "material": "= brass",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= 0 mm", "= 34 mm"], ["= 44 mm", "= 34 mm"], ["= 50 mm", "= 40 mm"], ["= 50 mm", "= 60 mm"], ["= 47 mm", "= 64 mm"],
+                  ["= 43 mm", "= 64 mm"], ["= 43 mm", "= 57 mm"], ["= 0 mm", "= 57 mm"]
+                ]
+              }
+            },
+            {
+              "id": "gaugeDial",
+              "op": "extrude",
+              "material": "= dial",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= 57 mm"]},
+              "depth": "= 1 mm",
+              "profile": {"op": "circle", "radius": "= 43 mm"}
+            },
+            {
+              "id": "gaugeTicks",
+              "op": "repeat",
+              "count": 11,
+              "max": 11,
+              "index": "t",
+              "body": {
+                "id": "gaugeTick",
+                "op": "block",
+                "material": "= needle",
+                "at": {
+                  "origin": ["= 0 mm", "= 0 mm", "= 0 mm"],
+                  "axis": [0, 0, 1],
+                  "refDirection": ["= cos(225 deg - t * 27 deg)", "= sin(225 deg - t * 27 deg)", 0]
+                },
+                "x": ["= 32 mm", "= 39 mm"],
+                "y": ["= -0.8 mm", "= 0.8 mm"],
+                "z": ["= 57.5 mm", "= 58.6 mm"]
+              }
+            },
+            {
+              "id": "gaugeNeedle",
+              "op": "extrude",
+              "material": "= needle",
+              "at": {
+                "origin": ["= 0 mm", "= 0 mm", "= 59.4 mm"],
+                "axis": [0, 0, 1],
+                "refDirection": ["= cos(225 deg - pressure / 10 bar * 270 deg)", "= sin(225 deg - pressure / 10 bar * 270 deg)", 0]
+              },
+              "depth": "= 1.4 mm",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= -10 mm", "= -2.2 mm"], ["= 0 mm", "= -2.6 mm"], ["= 35 mm", "= -0.5 mm"], ["= 35 mm", "= 0.5 mm"], ["= 0 mm", "= 2.6 mm"],
+                  ["= -10 mm", "= 2.2 mm"]
+                ]
+              }
+            },
+            {
+              "id": "gaugeHub",
+              "op": "revolve",
+              "material": "= brass",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [["= 0 mm", "= 58 mm"], ["= 5 mm", "= 58 mm"], ["= 5 mm", "= 61.5 mm"], ["= 3 mm", "= 62.5 mm"], ["= 0 mm", "= 62.5 mm"]]
+              }
+            }
+          ]
+        },
+        {
+          "id": "namePlate",
+          "op": "group",
+          "at": {
+            "origin": ["= (radius) * cos(-128 deg)", "= (radius) * sin(-128 deg)", "= clampLevel - 0.18 * (shellTop - shellBottom)"],
+            "axis": ["= cos(-128 deg)", "= sin(-128 deg)", 0],
+            "refDirection": ["= -sin(-128 deg)", "= cos(-128 deg)", 0]
+          },
+          "ops": [
+            {
+              "id": "plateBracket",
+              "op": "extrude",
+              "material": "= legSteel",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= -14 mm"]},
+              "depth": "= 26 mm",
+              "profile": {"op": "rectangle", "x": "= 120 mm", "y": "= 60 mm", "origin": ["= -60 mm", "= -30 mm"]}
+            },
+            {
+              "id": "plateFace",
+              "op": "extrude",
+              "material": "= dial",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= 12 mm"]},
+              "depth": "= 2 mm",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= -80 mm", "= -46 mm"], ["= 80 mm", "= -46 mm"], ["= 86 mm", "= -40 mm"], ["= 86 mm", "= 40 mm"], ["= 80 mm", "= 46 mm"],
+                  ["= -80 mm", "= 46 mm"], ["= -86 mm", "= 40 mm"], ["= -86 mm", "= -40 mm"]
+                ]
+              }
+            },
+            {
+              "id": "plateLines",
+              "op": "repeat",
+              "count": 4,
+              "max": 4,
+              "index": "n",
+              "body": {
+                "id": "plateLine",
+                "op": "block",
+                "material": "= needle",
+                "x": ["= -70 mm", "= if(n == 0, 58 mm, 20 mm + n * 12 mm)"],
+                "y": ["= 22 mm - n * 17 mm", "= if(n == 0, 32 mm, 26 mm - n * 17 mm)"],
+                "z": ["= 13.5 mm", "= 14.6 mm"]
+              }
+            },
+            {
+              "id": "plateRivets",
+              "op": "repeat",
+              "count": 4,
+              "max": 4,
+              "index": "n",
+              "body": {
+                "id": "plateRivetAt",
+                "op": "group",
+                "at": {"origin": ["= if(mod(n, 2) == 0, -78 mm, 78 mm)", "= if(n < 2, -38 mm, 38 mm)", "= 0 mm"]},
+                "ops": [
+                  {
+                    "id": "plateRivet",
+                    "op": "revolve",
+                    "material": "= fasteners",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {"op": "polygon", "points": [["= 0 mm", "= 13 mm"], ["= 4 mm", "= 13 mm"], ["= 3 mm", "= 15.5 mm"], ["= 0 mm", "= 16 mm"]]}
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "gasValve",
+          "op": "revolve",
+          "material": "= brass",
+          "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+          "angle": "= 360 deg",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= 0 mm", "= bottom - 52 mm"], ["= 7 mm", "= bottom - 52 mm"], ["= 8 mm", "= bottom - 50 mm"], ["= 8 mm", "= bottom - 34 mm"],
+              ["= 15 mm", "= bottom - 32 mm"], ["= 15 mm", "= bottom - 20 mm"], ["= 22 mm", "= bottom - 17 mm"], ["= 22 mm", "= bottom - 5 mm"],
+              ["= 30 mm", "= bottom + 4 mm"], ["= 0 mm", "= bottom + 4 mm"]
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "interface": {
+    "ports": {
+      "system": {
+        "code": "1",
+        "domain": "PIPE",
+        "flow": "SOURCEANDSINK",
+        "system": "HEATING",
+        "label": {"en": "Connection to the heating system", "de": "Anschluss an die Heizungsanlage"},
+        "frame": {
+          "origin": ["= 0 mm", "= 0 mm", "= if(companion, flangeTop + 3 mm + flangeT + 44 mm, flangeTop)"],
+          "axis": [0, 0, 1],
+          "refDirection": [1, 0, 0]
+        },
+        "nominalSize": "= lookup(nozzles, [nozzle], \"text\", \"exact\")",
+        "size": "= pipe"
+      }
+    }
+  },
+  "properties": {
+    "dev.ifclite::prop::Content": {"expr": "= content", "displayUnit": "l", "ifcProperty": {"set": "Pset_TankTypeCommon", "name": "TankNominalCapacity"}},
+    "dev.ifclite::prop::WaterContent": {"expr": "= waterShare * content", "displayUnit": "l"},
+    "dev.ifclite::prop::Pressure": {"expr": "= pressure", "displayUnit": "bar"},
+    "dev.ifclite::prop::FlangeBolts": {"expr": "= if(companion, bolts, 0)"},
+    "dev.ifclite::prop::OverallHeight": {"expr": "= if(companion, flangeTop + 3 mm + flangeT + 44 mm, flangeTop)", "displayUnit": "mm"}
+  },
+  "ifc": {"type": {"PredefinedType": "EXPANSION"}}
+}

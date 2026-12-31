@@ -1,0 +1,50 @@
+{
+  "name": "ifcx-param-website",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The website of ifcx-param, a draft open format for parametric products: live models evaluated in the visitor's browser",
+  "license": "MPL-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.6",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@ifc-lite/brand": "^0.2.0",
+    "@ifc-lite/create": "^11.1.0",
+    "@ifc-lite/embed-sdk": "^1.15.5",
+    "@ifc-lite/encoding": "^2.6.1",
+    "@ifc-lite/geometry": "^12.1.3",
+    "@ifc-lite/ifcx": "^8.0.0",
+    "@ifc-lite/param-runtime": "^0.6.0",
+    "@ifc-lite/renderer": "^9.7.0",
+    "@ifc-lite/wasm": "^20.0.0",
+    "@ifc-lite/wasm-lifecycle": "^0.3.1",
+    "@lezer/highlight": "^1.2.5",
+    "ifcx-param": "0.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@ifc-lite/parser": "^11.9.1",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@webgpu/types": "^0.1.74",
+    "happy-dom": "^21.0.4",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}

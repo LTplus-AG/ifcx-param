@@ -1,0 +1,1283 @@
+{
+  "form": "source",
+  "kind": "definition",
+  "id": "ifclite.dev/gallery/circulation/spiral-stair",
+  "version": "1.0.0",
+  "language": "ifcx-param/1.0",
+  "class": "IfcStair",
+  "label": {"en": "Spiral stair", "de": "Wendeltreppe"},
+  "description": {
+    "en": "A spiral stair that counts itself. Give it a storey height and a turn; the definition finds the number of risers, cuts every oak tread to its angle, lays the handrail on the helix and closes the side with balusters, cables or glass.",
+    "de": "Eine Wendeltreppe, die sich selbst zählt. Geschosshöhe und Drehung angeben; die Definition ermittelt die Steigungen, schneidet jede Eichenstufe auf ihren Winkel, legt den Handlauf auf die Helix und schließt die Seite mit Stäben, Seilen oder Glas."
+  },
+  "frameConvention": "etim-mc",
+  "manufacturer": "IFC-Lite Gallery",
+  "uri": "https://param.ifclite.dev/gallery",
+  "licence": "CC0-1.0",
+  "outputGrant": "ifcx-param-output-1.0",
+  "disclaimer": {
+    "en": "Showcase geometry with invented products. Not for ordering, design or verification.",
+    "de": "Schaugeometrie mit erfundenen Produkten. Nicht für Bestellung, Planung oder Nachweis."
+  },
+  "enums": {
+    "Infill": [
+      {"id": "balusters", "label": {"en": "Balusters", "de": "Stäbe"}},
+      {"id": "cables", "label": {"en": "Cables", "de": "Seile"}},
+      {"id": "glass", "label": {"en": "Glass", "de": "Glas"}}
+    ]
+  },
+  "inputs": {
+    "height": {
+      "type": "length",
+      "default": {"q": "2800", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "2200", "u": "mm"}, {"q": "3800", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Storey height", "de": "Geschosshöhe"},
+      "ui": {"group": "main", "order": 1}
+    },
+    "diameter": {
+      "type": "length",
+      "default": {"q": "1900", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "1400", "u": "mm"}, {"q": "2600", "u": "mm"}],
+      "step": {"q": "50", "u": "mm"},
+      "label": {"en": "Diameter", "de": "Durchmesser"},
+      "ui": {"group": "main", "order": 2}
+    },
+    "turn": {
+      "type": "angle",
+      "default": {"q": "330", "u": "deg"},
+      "displayUnit": "deg",
+      "range": [{"q": "240", "u": "deg"}, {"q": "540", "u": "deg"}],
+      "step": {"q": "15", "u": "deg"},
+      "label": {"en": "Turn from floor to floor", "de": "Drehung von Boden zu Boden"},
+      "ui": {"group": "main", "order": 3}
+    },
+    "maxRiser": {
+      "type": "length",
+      "default": {"q": "200", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "160", "u": "mm"}, {"q": "220", "u": "mm"}],
+      "step": {"q": "5", "u": "mm"},
+      "label": {"en": "Highest riser allowed", "de": "Größte erlaubte Steigung"},
+      "ui": {"group": "main", "order": 4}
+    },
+    "infill": {
+      "type": {"enum": "Infill"},
+      "default": {"enum": "Infill", "member": "balusters"},
+      "label": {"en": "Side", "de": "Seite"},
+      "ui": {"group": "main", "order": 5}
+    },
+    "railHeight": {
+      "type": "length",
+      "default": {"q": "900", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "850", "u": "mm"}, {"q": "1100", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Height of the handrail", "de": "Höhe des Handlaufs"},
+      "ui": {"group": "main", "order": 6}
+    },
+    "treadThickness": {
+      "type": "length",
+      "default": {"q": "40", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "30", "u": "mm"}, {"q": "60", "u": "mm"}],
+      "step": {"q": "5", "u": "mm"},
+      "label": {"en": "Thickness of the treads", "de": "Dicke der Stufen"},
+      "ui": {"group": "details", "order": 1}
+    },
+    "poleDiameter": {
+      "type": "length",
+      "default": {"q": "114", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "89", "u": "mm"}, {"q": "168", "u": "mm"}],
+      "step": {"q": "1", "u": "mm"},
+      "label": {"en": "Diameter of the pole", "de": "Durchmesser der Säule"},
+      "ui": {"group": "details", "order": 2}
+    },
+    "strips": {"type": "boolean", "default": true, "label": {"en": "Anti-slip strips", "de": "Rutschstreifen"}, "ui": {"group": "details", "order": 3}},
+    "floorDisc": {"type": "boolean", "default": true, "label": {"en": "Floor below", "de": "Boden darunter"}, "ui": {"group": "details", "order": 4}},
+    "tread": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/OAK"},
+      "label": {"en": "Treads and handrail", "de": "Stufen und Handlauf"},
+      "ui": {"group": "materials", "order": 1}
+    },
+    "steel": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Pole, brackets and infill", "de": "Säule, Konsolen und Füllung"},
+      "ui": {"group": "materials", "order": 2}
+    },
+    "brass": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/BRASS"},
+      "label": {"en": "Caps, screws and rings", "de": "Kappen, Schrauben und Ringe"},
+      "ui": {"group": "materials", "order": 3}
+    },
+    "glass": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/GLASS"},
+      "label": {"en": "Glass", "de": "Glas"},
+      "ui": {"group": "materials", "order": 4}
+    },
+    "rubber": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/RUBBER"},
+      "label": {"en": "Anti-slip strips", "de": "Rutschstreifen"},
+      "ui": {"group": "materials", "order": 5}
+    },
+    "concrete": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CONCRETE"},
+      "label": {"en": "Floor", "de": "Boden"},
+      "ui": {"group": "materials", "order": 6}
+    }
+  },
+  "derived": {
+    "risers": {"type": "integer", "expr": "= ceil(height / maxRiser)", "description": {"en": "Equal steps up"}},
+    "rise": {"type": "length", "expr": "= height / risers", "description": {"en": "Height of one step"}},
+    "steps": {"type": "integer", "expr": "= risers - 1", "description": {"en": "Treads below the landing"}},
+    "cell": {"type": "angle", "expr": "= turn / risers", "description": {"en": "Angle of one tread"}},
+    "landingCells": {"type": "integer", "expr": "= max(2, ceil(70 deg / cell))", "description": {"en": "The landing goes on in the same rhythm"}},
+    "cells": {"type": "integer", "expr": "= steps + landingCells"},
+    "radius": {"type": "length", "expr": "= diameter / 2"},
+    "poleR": {"type": "length", "expr": "= poleDiameter / 2"},
+    "sleeveR": {"type": "length", "expr": "= poleR + 9 mm"},
+    "railR": {"type": "length", "expr": "= radius - 45 mm", "description": {"en": "Radius of the handrail line"}},
+    "nose": {"type": "length", "expr": "= 28 mm", "description": {"en": "Overlap over the tread below"}},
+    "noseX": {"type": "length", "expr": "= sqrt(radius * radius - nose * nose)"},
+    "noseAngle": {"type": "angle", "expr": "= atan2(nose, noseX)"},
+    "going": {"type": "length", "expr": "= 2 * (radius * 0.62) * sin(cell / 2)", "description": {"en": "Along the walking line"}},
+    "headroom": {"type": "length", "expr": "= floor(360 deg / cell) * rise - treadThickness - 38 mm", "description": {"en": "Under the turn above"}},
+    "sweep": {"type": "angle", "expr": "= cells * cell", "description": {"en": "Stair and landing together"}},
+    "railChord": {"type": "length", "expr": "= 2 * railR * sin(cell / 4)", "description": {"en": "Half a tread of handrail in plan"}},
+    "railPitch": {"type": "angle", "expr": "= atan2(rise / 2, railChord)"},
+    "postChord": {"type": "length", "expr": "= 2 * railR * sin(cell / 2)", "description": {"en": "From post to post in plan"}},
+    "balusters": {"type": "integer", "expr": "= max(1, ceil(railR * cell / 1 rad / 112 mm))", "description": {"en": "On one tread"}},
+    "gap": {"type": "length", "expr": "= railR * cell / 1 rad / balusters - 14 mm", "description": {"en": "Clear width between balusters"}}
+  },
+  "checks": {
+    "going": {
+      "expr": "= going >= 200 mm",
+      "severity": "error",
+      "message": {
+        "en": "The treads get too short on the walking line: turn further or allow higher risers",
+        "de": "Die Stufen werden in der Lauflinie zu kurz: weiter drehen oder höhere Steigungen erlauben"
+      }
+    },
+    "headroom": {
+      "expr": "= sweep < 360 deg || headroom >= 2000 mm",
+      "severity": "error",
+      "message": {"en": "Less than 2000 mm of headroom under the turn above", "de": "Weniger als 2000 mm Kopfhöhe unter der Windung darüber"}
+    },
+    "stride": {
+      "expr": "= 2 * rise + going >= 560 mm && 2 * rise + going <= 720 mm",
+      "severity": "warning",
+      "message": {"en": "Two risers and one going are outside 560 to 720 mm", "de": "Zwei Steigungen und ein Auftritt liegen außerhalb von 560 bis 720 mm"}
+    }
+  },
+  "representations": [
+    {
+      "identifier": "Body",
+      "ops": [
+        {
+          "id": "floorPlate",
+          "op": "extrude",
+          "when": "= floorDisc",
+          "material": "= concrete",
+          "at": {"origin": ["= 0 mm", "= 0 mm", "= -60 mm"]},
+          "depth": "= 60 mm",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= (radius + 220 mm)", "= 0 mm"],
+              ["= (radius + 220 mm) * cos(5 deg)", "= (radius + 220 mm) * sin(5 deg)"],
+              ["= (radius + 220 mm) * cos(10 deg)", "= (radius + 220 mm) * sin(10 deg)"],
+              ["= (radius + 220 mm) * cos(15 deg)", "= (radius + 220 mm) * sin(15 deg)"],
+              ["= (radius + 220 mm) * cos(20 deg)", "= (radius + 220 mm) * sin(20 deg)"],
+              ["= (radius + 220 mm) * cos(25 deg)", "= (radius + 220 mm) * sin(25 deg)"],
+              ["= (radius + 220 mm) * cos(30 deg)", "= (radius + 220 mm) * sin(30 deg)"],
+              ["= (radius + 220 mm) * cos(35 deg)", "= (radius + 220 mm) * sin(35 deg)"],
+              ["= (radius + 220 mm) * cos(40 deg)", "= (radius + 220 mm) * sin(40 deg)"],
+              ["= (radius + 220 mm) * cos(45 deg)", "= (radius + 220 mm) * sin(45 deg)"],
+              ["= (radius + 220 mm) * cos(50 deg)", "= (radius + 220 mm) * sin(50 deg)"],
+              ["= (radius + 220 mm) * cos(55 deg)", "= (radius + 220 mm) * sin(55 deg)"],
+              ["= (radius + 220 mm) * cos(60 deg)", "= (radius + 220 mm) * sin(60 deg)"],
+              ["= (radius + 220 mm) * cos(65 deg)", "= (radius + 220 mm) * sin(65 deg)"],
+              ["= (radius + 220 mm) * cos(70 deg)", "= (radius + 220 mm) * sin(70 deg)"],
+              ["= (radius + 220 mm) * cos(75 deg)", "= (radius + 220 mm) * sin(75 deg)"],
+              ["= (radius + 220 mm) * cos(80 deg)", "= (radius + 220 mm) * sin(80 deg)"],
+              ["= (radius + 220 mm) * cos(85 deg)", "= (radius + 220 mm) * sin(85 deg)"],
+              ["= 0 mm", "= (radius + 220 mm)"],
+              ["= (radius + 220 mm) * cos(95 deg)", "= (radius + 220 mm) * sin(95 deg)"],
+              ["= (radius + 220 mm) * cos(100 deg)", "= (radius + 220 mm) * sin(100 deg)"],
+              ["= (radius + 220 mm) * cos(105 deg)", "= (radius + 220 mm) * sin(105 deg)"],
+              ["= (radius + 220 mm) * cos(110 deg)", "= (radius + 220 mm) * sin(110 deg)"],
+              ["= (radius + 220 mm) * cos(115 deg)", "= (radius + 220 mm) * sin(115 deg)"],
+              ["= (radius + 220 mm) * cos(120 deg)", "= (radius + 220 mm) * sin(120 deg)"],
+              ["= (radius + 220 mm) * cos(125 deg)", "= (radius + 220 mm) * sin(125 deg)"],
+              ["= (radius + 220 mm) * cos(130 deg)", "= (radius + 220 mm) * sin(130 deg)"],
+              ["= (radius + 220 mm) * cos(135 deg)", "= (radius + 220 mm) * sin(135 deg)"],
+              ["= (radius + 220 mm) * cos(140 deg)", "= (radius + 220 mm) * sin(140 deg)"],
+              ["= (radius + 220 mm) * cos(145 deg)", "= (radius + 220 mm) * sin(145 deg)"],
+              ["= (radius + 220 mm) * cos(150 deg)", "= (radius + 220 mm) * sin(150 deg)"],
+              ["= (radius + 220 mm) * cos(155 deg)", "= (radius + 220 mm) * sin(155 deg)"],
+              ["= (radius + 220 mm) * cos(160 deg)", "= (radius + 220 mm) * sin(160 deg)"],
+              ["= (radius + 220 mm) * cos(165 deg)", "= (radius + 220 mm) * sin(165 deg)"],
+              ["= (radius + 220 mm) * cos(170 deg)", "= (radius + 220 mm) * sin(170 deg)"],
+              ["= (radius + 220 mm) * cos(175 deg)", "= (radius + 220 mm) * sin(175 deg)"],
+              ["= -((radius + 220 mm))", "= 0 mm"],
+              ["= (radius + 220 mm) * cos(185 deg)", "= (radius + 220 mm) * sin(185 deg)"],
+              ["= (radius + 220 mm) * cos(190 deg)", "= (radius + 220 mm) * sin(190 deg)"],
+              ["= (radius + 220 mm) * cos(195 deg)", "= (radius + 220 mm) * sin(195 deg)"],
+              ["= (radius + 220 mm) * cos(200 deg)", "= (radius + 220 mm) * sin(200 deg)"],
+              ["= (radius + 220 mm) * cos(205 deg)", "= (radius + 220 mm) * sin(205 deg)"],
+              ["= (radius + 220 mm) * cos(210 deg)", "= (radius + 220 mm) * sin(210 deg)"],
+              ["= (radius + 220 mm) * cos(215 deg)", "= (radius + 220 mm) * sin(215 deg)"],
+              ["= (radius + 220 mm) * cos(220 deg)", "= (radius + 220 mm) * sin(220 deg)"],
+              ["= (radius + 220 mm) * cos(225 deg)", "= (radius + 220 mm) * sin(225 deg)"],
+              ["= (radius + 220 mm) * cos(230 deg)", "= (radius + 220 mm) * sin(230 deg)"],
+              ["= (radius + 220 mm) * cos(235 deg)", "= (radius + 220 mm) * sin(235 deg)"],
+              ["= (radius + 220 mm) * cos(240 deg)", "= (radius + 220 mm) * sin(240 deg)"],
+              ["= (radius + 220 mm) * cos(245 deg)", "= (radius + 220 mm) * sin(245 deg)"],
+              ["= (radius + 220 mm) * cos(250 deg)", "= (radius + 220 mm) * sin(250 deg)"],
+              ["= (radius + 220 mm) * cos(255 deg)", "= (radius + 220 mm) * sin(255 deg)"],
+              ["= (radius + 220 mm) * cos(260 deg)", "= (radius + 220 mm) * sin(260 deg)"],
+              ["= (radius + 220 mm) * cos(265 deg)", "= (radius + 220 mm) * sin(265 deg)"],
+              ["= 0 mm", "= -((radius + 220 mm))"],
+              ["= (radius + 220 mm) * cos(275 deg)", "= (radius + 220 mm) * sin(275 deg)"],
+              ["= (radius + 220 mm) * cos(280 deg)", "= (radius + 220 mm) * sin(280 deg)"],
+              ["= (radius + 220 mm) * cos(285 deg)", "= (radius + 220 mm) * sin(285 deg)"],
+              ["= (radius + 220 mm) * cos(290 deg)", "= (radius + 220 mm) * sin(290 deg)"],
+              ["= (radius + 220 mm) * cos(295 deg)", "= (radius + 220 mm) * sin(295 deg)"],
+              ["= (radius + 220 mm) * cos(300 deg)", "= (radius + 220 mm) * sin(300 deg)"],
+              ["= (radius + 220 mm) * cos(305 deg)", "= (radius + 220 mm) * sin(305 deg)"],
+              ["= (radius + 220 mm) * cos(310 deg)", "= (radius + 220 mm) * sin(310 deg)"],
+              ["= (radius + 220 mm) * cos(315 deg)", "= (radius + 220 mm) * sin(315 deg)"],
+              ["= (radius + 220 mm) * cos(320 deg)", "= (radius + 220 mm) * sin(320 deg)"],
+              ["= (radius + 220 mm) * cos(325 deg)", "= (radius + 220 mm) * sin(325 deg)"],
+              ["= (radius + 220 mm) * cos(330 deg)", "= (radius + 220 mm) * sin(330 deg)"],
+              ["= (radius + 220 mm) * cos(335 deg)", "= (radius + 220 mm) * sin(335 deg)"],
+              ["= (radius + 220 mm) * cos(340 deg)", "= (radius + 220 mm) * sin(340 deg)"],
+              ["= (radius + 220 mm) * cos(345 deg)", "= (radius + 220 mm) * sin(345 deg)"],
+              ["= (radius + 220 mm) * cos(350 deg)", "= (radius + 220 mm) * sin(350 deg)"],
+              ["= (radius + 220 mm) * cos(355 deg)", "= (radius + 220 mm) * sin(355 deg)"]
+            ]
+          }
+        },
+        {"id": "basePlate", "op": "difference", "material": "= steel", "of": ["baseDisc", "baseHoles"]},
+        {
+          "id": "baseDisc",
+          "op": "revolve",
+          "material": "= steel",
+          "at": {"axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+          "angle": "= 360 deg",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= 0 mm", "= 0 mm"], ["= poleR + 105 mm", "= 0 mm"], ["= poleR + 105 mm", "= 14 mm"], ["= poleR + 101 mm", "= 18 mm"],
+              ["= 0 mm", "= 18 mm"]
+            ]
+          }
+        },
+        {
+          "id": "baseHoles",
+          "op": "repeat",
+          "count": 6,
+          "max": 6,
+          "index": "h",
+          "body": {
+            "id": "baseHole",
+            "op": "extrude",
+            "material": "= steel",
+            "at": {
+              "origin": ["= 0 mm", "= 0 mm", "= -10 mm"],
+              "axis": [0, 0, 1],
+              "refDirection": ["= cos(h * 60 deg + 30 deg)", "= sin(h * 60 deg + 30 deg)", 0]
+            },
+            "depth": "= 40 mm",
+            "profile": {"op": "circle", "radius": "= 9 mm", "origin": ["= poleR + 72 mm", "= 0 mm"]}
+          }
+        },
+        {
+          "id": "anchors",
+          "op": "repeat",
+          "count": 6,
+          "max": 6,
+          "index": "h",
+          "body": {
+            "id": "anchor",
+            "op": "group",
+            "at": {"origin": ["= (poleR + 72 mm) * cos(h * 60 deg + 30 deg)", "= (poleR + 72 mm) * sin(h * 60 deg + 30 deg)", "= 0 mm"]},
+            "ops": [
+              {
+                "id": "anchorRod",
+                "op": "extrude",
+                "material": "= steel",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= -40 mm"]},
+                "depth": "= 78 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= 7 mm", "= 0 mm"],
+                    ["= 7 mm * cos(30 deg)", "= 7 mm * sin(30 deg)"],
+                    ["= 7 mm * cos(60 deg)", "= 7 mm * sin(60 deg)"],
+                    ["= 0 mm", "= 7 mm"],
+                    ["= 7 mm * cos(120 deg)", "= 7 mm * sin(120 deg)"],
+                    ["= 7 mm * cos(150 deg)", "= 7 mm * sin(150 deg)"],
+                    ["= -(7 mm)", "= 0 mm"],
+                    ["= 7 mm * cos(210 deg)", "= 7 mm * sin(210 deg)"],
+                    ["= 7 mm * cos(240 deg)", "= 7 mm * sin(240 deg)"],
+                    ["= 0 mm", "= -(7 mm)"],
+                    ["= 7 mm * cos(300 deg)", "= 7 mm * sin(300 deg)"],
+                    ["= 7 mm * cos(330 deg)", "= 7 mm * sin(330 deg)"]
+                  ]
+                }
+              },
+              {
+                "id": "anchorWasher",
+                "op": "revolve",
+                "material": "= brass",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                "angle": "= 360 deg",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= 0 mm", "= 17.5 mm"], ["= 14 mm - 1 mm", "= 17.5 mm"], ["= 14 mm", "= 17.5 mm + 1 mm"], ["= 14 mm", "= 21 mm - 1 mm"],
+                    ["= 14 mm - 1 mm", "= 21 mm"], ["= 0 mm", "= 21 mm"]
+                  ]
+                }
+              },
+              {
+                "id": "anchorNut",
+                "op": "extrude",
+                "material": "= brass",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= 21 mm"]},
+                "depth": "= 11 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= 12 mm", "= 0 mm"],
+                    ["= 12 mm * cos(60 deg)", "= 12 mm * sin(60 deg)"],
+                    ["= 12 mm * cos(120 deg)", "= 12 mm * sin(120 deg)"],
+                    ["= -(12 mm)", "= 0 mm"],
+                    ["= 12 mm * cos(240 deg)", "= 12 mm * sin(240 deg)"],
+                    ["= 12 mm * cos(300 deg)", "= 12 mm * sin(300 deg)"]
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "baseRibs",
+          "op": "repeat",
+          "count": 6,
+          "max": 6,
+          "index": "h",
+          "body": {
+            "id": "baseRib",
+            "op": "extrude",
+            "material": "= steel",
+            "at": {
+              "origin": ["= -4 mm * sin(h * 60 deg)", "= 4 mm * cos(h * 60 deg)", "= 0 mm"],
+              "axis": ["= sin(h * 60 deg)", "= -cos(h * 60 deg)", 0],
+              "refDirection": ["= cos(h * 60 deg)", "= sin(h * 60 deg)", 0]
+            },
+            "depth": "= 8 mm",
+            "profile": {
+              "op": "polygon",
+              "points": [
+                ["= poleR - 4 mm", "= 17 mm"], ["= poleR + 96 mm", "= 17 mm"], ["= poleR + 96 mm", "= 24 mm"], ["= poleR + 12 mm", "= 105 mm"],
+                ["= poleR - 4 mm", "= 105 mm"]
+              ]
+            }
+          }
+        },
+        {
+          "id": "pole",
+          "op": "extrude",
+          "material": "= steel",
+          "at": {"origin": ["= 0 mm", "= 0 mm", "= 17 mm"]},
+          "depth": "= height + railHeight - 17 mm",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= poleR", "= 0 mm"], ["= poleR * cos(9 deg)", "= poleR * sin(9 deg)"], ["= poleR * cos(18 deg)", "= poleR * sin(18 deg)"],
+              ["= poleR * cos(27 deg)", "= poleR * sin(27 deg)"], ["= poleR * cos(36 deg)", "= poleR * sin(36 deg)"],
+              ["= poleR * cos(45 deg)", "= poleR * sin(45 deg)"], ["= poleR * cos(54 deg)", "= poleR * sin(54 deg)"],
+              ["= poleR * cos(63 deg)", "= poleR * sin(63 deg)"], ["= poleR * cos(72 deg)", "= poleR * sin(72 deg)"],
+              ["= poleR * cos(81 deg)", "= poleR * sin(81 deg)"], ["= 0 mm", "= poleR"], ["= poleR * cos(99 deg)", "= poleR * sin(99 deg)"],
+              ["= poleR * cos(108 deg)", "= poleR * sin(108 deg)"], ["= poleR * cos(117 deg)", "= poleR * sin(117 deg)"],
+              ["= poleR * cos(126 deg)", "= poleR * sin(126 deg)"], ["= poleR * cos(135 deg)", "= poleR * sin(135 deg)"],
+              ["= poleR * cos(144 deg)", "= poleR * sin(144 deg)"], ["= poleR * cos(153 deg)", "= poleR * sin(153 deg)"],
+              ["= poleR * cos(162 deg)", "= poleR * sin(162 deg)"], ["= poleR * cos(171 deg)", "= poleR * sin(171 deg)"], ["= -(poleR)", "= 0 mm"],
+              ["= poleR * cos(189 deg)", "= poleR * sin(189 deg)"], ["= poleR * cos(198 deg)", "= poleR * sin(198 deg)"],
+              ["= poleR * cos(207 deg)", "= poleR * sin(207 deg)"], ["= poleR * cos(216 deg)", "= poleR * sin(216 deg)"],
+              ["= poleR * cos(225 deg)", "= poleR * sin(225 deg)"], ["= poleR * cos(234 deg)", "= poleR * sin(234 deg)"],
+              ["= poleR * cos(243 deg)", "= poleR * sin(243 deg)"], ["= poleR * cos(252 deg)", "= poleR * sin(252 deg)"],
+              ["= poleR * cos(261 deg)", "= poleR * sin(261 deg)"], ["= 0 mm", "= -(poleR)"], ["= poleR * cos(279 deg)", "= poleR * sin(279 deg)"],
+              ["= poleR * cos(288 deg)", "= poleR * sin(288 deg)"], ["= poleR * cos(297 deg)", "= poleR * sin(297 deg)"],
+              ["= poleR * cos(306 deg)", "= poleR * sin(306 deg)"], ["= poleR * cos(315 deg)", "= poleR * sin(315 deg)"],
+              ["= poleR * cos(324 deg)", "= poleR * sin(324 deg)"], ["= poleR * cos(333 deg)", "= poleR * sin(333 deg)"],
+              ["= poleR * cos(342 deg)", "= poleR * sin(342 deg)"], ["= poleR * cos(351 deg)", "= poleR * sin(351 deg)"]
+            ]
+          }
+        },
+        {
+          "id": "poleCap",
+          "op": "revolve",
+          "material": "= brass",
+          "at": {"origin": ["= 0 mm", "= 0 mm", "= height + railHeight - 8 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+          "angle": "= 360 deg",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= 0 mm", "= 0 mm"],
+              ["= poleR + 6 mm", "= 0 mm"],
+              ["= poleR + 6 mm", "= 12 mm"],
+              ["= poleR + 2 mm", "= 16 mm"],
+              ["= poleR", "= 20 mm"],
+              ["= poleR * cos(12.8571 deg)", "= 20 mm + poleR * sin(12.8571 deg)"],
+              ["= poleR * cos(25.7143 deg)", "= 20 mm + poleR * sin(25.7143 deg)"],
+              ["= poleR * cos(38.5714 deg)", "= 20 mm + poleR * sin(38.5714 deg)"],
+              ["= poleR * cos(51.4286 deg)", "= 20 mm + poleR * sin(51.4286 deg)"],
+              ["= poleR * cos(64.2857 deg)", "= 20 mm + poleR * sin(64.2857 deg)"],
+              ["= poleR * cos(77.1429 deg)", "= 20 mm + poleR * sin(77.1429 deg)"],
+              ["= 0 mm", "= 20 mm + poleR"]
+            ]
+          }
+        },
+        {
+          "id": "treads",
+          "op": "repeat",
+          "count": "= steps",
+          "max": 23,
+          "index": "i",
+          "body": {
+            "id": "treadUnit",
+            "op": "group",
+            "at": {"origin": ["= 0 mm", "= 0 mm", "= (i + 1) * rise"], "axis": [0, 0, 1], "refDirection": ["= cos(i * cell)", "= sin(i * cell)", 0]},
+            "ops": [
+              {
+                "id": "treadBoard",
+                "op": "extrude",
+                "material": "= tread",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= -treadThickness"]},
+                "depth": "= treadThickness",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= sleeveR - 6 mm", "= -nose"],
+                    ["= noseX", "= -nose"],
+                    ["= radius * cos(0.125 * (cell + noseAngle) - noseAngle)", "= radius * sin(0.125 * (cell + noseAngle) - noseAngle)"],
+                    ["= radius * cos(0.25 * (cell + noseAngle) - noseAngle)", "= radius * sin(0.25 * (cell + noseAngle) - noseAngle)"],
+                    ["= radius * cos(0.375 * (cell + noseAngle) - noseAngle)", "= radius * sin(0.375 * (cell + noseAngle) - noseAngle)"],
+                    ["= radius * cos(0.5 * (cell + noseAngle) - noseAngle)", "= radius * sin(0.5 * (cell + noseAngle) - noseAngle)"],
+                    ["= radius * cos(0.625 * (cell + noseAngle) - noseAngle)", "= radius * sin(0.625 * (cell + noseAngle) - noseAngle)"],
+                    ["= radius * cos(0.75 * (cell + noseAngle) - noseAngle)", "= radius * sin(0.75 * (cell + noseAngle) - noseAngle)"],
+                    ["= radius * cos(0.875 * (cell + noseAngle) - noseAngle)", "= radius * sin(0.875 * (cell + noseAngle) - noseAngle)"],
+                    ["= radius * cos(cell)", "= radius * sin(cell)"],
+                    ["= (sleeveR - 6 mm) * cos(cell)", "= (sleeveR - 6 mm) * sin(cell)"]
+                  ]
+                }
+              },
+              {
+                "id": "antiSlip",
+                "op": "group",
+                "when": "= strips",
+                "ops": [
+                  {
+                    "id": "stripPair",
+                    "op": "repeat",
+                    "count": 2,
+                    "max": 2,
+                    "index": "k",
+                    "body": {
+                      "id": "strip",
+                      "op": "block",
+                      "material": "= rubber",
+                      "x": ["= sleeveR + 130 mm", "= radius - 110 mm"],
+                      "y": ["= -nose + 12 mm + k * 16 mm", "= -nose + 21 mm + k * 16 mm"],
+                      "z": ["= -2 mm", "= 1.5 mm"]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "carrier",
+                "op": "group",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, 0, 1], "refDirection": ["= cos(cell / 2)", "= sin(cell / 2)", 0]},
+                "ops": [
+                  {
+                    "id": "carrierPlate",
+                    "op": "extrude",
+                    "material": "= steel",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= -treadThickness - 8 mm"]},
+                    "depth": "= 8 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= sleeveR - 4 mm", "= -42 mm"], ["= radius * 0.8", "= -24 mm"], ["= radius * 0.8 + 12 mm", "= -12 mm"],
+                        ["= radius * 0.8 + 12 mm", "= 12 mm"], ["= radius * 0.8", "= 24 mm"], ["= sleeveR - 4 mm", "= 42 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "carrierRib",
+                    "op": "extrude",
+                    "material": "= steel",
+                    "at": {"origin": ["= 0 mm", "= 5 mm", "= -treadThickness"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 10 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= sleeveR - 4 mm", "= -7 mm"],
+                        ["= sleeveR - 4 mm", "= -112 mm"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.04", "= -24 mm - 88 mm * 0.9141"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.12", "= -24 mm - 88 mm * 0.7549"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.22", "= -24 mm - 88 mm * 0.5789"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.34", "= -24 mm - 88 mm * 0.4009"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.48", "= -24 mm - 88 mm * 0.2373"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.64", "= -24 mm - 88 mm * 0.1056"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.82", "= -24 mm - 88 mm * 0.023"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 1", "= -24 mm - 88 mm * 0.0"],
+                        ["= radius * 0.79", "= -7 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "screws",
+                    "op": "repeat",
+                    "count": 3,
+                    "max": 3,
+                    "index": "k",
+                    "body": {
+                      "id": "screwPair",
+                      "op": "repeat",
+                      "count": 2,
+                      "max": 2,
+                      "index": "s",
+                      "body": {
+                        "id": "screw",
+                        "op": "extrude",
+                        "material": "= brass",
+                        "at": {"origin": ["= radius * (0.32 + 0.2 * k)", "= (2 * s - 1) * 17 mm", "= -treadThickness - 11.5 mm"]},
+                        "depth": "= 4 mm",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 6 mm", "= 0 mm"],
+                            ["= 6 mm * cos(45 deg)", "= 6 mm * sin(45 deg)"],
+                            ["= 0 mm", "= 6 mm"],
+                            ["= 6 mm * cos(135 deg)", "= 6 mm * sin(135 deg)"],
+                            ["= -(6 mm)", "= 0 mm"],
+                            ["= 6 mm * cos(225 deg)", "= 6 mm * sin(225 deg)"],
+                            ["= 0 mm", "= -(6 mm)"],
+                            ["= 6 mm * cos(315 deg)", "= 6 mm * sin(315 deg)"]
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "sleeve",
+                "op": "revolve",
+                "material": "= steel",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                "angle": "= 360 deg",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= poleR - 5 mm", "= -rise + 8 mm"], ["= sleeveR - 3 mm", "= -rise + 8 mm"], ["= sleeveR", "= -rise + 8 mm + 3 mm"],
+                    ["= sleeveR", "= 2 mm - 3 mm"], ["= sleeveR - 3 mm", "= 2 mm"], ["= poleR - 5 mm", "= 2 mm"]
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "landing",
+          "op": "group",
+          "at": {"origin": ["= 0 mm", "= 0 mm", "= height"], "axis": [0, 0, 1], "refDirection": ["= cos(steps * cell)", "= sin(steps * cell)", 0]},
+          "ops": [
+            {
+              "id": "landingBoard",
+              "op": "extrude",
+              "material": "= tread",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= -treadThickness"]},
+              "depth": "= treadThickness",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= sleeveR - 6 mm", "= -nose"],
+                  ["= noseX", "= -nose"],
+                  [
+                    "= radius * cos(0.0416667 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.0416667 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.0833333 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.0833333 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.125 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.125 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.166667 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.166667 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.208333 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.208333 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.25 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.25 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.291667 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.291667 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.333333 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.333333 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.375 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.375 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.416667 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.416667 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.458333 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.458333 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.5 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.5 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.541667 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.541667 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.583333 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.583333 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.625 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.625 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.666667 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.666667 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.708333 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.708333 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.75 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.75 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.791667 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.791667 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.833333 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.833333 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.875 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.875 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.916667 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.916667 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  [
+                    "= radius * cos(0.958333 * ((landingCells * cell) + noseAngle) - noseAngle)",
+                    "= radius * sin(0.958333 * ((landingCells * cell) + noseAngle) - noseAngle)"
+                  ],
+                  ["= radius * cos((landingCells * cell))", "= radius * sin((landingCells * cell))"],
+                  ["= (sleeveR - 6 mm) * cos((landingCells * cell))", "= (sleeveR - 6 mm) * sin((landingCells * cell))"]
+                ]
+              }
+            },
+            {
+              "id": "landingAntiSlip",
+              "op": "group",
+              "when": "= strips",
+              "ops": [
+                {
+                  "id": "landingStripPair",
+                  "op": "repeat",
+                  "count": 2,
+                  "max": 2,
+                  "index": "k",
+                  "body": {
+                    "id": "landingStrip",
+                    "op": "block",
+                    "material": "= rubber",
+                    "x": ["= sleeveR + 130 mm", "= radius - 110 mm"],
+                    "y": ["= -nose + 12 mm + k * 16 mm", "= -nose + 21 mm + k * 16 mm"],
+                    "z": ["= -2 mm", "= 1.5 mm"]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "landingCarriers",
+              "op": "repeat",
+              "count": "= landingCells",
+              "max": 6,
+              "index": "m",
+              "body": {
+                "id": "landingCarrier",
+                "op": "group",
+                "at": {
+                  "origin": ["= 0 mm", "= 0 mm", "= 0 mm"],
+                  "axis": [0, 0, 1],
+                  "refDirection": ["= cos((m + 0.5) * cell)", "= sin((m + 0.5) * cell)", 0]
+                },
+                "ops": [
+                  {
+                    "id": "landingCarrierPlate",
+                    "op": "extrude",
+                    "material": "= steel",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= -treadThickness - 8 mm"]},
+                    "depth": "= 8 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= sleeveR - 4 mm", "= -42 mm"], ["= radius * 0.8", "= -24 mm"], ["= radius * 0.8 + 12 mm", "= -12 mm"],
+                        ["= radius * 0.8 + 12 mm", "= 12 mm"], ["= radius * 0.8", "= 24 mm"], ["= sleeveR - 4 mm", "= 42 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "landingCarrierRib",
+                    "op": "extrude",
+                    "material": "= steel",
+                    "at": {"origin": ["= 0 mm", "= 5 mm", "= -treadThickness"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 10 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= sleeveR - 4 mm", "= -7 mm"],
+                        ["= sleeveR - 4 mm", "= -112 mm"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.04", "= -24 mm - 88 mm * 0.9141"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.12", "= -24 mm - 88 mm * 0.7549"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.22", "= -24 mm - 88 mm * 0.5789"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.34", "= -24 mm - 88 mm * 0.4009"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.48", "= -24 mm - 88 mm * 0.2373"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.64", "= -24 mm - 88 mm * 0.1056"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 0.82", "= -24 mm - 88 mm * 0.023"],
+                        ["= sleeveR + (radius * 0.76 - sleeveR) * 1", "= -24 mm - 88 mm * 0.0"],
+                        ["= radius * 0.79", "= -7 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "landingScrews",
+                    "op": "repeat",
+                    "count": 3,
+                    "max": 3,
+                    "index": "k",
+                    "body": {
+                      "id": "landingScrewPair",
+                      "op": "repeat",
+                      "count": 2,
+                      "max": 2,
+                      "index": "s",
+                      "body": {
+                        "id": "landingScrew",
+                        "op": "extrude",
+                        "material": "= brass",
+                        "at": {"origin": ["= radius * (0.32 + 0.2 * k)", "= (2 * s - 1) * 17 mm", "= -treadThickness - 11.5 mm"]},
+                        "depth": "= 4 mm",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 6 mm", "= 0 mm"],
+                            ["= 6 mm * cos(45 deg)", "= 6 mm * sin(45 deg)"],
+                            ["= 0 mm", "= 6 mm"],
+                            ["= 6 mm * cos(135 deg)", "= 6 mm * sin(135 deg)"],
+                            ["= -(6 mm)", "= 0 mm"],
+                            ["= 6 mm * cos(225 deg)", "= 6 mm * sin(225 deg)"],
+                            ["= 0 mm", "= -(6 mm)"],
+                            ["= 6 mm * cos(315 deg)", "= 6 mm * sin(315 deg)"]
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "landingSleeve",
+              "op": "revolve",
+              "material": "= steel",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+              "angle": "= 360 deg",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= poleR - 5 mm", "= -rise + 8 mm"], ["= sleeveR - 3 mm", "= -rise + 8 mm"], ["= sleeveR", "= -rise + 8 mm + 3 mm"],
+                  ["= sleeveR", "= 12 mm - 3 mm"], ["= sleeveR - 3 mm", "= 12 mm"], ["= poleR - 5 mm", "= 12 mm"]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "side",
+          "op": "switch",
+          "on": "= infill",
+          "cases": {
+            "balusters": [
+              {
+                "id": "balusterCells",
+                "op": "repeat",
+                "count": "= cells",
+                "max": 29,
+                "index": "j",
+                "body": {
+                  "id": "balusterRow",
+                  "op": "repeat",
+                  "count": "= balusters",
+                  "max": 7,
+                  "index": "k",
+                  "body": {
+                    "id": "baluster",
+                    "op": "group",
+                    "at": {
+                      "origin": [
+                        "= railR * cos((j + (k + 0.5) / balusters) * cell)",
+                        "= railR * sin((j + (k + 0.5) / balusters) * cell)",
+                        "= rise * min(j + 1, risers)"
+                      ]
+                    },
+                    "ops": [
+                      {
+                        "id": "balusterRod",
+                        "op": "extrude",
+                        "material": "= steel",
+                        "depth": "= rise * (1 + min(j + (k + 0.5) / balusters, steps)) - rise * min(j + 1, risers) + railHeight",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 7 mm", "= 0 mm"],
+                            ["= 7 mm * cos(30 deg)", "= 7 mm * sin(30 deg)"],
+                            ["= 7 mm * cos(60 deg)", "= 7 mm * sin(60 deg)"],
+                            ["= 0 mm", "= 7 mm"],
+                            ["= 7 mm * cos(120 deg)", "= 7 mm * sin(120 deg)"],
+                            ["= 7 mm * cos(150 deg)", "= 7 mm * sin(150 deg)"],
+                            ["= -(7 mm)", "= 0 mm"],
+                            ["= 7 mm * cos(210 deg)", "= 7 mm * sin(210 deg)"],
+                            ["= 7 mm * cos(240 deg)", "= 7 mm * sin(240 deg)"],
+                            ["= 0 mm", "= -(7 mm)"],
+                            ["= 7 mm * cos(300 deg)", "= 7 mm * sin(300 deg)"],
+                            ["= 7 mm * cos(330 deg)", "= 7 mm * sin(330 deg)"]
+                          ]
+                        }
+                      },
+                      {
+                        "id": "balusterFoot",
+                        "op": "extrude",
+                        "material": "= brass",
+                        "at": {"origin": ["= 0 mm", "= 0 mm", "= -1 mm"]},
+                        "depth": "= 7 mm",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 12 mm", "= 0 mm"],
+                            ["= 12 mm * cos(30 deg)", "= 12 mm * sin(30 deg)"],
+                            ["= 12 mm * cos(60 deg)", "= 12 mm * sin(60 deg)"],
+                            ["= 0 mm", "= 12 mm"],
+                            ["= 12 mm * cos(120 deg)", "= 12 mm * sin(120 deg)"],
+                            ["= 12 mm * cos(150 deg)", "= 12 mm * sin(150 deg)"],
+                            ["= -(12 mm)", "= 0 mm"],
+                            ["= 12 mm * cos(210 deg)", "= 12 mm * sin(210 deg)"],
+                            ["= 12 mm * cos(240 deg)", "= 12 mm * sin(240 deg)"],
+                            ["= 0 mm", "= -(12 mm)"],
+                            ["= 12 mm * cos(300 deg)", "= 12 mm * sin(300 deg)"],
+                            ["= 12 mm * cos(330 deg)", "= 12 mm * sin(330 deg)"]
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "cables": [
+              {
+                "id": "cablePosts",
+                "op": "repeat",
+                "count": "= cells",
+                "max": 29,
+                "index": "j",
+                "body": {
+                  "id": "post",
+                  "op": "group",
+                  "at": {"origin": ["= railR * cos((j + 0.5) * cell)", "= railR * sin((j + 0.5) * cell)", "= rise * min(j + 1, risers)"]},
+                  "ops": [
+                    {
+                      "id": "postTube",
+                      "op": "extrude",
+                      "material": "= steel",
+                      "depth": "= rise * (1 + min(j + 0.5, steps)) - rise * min(j + 1, risers) + railHeight",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= 13 mm", "= 0 mm"],
+                          ["= 13 mm * cos(22.5 deg)", "= 13 mm * sin(22.5 deg)"],
+                          ["= 13 mm * cos(45 deg)", "= 13 mm * sin(45 deg)"],
+                          ["= 13 mm * cos(67.5 deg)", "= 13 mm * sin(67.5 deg)"],
+                          ["= 0 mm", "= 13 mm"],
+                          ["= 13 mm * cos(112.5 deg)", "= 13 mm * sin(112.5 deg)"],
+                          ["= 13 mm * cos(135 deg)", "= 13 mm * sin(135 deg)"],
+                          ["= 13 mm * cos(157.5 deg)", "= 13 mm * sin(157.5 deg)"],
+                          ["= -(13 mm)", "= 0 mm"],
+                          ["= 13 mm * cos(202.5 deg)", "= 13 mm * sin(202.5 deg)"],
+                          ["= 13 mm * cos(225 deg)", "= 13 mm * sin(225 deg)"],
+                          ["= 13 mm * cos(247.5 deg)", "= 13 mm * sin(247.5 deg)"],
+                          ["= 0 mm", "= -(13 mm)"],
+                          ["= 13 mm * cos(292.5 deg)", "= 13 mm * sin(292.5 deg)"],
+                          ["= 13 mm * cos(315 deg)", "= 13 mm * sin(315 deg)"],
+                          ["= 13 mm * cos(337.5 deg)", "= 13 mm * sin(337.5 deg)"]
+                        ]
+                      }
+                    },
+                    {
+                      "id": "postFoot",
+                      "op": "revolve",
+                      "material": "= brass",
+                      "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                      "angle": "= 360 deg",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= 0 mm", "= -1 mm"], ["= 21 mm - 2 mm", "= -1 mm"], ["= 21 mm", "= -1 mm + 2 mm"], ["= 21 mm", "= 9 mm - 2 mm"],
+                          ["= 21 mm - 2 mm", "= 9 mm"], ["= 0 mm", "= 9 mm"]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "cableSpans",
+                "op": "repeat",
+                "count": "= cells - 1",
+                "max": 28,
+                "index": "j",
+                "body": {
+                  "id": "cableSpan",
+                  "op": "group",
+                  "at": {
+                    "origin": ["= railR * cos((j + 0.5) * cell)", "= railR * sin((j + 0.5) * cell)", "= rise * (1 + min(j + 0.5, steps))"],
+                    "axis": ["= cos((j + 1) * cell)", "= sin((j + 1) * cell)", 0],
+                    "refDirection": ["= -sin((j + 1) * cell)", "= cos((j + 1) * cell)", 0]
+                  },
+                  "ops": [
+                    {
+                      "id": "cableRow",
+                      "op": "repeat",
+                      "count": 7,
+                      "max": 7,
+                      "index": "c",
+                      "body": {
+                        "id": "cable",
+                        "op": "extrude",
+                        "material": "= steel",
+                        "at": {
+                          "origin": ["= 0 mm", "= (c + 1) * railHeight / 8", "= 0 mm"],
+                          "axis": [
+                            "= cos(atan2((rise * (min(j + 1.5, steps) - min(j + 0.5, steps))), postChord))",
+                            "= sin(atan2((rise * (min(j + 1.5, steps) - min(j + 0.5, steps))), postChord))",
+                            0
+                          ],
+                          "refDirection": [0, 0, 1]
+                        },
+                        "depth": "= postChord / cos(atan2((rise * (min(j + 1.5, steps) - min(j + 0.5, steps))), postChord))",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 3 mm", "= 0 mm"],
+                            ["= 3 mm * cos(45 deg)", "= 3 mm * sin(45 deg)"],
+                            ["= 0 mm", "= 3 mm"],
+                            ["= 3 mm * cos(135 deg)", "= 3 mm * sin(135 deg)"],
+                            ["= -(3 mm)", "= 0 mm"],
+                            ["= 3 mm * cos(225 deg)", "= 3 mm * sin(225 deg)"],
+                            ["= 0 mm", "= -(3 mm)"],
+                            ["= 3 mm * cos(315 deg)", "= 3 mm * sin(315 deg)"]
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "glass": [
+              {
+                "id": "glassPosts",
+                "op": "repeat",
+                "count": "= cells",
+                "max": 29,
+                "index": "j",
+                "body": {
+                  "id": "glassPost",
+                  "op": "group",
+                  "at": {"origin": ["= railR * cos((j + 0.5) * cell)", "= railR * sin((j + 0.5) * cell)", "= rise * min(j + 1, risers)"]},
+                  "ops": [
+                    {
+                      "id": "glassPostTube",
+                      "op": "extrude",
+                      "material": "= steel",
+                      "depth": "= rise * (1 + min(j + 0.5, steps)) - rise * min(j + 1, risers) + railHeight",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= 13 mm", "= 0 mm"],
+                          ["= 13 mm * cos(22.5 deg)", "= 13 mm * sin(22.5 deg)"],
+                          ["= 13 mm * cos(45 deg)", "= 13 mm * sin(45 deg)"],
+                          ["= 13 mm * cos(67.5 deg)", "= 13 mm * sin(67.5 deg)"],
+                          ["= 0 mm", "= 13 mm"],
+                          ["= 13 mm * cos(112.5 deg)", "= 13 mm * sin(112.5 deg)"],
+                          ["= 13 mm * cos(135 deg)", "= 13 mm * sin(135 deg)"],
+                          ["= 13 mm * cos(157.5 deg)", "= 13 mm * sin(157.5 deg)"],
+                          ["= -(13 mm)", "= 0 mm"],
+                          ["= 13 mm * cos(202.5 deg)", "= 13 mm * sin(202.5 deg)"],
+                          ["= 13 mm * cos(225 deg)", "= 13 mm * sin(225 deg)"],
+                          ["= 13 mm * cos(247.5 deg)", "= 13 mm * sin(247.5 deg)"],
+                          ["= 0 mm", "= -(13 mm)"],
+                          ["= 13 mm * cos(292.5 deg)", "= 13 mm * sin(292.5 deg)"],
+                          ["= 13 mm * cos(315 deg)", "= 13 mm * sin(315 deg)"],
+                          ["= 13 mm * cos(337.5 deg)", "= 13 mm * sin(337.5 deg)"]
+                        ]
+                      }
+                    },
+                    {
+                      "id": "glassPostFoot",
+                      "op": "revolve",
+                      "material": "= brass",
+                      "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                      "angle": "= 360 deg",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= 0 mm", "= -1 mm"], ["= 21 mm - 2 mm", "= -1 mm"], ["= 21 mm", "= -1 mm + 2 mm"], ["= 21 mm", "= 9 mm - 2 mm"],
+                          ["= 21 mm - 2 mm", "= 9 mm"], ["= 0 mm", "= 9 mm"]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "glassSpans",
+                "op": "repeat",
+                "count": "= cells - 1",
+                "max": 28,
+                "index": "j",
+                "body": {
+                  "id": "glassSpan",
+                  "op": "group",
+                  "at": {
+                    "origin": ["= railR * cos((j + 0.5) * cell)", "= railR * sin((j + 0.5) * cell)", "= rise * (1 + min(j + 0.5, steps))"],
+                    "axis": ["= cos((j + 1) * cell)", "= sin((j + 1) * cell)", 0],
+                    "refDirection": ["= -sin((j + 1) * cell)", "= cos((j + 1) * cell)", 0]
+                  },
+                  "ops": [
+                    {
+                      "id": "glassPane",
+                      "op": "extrude",
+                      "material": "= glass",
+                      "at": {"origin": ["= 0 mm", "= 0 mm", "= -5 mm"]},
+                      "depth": "= 10 mm",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= 24 mm", "= 70 mm + (rise * (min(j + 1.5, steps) - min(j + 0.5, steps))) * 24 mm / postChord"],
+                          ["= postChord - 24 mm", "= 70 mm + (rise * (min(j + 1.5, steps) - min(j + 0.5, steps))) * (1 - 24 mm / postChord)"],
+                          [
+                            "= postChord - 24 mm",
+                            "= railHeight - 75 mm + (rise * (min(j + 1.5, steps) - min(j + 0.5, steps))) * (1 - 24 mm / postChord)"
+                          ],
+                          ["= 24 mm", "= railHeight - 75 mm + (rise * (min(j + 1.5, steps) - min(j + 0.5, steps))) * 24 mm / postChord"]
+                        ]
+                      }
+                    },
+                    {
+                      "id": "clampRow",
+                      "op": "repeat",
+                      "count": 2,
+                      "max": 2,
+                      "index": "c",
+                      "body": {
+                        "id": "clampSide",
+                        "op": "repeat",
+                        "count": 2,
+                        "max": 2,
+                        "index": "s",
+                        "body": {
+                          "id": "clamp",
+                          "op": "block",
+                          "material": "= brass",
+                          "x": ["= if(s == 0, 8 mm, postChord - 42 mm)", "= if(s == 0, 42 mm, postChord - 8 mm)"],
+                          "y": [
+                            "= 160 mm + c * (railHeight - 325 mm) + (rise * (min(j + 1.5, steps) - min(j + 0.5, steps))) * s - 20 mm + 25 mm * (1 - 2 * s) * (rise * (min(j + 1.5, steps) - min(j + 0.5, steps))) / postChord",
+                            "= 160 mm + c * (railHeight - 325 mm) + (rise * (min(j + 1.5, steps) - min(j + 0.5, steps))) * s + 20 mm + 25 mm * (1 - 2 * s) * (rise * (min(j + 1.5, steps) - min(j + 0.5, steps))) / postChord"
+                          ],
+                          "z": ["= -11 mm", "= 11 mm"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "railPieces",
+          "op": "repeat",
+          "count": "= 2 * cells",
+          "max": 58,
+          "index": "r",
+          "body": {
+            "id": "railPiece",
+            "op": "group",
+            "at": {"origin": ["= railR * cos(r * cell / 2)", "= railR * sin(r * cell / 2)", "= rise * (1 + min(r * 0.5, steps)) + railHeight + 14 mm"]},
+            "ops": [
+              {
+                "id": "railRod",
+                "op": "extrude",
+                "material": "= tread",
+                "at": {
+                  "origin": ["= 0 mm", "= 0 mm", "= 0 mm"],
+                  "axis": [
+                    "= -sin((r + 0.5) * cell / 2) * cos(if(r < 2 * steps, railPitch, 0 deg))",
+                    "= cos((r + 0.5) * cell / 2) * cos(if(r < 2 * steps, railPitch, 0 deg))",
+                    "= sin(if(r < 2 * steps, railPitch, 0 deg))"
+                  ],
+                  "refDirection": ["= cos((r + 0.5) * cell / 2)", "= sin((r + 0.5) * cell / 2)", 0]
+                },
+                "depth": "= railChord / cos(if(r < 2 * steps, railPitch, 0 deg))",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= 21 mm", "= 0 mm"],
+                    ["= 21 mm * cos(18 deg)", "= 21 mm * sin(18 deg)"],
+                    ["= 21 mm * cos(36 deg)", "= 21 mm * sin(36 deg)"],
+                    ["= 21 mm * cos(54 deg)", "= 21 mm * sin(54 deg)"],
+                    ["= 21 mm * cos(72 deg)", "= 21 mm * sin(72 deg)"],
+                    ["= 0 mm", "= 21 mm"],
+                    ["= 21 mm * cos(108 deg)", "= 21 mm * sin(108 deg)"],
+                    ["= 21 mm * cos(126 deg)", "= 21 mm * sin(126 deg)"],
+                    ["= 21 mm * cos(144 deg)", "= 21 mm * sin(144 deg)"],
+                    ["= 21 mm * cos(162 deg)", "= 21 mm * sin(162 deg)"],
+                    ["= -(21 mm)", "= 0 mm"],
+                    ["= 21 mm * cos(198 deg)", "= 21 mm * sin(198 deg)"],
+                    ["= 21 mm * cos(216 deg)", "= 21 mm * sin(216 deg)"],
+                    ["= 21 mm * cos(234 deg)", "= 21 mm * sin(234 deg)"],
+                    ["= 21 mm * cos(252 deg)", "= 21 mm * sin(252 deg)"],
+                    ["= 0 mm", "= -(21 mm)"],
+                    ["= 21 mm * cos(288 deg)", "= 21 mm * sin(288 deg)"],
+                    ["= 21 mm * cos(306 deg)", "= 21 mm * sin(306 deg)"],
+                    ["= 21 mm * cos(324 deg)", "= 21 mm * sin(324 deg)"],
+                    ["= 21 mm * cos(342 deg)", "= 21 mm * sin(342 deg)"]
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "railJoints",
+          "op": "repeat",
+          "count": "= 2 * cells - 1",
+          "max": 57,
+          "index": "r",
+          "body": {
+            "id": "railJoint",
+            "op": "revolve",
+            "material": "= tread",
+            "at": {
+              "origin": [
+                "= railR * cos((r + 1) * cell / 2)",
+                "= railR * sin((r + 1) * cell / 2)",
+                "= rise * (1 + min((r + 1) * 0.5, steps)) + railHeight + 14 mm"
+              ],
+              "axis": [0, -1, 0],
+              "refDirection": [1, 0, 0]
+            },
+            "angle": "= 360 deg",
+            "profile": {
+              "op": "polygon",
+              "points": [
+                ["= 0 mm", "= -(21 mm)"], ["= 21 mm * cos(300 deg)", "= 21 mm * sin(300 deg)"], ["= 21 mm * cos(330 deg)", "= 21 mm * sin(330 deg)"],
+                ["= 21 mm", "= 0 mm"], ["= 21 mm * cos(390 deg)", "= 21 mm * sin(390 deg)"], ["= 21 mm * cos(420 deg)", "= 21 mm * sin(420 deg)"],
+                ["= 0 mm", "= 21 mm"]
+              ]
+            }
+          }
+        },
+        {
+          "id": "railEnds",
+          "op": "repeat",
+          "count": 2,
+          "max": 2,
+          "index": "s",
+          "body": {
+            "id": "railEnd",
+            "op": "revolve",
+            "material": "= brass",
+            "at": {
+              "origin": ["= railR * cos(s * cells * cell)", "= railR * sin(s * cells * cell)", "= if(s == 0, rise, height) + railHeight + 14 mm"],
+              "axis": [0, -1, 0],
+              "refDirection": [1, 0, 0]
+            },
+            "angle": "= 360 deg",
+            "profile": {
+              "op": "polygon",
+              "points": [
+                ["= 0 mm", "= -(24 mm)"],
+                ["= 24 mm * cos(292.5 deg)", "= 24 mm * sin(292.5 deg)"],
+                ["= 24 mm * cos(315 deg)", "= 24 mm * sin(315 deg)"],
+                ["= 24 mm * cos(337.5 deg)", "= 24 mm * sin(337.5 deg)"],
+                ["= 24 mm", "= 0 mm"],
+                ["= 24 mm * cos(382.5 deg)", "= 24 mm * sin(382.5 deg)"],
+                ["= 24 mm * cos(405 deg)", "= 24 mm * sin(405 deg)"],
+                ["= 24 mm * cos(427.5 deg)", "= 24 mm * sin(427.5 deg)"],
+                ["= 0 mm", "= 24 mm"]
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "dev.ifclite::prop::NumberOfRisers": {"expr": "= risers"},
+    "dev.ifclite::prop::NumberOfTreads": {"expr": "= steps"},
+    "dev.ifclite::prop::RiserHeight": {"expr": "= rise", "displayUnit": "mm"},
+    "dev.ifclite::prop::Going": {"expr": "= going", "displayUnit": "mm"},
+    "dev.ifclite::prop::Headroom": {"expr": "= headroom", "displayUnit": "mm"}
+  },
+  "ifc": {"type": {"PredefinedType": "SPIRAL_STAIR"}}
+}

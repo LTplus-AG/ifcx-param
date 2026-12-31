@@ -1,0 +1,52 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+.gallery { overflow: clip; }
+.line-up { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ifl-line-strong) transparent; cursor: ew-resize; user-select: none; }
+.line-up:focus-visible { outline-offset: -2px; }
+.line-up ol { display: flex; align-items: flex-end; justify-content: space-between; gap: 34px; width: max-content; min-width: 100%; overflow-x: clip; min-height: 262px; }
+.line-up li { flex: none; display: grid; justify-items: center; }
+/* The ground that all of them stand on. It is drawn by each, so that it scrolls with them. */
+.line-up li span { position: relative; width: 100%; padding-top: 8px; text-align: center; font: 400 0.8125rem/1.6 var(--ifl-mono); color: var(--ifl-ink-3); }
+.line-up li span::before { content: ""; position: absolute; top: 0; left: -34px; right: -34px; height: 1px; background: var(--ifl-ink); }
+.line-up canvas { display: block; opacity: 0; transition: opacity 0.6s; }
+.line-up li[data-drawn="true"] canvas { opacity: 1; }
+@media (max-width: 1179px) {
+  /* It stays in sight while the cards pass below it. */
+  .line-up { position: sticky; top: 60px; z-index: 2; margin-inline: calc(var(--gutter) * -1); padding: 12px var(--gutter) 6px; background: var(--ifl-paper); box-shadow: 0 1px 0 var(--ifl-line); }
+  .line-up li[data-current="true"] span { color: var(--ifl-ink); font-weight: 600; }
+  .index > li { scroll-margin-top: 400px; }
+}
+.scale-bar { display: flex; align-items: center; gap: 10px; margin: 14px 0 30px; font: 400 0.8125rem/1 var(--ifl-mono); color: var(--ifl-ink-2); }
+.scale-bar i { height: 7px; border: 1px solid var(--ifl-ink); border-top: 0; }
+
+.index { display: grid; border-top: 1px solid var(--ifl-ink); }
+.index > li { display: grid; grid-template-rows: auto auto auto 1fr; padding: 18px 0 26px; border-bottom: 1px solid var(--ifl-line); min-width: 0; }
+.index h3 { font-size: 1.0625rem; font-weight: 640; line-height: 1.3; }
+.index h3 span { margin-right: 6px; font: 400 0.8125rem var(--ifl-mono); color: var(--ifl-ink-3); }
+.index p { margin-top: 4px; color: var(--ifl-ink-2); font-size: 0.9375rem; line-height: 1.45; }
+.index dl { margin: 14px 0; font-size: 0.8125rem; }
+.index dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--ifl-line); }
+.index dt { color: var(--ifl-ink-3); }
+.index dd { min-width: 0; white-space: nowrap; }
+.offers { display: grid; gap: 6px; align-content: start; }
+.offers button { padding: 9px 12px 10px; border: 1px solid var(--ifl-line-strong); background: var(--ifl-paper-2); color: var(--ifl-ink); text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s, color 0.15s; }
+.offers button:hover { border-color: var(--ifl-ink); }
+.offers button[aria-pressed="true"] { background: var(--ifl-ink); border-color: var(--ifl-ink); color: var(--ifl-paper-2); }
+.offers b { display: block; font-size: 0.9375rem; font-weight: 600; line-height: 1.35; }
+.offers span { display: block; font-size: 0.8125rem; line-height: 1.4; color: var(--ifl-ink-2); }
+.offers button[aria-pressed="true"] span { color: #c9c6be; }
+.index li > a { justify-self: start; margin-top: 14px; font-size: 0.9375rem; }
+
+@media (min-width: 720px) {
+  .line-up ol { min-height: 340px; }
+  .index { grid-template-columns: 1fr 1fr; column-gap: 32px; }
+}
+@media (min-width: 1180px) {
+  .line-up ol { min-height: 470px; }
+  .index { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 0; }
+  .index > li { padding: 18px 18px 26px; border-bottom: 0; border-left: 1px solid var(--ifl-line); }
+  .index > li:first-child { padding-left: 0; border-left: 0; }
+  .index > li:last-child { padding-right: 0; }
+}
