@@ -1,30 +1,21 @@
 # M1b exit record
 
-The [M1b exit criteria](../implementation.md#milestones) as checked on 2026-12-22, with ifc-lite at
-`833050bb27`. Trackers: [#94](https://github.com/LTplus-AG/ifcx-param/issues/94) and the pull requests
+The [M1b exit criteria](../implementation.md#milestones) were first checked on 2026-12-22, with
+ifc-lite at `833050bb27`. On 2026-12-29 we compared ifcx-param at `8b852812` with the merged code,
+tests and examples in ifc-lite at `61e204b44e5`, which uses `ifcx-param` 0.5.0. We did not rerun the tests.
+Trackers: [#94](https://github.com/LTplus-AG/ifcx-param/issues/94) and the pull requests
 [below](#m1b-pull-requests).
 
-**M1b is open** on four points:
-
-- ifc-lite's side of the catalogue is written but not merged: products checked against their data
-  packages, the ETIM MC importer and the batch CLI. ifc-lite's `main` uses `ifcx-param` 0.4.0 and has still to
-  move to 0.5.0, which is on crates.io and npm;
-- the authoring evals have one attempt for each of the three tasks that write a whole product, a basin, an
-  elbow and a silencer. All three passed, but three attempts of each are planned;
-- the output grant has had no legal review;
-- the cells that say **Pending** wait for a merge and hold no result yet.
-
-The [open M1b items](#open-m1b-items) name the owners. This record describes `main` with the pull
-requests below merged. "Written, not merged" says that the code and its tests were read on a branch of
-ifc-lite. It is no result.
+**M1b is open** on the catalogue checks and viewer, ETIM MC import, the full authoring evals
+and the output grant. The [open M1b items](#open-m1b-items) name the owners.
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| `catalog-products.ifcx` evaluates and its stamps match | Met in the crate. **Pending** in ifc-lite | [Below](#catalog-products-evaluated). |
+| `catalog-products.ifcx` evaluates and its stamps match | Met in the crate. Partly met in ifc-lite | [Below](#catalog-products-evaluated). |
 | A package change (article, GTIN, status) repins type nodes and changes no definition pin and no `sourceHash` | Met | Scenario "a new article number, GTIN and status in a catalog package" in [hashes.json](../../spec/vectors/hashes.json): the two packages have different digests, so the pin on the type node changes, and `inputsHash` and `sourceHash` of the basin stay the same. A definition names the [family](../spec-sketch.md#annex-c-open-items) of its packages (item 9) and no digest of one, so its own digest cannot change. |
-| The basin and its package render in the viewer | **Pending** | Missing: ifc-lite's check of catalogue products against their data packages. Written, not merged: a test of the viewer opens `catalog-products.ifcx`, finds the three basins and the elbow at their sizes from their stored geometry, and evaluates each to the source hash of its record. |
+| The basin and its package render in the viewer | **Pending** | The [reader test](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/ifcx/src/param/evaluation-nodes.test.ts#L18-L70) collects requests for two basins with a stub evaluator. A viewer test still needs to show the three basins and elbow at their expected sizes and check evaluation against their packages. |
 | Three ETIM MC definitions pass their flex cases | Met | [Below](#the-three-reference-definitions). |
-| The importer and the batch CLI produce them from MC data | **Pending** | Missing: `param import-etim` and `param batch` in ifc-lite's CLI. Written, not merged: a test for each of the three definitions imports invented products from an ETIM xChange V2.0 file, and one writes them as an IFCX file and reads it back. No real manufacturer file was tried. |
+| The importer and the batch CLI produce them from MC data | Partly met | [Batch tests](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/cli/src/param-batch/batch.test.ts#L51-L78) write two rows per reference definition from test packages and read back the types, occurrences, meshes and port digests. The [CLI](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/cli/src/commands/param.ts#L11-L25) offers only `param batch`. |
 | Contract draft published | Met | [Host exchange contract](../host-exchange.md), draft 0, with its [schema](../../spec/schemas/host-exchange-0.schema.json) and an example of each message, checked by `spec/tools/check.mjs` ([#102](https://github.com/LTplus-AG/ifcx-param/pull/102)). No loader and no host adapter reads it yet. |
 
 ## Conformance counts
@@ -53,6 +44,17 @@ elbow, whose definition looks its sizes up in a data package.
 | The derived record of B600 but for the version of the evaluator: ports, `dependencies`, `sourceHash`, `portsDigest` and every `outputDigest` | `the_basin_bakes_as_the_example`, the same file |
 | The whole file written again from its inputs, equal but for the evaluator it names | `the_example_is_written_again` in [layer.rs](../../rust/param/tests/layer.rs) |
 | The type nodes of B600 and B500, written from their rows | `the_rows_of_the_example_give_its_type_nodes` in [type_node.rs](../../rust/param/tests/type_node.rs) |
+
+In ifc-lite the [file test](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/rust/wasm-bindings/tests/ifcx_param_file.rs#L84-L108)
+evaluates all four occurrences against their packages. It compares each `sourceHash`, the child names
+and every output digest except `Body`. The [ifc-lite copy](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/tests/vectors/ifcx-param/catalog-products.ifcx)
+and [our example](../examples/catalog-products.ifcx) agree on all four source hashes. The three basin
+`Body` digests differ. Our example has `bakeProfileDigest` on all four records. The ifc-lite
+copy omits it on all four, and the [reader rejects that member](m1a-exit.md#open-m1a-items).
+
+The [baked-only reader tests](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/ifcx/src/param/baked-nodes.test.ts#L315-L333)
+check stored ports against `portsDigest` even when the definition is missing. A port fault leaves the
+geometry visible.
 
 ## The three reference definitions
 
@@ -84,12 +86,11 @@ where the solids are with the sizes it expects.
 
 | Item | Owner |
 |---|---|
-| Products of a catalogue checked against their packages, in the viewer too. An occurrence that matches no row is an error and keeps its last valid geometry. Written, not merged | ifc-lite, after its move to 0.5.0 |
-| The ports of an object that is only read, checked against `portsDigest`. Written, not merged | ifc-lite, after its move to 0.5.0 |
-| ETIM MC importer, which can also split a catalogue into several packages. Written, not merged | ifc-lite, after its move to 0.5.0 |
-| Batch CLI. Written, not merged. It does not take definitions with nested products, slots, supplied meshes, lookup packages, a context or inputs that each occurrence sets | ifc-lite, after its move to 0.5.0 |
-| Authoring evals over the v1.0 examples. The [results of 2026-12-18](../../evals/results/2026-12-18.md) cover the lever handle, an upstand added to the basin, repairs and explanations. Those of [2026-12-22](../../evals/results/2026-12-22.md) cover a basin, an elbow and a silencer written from their data sheets, with one attempt each, all passed. Missing: the three attempts of each that the [tasks](../../evals/README.md) plan | this repository |
-| Legal review of the output grant ([ADR 0018](../adr/0018-licence-and-output-grant.md)), before the first definitions are published. Until then the reference products stay marked as examples | the maintainer |
+| Check the 0.6.0 example including `bakeProfileDigest` and the `Body` digests, and show the products in the viewer. | ifc-lite |
+| Show that an occurrence whose own values match no row reports an error and keeps its last valid geometry. The [row test](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/rust/wasm-bindings/tests/ifcx_param_file.rs#L110-L124) changes a type. The [viewer test](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/apps/viewer/src/hooks/useIfcFederation.paramSlice.test.tsx#L185-L205) simulates a failed evaluation of a lever handle. | ifc-lite |
+| Import invented ETIM xChange V2.0 products for all three classes, split a catalogue into packages and pass the imported data to `param batch`. | ifc-lite |
+| Run the full [authoring evals](../../evals/README.md) with 0.6.0. The [2026-12-18 results](../../evals/results/2026-12-18.md) cover the lever handle, basin upstand, repairs and explanations. On [2026-12-22](../../evals/results/2026-12-22.md) the basin, elbow and silencer each passed one attempt with 0.5.0. The plan calls for three each. | this repository |
+| Draft the output grant and questions for legal review ([ADR 0018](../adr/0018-licence-and-output-grant.md)). Complete the review before the first definitions are published. Until then the reference products stay marked as examples. | the maintainer |
 
 ## M1b pull requests
 
@@ -106,4 +107,7 @@ basin and the new bake of the basins are in the [M1a record](m1a-exit.md#m1a-pul
 | Three reference definitions | #113 |
 | Authoring tasks for whole products, rules on materials and swept solids in an export | #137 |
 
-In ifc-lite: **Pending**, none is merged.
+In ifc-lite, [#15534](https://github.com/LTplus-AG/ifc-lite/pull/15534) (`6e6843bccb`) added file
+evaluation and stored record checks. [#15522](https://github.com/LTplus-AG/ifc-lite/pull/15522)
+(`357763c4fe`) added `param batch`. It excludes nested products, slots, supplied meshes, lookup
+packages, a context and inputs set by each occurrence.

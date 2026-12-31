@@ -1,21 +1,16 @@
 # M1a exit record
 
-The [M1a exit criteria](../implementation.md#milestones) as checked on 2026-12-22, with ifc-lite at
-`a4e2a63887`. Two fixes merged after that commit are named as such. Trackers:
+We first checked the [M1a exit criteria](../implementation.md#milestones) on 2026-12-22,
+with ifc-lite at `a4e2a63887`. On 2026-12-29 we checked the open items against the merged code and
+tests in ifc-lite at `61e204b44e5`, which uses `ifcx-param` 0.5.0. We did not rerun the tests.
+Trackers:
 [#34](https://github.com/LTplus-AG/ifcx-param/issues/34) and the ifc-lite pull requests
 [below](#m1a-pull-requests).
 
-**M1a is open** on four points:
+**M1a is open** on the reader's checks before parsing, the watchdog values, the shape of stored
+records and the [demo video in the released viewer](#demo-video).
 
-- ifc-lite does not yet apply the limits that a reader checks before it parses an IFCX file. Their
-  conformance cases exist. `ifcx-param` 0.5.0 is on crates.io and npm, and ifc-lite has still to move
-  to it;
-- the watchdog values are placeholders;
-- the extension shape checks in ifc-lite are not complete;
-- the cells that say **Pending** wait for the video or a merge and hold no result yet.
-
-The [open M1a items](#open-m1a-items) name the owners. This record describes `main` with the pull
-requests after #99 merged; what M1b and M1d still need is in the [M1b](m1b-exit.md) and
+The [open M1a items](#open-m1a-items) name the owners. What M1b and M1d still need is in the [M1b](m1b-exit.md) and
 [M1d](m1d-exit.md) records. On 2026-12-22 the maintainer decided most of the rules that were provisional, among
 them the measured op weights (item 22) and the bound of the frame axis test (item 35); [Annex C](../spec-sketch.md#annex-c-open-items) has the state of each.
 
@@ -70,11 +65,10 @@ Run on 2026-12-22 in `docs/examples`, Node 22.14, macOS, with an ifc-lite build 
 | `node tools/verify.mjs catalog-products.ifcx` | 0 failures |
 | `IFC5_DEV=<checkout> npx --yes tsx tools/check-bsi.mts catalog-products.ifcx`, buildingSMART/IFC5-development at `1a63082` | validator errors: 0 |
 
-ifc-lite's own check of the stored bodies, `checkBakedNodes`, finds no mismatch. Its reader then
-compares each stamp with the pin and the inputs. Without an evaluator it reports all four occurrences
-as `unverified`: the three basins because their stored bake matches its stamps and was not evaluated,
-the elbow, with the code `unverified`, because its stamp names a data package, which ifc-lite does not
-resolve before M1b.
+In that run `checkBakedNodes` found no mismatch. Without an evaluator the reader reported all four
+occurrences as `unverified`. The three basins matched their stamps. The elbow's stamp named a data
+package that the reader then could not resolve. The [M1b record](m1b-exit.md#catalog-products-evaluated)
+compares the two copies of the example as of 2026-12-29.
 
 ## Demo video
 
@@ -97,6 +91,10 @@ viewer visible, that shows:
 
 Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
 
+For step 5 the [export test](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/ifcx/src/param/export-scene.test.ts#L84-L98)
+omits the changed `Body` and keeps both clearances. The recording still needs to show that the
+whole product is absent from the export.
+
 ## Known limitations
 
 - **A later error can hide behind a broken name.** An independent error inside an expression that
@@ -108,8 +106,8 @@ Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
   of the MCP server, it comes back with the next snapshot. ifc-lite's `main` has both fixes
   ([#14482](https://github.com/LTplus-AG/ifc-lite/pull/14482),
   [#14514](https://github.com/LTplus-AG/ifc-lite/pull/14514)).
-- **ifc-lite accepts a duplicate member name** in an IFCX file; the last one wins. The rule
-  (`duplicateMember`, Annex C item 161) and its cases exist. Owner: ifc-lite, with its move to 0.5.0.
+- **ifc-lite accepts a duplicate member name** in an IFCX file. The last one wins. The rule
+  (`duplicateMember`, Annex C item 161) and its cases exist.
 - **`childValue` had no implementation in the crate** and no vectors when this record was written. Both exist
   since ([Generated children](../../spec/value-resolution.md#generated-children), Annex C item 187).
 
@@ -117,15 +115,11 @@ Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
 
 | Item | Owner |
 |---|---|
-| Limits applied before parsing, and duplicate member names, tested with [intake.json](../../spec/vectors/intake.json) | ifc-lite, with its move to 0.5.0 |
-| Extension shape checks ([ADR 0001](../adr/0001-ifcx-extension-namespace.md)): **partly met**. The crate checks the stored values, slot values, `ref`, `row` and `catalog` of a node, with cases for `valueType`, `enumMember`, `undeclaredKey` and the others in [resolution.json](../../spec/vectors/resolution.json). ifc-lite checks the pin, undeclared keys, `*Type` edges and the baked bodies when it reads a file. It does not check a stored value's type before an evaluation, nor the members of the derived record beyond those it reads. | ifc-lite, with its move to 0.5.0 |
-| Watchdog values (Annex C item 16): [Limits](../../spec/limits.md#watchdogs-and-per-file-limits) has placeholders. The crate enforces the kernel steps and its own bound on lookup scans and joined text, and gives a hook for the rest, which the npm package uses for memory | kernel steps: this repository; memory and wall time: ifc-lite, with its move to 0.5.0 |
+| Apply the limits before parsing and reject duplicate members in the [reader](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/ifcx/src/integer-json.ts#L97-L106). Check both against [intake.json](../../spec/vectors/intake.json). | ifc-lite |
+| Extension shape checks ([ADR 0001](../adr/0001-ifcx-extension-namespace.md)), partly met. The crate has [value resolution cases](../../spec/vectors/resolution.json). ifc-lite now checks [stored value types before evaluation](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/rust/wasm-bindings/tests/ifcx_param_file.rs#L126-L134). Its [record check](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/ifcx/src/param/derived-record.test.ts#L37-L60) checks present members, allows missing ones and rejects `bakeProfileDigest`, which [0.6.0 requires](../../spec/schemas/record-1.schema.json). | ifc-lite |
+| Settle the watchdog values (Annex C item 16). The kernel step rule is decided. ifc-lite allows [120 s per file](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/param-runtime/src/evaluator/evaluator-client.ts#L48-L61) and [tests cumulative time](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/param-runtime/src/ifcx-evaluator.test.ts#L308-L342). Its [384 MiB allowance per load or evaluation](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/rust/wasm-bindings/src/ifcx_param_file.rs#L60-L73) covers additional memory and excludes baking and booleans. [Limits](../../spec/limits.md#watchdogs-and-per-file-limits) still gives a placeholder of 1 GiB for peak memory of the whole geometry job. | ifc-lite and this repository |
 
-## Open into later work
-
-| Item | Owner |
-|---|---|
-| Ports of an object read only as baked: the rule, the `portsDigest` (Annex C items 10 and 146) and the crate's check exist; ifc-lite does not run the check yet ([M1b record](m1b-exit.md#open-m1b-items)) | ifc-lite, M1b |
+The [M1b record](m1b-exit.md#catalog-products-evaluated) covers the baked-only port check (Annex C items 10 and 146).
 
 ## M1a pull requests
 
@@ -165,6 +159,8 @@ In ifc-lite:
 | Carrier ownership and stored bake identity | [#13344](https://github.com/LTplus-AG/ifc-lite/pull/13344) | `f5e4ccc449` |
 | Move to 0.3.0 | [#13303](https://github.com/LTplus-AG/ifc-lite/pull/13303) | `140a715448` |
 | Move to 0.4.0 | [#14209](https://github.com/LTplus-AG/ifc-lite/pull/14209) | `fc285f1268` |
+| Move to 0.5.0 and bake booleans | [#14538](https://github.com/LTplus-AG/ifc-lite/pull/14538) | `c8fb335df1` |
+| Evaluate occurrences from their nodes and check stored records | [#15534](https://github.com/LTplus-AG/ifc-lite/pull/15534) | `6e6843bccb` |
 | Authoring tools in `packages/mcp` | [#14250](https://github.com/LTplus-AG/ifc-lite/pull/14250) | `a29662d6fd` |
 | Slice tests in CI | [#14253](https://github.com/LTplus-AG/ifc-lite/pull/14253) | `0edd74d2e6` |
 | MEP types, parameter values as properties | [#14254](https://github.com/LTplus-AG/ifc-lite/pull/14254) | `52c36b6ed3` |
