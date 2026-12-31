@@ -102,6 +102,33 @@ describe('the construction', () => {
     expect(plan[1].ops.find(({ id }) => id === 'done')).toMatchObject({ of: ['body', 'hole'] });
   });
 
+  it('avoids duplicate op ids when a definition names <id>Shown or shares a boolean operand', () => {
+    const op = (id: string, kind: string, more = {}) => ({ id, op: kind, ...more });
+    const plan = planSteps([
+      op('bodyShown', 'block', { material: '= m' }),
+      op('body', 'block'),
+      op('cutter', 'extrude'),
+      op('first', 'difference', { of: ['body', 'cutter'], material: '= m' }),
+      op('second', 'difference', { of: ['body', 'cutter'], material: '= m' }),
+    ]);
+    for (const step of plan) {
+      const ids = step.ops.map(({ id }) => id);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
+  it('evaluates spiral-stair across the full baluster range without hitting repeatCount', async () => {
+    const stair = gallery.models.find(({ slug }) => slug === 'spiral-stair')!;
+    const { digest } = openText(engine, publicText(`gallery/${stair.source}`));
+    const flexed = await engine.flex(digest, bakedValues(stair, {
+      turn: (360 * Math.PI) / 180,
+      diameter: 2.6,
+      height: 2.2,
+      maxRiser: 0.22,
+    }));
+    expect(flexed.ok).toBe(true);
+  });
+
   it('ends with the whole product', async () => {
     const { digest, canonical } = openText(engine, publicText('examples/coat-rail.json'));
     const values = Object.fromEntries(materialsIn(canonical).map((input) => [input, { ref: `material-${input}` }]));

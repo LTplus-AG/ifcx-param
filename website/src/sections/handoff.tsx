@@ -26,9 +26,12 @@ export function Handoff({ onClose }: { onClose(): void }) {
     let live = true;
     let close: (() => void) | undefined;
     const open = async () => {
-      const [written, { IFCLiteEmbed }] = await Promise.all([writeFile(benchProduct().getState(), 'IFC4X3'), import('@ifc-lite/embed-sdk')]);
-      if (!live || !frame.current || !written) return;
+      const sdkPromise = import('@ifc-lite/embed-sdk');
+      const written = await writeFile(benchProduct().getState(), 'IFC4X3');
+      if (!live || !written) return;
       setFile(written);
+      const { IFCLiteEmbed } = await sdkPromise;
+      if (!live || !frame.current) return;
       setProgress('loading');
       const viewer = await IFCLiteEmbed.create({ container: frame.current, theme: 'dark' });
       close = () => viewer.destroy();

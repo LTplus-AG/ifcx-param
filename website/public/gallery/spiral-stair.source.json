@@ -857,7 +857,7 @@
                   "id": "balusterRow",
                   "op": "repeat",
                   "count": "= balusters",
-                  "max": 7,
+                  "max": 11,
                   "index": "k",
                   "body": {
                     "id": "baluster",

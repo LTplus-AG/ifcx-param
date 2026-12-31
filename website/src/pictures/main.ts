@@ -33,8 +33,14 @@ async function still(model: StageModel, camera: Vec3, size: { width: number; hei
   stage.setInsets(insets);
   stage.resize(size.width, size.height);
   const [x, y, z] = camera;
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let frames = 0;
+    stage.onLost = () => {
+      stage.onFrame = undefined;
+      stage.destroy();
+      canvas.remove();
+      reject(new Error('The graphics device was lost before the picture was drawn'));
+    };
     stage.onFrame = (frame) => {
       frames += 1;
       if (frames < SETTLED) { stage.wake(); return; }

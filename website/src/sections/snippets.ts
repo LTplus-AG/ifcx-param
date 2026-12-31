@@ -23,7 +23,9 @@ const loaded = load(text);
 if (!loaded.ok) throw new Error(loaded.diagnostics[0].message);
 
 const { canonical } = loaded.document;
-const { digest: pin } = digest(canonical);
+const digested = digest(canonical);
+if (!digested.ok) throw new Error(digested.diagnostics[0].message);
+const pin = digested.digest;
 const file = new IfcxParamFile([canonical], []);
 
 const node = { inherits: {}, attributes: {
@@ -76,13 +78,14 @@ npx -y ifcx-param conformance`,
   {
     id: 'sdk', name: 'SDK', title: 'Place it in a model',
     text: 'The packages of IFClite place a product on a storey of an IFCX model and export the model as IFC: swept solids where the definition allows, triangles where it cuts.',
-    code: `import { load, digest } from 'ifcx-param';
-import * as kernel from '@ifc-lite/wasm/ifcx-param';
+    code: `import * as evaluator from 'ifcx-param';
+import wasm, * as kernel from '@ifc-lite/wasm/ifcx-param';
 import { applyParamDraftOps, ifcxParamEvaluator } from '@ifc-lite/ifcx';
 import { createLocalParamHost } from '@ifc-lite/param-runtime/local';
 import { exportParametricIfcx } from '@ifc-lite/create';
 
-const host = createLocalParamHost(kernel, { load, digest });
+await Promise.all([evaluator.init(), wasm()]);
+const host = createLocalParamHost(kernel, evaluator);
 
 const { layer, schemas } = await applyParamDraftOps({ stack: [model] }, [{
   op: 'place', storey: 'level-1', definition, position: [2.4, 0, 0],
@@ -91,7 +94,7 @@ const { layer, schemas } = await applyParamDraftOps({ stack: [model] }, [{
 
 const placed = { ...model, schemas, data: [...model.data, ...layer] };
 const { content, issues } = await exportParametricIfcx([placed], {
-  schema: 'IFC4X3', evaluator: ifcxParamEvaluator({ load }),
+  schema: 'IFC4X3', evaluator: ifcxParamEvaluator({ load: evaluator.load }),
 });`,
     more: [{ text: 'Export rules and limits', href: `${GUIDE}/exporting.md` }],
   },
