@@ -1,0 +1,136 @@
+{
+  "form": "source",
+  "kind": "definition",
+  "language": "ifcx-param/1.0",
+  "id": "example.org/furniture/coat-rail",
+  "version": "1.0.0",
+  "class": "IfcFurniture",
+  "label": { "en": "Coat rail" },
+  "manufacturer": "IFClite examples",
+  "uri": "https://github.com/LTplus-AG/ifc-lite",
+  "licence": "Apache-2.0",
+  "outputGrant": "ifcx-param-output-1.0",
+  "inputs": {
+    "length": {
+      "type": "length",
+      "default": { "q": "720", "u": "mm" },
+      "range": [{ "q": "300", "u": "mm" }, { "q": "1800", "u": "mm" }],
+      "step": { "q": "20", "u": "mm" },
+      "label": { "en": "Length" }
+    },
+    "pegs": { "type": "integer", "default": 5, "range": [2, 12], "label": { "en": "Pegs" } },
+    "reach": {
+      "type": "length",
+      "default": { "q": "70", "u": "mm" },
+      "range": [{ "q": "40", "u": "mm" }, { "q": "120", "u": "mm" }],
+      "step": { "q": "5", "u": "mm" },
+      "label": { "en": "Peg reach" }
+    },
+    "tilt": {
+      "type": "angle",
+      "default": { "q": "12", "u": "deg" },
+      "range": [{ "q": "0", "u": "deg" }, { "q": "30", "u": "deg" }],
+      "step": { "q": "1", "u": "deg" },
+      "label": { "en": "Peg tilt" }
+    },
+    "wood": {
+      "type": "material",
+      "default": {
+        "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"
+      },
+      "label": { "en": "Board" }
+    },
+    "metal": {
+      "type": "material",
+      "default": {
+        "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/BRASS"
+      },
+      "label": { "en": "Pegs" }
+    }
+  },
+  "derived": {
+    "pitch": { "type": "length", "expr": "= length / pegs" },
+    "radius": { "type": "length", "expr": "= 9 mm" }
+  },
+  "checks": {
+    "roomForCoats": {
+      "expr": "= pitch >= 60 mm",
+      "severity": "error",
+      "message": { "en": "The pegs are closer than 60 mm. Use fewer pegs or a longer rail" }
+    }
+  },
+  "representations": [
+    {
+      "identifier": "Body",
+      "ops": [
+        {
+          "id": "board",
+          "op": "difference",
+          "of": ["blank", "sockets"],
+          "material": "= wood"
+        },
+        {
+          "id": "blank",
+          "op": "block",
+          "x": ["= -length / 2", "= length / 2"],
+          "y": ["= -24 mm", "= 0 mm"],
+          "z": ["= 0 mm", "= 96 mm"]
+        },
+        {
+          "id": "sockets",
+          "op": "repeat",
+          "count": "= pegs",
+          "max": 12,
+          "index": "i",
+          "body": {
+            "id": "socket",
+            "op": "extrude",
+            "depth": "= 16 mm",
+            "profile": { "op": "circle", "radius": "= radius + 2 mm" },
+            "at": {
+              "origin": ["= (i + 0.5) * pitch - length / 2", "= -25 mm", "= 48 mm"],
+              "axis": [0, 1, 0],
+              "refDirection": [1, 0, 0]
+            }
+          }
+        },
+        {
+          "id": "pegRow",
+          "op": "repeat",
+          "count": "= pegs",
+          "max": 12,
+          "index": "i",
+          "body": {
+            "id": "peg",
+            "op": "group",
+            "at": {
+              "origin": ["= (i + 0.5) * pitch - length / 2", "= -10 mm", "= 48 mm"],
+              "axis": [0, "= -cos(tilt)", "= sin(tilt)"],
+              "refDirection": [1, 0, 0]
+            },
+            "ops": [
+              {
+                "id": "stem",
+                "op": "extrude",
+                "material": "= metal",
+                "depth": "= reach",
+                "profile": { "op": "circle", "radius": "= radius" }
+              },
+              {
+                "id": "head",
+                "op": "extrude",
+                "material": "= metal",
+                "at": { "origin": ["= 0 mm", "= 0 mm", "= reach"] },
+                "depth": "= 8 mm",
+                "profile": { "op": "circle", "radius": "= radius * 1.7" }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "org.example::prop::PegSpacing": { "expr": "= pitch", "displayUnit": "mm" }
+  }
+}

@@ -1,0 +1,928 @@
+{
+  "form": "source",
+  "kind": "definition",
+  "id": "ifclite.dev/gallery/structure/haunched-end-plate",
+  "version": "1.0.0",
+  "language": "ifcx-param/1.0",
+  "class": "IfcElementAssembly",
+  "label": {"en": "Haunched end-plate connection", "de": "Stirnplattenanschluss mit Voute"},
+  "description": {
+    "en": "A beam bolted to a column flange through a drilled end-plate. Sections and fasteners come from tables of EN 10365 and ISO 4014/4032/7089 sizes; the bolt pattern follows the depth of the beam and its haunch, and every hole is cut through the plate and the column flange. Geometry only, no structural verification.",
+    "de": "Ein Träger, durch eine gebohrte Stirnplatte an den Stützenflansch geschraubt. Profile und Schrauben stammen aus Tabellen mit Maßen nach EN 10365 und ISO 4014/4032/7089; das Schraubenbild folgt der Höhe von Träger und Voute, jedes Loch geht durch Platte und Flansch. Nur Geometrie, kein Nachweis."
+  },
+  "frameConvention": "etim-mc",
+  "manufacturer": "IFC-Lite Gallery",
+  "uri": "https://param.ifclite.dev/gallery",
+  "licence": "CC0-1.0",
+  "outputGrant": "ifcx-param-output-1.0",
+  "disclaimer": {
+    "en": "Showcase geometry with invented products. Not for ordering, design or verification.",
+    "de": "Schaugeometrie mit erfundenen Produkten. Nicht für Bestellung, Planung oder Nachweis."
+  },
+  "enums": {
+    "ColumnSection": [
+      {"id": "heb200", "code": "HEB200", "label": {"en": "HEB 200"}},
+      {"id": "heb240", "code": "HEB240", "label": {"en": "HEB 240"}},
+      {"id": "heb260", "code": "HEB260", "label": {"en": "HEB 260"}},
+      {"id": "heb300", "code": "HEB300", "label": {"en": "HEB 300"}}
+    ],
+    "BeamSection": [
+      {"id": "ipe300", "code": "IPE300", "label": {"en": "IPE 300"}},
+      {"id": "ipe360", "code": "IPE360", "label": {"en": "IPE 360"}},
+      {"id": "ipe400", "code": "IPE400", "label": {"en": "IPE 400"}},
+      {"id": "ipe450", "code": "IPE450", "label": {"en": "IPE 450"}}
+    ],
+    "Bolt": [
+      {"id": "m16", "code": "M16", "label": {"en": "M16"}},
+      {"id": "m20", "code": "M20", "label": {"en": "M20"}},
+      {"id": "m24", "code": "M24", "label": {"en": "M24"}}
+    ]
+  },
+  "inputs": {
+    "column": {
+      "type": {"enum": "ColumnSection"},
+      "default": {"enum": "ColumnSection", "member": "heb300"},
+      "label": {"en": "Column section", "de": "Stützenprofil"},
+      "ui": {"group": "details", "order": 1}
+    },
+    "beam": {
+      "type": {"enum": "BeamSection"},
+      "default": {"enum": "BeamSection", "member": "ipe360"},
+      "label": {"en": "Beam section", "de": "Trägerprofil"},
+      "ui": {"group": "main", "order": 1}
+    },
+    "beamLength": {
+      "type": "length",
+      "default": {"q": "1100", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "700", "u": "mm"}, {"q": "3000", "u": "mm"}],
+      "step": {"q": "50", "u": "mm"},
+      "label": {"en": "Beam length shown", "de": "Gezeigte Trägerlänge"},
+      "ui": {"group": "details", "order": 2}
+    },
+    "columnHeight": {
+      "type": "length",
+      "default": {"q": "1500", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "1300", "u": "mm"}, {"q": "3000", "u": "mm"}],
+      "step": {"q": "50", "u": "mm"},
+      "label": {"en": "Column height shown", "de": "Gezeigte Stützenhöhe"},
+      "ui": {"group": "details", "order": 3}
+    },
+    "sides": {
+      "type": "integer",
+      "default": 1,
+      "range": [1, 2],
+      "label": {"en": "Beams on the column", "de": "Träger an der Stütze"},
+      "ui": {"group": "main", "order": 7}
+    },
+    "haunch": {"type": "boolean", "default": true, "label": {"en": "Haunch", "de": "Voute"}, "ui": {"group": "main", "order": 2}},
+    "haunchDepth": {
+      "type": "length",
+      "default": {"q": "260", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "150", "u": "mm"}, {"q": "400", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Haunch depth", "de": "Voutenhöhe"},
+      "ui": {"group": "main", "order": 3, "enabled": "= haunch"}
+    },
+    "haunchLength": {
+      "type": "length",
+      "default": {"q": "560", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "300", "u": "mm"}, {"q": "650", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Haunch length", "de": "Voutenlänge"},
+      "ui": {"group": "details", "order": 4, "enabled": "= haunch"}
+    },
+    "bolt": {
+      "type": {"enum": "Bolt"},
+      "default": {"enum": "Bolt", "member": "m20"},
+      "label": {"en": "Bolt size", "de": "Schraubengröße"},
+      "ui": {"group": "main", "order": 5}
+    },
+    "beamRows": {
+      "type": "integer",
+      "default": 3,
+      "range": [2, 4],
+      "label": {"en": "Bolt rows between the beam flanges", "de": "Schraubenreihen zwischen den Flanschen"},
+      "ui": {"group": "main", "order": 4}
+    },
+    "plateThickness": {
+      "type": "length",
+      "default": {"q": "25", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "12", "u": "mm"}, {"q": "40", "u": "mm"}],
+      "step": {"q": "1", "u": "mm"},
+      "label": {"en": "End-plate thickness", "de": "Stirnplattendicke"},
+      "ui": {"group": "main", "order": 6}
+    },
+    "stiffeners": {"type": "boolean", "default": true, "label": {"en": "Column stiffeners", "de": "Stützensteifen"}, "ui": {"group": "details", "order": 5}},
+    "explode": {
+      "type": "length",
+      "default": {"q": "0", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "0", "u": "mm"}, {"q": "400", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Pull the joint apart", "de": "Anschluss auseinanderziehen"},
+      "ui": {"group": "main", "order": 8}
+    },
+    "columnFinish": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Column finish", "de": "Stützenbeschichtung"},
+      "ui": {"group": "materials", "order": 1}
+    },
+    "beamFinish": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Beam finish", "de": "Trägerbeschichtung"},
+      "ui": {"group": "materials", "order": 2}
+    },
+    "plateSteel": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Plates", "de": "Platten"},
+      "ui": {"group": "materials", "order": 3}
+    },
+    "boltSteel": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/GALVANIZED_STEEL"},
+      "label": {"en": "Bolts", "de": "Schrauben"},
+      "ui": {"group": "materials", "order": 4}
+    },
+    "weldMetal": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Welds", "de": "Schweißnähte"},
+      "ui": {"group": "materials", "order": 5}
+    }
+  },
+  "tables": {
+    "columnSections": {
+      "keys": ["size"],
+      "columns": {
+        "size": {"role": "lookup", "type": {"enum": "ColumnSection"}},
+        "h": {"role": "lookup", "type": "length"},
+        "b": {"role": "lookup", "type": "length"},
+        "tw": {"role": "lookup", "type": "length"},
+        "tf": {"role": "lookup", "type": "length"},
+        "r": {"role": "lookup", "type": "length"}
+      },
+      "rows": {
+        "heb200": {
+          "size": {"enum": "ColumnSection", "member": "heb200"},
+          "h": {"q": "200", "u": "mm"},
+          "b": {"q": "200", "u": "mm"},
+          "tw": {"q": "9", "u": "mm"},
+          "tf": {"q": "15", "u": "mm"},
+          "r": {"q": "18", "u": "mm"}
+        },
+        "heb240": {
+          "size": {"enum": "ColumnSection", "member": "heb240"},
+          "h": {"q": "240", "u": "mm"},
+          "b": {"q": "240", "u": "mm"},
+          "tw": {"q": "10", "u": "mm"},
+          "tf": {"q": "17", "u": "mm"},
+          "r": {"q": "21", "u": "mm"}
+        },
+        "heb260": {
+          "size": {"enum": "ColumnSection", "member": "heb260"},
+          "h": {"q": "260", "u": "mm"},
+          "b": {"q": "260", "u": "mm"},
+          "tw": {"q": "10", "u": "mm"},
+          "tf": {"q": "17.5", "u": "mm"},
+          "r": {"q": "24", "u": "mm"}
+        },
+        "heb300": {
+          "size": {"enum": "ColumnSection", "member": "heb300"},
+          "h": {"q": "300", "u": "mm"},
+          "b": {"q": "300", "u": "mm"},
+          "tw": {"q": "11", "u": "mm"},
+          "tf": {"q": "19", "u": "mm"},
+          "r": {"q": "27", "u": "mm"}
+        }
+      }
+    },
+    "beamSections": {
+      "keys": ["size"],
+      "columns": {
+        "size": {"role": "lookup", "type": {"enum": "BeamSection"}},
+        "h": {"role": "lookup", "type": "length"},
+        "b": {"role": "lookup", "type": "length"},
+        "tw": {"role": "lookup", "type": "length"},
+        "tf": {"role": "lookup", "type": "length"},
+        "r": {"role": "lookup", "type": "length"}
+      },
+      "rows": {
+        "ipe300": {
+          "size": {"enum": "BeamSection", "member": "ipe300"},
+          "h": {"q": "300", "u": "mm"},
+          "b": {"q": "150", "u": "mm"},
+          "tw": {"q": "7.1", "u": "mm"},
+          "tf": {"q": "10.7", "u": "mm"},
+          "r": {"q": "15", "u": "mm"}
+        },
+        "ipe360": {
+          "size": {"enum": "BeamSection", "member": "ipe360"},
+          "h": {"q": "360", "u": "mm"},
+          "b": {"q": "170", "u": "mm"},
+          "tw": {"q": "8", "u": "mm"},
+          "tf": {"q": "12.7", "u": "mm"},
+          "r": {"q": "18", "u": "mm"}
+        },
+        "ipe400": {
+          "size": {"enum": "BeamSection", "member": "ipe400"},
+          "h": {"q": "400", "u": "mm"},
+          "b": {"q": "180", "u": "mm"},
+          "tw": {"q": "8.6", "u": "mm"},
+          "tf": {"q": "13.5", "u": "mm"},
+          "r": {"q": "21", "u": "mm"}
+        },
+        "ipe450": {
+          "size": {"enum": "BeamSection", "member": "ipe450"},
+          "h": {"q": "450", "u": "mm"},
+          "b": {"q": "190", "u": "mm"},
+          "tw": {"q": "9.4", "u": "mm"},
+          "tf": {"q": "14.6", "u": "mm"},
+          "r": {"q": "21", "u": "mm"}
+        }
+      }
+    },
+    "bolts": {
+      "keys": ["size"],
+      "columns": {
+        "size": {"role": "lookup", "type": {"enum": "Bolt"}},
+        "shank": {"role": "lookup", "type": "length"},
+        "hole": {"role": "lookup", "type": "length"},
+        "flats": {"role": "lookup", "type": "length"},
+        "head": {"role": "lookup", "type": "length"},
+        "nut": {"role": "lookup", "type": "length"},
+        "washer": {"role": "lookup", "type": "length"},
+        "washerT": {"role": "lookup", "type": "length"}
+      },
+      "rows": {
+        "m16": {
+          "size": {"enum": "Bolt", "member": "m16"},
+          "shank": {"q": "16", "u": "mm"},
+          "hole": {"q": "18", "u": "mm"},
+          "flats": {"q": "24", "u": "mm"},
+          "head": {"q": "10", "u": "mm"},
+          "nut": {"q": "14.8", "u": "mm"},
+          "washer": {"q": "30", "u": "mm"},
+          "washerT": {"q": "3", "u": "mm"}
+        },
+        "m20": {
+          "size": {"enum": "Bolt", "member": "m20"},
+          "shank": {"q": "20", "u": "mm"},
+          "hole": {"q": "22", "u": "mm"},
+          "flats": {"q": "30", "u": "mm"},
+          "head": {"q": "12.5", "u": "mm"},
+          "nut": {"q": "18", "u": "mm"},
+          "washer": {"q": "37", "u": "mm"},
+          "washerT": {"q": "3", "u": "mm"}
+        },
+        "m24": {
+          "size": {"enum": "Bolt", "member": "m24"},
+          "shank": {"q": "24", "u": "mm"},
+          "hole": {"q": "26", "u": "mm"},
+          "flats": {"q": "36", "u": "mm"},
+          "head": {"q": "15", "u": "mm"},
+          "nut": {"q": "21.5", "u": "mm"},
+          "washer": {"q": "44", "u": "mm"},
+          "washerT": {"q": "4", "u": "mm"}
+        }
+      }
+    }
+  },
+  "derived": {
+    "hc": {"type": "length", "expr": "= lookup(columnSections, [column], \"h\", \"exact\")"},
+    "bc": {"type": "length", "expr": "= lookup(columnSections, [column], \"b\", \"exact\")"},
+    "twc": {"type": "length", "expr": "= lookup(columnSections, [column], \"tw\", \"exact\")"},
+    "tfc": {"type": "length", "expr": "= lookup(columnSections, [column], \"tf\", \"exact\")"},
+    "rc": {"type": "length", "expr": "= lookup(columnSections, [column], \"r\", \"exact\")"},
+    "hb": {"type": "length", "expr": "= lookup(beamSections, [beam], \"h\", \"exact\")"},
+    "bb": {"type": "length", "expr": "= lookup(beamSections, [beam], \"b\", \"exact\")"},
+    "twb": {"type": "length", "expr": "= lookup(beamSections, [beam], \"tw\", \"exact\")"},
+    "tfb": {"type": "length", "expr": "= lookup(beamSections, [beam], \"tf\", \"exact\")"},
+    "rb": {"type": "length", "expr": "= lookup(beamSections, [beam], \"r\", \"exact\")"},
+    "shank": {"type": "length", "expr": "= lookup(bolts, [bolt], \"shank\", \"exact\")"},
+    "hole": {"type": "length", "expr": "= lookup(bolts, [bolt], \"hole\", \"exact\")"},
+    "flats": {"type": "length", "expr": "= lookup(bolts, [bolt], \"flats\", \"exact\")"},
+    "headH": {"type": "length", "expr": "= lookup(bolts, [bolt], \"head\", \"exact\")"},
+    "nutH": {"type": "length", "expr": "= lookup(bolts, [bolt], \"nut\", \"exact\")"},
+    "washerD": {"type": "length", "expr": "= lookup(bolts, [bolt], \"washer\", \"exact\")"},
+    "washerT": {"type": "length", "expr": "= lookup(bolts, [bolt], \"washerT\", \"exact\")"},
+    "face": {"type": "length", "expr": "= hc / 2", "description": {"en": "Outside of the column flange"}},
+    "beamTop": {"type": "length", "expr": "= columnHeight - 330 mm"},
+    "beamBottom": {"type": "length", "expr": "= beamTop - hb"},
+    "hh": {"type": "length", "expr": "= if(haunch, haunchDepth, 0 mm)"},
+    "flangeRise": {
+      "type": "length",
+      "expr": "= tfb * sqrt(haunchLength * haunchLength + haunchDepth * haunchDepth) / haunchLength",
+      "description": {"en": "Height of the sloping haunch flange, cut upright"}
+    },
+    "lowest": {"type": "length", "expr": "= beamBottom - if(haunch, haunchDepth + flangeRise, 0 mm)"},
+    "gauge": {"type": "length", "expr": "= 110 mm", "description": {"en": "Between the two bolts of a row"}},
+    "plateW": {"type": "length", "expr": "= max(bb + 20 mm, gauge + 3 * hole)"},
+    "plateTop": {"type": "length", "expr": "= beamTop + 90 mm"},
+    "plateBottom": {"type": "length", "expr": "= lowest - 25 mm"},
+    "topRow": {"type": "length", "expr": "= beamTop + 48 mm"},
+    "firstRow": {"type": "length", "expr": "= beamTop - tfb - 52 mm"},
+    "lastRow": {"type": "length", "expr": "= beamBottom + tfb + 52 mm"},
+    "rowPitch": {"type": "length", "expr": "= (firstRow - lastRow) / (beamRows - 1)"},
+    "haunchRows": {"type": "integer", "expr": "= if(haunch, floor((haunchDepth - 104 mm) / 80 mm) + 1, 0)", "description": {"en": "A deeper haunch gets more rows"}},
+    "rows": {"type": "integer", "expr": "= 1 + beamRows + haunchRows"},
+    "nutPull": {"type": "length", "expr": "= min(0.15 * explode, max(hc / 2 - tfc - washerT - nutH - 24 mm, 0 mm))"},
+    "headPull": {"type": "length", "expr": "= min(0.3 * explode, 60 mm)"},
+    "weld": {"type": "length", "expr": "= 8 mm"},
+    "stiffener": {"type": "length", "expr": "= 15 mm"}
+  },
+  "checks": {
+    "flangeWide": {
+      "expr": "= plateW <= bc",
+      "severity": "error",
+      "message": {"en": "The end-plate is wider than the column flange", "de": "Die Stirnplatte ist breiter als der Stützenflansch"}
+    },
+    "boltsClearColumnWeb": {
+      "expr": "= gauge / 2 - washerD / 2 >= twc / 2 + rc",
+      "severity": "error",
+      "message": {"en": "The washers sit on the root fillet of the column", "de": "Die Scheiben liegen auf der Ausrundung der Stütze"}
+    },
+    "rowsApart": {
+      "expr": "= rowPitch >= 2.2 * hole",
+      "severity": "error",
+      "message": {"en": "The bolt rows are too close together", "de": "Die Schraubenreihen liegen zu eng"}
+    },
+    "gripped": {
+      "expr": "= plateThickness >= 0.5 * shank",
+      "severity": "warning",
+      "message": {"en": "The end-plate is thin for these bolts", "de": "Die Stirnplatte ist dünn für diese Schrauben"}
+    },
+    "standsOnColumn": {
+      "expr": "= plateBottom >= 60 mm",
+      "severity": "error",
+      "message": {"en": "The connection runs past the bottom of the column shown", "de": "Der Anschluss ragt unten über die gezeigte Stütze"}
+    }
+  },
+  "representations": [
+    {
+      "identifier": "Body",
+      "ops": [
+        {"id": "columnBody", "op": "difference", "material": "= columnFinish", "of": ["columnBlank", "columnHoles"]},
+        {
+          "id": "columnBlank",
+          "op": "extrude",
+          "material": "= columnFinish",
+          "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, 0, 1], "refDirection": [0, -1, 0]},
+          "depth": "= columnHeight",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= -bc / 2", "= -hc / 2"],
+              ["= bc / 2", "= -hc / 2"],
+              ["= bc / 2", "= -hc / 2 + tfc"],
+              ["= twc / 2 + rc", "= -hc / 2 + tfc + rc - rc"],
+              ["= twc / 2 + rc + rc * cos(247.5 deg)", "= -hc / 2 + tfc + rc + rc * sin(247.5 deg)"],
+              ["= twc / 2 + rc + rc * cos(225 deg)", "= -hc / 2 + tfc + rc + rc * sin(225 deg)"],
+              ["= twc / 2 + rc + rc * cos(202.5 deg)", "= -hc / 2 + tfc + rc + rc * sin(202.5 deg)"],
+              ["= twc / 2 + rc - rc", "= -hc / 2 + tfc + rc"],
+              ["= twc / 2 + rc - rc", "= hc / 2 - tfc - rc"],
+              ["= twc / 2 + rc + rc * cos(157.5 deg)", "= hc / 2 - tfc - rc + rc * sin(157.5 deg)"],
+              ["= twc / 2 + rc + rc * cos(135 deg)", "= hc / 2 - tfc - rc + rc * sin(135 deg)"],
+              ["= twc / 2 + rc + rc * cos(112.5 deg)", "= hc / 2 - tfc - rc + rc * sin(112.5 deg)"],
+              ["= twc / 2 + rc", "= hc / 2 - tfc - rc + rc"],
+              ["= bc / 2", "= hc / 2 - tfc"],
+              ["= bc / 2", "= hc / 2"],
+              ["= -bc / 2", "= hc / 2"],
+              ["= -bc / 2", "= hc / 2 - tfc"],
+              ["= -twc / 2 - rc", "= hc / 2 - tfc - rc + rc"],
+              ["= -twc / 2 - rc + rc * cos(67.5 deg)", "= hc / 2 - tfc - rc + rc * sin(67.5 deg)"],
+              ["= -twc / 2 - rc + rc * cos(45 deg)", "= hc / 2 - tfc - rc + rc * sin(45 deg)"],
+              ["= -twc / 2 - rc + rc * cos(22.5 deg)", "= hc / 2 - tfc - rc + rc * sin(22.5 deg)"],
+              ["= -twc / 2 - rc + rc", "= hc / 2 - tfc - rc"],
+              ["= -twc / 2 - rc + rc", "= -hc / 2 + tfc + rc"],
+              ["= -twc / 2 - rc + rc * cos(-22.5 deg)", "= -hc / 2 + tfc + rc + rc * sin(-22.5 deg)"],
+              ["= -twc / 2 - rc + rc * cos(-45 deg)", "= -hc / 2 + tfc + rc + rc * sin(-45 deg)"],
+              ["= -twc / 2 - rc + rc * cos(-67.5 deg)", "= -hc / 2 + tfc + rc + rc * sin(-67.5 deg)"],
+              ["= -twc / 2 - rc", "= -hc / 2 + tfc + rc - rc"],
+              ["= -bc / 2", "= -hc / 2 + tfc"]
+            ]
+          }
+        },
+        {
+          "id": "columnHoles",
+          "op": "repeat",
+          "count": "= sides",
+          "max": 2,
+          "index": "s",
+          "body": {
+            "id": "columnHoleSide",
+            "op": "group",
+            "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, 0, 1], "refDirection": ["= 1 - 2 * s", 0, 0]},
+            "ops": [
+              {
+                "id": "columnHoleRows",
+                "op": "repeat",
+                "count": "= rows",
+                "max": 9,
+                "index": "j",
+                "body": {
+                  "id": "columnHolePair",
+                  "op": "repeat",
+                  "count": 2,
+                  "max": 2,
+                  "index": "k",
+                  "body": {
+                    "id": "columnHole",
+                    "op": "extrude",
+                    "material": "= columnFinish",
+                    "at": {
+                      "origin": [
+                        "= face - tfc - 1 mm",
+                        "= (k - 0.5) * gauge",
+                        "= if(j == 0, topRow, if(j <= beamRows, firstRow - (j - 1) * rowPitch, beamBottom - 52 mm - (j - 1 - beamRows) * 80 mm))"
+                      ],
+                      "axis": [1, 0, 0],
+                      "refDirection": [0, 1, 0]
+                    },
+                    "depth": "= tfc + 2 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= (hole / 2)", "= 0 mm"],
+                        ["= (hole / 2) * cos(18 deg)", "= (hole / 2) * sin(18 deg)"],
+                        ["= (hole / 2) * cos(36 deg)", "= (hole / 2) * sin(36 deg)"],
+                        ["= (hole / 2) * cos(54 deg)", "= (hole / 2) * sin(54 deg)"],
+                        ["= (hole / 2) * cos(72 deg)", "= (hole / 2) * sin(72 deg)"],
+                        ["= 0 mm", "= (hole / 2)"],
+                        ["= (hole / 2) * cos(108 deg)", "= (hole / 2) * sin(108 deg)"],
+                        ["= (hole / 2) * cos(126 deg)", "= (hole / 2) * sin(126 deg)"],
+                        ["= (hole / 2) * cos(144 deg)", "= (hole / 2) * sin(144 deg)"],
+                        ["= (hole / 2) * cos(162 deg)", "= (hole / 2) * sin(162 deg)"],
+                        ["= -((hole / 2))", "= 0 mm"],
+                        ["= (hole / 2) * cos(198 deg)", "= (hole / 2) * sin(198 deg)"],
+                        ["= (hole / 2) * cos(216 deg)", "= (hole / 2) * sin(216 deg)"],
+                        ["= (hole / 2) * cos(234 deg)", "= (hole / 2) * sin(234 deg)"],
+                        ["= (hole / 2) * cos(252 deg)", "= (hole / 2) * sin(252 deg)"],
+                        ["= 0 mm", "= -((hole / 2))"],
+                        ["= (hole / 2) * cos(288 deg)", "= (hole / 2) * sin(288 deg)"],
+                        ["= (hole / 2) * cos(306 deg)", "= (hole / 2) * sin(306 deg)"],
+                        ["= (hole / 2) * cos(324 deg)", "= (hole / 2) * sin(324 deg)"],
+                        ["= (hole / 2) * cos(342 deg)", "= (hole / 2) * sin(342 deg)"]
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "columnStiffeners",
+          "op": "repeat",
+          "when": "= stiffeners",
+          "count": 2,
+          "max": 2,
+          "index": "n",
+          "body": {
+            "id": "stiffenerPair",
+            "op": "repeat",
+            "count": 2,
+            "max": 2,
+            "index": "k",
+            "body": {
+              "id": "stiffener1",
+              "op": "extrude",
+              "material": "= plateSteel",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= if(n == 0, beamTop - tfb / 2, lowest + if(haunch, flangeRise, tfb) / 2) - stiffener / 2"]},
+              "depth": "= stiffener",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= -hc / 2 + tfc", "= (2 * k - 1) * (twc / 2 + rc)"],
+                  ["= -hc / 2 + tfc + rc", "= (2 * k - 1) * twc / 2"],
+                  ["= hc / 2 - tfc - rc", "= (2 * k - 1) * twc / 2"],
+                  ["= hc / 2 - tfc", "= (2 * k - 1) * (twc / 2 + rc)"],
+                  ["= hc / 2 - tfc", "= (2 * k - 1) * (bc / 2 - 6 mm)"],
+                  ["= -hc / 2 + tfc", "= (2 * k - 1) * (bc / 2 - 6 mm)"]
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "beams",
+          "op": "repeat",
+          "count": "= sides",
+          "max": 2,
+          "index": "i",
+          "body": {
+            "id": "beamSide",
+            "op": "group",
+            "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, 0, 1], "refDirection": ["= 1 - 2 * i", 0, 0]},
+            "ops": [
+              {
+                "id": "beamAssembly",
+                "op": "group",
+                "at": {"origin": ["= explode", "= 0 mm", "= 0 mm"]},
+                "ops": [
+                  {"id": "endPlate", "op": "difference", "material": "= plateSteel", "of": ["plateBlank", "plateHoleRows"]},
+                  {
+                    "id": "plateBlank",
+                    "op": "extrude",
+                    "material": "= plateSteel",
+                    "at": {"origin": ["= face", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                    "depth": "= plateThickness",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= -plateW / 2 + 12 mm", "= plateBottom"], ["= plateW / 2 - 12 mm", "= plateBottom"],
+                        ["= plateW / 2", "= plateBottom + 12 mm"], ["= plateW / 2", "= plateTop - 12 mm"], ["= plateW / 2 - 12 mm", "= plateTop"],
+                        ["= -plateW / 2 + 12 mm", "= plateTop"], ["= -plateW / 2", "= plateTop - 12 mm"], ["= -plateW / 2", "= plateBottom + 12 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "plateHoleRows",
+                    "op": "repeat",
+                    "count": "= rows",
+                    "max": 9,
+                    "index": "j",
+                    "body": {
+                      "id": "plateHolePair",
+                      "op": "repeat",
+                      "count": 2,
+                      "max": 2,
+                      "index": "k",
+                      "body": {
+                        "id": "plateHole",
+                        "op": "extrude",
+                        "material": "= plateSteel",
+                        "at": {
+                          "origin": [
+                            "= face - 1 mm",
+                            "= (k - 0.5) * gauge",
+                            "= if(j == 0, topRow, if(j <= beamRows, firstRow - (j - 1) * rowPitch, beamBottom - 52 mm - (j - 1 - beamRows) * 80 mm))"
+                          ],
+                          "axis": [1, 0, 0],
+                          "refDirection": [0, 1, 0]
+                        },
+                        "depth": "= plateThickness + 2 mm",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= (hole / 2)", "= 0 mm"],
+                            ["= (hole / 2) * cos(18 deg)", "= (hole / 2) * sin(18 deg)"],
+                            ["= (hole / 2) * cos(36 deg)", "= (hole / 2) * sin(36 deg)"],
+                            ["= (hole / 2) * cos(54 deg)", "= (hole / 2) * sin(54 deg)"],
+                            ["= (hole / 2) * cos(72 deg)", "= (hole / 2) * sin(72 deg)"],
+                            ["= 0 mm", "= (hole / 2)"],
+                            ["= (hole / 2) * cos(108 deg)", "= (hole / 2) * sin(108 deg)"],
+                            ["= (hole / 2) * cos(126 deg)", "= (hole / 2) * sin(126 deg)"],
+                            ["= (hole / 2) * cos(144 deg)", "= (hole / 2) * sin(144 deg)"],
+                            ["= (hole / 2) * cos(162 deg)", "= (hole / 2) * sin(162 deg)"],
+                            ["= -((hole / 2))", "= 0 mm"],
+                            ["= (hole / 2) * cos(198 deg)", "= (hole / 2) * sin(198 deg)"],
+                            ["= (hole / 2) * cos(216 deg)", "= (hole / 2) * sin(216 deg)"],
+                            ["= (hole / 2) * cos(234 deg)", "= (hole / 2) * sin(234 deg)"],
+                            ["= (hole / 2) * cos(252 deg)", "= (hole / 2) * sin(252 deg)"],
+                            ["= 0 mm", "= -((hole / 2))"],
+                            ["= (hole / 2) * cos(288 deg)", "= (hole / 2) * sin(288 deg)"],
+                            ["= (hole / 2) * cos(306 deg)", "= (hole / 2) * sin(306 deg)"],
+                            ["= (hole / 2) * cos(324 deg)", "= (hole / 2) * sin(324 deg)"],
+                            ["= (hole / 2) * cos(342 deg)", "= (hole / 2) * sin(342 deg)"]
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "beamBody",
+                    "op": "extrude",
+                    "material": "= beamFinish",
+                    "at": {"origin": ["= face + plateThickness", "= 0 mm", "= beamTop - hb / 2"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                    "depth": "= beamLength",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= -bb / 2", "= -hb / 2"],
+                        ["= bb / 2", "= -hb / 2"],
+                        ["= bb / 2", "= -hb / 2 + tfb"],
+                        ["= twb / 2 + rb", "= -hb / 2 + tfb + rb - rb"],
+                        ["= twb / 2 + rb + rb * cos(247.5 deg)", "= -hb / 2 + tfb + rb + rb * sin(247.5 deg)"],
+                        ["= twb / 2 + rb + rb * cos(225 deg)", "= -hb / 2 + tfb + rb + rb * sin(225 deg)"],
+                        ["= twb / 2 + rb + rb * cos(202.5 deg)", "= -hb / 2 + tfb + rb + rb * sin(202.5 deg)"],
+                        ["= twb / 2 + rb - rb", "= -hb / 2 + tfb + rb"],
+                        ["= twb / 2 + rb - rb", "= hb / 2 - tfb - rb"],
+                        ["= twb / 2 + rb + rb * cos(157.5 deg)", "= hb / 2 - tfb - rb + rb * sin(157.5 deg)"],
+                        ["= twb / 2 + rb + rb * cos(135 deg)", "= hb / 2 - tfb - rb + rb * sin(135 deg)"],
+                        ["= twb / 2 + rb + rb * cos(112.5 deg)", "= hb / 2 - tfb - rb + rb * sin(112.5 deg)"],
+                        ["= twb / 2 + rb", "= hb / 2 - tfb - rb + rb"],
+                        ["= bb / 2", "= hb / 2 - tfb"],
+                        ["= bb / 2", "= hb / 2"],
+                        ["= -bb / 2", "= hb / 2"],
+                        ["= -bb / 2", "= hb / 2 - tfb"],
+                        ["= -twb / 2 - rb", "= hb / 2 - tfb - rb + rb"],
+                        ["= -twb / 2 - rb + rb * cos(67.5 deg)", "= hb / 2 - tfb - rb + rb * sin(67.5 deg)"],
+                        ["= -twb / 2 - rb + rb * cos(45 deg)", "= hb / 2 - tfb - rb + rb * sin(45 deg)"],
+                        ["= -twb / 2 - rb + rb * cos(22.5 deg)", "= hb / 2 - tfb - rb + rb * sin(22.5 deg)"],
+                        ["= -twb / 2 - rb + rb", "= hb / 2 - tfb - rb"],
+                        ["= -twb / 2 - rb + rb", "= -hb / 2 + tfb + rb"],
+                        ["= -twb / 2 - rb + rb * cos(-22.5 deg)", "= -hb / 2 + tfb + rb + rb * sin(-22.5 deg)"],
+                        ["= -twb / 2 - rb + rb * cos(-45 deg)", "= -hb / 2 + tfb + rb + rb * sin(-45 deg)"],
+                        ["= -twb / 2 - rb + rb * cos(-67.5 deg)", "= -hb / 2 + tfb + rb + rb * sin(-67.5 deg)"],
+                        ["= -twb / 2 - rb", "= -hb / 2 + tfb + rb - rb"],
+                        ["= -bb / 2", "= -hb / 2 + tfb"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "haunchParts",
+                    "op": "group",
+                    "when": "= haunch",
+                    "at": {"origin": ["= face + plateThickness", "= 0 mm", "= beamBottom"]},
+                    "ops": [
+                      {
+                        "id": "haunchWeb",
+                        "op": "extrude",
+                        "material": "= beamFinish",
+                        "at": {"origin": ["= 0 mm", "= twb / 2", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                        "depth": "= twb",
+                        "profile": {"op": "polygon", "points": [["= 0 mm", "= -haunchDepth"], ["= haunchLength", "= 0 mm"], ["= 0 mm", "= 0 mm"]]}
+                      },
+                      {
+                        "id": "haunchFlange",
+                        "op": "extrude",
+                        "material": "= beamFinish",
+                        "at": {"origin": ["= 0 mm", "= bb / 2", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                        "depth": "= bb",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 0 mm", "= -haunchDepth - flangeRise"],
+                            ["= haunchLength * (1 + flangeRise / haunchDepth)", "= 0 mm"],
+                            ["= haunchLength", "= 0 mm"],
+                            ["= 0 mm", "= -haunchDepth"]
+                          ]
+                        }
+                      },
+                      {
+                        "id": "haunchWeld",
+                        "op": "extrude",
+                        "material": "= weldMetal",
+                        "at": {"origin": ["= 0 mm", "= bb / 2", "= -haunchDepth - flangeRise"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                        "depth": "= bb",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 0 mm", "= 0 mm"],
+                            ["= weld * haunchLength / (haunchLength + haunchDepth)", "= weld * haunchDepth / (haunchLength + haunchDepth)"],
+                            ["= 0 mm", "= -weld"]
+                          ]
+                        }
+                      },
+                      {
+                        "id": "haunchWebWelds",
+                        "op": "repeat",
+                        "count": 2,
+                        "max": 2,
+                        "index": "w",
+                        "body": {
+                          "id": "haunchWebWeld",
+                          "op": "extrude",
+                          "material": "= weldMetal",
+                          "at": {"origin": ["= 0 mm", "= (0.5 - w) * twb", "= -haunchDepth"], "axis": [0, 0, 1], "refDirection": [1, 0, 0]},
+                          "depth": "= haunchDepth - 2 mm",
+                          "profile": {"op": "polygon", "points": [["= 0 mm", "= 0 mm"], ["= weld", "= 0 mm"], ["= 0 mm", "= (1 - 2 * w) * weld"]]}
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "topWeld",
+                    "op": "extrude",
+                    "material": "= weldMetal",
+                    "at": {"origin": ["= face + plateThickness", "= bb / 2", "= beamTop"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= bb",
+                    "profile": {"op": "polygon", "points": [["= 0 mm", "= 0 mm"], ["= weld", "= 0 mm"], ["= 0 mm", "= weld"]]}
+                  },
+                  {
+                    "id": "bottomWeld",
+                    "op": "extrude",
+                    "when": "= !haunch",
+                    "material": "= weldMetal",
+                    "at": {"origin": ["= face + plateThickness", "= bb / 2", "= beamBottom"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= bb",
+                    "profile": {"op": "polygon", "points": [["= 0 mm", "= 0 mm"], ["= weld", "= 0 mm"], ["= 0 mm", "= -weld"]]}
+                  },
+                  {
+                    "id": "webWelds",
+                    "op": "repeat",
+                    "count": 2,
+                    "max": 2,
+                    "index": "w",
+                    "body": {
+                      "id": "webWeld",
+                      "op": "extrude",
+                      "material": "= weldMetal",
+                      "at": {
+                        "origin": ["= face + plateThickness", "= (0.5 - w) * twb", "= beamBottom + tfb + rb"],
+                        "axis": [0, 0, 1],
+                        "refDirection": [1, 0, 0]
+                      },
+                      "depth": "= hb - 2 * tfb - 2 * rb",
+                      "profile": {"op": "polygon", "points": [["= 0 mm", "= 0 mm"], ["= weld", "= 0 mm"], ["= 0 mm", "= (1 - 2 * w) * weld"]]}
+                    }
+                  },
+                  {
+                    "id": "boltRows",
+                    "op": "repeat",
+                    "count": "= rows",
+                    "max": 9,
+                    "index": "j",
+                    "body": {
+                      "id": "boltPair",
+                      "op": "repeat",
+                      "count": 2,
+                      "max": 2,
+                      "index": "k",
+                      "body": {
+                        "id": "boltSet",
+                        "op": "group",
+                        "at": {
+                          "origin": [
+                            "= face + plateThickness",
+                            "= (k - 0.5) * gauge",
+                            "= if(j == 0, topRow, if(j <= beamRows, firstRow - (j - 1) * rowPitch, beamBottom - 52 mm - (j - 1 - beamRows) * 80 mm))"
+                          ],
+                          "axis": [1, 0, 0],
+                          "refDirection": [0, 1, 0]
+                        },
+                        "ops": [
+                          {
+                            "id": "washerHead",
+                            "op": "revolve",
+                            "material": "= boltSteel",
+                            "at": {"origin": ["= 0 mm", "= 0 mm", "= headPull"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                            "angle": "= 360 deg",
+                            "profile": {
+                              "op": "polygon",
+                              "points": [
+                                ["= shank / 2", "= 0 mm"], ["= washerD / 2 - 0.5 mm", "= 0 mm"], ["= washerD / 2", "= 0.5 mm"],
+                                ["= washerD / 2", "= washerT"], ["= shank / 2", "= washerT"]
+                              ]
+                            }
+                          },
+                          {
+                            "id": "headHex",
+                            "op": "extrude",
+                            "material": "= boltSteel",
+                            "at": {"origin": ["= 0 mm", "= 0 mm", "= headPull + washerT"]},
+                            "depth": "= 0.84 * headH",
+                            "profile": {
+                              "op": "polygon",
+                              "points": [
+                                ["= flats / sqrt(3) * cos(0 deg)", "= flats / sqrt(3) * sin(0 deg)"],
+                                ["= flats / sqrt(3) * cos(60 deg)", "= flats / sqrt(3) * sin(60 deg)"],
+                                ["= flats / sqrt(3) * cos(120 deg)", "= flats / sqrt(3) * sin(120 deg)"],
+                                ["= flats / sqrt(3) * cos(180 deg)", "= flats / sqrt(3) * sin(180 deg)"],
+                                ["= flats / sqrt(3) * cos(240 deg)", "= flats / sqrt(3) * sin(240 deg)"],
+                                ["= flats / sqrt(3) * cos(300 deg)", "= flats / sqrt(3) * sin(300 deg)"]
+                              ]
+                            }
+                          },
+                          {
+                            "id": "headCrown",
+                            "op": "revolve",
+                            "material": "= boltSteel",
+                            "at": {"origin": ["= 0 mm", "= 0 mm", "= headPull + washerT"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                            "angle": "= 360 deg",
+                            "profile": {
+                              "op": "polygon",
+                              "points": [
+                                ["= 0 mm", "= 0.84 * headH"],
+                                ["= 0.497 * flats", "= 0.84 * headH"],
+                                ["= 0.44 * flats", "= headH"],
+                                ["= 0 mm", "= headH"]
+                              ]
+                            }
+                          },
+                          {
+                            "id": "shankBody",
+                            "op": "revolve",
+                            "material": "= boltSteel",
+                            "at": {"origin": ["= 0 mm", "= 0 mm", "= headPull + washerT"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                            "angle": "= 360 deg",
+                            "profile": {
+                              "op": "polygon",
+                              "points": [
+                                ["= 0 mm", "= -(plateThickness + tfc + 2 * washerT + nutH + 9 mm)"],
+                                ["= 0.4 * shank", "= -(plateThickness + tfc + 2 * washerT + nutH + 9 mm)"],
+                                ["= 0.5 * shank", "= -(plateThickness + tfc + 2 * washerT + nutH + 9 mm) + 0.1 * shank"],
+                                ["= 0.5 * shank", "= 0.2 * headH"],
+                                ["= 0 mm", "= 0.2 * headH"]
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "nutRows",
+                "op": "repeat",
+                "count": "= rows",
+                "max": 9,
+                "index": "m",
+                "body": {
+                  "id": "nutPair",
+                  "op": "repeat",
+                  "count": 2,
+                  "max": 2,
+                  "index": "n2",
+                  "body": {
+                    "id": "nutSet",
+                    "op": "group",
+                    "at": {
+                      "origin": [
+                        "= face - nutPull",
+                        "= (n2 - 0.5) * gauge",
+                        "= if(m == 0, topRow, if(m <= beamRows, firstRow - (m - 1) * rowPitch, beamBottom - 52 mm - (m - 1 - beamRows) * 80 mm))"
+                      ],
+                      "axis": [1, 0, 0],
+                      "refDirection": [0, 1, 0]
+                    },
+                    "ops": [
+                      {
+                        "id": "washerNut",
+                        "op": "revolve",
+                        "material": "= boltSteel",
+                        "at": {"origin": ["= 0 mm", "= 0 mm", "= -tfc - washerT"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                        "angle": "= 360 deg",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= shank / 2", "= 0 mm"], ["= washerD / 2", "= 0 mm"], ["= washerD / 2", "= washerT - 0.5 mm"],
+                            ["= washerD / 2 - 0.5 mm", "= washerT"], ["= shank / 2", "= washerT"]
+                          ]
+                        }
+                      },
+                      {
+                        "id": "nutHex",
+                        "op": "extrude",
+                        "material": "= boltSteel",
+                        "at": {"origin": ["= 0 mm", "= 0 mm", "= -tfc - washerT - 0.92 * nutH"]},
+                        "depth": "= 0.84 * nutH",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= flats / sqrt(3) * cos(0 deg)", "= flats / sqrt(3) * sin(0 deg)"],
+                            ["= flats / sqrt(3) * cos(60 deg)", "= flats / sqrt(3) * sin(60 deg)"],
+                            ["= flats / sqrt(3) * cos(120 deg)", "= flats / sqrt(3) * sin(120 deg)"],
+                            ["= flats / sqrt(3) * cos(180 deg)", "= flats / sqrt(3) * sin(180 deg)"],
+                            ["= flats / sqrt(3) * cos(240 deg)", "= flats / sqrt(3) * sin(240 deg)"],
+                            ["= flats / sqrt(3) * cos(300 deg)", "= flats / sqrt(3) * sin(300 deg)"]
+                          ]
+                        }
+                      },
+                      {
+                        "id": "nutCrown",
+                        "op": "revolve",
+                        "material": "= boltSteel",
+                        "at": {"origin": ["= 0 mm", "= 0 mm", "= -tfc - washerT - 0.92 * nutH"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                        "angle": "= 360 deg",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 0.5 * shank", "= -0.08 * nutH"],
+                            ["= 0.44 * flats", "= -0.08 * nutH"],
+                            ["= 0.497 * flats", "= 0 mm"],
+                            ["= 0.5 * shank", "= 0 mm"]
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "interface": {"anchors": {"workPoint": {"point": ["= 0 mm", "= 0 mm", "= beamTop - hb / 2"]}}},
+  "properties": {
+    "dev.ifclite::prop::BoltCount": {"expr": "= 2 * rows * sides"},
+    "dev.ifclite::prop::BoltRows": {"expr": "= rows"},
+    "dev.ifclite::prop::EndPlate": {
+      "expr": "= concat(format(plateW / 1 mm, \"0\"), \" x \", format(plateThickness / 1 mm, \"0\"), \" x \", format((plateTop - plateBottom) / 1 mm, \"0\"))"
+    },
+    "dev.ifclite::prop::LeverArm": {"expr": "= topRow - lowest", "displayUnit": "mm"},
+    "dev.ifclite::prop::DrilledHoles": {"expr": "= 4 * rows * sides"}
+  },
+  "ifc": {"type": {"PredefinedType": "NOTDEFINED"}, "occurrence": {"AssemblyPlace": "SITE"}}
+}

@@ -1,0 +1,69 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+.bench { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--ifl-line); background: #121415; }
+.bench-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; border-bottom: 1px solid var(--ifl-line); background: var(--ifl-paper-2); }
+.bench-bar .segments span { padding: 7px 14px; }
+.picker select { width: 190px; min-height: 36px; padding: 0 12px; border: 1px solid var(--ifl-line-strong); border-radius: 0; background: var(--ifl-paper); font-weight: 600; font-size: 0.9375rem; }
+.save-as { position: relative; display: flex; align-items: center; margin-left: auto; font-size: 0.875rem; }
+.save-as > span { margin-right: 10px; color: var(--ifl-ink-2); }
+.save-as button { min-height: 36px; padding: 0 12px; margin-left: -1px; border: 1px solid var(--ifl-line-strong); background: transparent; font: 400 0.8125rem var(--ifl-mono); cursor: pointer; }
+.save-as button:hover:not(:disabled) { position: relative; border-color: var(--ifl-ink); }
+.save-as button:disabled { opacity: 0.45; cursor: default; }
+.save-as p { position: absolute; z-index: 3; top: calc(100% + 6px); right: 0; width: min(420px, 80vw); padding: 10px 14px; background: var(--ifl-ink); color: #1b1d1f; }
+.edits { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.edits button { min-height: 36px; padding: 0 12px; border: 1px solid var(--ifl-line-strong); background: transparent; font-size: 0.875rem; cursor: pointer; }
+.edits button:hover:not(:disabled) { border-color: var(--ifl-ink); }
+.edits button:disabled { opacity: 0.45; cursor: default; }
+.edits span { color: var(--ifl-ink-3); font: 400 0.8125rem var(--ifl-mono); }
+.edits .reset { border-color: transparent; color: var(--ifl-ink-2); }
+
+.editor { height: 460px; min-width: 0; overflow: hidden; }
+.diagnostics { padding: 11px 16px; border-top: 1px solid var(--ifl-line); font-size: 0.875rem; color: var(--ifl-ink-2); min-width: 0; }
+.diagnostics p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diagnostics b { color: var(--ifl-ink); }
+.diagnostics code { font-size: 0.8125rem; }
+.diagnostics[data-errors="true"] { background: var(--ifl-ink); color: #1b1d1f; }
+.diagnostics li { display: grid; grid-template-columns: 56px 1fr; }
+
+.bench-side { min-width: 0; border-top: 1px solid var(--ifl-line); }
+.bench-side .stage { height: 340px; background: #16181a; }
+.bench-side .stage-fade { background: linear-gradient(#16181a, transparent 12%, transparent 86%, #16181a); }
+.bench-side .panel { border-width: 1px 0; }
+.digests { padding: 12px 16px 14px; font-size: 0.8125rem; transition: opacity 0.2s; }
+.digests[data-pending="true"] { opacity: 0.45; }
+.digests li { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 10px; padding: 2px 0; }
+.digests span { color: var(--ifl-ink-2); }
+.digests code { overflow: hidden; text-overflow: ellipsis; color: var(--ifl-ink-3); transition: color 0.3s; }
+.digests li[data-changed="true"] code { color: var(--brass); }
+
+@media (min-width: 1080px) {
+  .bench { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .bench-bar { grid-column: 1 / -1; }
+  .editor { height: clamp(520px, 74svh, 760px); }
+  .bench-side { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; border-top: 0; border-left: 1px solid var(--ifl-line); max-height: calc(clamp(520px, 74svh, 760px) + 44px); }
+  .bench-side .stage { flex: 0 0 360px; height: 360px; min-height: 280px; }
+  .bench-side .panel { max-height: 276px; overflow-y: auto; }
+  .bench-side .digests { max-height: 130px; overflow-y: auto; }
+}
+
+/* On a phone the product stands above its text, so that an edit shows what it does. */
+@media (max-width: 1079px) {
+  .bench { display: flex; flex-direction: column; }
+  .bench-side { display: contents; }
+  .bench-bar { order: 1; }
+  .bench-side .stage { order: 2; flex: none; position: sticky; top: 60px; z-index: 2; height: 272px; border-bottom: 1px solid var(--ifl-line); }
+  .editor { order: 3; height: 420px; border-top: 1px solid var(--ifl-line); }
+  .diagnostics { order: 4; }
+  .bench-side .panel { order: 5; }
+  .digests { order: 6; }
+}
+@media (max-width: 719px) {
+  .bench { margin-inline: calc(-1 * var(--gutter)); border-inline: 0; }
+  .picker { flex: 1; }
+  .picker select { width: 100%; }
+  .edits { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+  .edits button { flex: none; }
+  .save-as { margin-left: 0; }
+}

@@ -1,0 +1,1415 @@
+{
+  "form": "source",
+  "kind": "definition",
+  "id": "ifclite.dev/gallery/sanitary/washbasin-station",
+  "version": "1.0.0",
+  "language": "ifcx-param/1.0",
+  "class": "IfcSanitaryTerminal",
+  "label": {"en": "Washbasin station", "de": "Waschplatz"},
+  "description": {
+    "en": "A complete washing place in one definition: a sculpted ceramic basin with cut bowls, gooseneck mixers, bottle traps, a walnut shelf or drawer unit, tiles and mirror. Set two bowls and taps, traps and mirrors follow; turn the lever and the water runs.",
+    "de": "Ein ganzer Waschplatz in einer Definition: ein geformtes Keramikbecken mit ausgeschnittenen Mulden, Armaturen mit Bogenauslauf, Flaschensiphons, Nussbaumablage oder Schubladen, Fliesen und Spiegel. Bei zwei Mulden folgen Armaturen, Siphons und Spiegel; den Hebel drehen, und das Wasser läuft."
+  },
+  "classification": [{"system": "ETIM", "code": "EC011550", "version": "8", "uri": "https://identifier.buildingsmart.org/uri/etim/etim/10.0/class/EC011550"}],
+  "frameConvention": "etim-mc",
+  "manufacturer": "IFC-Lite Gallery",
+  "uri": "https://param.ifclite.dev/gallery",
+  "licence": "CC0-1.0",
+  "outputGrant": "ifcx-param-output-1.0",
+  "disclaimer": {
+    "en": "Showcase geometry with invented products. Not for ordering, design or verification.",
+    "de": "Schaugeometrie mit erfundenen Produkten. Nicht für Bestellung, Planung oder Nachweis."
+  },
+  "enums": {
+    "Bowl": [{"id": "round", "label": {"en": "Round", "de": "Rund"}}, {"id": "rectangular", "label": {"en": "Rectangular", "de": "Rechteckig"}}],
+    "Storage": [
+      {"id": "none", "label": {"en": "None", "de": "Keine"}},
+      {"id": "shelf", "label": {"en": "Shelf", "de": "Ablage"}},
+      {"id": "drawers", "label": {"en": "Drawers", "de": "Schubladen"}}
+    ]
+  },
+  "inputs": {
+    "width": {
+      "type": "length",
+      "default": {"q": "900", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "550", "u": "mm"}, {"q": "2000", "u": "mm"}],
+      "step": {"q": "50", "u": "mm"},
+      "label": {"en": "Width", "de": "Breite"},
+      "ui": {"group": "main", "order": 1}
+    },
+    "depth": {
+      "type": "length",
+      "default": {"q": "480", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "420", "u": "mm"}, {"q": "600", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Depth", "de": "Tiefe"},
+      "ui": {"group": "main", "order": 2}
+    },
+    "bowls": {"type": "integer", "default": 1, "range": [1, 2], "label": {"en": "Bowls", "de": "Mulden"}, "ui": {"group": "main", "order": 3}},
+    "bowlForm": {
+      "type": {"enum": "Bowl"},
+      "default": {"enum": "Bowl", "member": "rectangular"},
+      "label": {"en": "Bowl shape", "de": "Muldenform"},
+      "ui": {"group": "main", "order": 4}
+    },
+    "storage": {
+      "type": {"enum": "Storage"},
+      "default": {"enum": "Storage", "member": "shelf"},
+      "label": {"en": "Storage", "de": "Stauraum"},
+      "ui": {"group": "main", "order": 5}
+    },
+    "spoutHeight": {
+      "type": "length",
+      "default": {"q": "150", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "90", "u": "mm"}, {"q": "320", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Spout height", "de": "Höhe des Auslaufs"},
+      "ui": {"group": "main", "order": 6}
+    },
+    "lever": {
+      "type": "angle",
+      "default": {"q": "0", "u": "deg"},
+      "displayUnit": "deg",
+      "range": [{"q": "0", "u": "deg"}, {"q": "60", "u": "deg"}],
+      "step": {"q": "5", "u": "deg"},
+      "label": {"en": "Lever turned", "de": "Hebel gedreht"},
+      "ui": {"group": "main", "order": 7}
+    },
+    "tiles": {"type": "boolean", "default": true, "label": {"en": "Tiled wall", "de": "Fliesenwand"}, "ui": {"group": "main", "order": 8}},
+    "rimHeight": {
+      "type": "length",
+      "default": {"q": "870", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "780", "u": "mm"}, {"q": "950", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Height of the rim", "de": "Höhe der Oberkante"},
+      "ui": {"group": "details", "order": 1}
+    },
+    "basinHeight": {
+      "type": "length",
+      "default": {"q": "150", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "130", "u": "mm"}, {"q": "200", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Height of the basin", "de": "Höhe des Beckens"},
+      "ui": {"group": "details", "order": 2}
+    },
+    "reach": {
+      "type": "length",
+      "default": {"q": "150", "u": "mm"},
+      "displayUnit": "mm",
+      "range": [{"q": "110", "u": "mm"}, {"q": "200", "u": "mm"}],
+      "step": {"q": "10", "u": "mm"},
+      "label": {"en": "Spout reach", "de": "Ausladung"},
+      "ui": {"group": "details", "order": 3}
+    },
+    "mirror": {"type": "boolean", "default": true, "label": {"en": "Mirror", "de": "Spiegel"}, "ui": {"group": "details", "order": 4}},
+    "ceramic": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC"},
+      "label": {"en": "Basin", "de": "Becken"},
+      "ui": {"group": "materials", "order": 1}
+    },
+    "chrome": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/METAL"},
+      "label": {"en": "Mixer, trap and valves", "de": "Armatur, Siphon und Ventile"},
+      "ui": {"group": "materials", "order": 2}
+    },
+    "brass": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/BRASS"},
+      "label": {"en": "Lever, trims and handles", "de": "Hebel, Leisten und Griffe"},
+      "ui": {"group": "materials", "order": 3}
+    },
+    "walnut": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"},
+      "label": {"en": "Walnut", "de": "Nussbaum"},
+      "ui": {"group": "materials", "order": 4}
+    },
+    "anthracite": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"},
+      "label": {"en": "Brackets", "de": "Konsolen"},
+      "ui": {"group": "materials", "order": 5}
+    },
+    "tile": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC"},
+      "label": {"en": "Tiles", "de": "Fliesen"},
+      "ui": {"group": "materials", "order": 6}
+    },
+    "plaster": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/PLASTER"},
+      "label": {"en": "Wall", "de": "Wand"},
+      "ui": {"group": "materials", "order": 7}
+    },
+    "mirrorGlass": {
+      "type": "material",
+      "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/GLASS"},
+      "label": {"en": "Mirror glass", "de": "Spiegelglas"},
+      "ui": {"group": "materials", "order": 8}
+    },
+    "water": {
+      "type": "material",
+      "optional": true,
+      "label": {"en": "Water", "de": "Wasser"},
+      "ui": {"group": "materials", "order": 9}
+    }
+  },
+  "derived": {
+    "under": {"type": "length", "expr": "= rimHeight - basinHeight", "description": {"en": "Underside of the basin"}},
+    "pitch": {"type": "length", "expr": "= roundTo(width / bowls, 1 m / 1024)", "description": {"en": "From bowl to bowl"}},
+    "cornerR": {"type": "length", "expr": "= 45 mm"},
+    "bevel": {"type": "length", "expr": "= 4 mm"},
+    "lip": {"type": "length", "expr": "= 38 mm", "description": {"en": "Upright front edge"}},
+    "deck": {"type": "length", "expr": "= 95 mm", "description": {"en": "Behind the bowl, carries the mixer"}},
+    "grid": {"type": "length", "expr": "= 1 m / 2048", "description": {"en": "Bowl sizes keep to this grid, so that touching faces share exact coordinates"}},
+    "rimTop": {"type": "length", "expr": "= roundTo(rimHeight + 6 mm, grid)", "description": {"en": "Top of the cutters"}},
+    "bowlDepth": {"type": "length", "expr": "= basinHeight - 32 mm"},
+    "bowlD": {"type": "length", "expr": "= roundTo(min(depth - deck - 38 mm, 430 mm), grid)", "description": {"en": "Front to back"}},
+    "bowlY": {"type": "length", "expr": "= -roundTo(deck, grid) - bowlD / 2"},
+    "bowlW": {"type": "length", "expr": "= if(bowlForm == Bowl.round, bowlD, roundTo(min(pitch - 90 mm, 620 mm), grid))"},
+    "bowlR": {"type": "length", "expr": "= roundTo(48 mm, grid)", "description": {"en": "Rounding of the rectangular bowl"}},
+    "sweepFront": {"type": "length", "expr": "= depth - deck - bowlD + 72 mm", "description": {"en": "The curved underside keeps clear of the bowl"}},
+    "floorZ": {"type": "length", "expr": "= roundTo(rimHeight - bowlDepth, grid)"},
+    "tapY": {"type": "length", "expr": "= -48 mm"},
+    "mouthZ": {"type": "length", "expr": "= rimHeight + spoutHeight - 34 mm", "description": {"en": "Lower end of the spout"}},
+    "open": {"type": "boolean", "expr": "= lever > 0 deg"},
+    "trapZ": {"type": "length", "expr": "= under - 205 mm", "description": {"en": "Middle of the trap outlet"}},
+    "shelfZ": {"type": "length", "expr": "= 340 mm"},
+    "drawerColumns": {"type": "integer", "expr": "= max(1, round((width - 20 mm) / 620 mm))"},
+    "cabinetW": {"type": "length", "expr": "= width - 24 mm"},
+    "cabinetD": {"type": "length", "expr": "= depth - 26 mm"},
+    "cabinetTop": {"type": "length", "expr": "= under"},
+    "cabinetH": {"type": "length", "expr": "= 440 mm"},
+    "cabinetZ": {"type": "length", "expr": "= cabinetTop - cabinetH"},
+    "frontH": {"type": "length", "expr": "= (cabinetH - 20 mm - 8 mm) / 2"},
+    "frontW": {"type": "length", "expr": "= cabinetW / drawerColumns"},
+    "brackets": {"type": "integer", "expr": "= max(2, ceil(width / 750 mm) + 1)"},
+    "mirrorR": {"type": "length", "expr": "= min(330 mm, pitch / 2 - 25 mm)"},
+    "mirrorZ": {"type": "length", "expr": "= max(1520 mm, rimHeight + spoutHeight + 90 mm + mirrorR)"},
+    "wallW": {"type": "length", "expr": "= width + 300 mm"},
+    "tileColumns": {"type": "integer", "expr": "= round(wallW / 78 mm)"},
+    "tilePitch": {"type": "length", "expr": "= wallW / tileColumns"},
+    "tileRows": {"type": "integer", "expr": "= ceil((rimHeight + 130 mm) / 203 mm)"},
+    "tileTop": {"type": "length", "expr": "= tileRows * 203 mm"},
+    "wallTop": {"type": "length", "expr": "= if(mirror, mirrorZ + mirrorR + 170 mm, tileTop + 320 mm)"}
+  },
+  "checks": {
+    "bowlsFit": {
+      "expr": "= pitch >= 500 mm",
+      "severity": "error",
+      "message": {"en": "Two bowls need at least 1000 mm of width", "de": "Zwei Mulden brauchen mindestens 1000 mm Breite"}
+    },
+    "spoutOverBowl": {
+      "expr": "= reach <= 47 mm + bowlD - 40 mm && reach >= 47 mm + 40 mm",
+      "severity": "error",
+      "message": {"en": "The spout does not end over the bowl", "de": "Der Auslauf endet nicht über der Mulde"}
+    },
+    "comfortable": {
+      "expr": "= rimHeight >= 800 mm && rimHeight <= 920 mm",
+      "severity": "warning",
+      "message": {"en": "Outside the usual 800 to 920 mm for the rim", "de": "Außerhalb der üblichen 800 bis 920 mm für die Oberkante"}
+    }
+  },
+  "representations": [
+    {
+      "identifier": "Body",
+      "ops": [
+        {
+          "id": "basin",
+          "op": "difference",
+          "material": "= ceramic",
+          "of": ["basinBlank", "bowlCuts", "underFront", "underSides", "bevelFront", "bevelSides"]
+        },
+        {
+          "id": "basinBlank",
+          "op": "extrude",
+          "material": "= ceramic",
+          "at": {"origin": ["= 0 mm", "= 0 mm", "= under"]},
+          "depth": "= basinHeight",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= width / 2", "= 0 mm"],
+              ["= -width / 2", "= 0 mm"],
+              ["= -width / 2 + cornerR - cornerR", "= -depth + cornerR"],
+              ["= -width / 2 + cornerR + cornerR * cos(191.25 deg)", "= -depth + cornerR + cornerR * sin(191.25 deg)"],
+              ["= -width / 2 + cornerR + cornerR * cos(202.5 deg)", "= -depth + cornerR + cornerR * sin(202.5 deg)"],
+              ["= -width / 2 + cornerR + cornerR * cos(213.75 deg)", "= -depth + cornerR + cornerR * sin(213.75 deg)"],
+              ["= -width / 2 + cornerR + cornerR * cos(225 deg)", "= -depth + cornerR + cornerR * sin(225 deg)"],
+              ["= -width / 2 + cornerR + cornerR * cos(236.25 deg)", "= -depth + cornerR + cornerR * sin(236.25 deg)"],
+              ["= -width / 2 + cornerR + cornerR * cos(247.5 deg)", "= -depth + cornerR + cornerR * sin(247.5 deg)"],
+              ["= -width / 2 + cornerR + cornerR * cos(258.75 deg)", "= -depth + cornerR + cornerR * sin(258.75 deg)"],
+              ["= -width / 2 + cornerR", "= -depth + cornerR - cornerR"],
+              ["= width / 2 - cornerR", "= -depth + cornerR - cornerR"],
+              ["= width / 2 - cornerR + cornerR * cos(281.25 deg)", "= -depth + cornerR + cornerR * sin(281.25 deg)"],
+              ["= width / 2 - cornerR + cornerR * cos(292.5 deg)", "= -depth + cornerR + cornerR * sin(292.5 deg)"],
+              ["= width / 2 - cornerR + cornerR * cos(303.75 deg)", "= -depth + cornerR + cornerR * sin(303.75 deg)"],
+              ["= width / 2 - cornerR + cornerR * cos(315 deg)", "= -depth + cornerR + cornerR * sin(315 deg)"],
+              ["= width / 2 - cornerR + cornerR * cos(326.25 deg)", "= -depth + cornerR + cornerR * sin(326.25 deg)"],
+              ["= width / 2 - cornerR + cornerR * cos(337.5 deg)", "= -depth + cornerR + cornerR * sin(337.5 deg)"],
+              ["= width / 2 - cornerR + cornerR * cos(348.75 deg)", "= -depth + cornerR + cornerR * sin(348.75 deg)"],
+              ["= width / 2 - cornerR + cornerR", "= -depth + cornerR"]
+            ]
+          }
+        },
+        {
+          "id": "bowlCuts",
+          "op": "repeat",
+          "count": "= bowls",
+          "max": 2,
+          "index": "i",
+          "body": {
+            "id": "bowlCut",
+            "op": "group",
+            "at": {"origin": ["= (i - (bowls - 1) / 2) * pitch", "= 0 mm", "= 0 mm"]},
+            "ops": [
+              {
+                "id": "roundBowl",
+                "op": "revolve",
+                "when": "= bowlForm == Bowl.round",
+                "material": "= ceramic",
+                "at": {"origin": ["= 0 mm", "= bowlY", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                "angle": "= 360 deg",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= 0 mm", "= rimHeight + 1 mm"],
+                    ["= bowlD / 2 + 5 mm", "= rimHeight + 1 mm"],
+                    ["= bowlD / 2", "= rimHeight - 4 mm"],
+                    ["= bowlD / 2 * 0.985", "= rimHeight - 4 mm - (bowlDepth - 4 mm) * 0.25"],
+                    ["= bowlD / 2 * 0.955", "= rimHeight - 4 mm - (bowlDepth - 4 mm) * 0.45"],
+                    ["= bowlD / 2 * 0.895", "= rimHeight - 4 mm - (bowlDepth - 4 mm) * 0.64"],
+                    ["= bowlD / 2 * 0.79", "= rimHeight - 4 mm - (bowlDepth - 4 mm) * 0.8"],
+                    ["= bowlD / 2 * 0.62", "= rimHeight - 4 mm - (bowlDepth - 4 mm) * 0.915"],
+                    ["= bowlD / 2 * 0.4", "= rimHeight - 4 mm - (bowlDepth - 4 mm) * 0.975"],
+                    ["= bowlD / 2 * 0.19", "= rimHeight - 4 mm - (bowlDepth - 4 mm) * 1.0"],
+                    ["= 23 mm", "= floorZ"],
+                    ["= 23 mm", "= under - 10 mm"],
+                    ["= 0 mm", "= under - 10 mm"]
+                  ]
+                }
+              },
+              {
+                "id": "rectBowl",
+                "op": "group",
+                "when": "= bowlForm == Bowl.rectangular",
+                "ops": [
+                  {
+                    "id": "bowlAcross",
+                    "op": "extrude",
+                    "material": "= ceramic",
+                    "at": {"origin": ["= -bowlW / 2 + bowlR", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                    "depth": "= bowlW - 2 * bowlR",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= bowlY - bowlD / 2", "= rimTop"],
+                        ["= bowlY - bowlD / 2 + bowlR - bowlR", "= floorZ + bowlR"],
+                        ["= bowlY - bowlD / 2 + bowlR + bowlR * cos(191.25 deg)", "= floorZ + bowlR + bowlR * sin(191.25 deg)"],
+                        ["= bowlY - bowlD / 2 + bowlR + bowlR * cos(202.5 deg)", "= floorZ + bowlR + bowlR * sin(202.5 deg)"],
+                        ["= bowlY - bowlD / 2 + bowlR + bowlR * cos(213.75 deg)", "= floorZ + bowlR + bowlR * sin(213.75 deg)"],
+                        ["= bowlY - bowlD / 2 + bowlR + bowlR * cos(225 deg)", "= floorZ + bowlR + bowlR * sin(225 deg)"],
+                        ["= bowlY - bowlD / 2 + bowlR + bowlR * cos(236.25 deg)", "= floorZ + bowlR + bowlR * sin(236.25 deg)"],
+                        ["= bowlY - bowlD / 2 + bowlR + bowlR * cos(247.5 deg)", "= floorZ + bowlR + bowlR * sin(247.5 deg)"],
+                        ["= bowlY - bowlD / 2 + bowlR + bowlR * cos(258.75 deg)", "= floorZ + bowlR + bowlR * sin(258.75 deg)"],
+                        ["= bowlY - bowlD / 2 + bowlR", "= floorZ + bowlR - bowlR"],
+                        ["= bowlY + bowlD / 2 - bowlR", "= floorZ + bowlR - bowlR"],
+                        ["= bowlY + bowlD / 2 - bowlR + bowlR * cos(281.25 deg)", "= floorZ + bowlR + bowlR * sin(281.25 deg)"],
+                        ["= bowlY + bowlD / 2 - bowlR + bowlR * cos(292.5 deg)", "= floorZ + bowlR + bowlR * sin(292.5 deg)"],
+                        ["= bowlY + bowlD / 2 - bowlR + bowlR * cos(303.75 deg)", "= floorZ + bowlR + bowlR * sin(303.75 deg)"],
+                        ["= bowlY + bowlD / 2 - bowlR + bowlR * cos(315 deg)", "= floorZ + bowlR + bowlR * sin(315 deg)"],
+                        ["= bowlY + bowlD / 2 - bowlR + bowlR * cos(326.25 deg)", "= floorZ + bowlR + bowlR * sin(326.25 deg)"],
+                        ["= bowlY + bowlD / 2 - bowlR + bowlR * cos(337.5 deg)", "= floorZ + bowlR + bowlR * sin(337.5 deg)"],
+                        ["= bowlY + bowlD / 2 - bowlR + bowlR * cos(348.75 deg)", "= floorZ + bowlR + bowlR * sin(348.75 deg)"],
+                        ["= bowlY + bowlD / 2 - bowlR + bowlR", "= floorZ + bowlR"],
+                        ["= bowlY + bowlD / 2", "= rimTop"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "bowlAlong",
+                    "op": "extrude",
+                    "material": "= ceramic",
+                    "at": {"origin": ["= 0 mm", "= bowlY + bowlD / 2 - bowlR", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= bowlD - 2 * bowlR",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= -bowlW / 2", "= rimTop"],
+                        ["= -bowlW / 2 + bowlR - bowlR", "= floorZ + bowlR"],
+                        ["= -bowlW / 2 + bowlR + bowlR * cos(191.25 deg)", "= floorZ + bowlR + bowlR * sin(191.25 deg)"],
+                        ["= -bowlW / 2 + bowlR + bowlR * cos(202.5 deg)", "= floorZ + bowlR + bowlR * sin(202.5 deg)"],
+                        ["= -bowlW / 2 + bowlR + bowlR * cos(213.75 deg)", "= floorZ + bowlR + bowlR * sin(213.75 deg)"],
+                        ["= -bowlW / 2 + bowlR + bowlR * cos(225 deg)", "= floorZ + bowlR + bowlR * sin(225 deg)"],
+                        ["= -bowlW / 2 + bowlR + bowlR * cos(236.25 deg)", "= floorZ + bowlR + bowlR * sin(236.25 deg)"],
+                        ["= -bowlW / 2 + bowlR + bowlR * cos(247.5 deg)", "= floorZ + bowlR + bowlR * sin(247.5 deg)"],
+                        ["= -bowlW / 2 + bowlR + bowlR * cos(258.75 deg)", "= floorZ + bowlR + bowlR * sin(258.75 deg)"],
+                        ["= -bowlW / 2 + bowlR", "= floorZ + bowlR - bowlR"],
+                        ["= bowlW / 2 - bowlR", "= floorZ + bowlR - bowlR"],
+                        ["= bowlW / 2 - bowlR + bowlR * cos(281.25 deg)", "= floorZ + bowlR + bowlR * sin(281.25 deg)"],
+                        ["= bowlW / 2 - bowlR + bowlR * cos(292.5 deg)", "= floorZ + bowlR + bowlR * sin(292.5 deg)"],
+                        ["= bowlW / 2 - bowlR + bowlR * cos(303.75 deg)", "= floorZ + bowlR + bowlR * sin(303.75 deg)"],
+                        ["= bowlW / 2 - bowlR + bowlR * cos(315 deg)", "= floorZ + bowlR + bowlR * sin(315 deg)"],
+                        ["= bowlW / 2 - bowlR + bowlR * cos(326.25 deg)", "= floorZ + bowlR + bowlR * sin(326.25 deg)"],
+                        ["= bowlW / 2 - bowlR + bowlR * cos(337.5 deg)", "= floorZ + bowlR + bowlR * sin(337.5 deg)"],
+                        ["= bowlW / 2 - bowlR + bowlR * cos(348.75 deg)", "= floorZ + bowlR + bowlR * sin(348.75 deg)"],
+                        ["= bowlW / 2 - bowlR + bowlR", "= floorZ + bowlR"],
+                        ["= bowlW / 2", "= rimTop"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "bowlCornerX",
+                    "op": "repeat",
+                    "count": 2,
+                    "max": 2,
+                    "index": "sx",
+                    "body": {
+                      "id": "bowlCornerY",
+                      "op": "repeat",
+                      "count": 2,
+                      "max": 2,
+                      "index": "sy",
+                      "body": {
+                        "id": "bowlCorner",
+                        "op": "revolve",
+                        "material": "= ceramic",
+                        "at": {
+                          "origin": ["= (2 * sx - 1) * (bowlW / 2 - bowlR)", "= bowlY + (2 * sy - 1) * (bowlD / 2 - bowlR)", "= 0 mm"],
+                          "axis": [0, -1, 0],
+                          "refDirection": [1, 0, 0]
+                        },
+                        "angle": "= 360 deg",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [
+                            ["= 0 mm", "= floorZ"],
+                            ["= bowlR * cos(281.25 deg)", "= floorZ + bowlR + bowlR * sin(281.25 deg)"],
+                            ["= bowlR * cos(292.5 deg)", "= floorZ + bowlR + bowlR * sin(292.5 deg)"],
+                            ["= bowlR * cos(303.75 deg)", "= floorZ + bowlR + bowlR * sin(303.75 deg)"],
+                            ["= bowlR * cos(315 deg)", "= floorZ + bowlR + bowlR * sin(315 deg)"],
+                            ["= bowlR * cos(326.25 deg)", "= floorZ + bowlR + bowlR * sin(326.25 deg)"],
+                            ["= bowlR * cos(337.5 deg)", "= floorZ + bowlR + bowlR * sin(337.5 deg)"],
+                            ["= bowlR * cos(348.75 deg)", "= floorZ + bowlR + bowlR * sin(348.75 deg)"],
+                            ["= bowlR", "= floorZ + bowlR"],
+                            ["= bowlR", "= rimTop"],
+                            ["= 0 mm", "= rimTop"]
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "bowlDish",
+                    "op": "revolve",
+                    "material": "= ceramic",
+                    "at": {"origin": ["= 0 mm", "= bowlY", "= floorZ"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= under - floorZ - 10 mm"], ["= 23 mm", "= under - floorZ - 10 mm"], ["= 23 mm", "= -4 mm"], ["= 85 mm", "= 0 mm"],
+                        ["= 85 mm", "= 10 mm"], ["= 0 mm", "= 10 mm"]
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "rectLedge",
+                "op": "extrude",
+                "when": "= bowlForm == Bowl.rectangular",
+                "material": "= ceramic",
+                "at": {"origin": ["= 0 mm", "= 0 mm", "= rimHeight - 5 mm"]},
+                "depth": "= 12 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(15 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(15 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(30 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(30 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(45 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(45 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(60 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(60 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(75 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(75 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(105 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(105 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(120 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(120 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(135 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(135 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(150 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(150 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(165 deg)", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm + 58 mm * sin(165 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm - 58 mm", "= bowlY + (bowlD + 20 mm) / 2 - 58 mm"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm - 58 mm", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(195 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(195 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(210 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(210 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(225 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(225 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(240 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(240 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm + 58 mm * cos(255 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(255 deg)"],
+                    ["= -(bowlW + 20 mm) / 2 + 58 mm", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm - 58 mm"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm - 58 mm"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(285 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(285 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(300 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(300 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(315 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(315 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(330 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(330 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm * cos(345 deg)", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm + 58 mm * sin(345 deg)"],
+                    ["= (bowlW + 20 mm) / 2 - 58 mm + 58 mm", "= bowlY - (bowlD + 20 mm) / 2 + 58 mm"]
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "underFront",
+          "op": "extrude",
+          "material": "= ceramic",
+          "at": {"origin": ["= -width / 2 - 30 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+          "depth": "= width + 60 mm",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= -depth + sweepFront - sweepFront - 20 mm", "= rimHeight - lip"],
+              ["= -depth + sweepFront - sweepFront", "= rimHeight - lip"],
+              ["= -depth + sweepFront - sweepFront * cos(11.25 deg)", "= rimHeight - lip - (rimHeight - lip - (under)) * sin(11.25 deg)"],
+              ["= -depth + sweepFront - sweepFront * cos(22.5 deg)", "= rimHeight - lip - (rimHeight - lip - (under)) * sin(22.5 deg)"],
+              ["= -depth + sweepFront - sweepFront * cos(33.75 deg)", "= rimHeight - lip - (rimHeight - lip - (under)) * sin(33.75 deg)"],
+              ["= -depth + sweepFront - sweepFront * cos(45 deg)", "= rimHeight - lip - (rimHeight - lip - (under)) * sin(45 deg)"],
+              ["= -depth + sweepFront - sweepFront * cos(56.25 deg)", "= rimHeight - lip - (rimHeight - lip - (under)) * sin(56.25 deg)"],
+              ["= -depth + sweepFront - sweepFront * cos(67.5 deg)", "= rimHeight - lip - (rimHeight - lip - (under)) * sin(67.5 deg)"],
+              ["= -depth + sweepFront - sweepFront * cos(78.75 deg)", "= rimHeight - lip - (rimHeight - lip - (under)) * sin(78.75 deg)"],
+              ["= -depth + sweepFront", "= under"],
+              ["= -depth + sweepFront", "= under - 20 mm"],
+              ["= -depth + sweepFront - sweepFront - 20 mm", "= under - 20 mm"]
+            ]
+          }
+        },
+        {
+          "id": "underSides",
+          "op": "repeat",
+          "count": 2,
+          "max": 2,
+          "index": "s",
+          "body": {
+            "id": "underSide",
+            "op": "extrude",
+            "material": "= ceramic",
+            "at": {
+              "origin": ["= 0 mm", "= if(s == 0, 30 mm, -depth - 30 mm)", "= 0 mm"],
+              "axis": [0, "= 2 * s - 1", 0],
+              "refDirection": ["= 1 - 2 * s", 0, 0]
+            },
+            "depth": "= depth + 60 mm",
+            "profile": {
+              "op": "polygon",
+              "points": [
+                ["= -width / 2 + 130 mm - 130 mm - 20 mm", "= rimHeight - (lip + 0.5 mm)"],
+                ["= -width / 2 + 130 mm - 130 mm", "= rimHeight - (lip + 0.5 mm)"],
+                [
+                  "= -width / 2 + 130 mm - 130 mm * cos(11.25 deg)",
+                  "= rimHeight - (lip + 0.5 mm) - (rimHeight - (lip + 0.5 mm) - (under - 1 mm)) * sin(11.25 deg)"
+                ],
+                [
+                  "= -width / 2 + 130 mm - 130 mm * cos(22.5 deg)",
+                  "= rimHeight - (lip + 0.5 mm) - (rimHeight - (lip + 0.5 mm) - (under - 1 mm)) * sin(22.5 deg)"
+                ],
+                [
+                  "= -width / 2 + 130 mm - 130 mm * cos(33.75 deg)",
+                  "= rimHeight - (lip + 0.5 mm) - (rimHeight - (lip + 0.5 mm) - (under - 1 mm)) * sin(33.75 deg)"
+                ],
+                [
+                  "= -width / 2 + 130 mm - 130 mm * cos(45 deg)",
+                  "= rimHeight - (lip + 0.5 mm) - (rimHeight - (lip + 0.5 mm) - (under - 1 mm)) * sin(45 deg)"
+                ],
+                [
+                  "= -width / 2 + 130 mm - 130 mm * cos(56.25 deg)",
+                  "= rimHeight - (lip + 0.5 mm) - (rimHeight - (lip + 0.5 mm) - (under - 1 mm)) * sin(56.25 deg)"
+                ],
+                [
+                  "= -width / 2 + 130 mm - 130 mm * cos(67.5 deg)",
+                  "= rimHeight - (lip + 0.5 mm) - (rimHeight - (lip + 0.5 mm) - (under - 1 mm)) * sin(67.5 deg)"
+                ],
+                [
+                  "= -width / 2 + 130 mm - 130 mm * cos(78.75 deg)",
+                  "= rimHeight - (lip + 0.5 mm) - (rimHeight - (lip + 0.5 mm) - (under - 1 mm)) * sin(78.75 deg)"
+                ],
+                ["= -width / 2 + 130 mm", "= under - 1 mm"],
+                ["= -width / 2 + 130 mm", "= under - 26 mm"],
+                ["= -width / 2 + 130 mm - 130 mm - 20 mm", "= under - 26 mm"]
+              ]
+            }
+          }
+        },
+        {
+          "id": "bevelFront",
+          "op": "extrude",
+          "material": "= ceramic",
+          "at": {"origin": ["= -width / 2 + cornerR", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+          "depth": "= width - 2 * cornerR",
+          "profile": {
+            "op": "polygon",
+            "points": [
+              ["= -depth + bevel", "= rimHeight"], ["= -depth", "= rimHeight - bevel"], ["= -depth - 5 mm", "= rimHeight - bevel - 5 mm"],
+              ["= -depth - 5 mm", "= rimHeight + 5 mm"], ["= -depth + bevel + 5 mm", "= rimHeight + 5 mm"]
+            ]
+          }
+        },
+        {
+          "id": "bevelSides",
+          "op": "repeat",
+          "count": 2,
+          "max": 2,
+          "index": "s",
+          "body": {
+            "id": "bevelSide",
+            "op": "group",
+            "ops": [
+              {
+                "id": "bevelEdge",
+                "op": "extrude",
+                "material": "= ceramic",
+                "at": {
+                  "origin": ["= 0 mm", "= if(s == 0, 5 mm, -depth + cornerR)", "= 0 mm"],
+                  "axis": [0, "= 2 * s - 1", 0],
+                  "refDirection": ["= 1 - 2 * s", 0, 0]
+                },
+                "depth": "= depth - cornerR + 5 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= width / 2 - bevel", "= rimHeight"],
+                    ["= width / 2", "= rimHeight - bevel"],
+                    ["= width / 2 + 5 mm", "= rimHeight - bevel - 5 mm"],
+                    ["= width / 2 + 5 mm", "= rimHeight + 5 mm"],
+                    ["= width / 2 - bevel - 5 mm", "= rimHeight + 5 mm"]
+                  ]
+                }
+              },
+              {
+                "id": "bevelCorner",
+                "op": "revolve",
+                "material": "= ceramic",
+                "at": {
+                  "origin": ["= (1 - 2 * s) * (width / 2 - cornerR)", "= -depth + cornerR", "= 0 mm"],
+                  "axis": ["= if(s == 0, -1, 0)", "= if(s == 0, 0, 1)", 0],
+                  "refDirection": ["= if(s == 0, 0, -1)", "= if(s == 0, -1, 0)", 0]
+                },
+                "angle": "= 90 deg",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= cornerR - bevel", "= rimHeight"],
+                    ["= cornerR", "= rimHeight - bevel"],
+                    ["= cornerR + 5 mm", "= rimHeight - bevel - 5 mm"],
+                    ["= cornerR + 5 mm", "= rimHeight + 5 mm"],
+                    ["= cornerR - bevel - 5 mm", "= rimHeight + 5 mm"]
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "places",
+          "op": "repeat",
+          "count": "= bowls",
+          "max": 2,
+          "index": "p",
+          "body": {
+            "id": "place",
+            "op": "group",
+            "at": {"origin": ["= (p - (bowls - 1) / 2) * pitch", "= 0 mm", "= 0 mm"]},
+            "ops": [
+              {
+                "id": "mixer",
+                "op": "group",
+                "at": {"origin": ["= 0 mm", "= tapY", "= rimHeight"]},
+                "ops": [
+                  {
+                    "id": "mixerFoot",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= 0 mm"], ["= 27 mm", "= 0 mm"], ["= 27 mm", "= 4 mm"], ["= 25 mm", "= 6 mm"], ["= 19 mm", "= 6 mm"],
+                        ["= 19 mm", "= 78 mm"], ["= 17 mm", "= 81 mm"], ["= 11 mm", "= 84 mm"], ["= 11 mm", "= spoutHeight - 10 mm"],
+                        ["= 0 mm", "= spoutHeight - 10 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "mixerNeck",
+                    "op": "extrude",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= spoutHeight - 12 mm"]},
+                    "depth": "= 12 mm",
+                    "profile": {"op": "circle", "radius": "= 10.5 mm"}
+                  },
+                  {
+                    "id": "mixerArch",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= -reach / 2", "= spoutHeight"], "axis": [0, 0, -1], "refDirection": [0, 1, 0]},
+                    "angle": "= 180 deg",
+                    "profile": {"op": "circle", "radius": "= 10.5 mm", "origin": ["= reach / 2", "= 0 mm"]}
+                  },
+                  {
+                    "id": "mixerMouth",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= -reach", "= spoutHeight"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= -34 mm"], ["= 8.5 mm", "= -34 mm"], ["= 8.5 mm", "= -30 mm"], ["= 11 mm", "= -30 mm"], ["= 12 mm", "= -29 mm"],
+                        ["= 12 mm", "= -10 mm"], ["= 10.5 mm", "= -8 mm"], ["= 10.5 mm", "= 0.5 mm"], ["= 0 mm", "= 0.5 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "mixerRing",
+                    "op": "revolve",
+                    "material": "= brass",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {"op": "polygon", "points": [["= 0 mm", "= 60 mm"], ["= 19.6 mm", "= 60 mm"], ["= 19.6 mm", "= 64 mm"], ["= 0 mm", "= 64 mm"]]}
+                  },
+                  {
+                    "id": "leverSide",
+                    "op": "group",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 42 mm"], "axis": [1, 0, 0], "refDirection": [0, -1, 0]},
+                    "ops": [
+                      {
+                        "id": "leverHub",
+                        "op": "revolve",
+                        "material": "= chrome",
+                        "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                        "angle": "= 360 deg",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [["= 0 mm", "= 12 mm"], ["= 13 mm", "= 12 mm"], ["= 13 mm", "= 36 mm"], ["= 11.5 mm", "= 37.5 mm"], ["= 0 mm", "= 37.5 mm"]]
+                        }
+                      },
+                      {
+                        "id": "leverCap",
+                        "op": "revolve",
+                        "material": "= brass",
+                        "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                        "angle": "= 360 deg",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [["= 0 mm", "= 39 mm"], ["= 13 mm", "= 39 mm"], ["= 13 mm", "= 50 mm"], ["= 11 mm", "= 52 mm"], ["= 0 mm", "= 52 mm"]]
+                        }
+                      },
+                      {
+                        "id": "leverGap",
+                        "op": "revolve",
+                        "material": "= anthracite",
+                        "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                        "angle": "= 360 deg",
+                        "profile": {
+                          "op": "polygon",
+                          "points": [["= 0 mm", "= 37 mm"], ["= 10 mm", "= 37 mm"], ["= 10 mm", "= 39.5 mm"], ["= 0 mm", "= 39.5 mm"]]
+                        }
+                      },
+                      {
+                        "id": "leverPin",
+                        "op": "group",
+                        "at": {
+                          "origin": ["= 0 mm", "= 0 mm", "= 45.5 mm"],
+                          "axis": ["= cos(80 deg - lever)", "= -sin(80 deg - lever)", 0],
+                          "refDirection": [0, 0, 1]
+                        },
+                        "ops": [
+                          {
+                            "id": "leverRod",
+                            "op": "revolve",
+                            "material": "= brass",
+                            "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                            "angle": "= 360 deg",
+                            "profile": {
+                              "op": "polygon",
+                              "points": [["= 0 mm", "= 6 mm"], ["= 4 mm", "= 6 mm"], ["= 4.6 mm", "= 78 mm"], ["= 3.2 mm", "= 81 mm"], ["= 0 mm", "= 82 mm"]]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "waste",
+                "op": "group",
+                "at": {"origin": ["= 0 mm", "= bowlY", "= 0 mm"]},
+                "ops": [
+                  {
+                    "id": "wasteRing",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= floorZ"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= -6 mm"], ["= 22 mm", "= -6 mm"], ["= 33 mm", "= 1 mm"], ["= 32 mm", "= 3 mm"], ["= 26 mm", "= 3 mm"],
+                        ["= 24 mm", "= 1 mm"], ["= 0 mm", "= 1 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "wastePlug",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= floorZ"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= 0 mm"], ["= 9 mm", "= 0 mm"], ["= 9 mm", "= 7 mm"], ["= 25 mm", "= 7 mm"], ["= 25 mm", "= 9 mm"],
+                        ["= 18 mm", "= 11.5 mm"], ["= 9 mm", "= 12.8 mm"], ["= 0 mm", "= 13 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "wasteTail",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= trapZ - 6 mm"], ["= 16 mm", "= trapZ - 6 mm"], ["= 16 mm", "= under - 42 mm"], ["= 25 mm", "= under - 42 mm"],
+                        ["= 27 mm", "= under - 40 mm"], ["= 27 mm", "= under - 22 mm"], ["= 25 mm", "= under - 20 mm"],
+                        ["= 22.5 mm", "= under - 20 mm"], ["= 22.5 mm", "= floorZ - 3 mm"], ["= 0 mm", "= floorZ - 3 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "wasteSeal",
+                    "op": "revolve",
+                    "material": "= anthracite",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= under"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {"op": "polygon", "points": [["= 22 mm", "= -7 mm"], ["= 31 mm", "= -7 mm"], ["= 31 mm", "= 1 mm"], ["= 22 mm", "= 1 mm"]]}
+                  },
+                  {
+                    "id": "trapBody",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= trapZ"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= -78 mm"], ["= 12 mm", "= -78 mm"], ["= 22 mm", "= -75 mm"], ["= 29 mm", "= -68 mm"], ["= 31 mm", "= -58 mm"],
+                        ["= 31 mm", "= -40 mm"], ["= 32.5 mm", "= -39 mm"], ["= 32.5 mm", "= -31 mm"], ["= 31 mm", "= -30 mm"], ["= 31 mm", "= 18 mm"],
+                        ["= 29 mm", "= 22 mm"], ["= 20 mm", "= 25 mm"], ["= 20 mm", "= 32 mm"], ["= 18 mm", "= 34 mm"], ["= 0 mm", "= 34 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "trapOutlet",
+                    "op": "extrude",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 20 mm", "= trapZ"], "axis": [0, 1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= -bowlY - 20 mm",
+                    "profile": {"op": "circle", "radius": "= 16 mm"}
+                  },
+                  {
+                    "id": "trapNut",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= trapZ"], "axis": [-1, 0, 0], "refDirection": [0, 0, 1]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= 28 mm"], ["= 21 mm", "= 28 mm"], ["= 22 mm", "= 30 mm"], ["= 22 mm", "= 42 mm"], ["= 20 mm", "= 45 mm"],
+                        ["= 0 mm", "= 45 mm"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "wallRose",
+                    "op": "revolve",
+                    "material": "= chrome",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= trapZ"], "axis": [-1, 0, 0], "refDirection": [0, 0, 1]},
+                    "angle": "= 360 deg",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= 0 mm", "= -bowlY - 14 mm"], ["= 17 mm", "= -bowlY - 14 mm"], ["= 27 mm", "= -bowlY - 10 mm"],
+                        ["= 34 mm", "= -bowlY - 3 mm"], ["= 35 mm", "= -bowlY + 0 mm"], ["= 0 mm", "= -bowlY + 0 mm"]
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "stream",
+                "op": "group",
+                "when": "= open",
+                "ops": [
+                  {
+                    "id": "streamWater",
+                    "op": "extrude",
+                    "material": "= water",
+                    "at": {"origin": ["= 0 mm", "= tapY - reach", "= floorZ + 1 mm"]},
+                    "depth": "= mouthZ - floorZ + 1 mm",
+                    "profile": {"op": "circle", "radius": "= 2 mm + lever / 60 deg * 5 mm"}
+                  }
+                ]
+              },
+              {
+                "id": "stopValves",
+                "op": "group",
+                "when": "= storage != Storage.drawers",
+                "ops": [
+                  {
+                    "id": "valves",
+                    "op": "repeat",
+                    "count": 2,
+                    "max": 2,
+                    "index": "v",
+                    "body": {
+                      "id": "valve",
+                      "op": "group",
+                      "at": {"origin": ["= (2 * v - 1) * 95 mm", "= 0 mm", "= trapZ - 30 mm"]},
+                      "ops": [
+                        {
+                          "id": "valveRose",
+                          "op": "revolve",
+                          "material": "= chrome",
+                          "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 0, 1]},
+                          "angle": "= 360 deg",
+                          "profile": {
+                            "op": "polygon",
+                            "points": [
+                              ["= 0 mm", "= 0 mm"], ["= 25 mm", "= 0 mm"], ["= 24 mm", "= 4 mm"], ["= 12 mm", "= 9 mm"], ["= 9 mm", "= 9 mm"],
+                              ["= 9 mm", "= 58 mm"], ["= 0 mm", "= 58 mm"]
+                            ]
+                          }
+                        },
+                        {
+                          "id": "valveKnob",
+                          "op": "revolve",
+                          "material": "= brass",
+                          "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [1, 0, 0], "refDirection": [0, 0, 1]},
+                          "angle": "= 360 deg",
+                          "profile": {
+                            "op": "polygon",
+                            "points": [
+                              ["= 0 mm", "= 60 mm"], ["= 12 mm", "= 60 mm"], ["= 14 mm", "= 63 mm"], ["= 14 mm", "= 80 mm"], ["= 12 mm", "= 83 mm"],
+                              ["= 0 mm", "= 83 mm"]
+                            ]
+                          }
+                        },
+                        {
+                          "id": "valveRiser",
+                          "op": "revolve",
+                          "material": "= chrome",
+                          "at": {"origin": ["= 0 mm", "= -46 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                          "angle": "= 360 deg",
+                          "profile": {
+                            "op": "polygon",
+                            "points": [
+                              ["= 0 mm", "= 0 mm"], ["= 11 mm", "= 0 mm"], ["= 11 mm", "= 20 mm"], ["= 9 mm", "= 24 mm"], ["= 5 mm", "= 24 mm"],
+                              ["= 5 mm", "= under - trapZ + 45 mm"], ["= 0 mm", "= under - trapZ + 45 mm"]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "mirrorUnit",
+                "op": "group",
+                "when": "= mirror",
+                "at": {"origin": ["= 0 mm", "= 12 mm", "= mirrorZ"]},
+                "ops": [
+                  {"id": "mirrorRim", "op": "difference", "material": "= brass", "of": ["mirrorDisc", "mirrorRecess"]},
+                  {
+                    "id": "mirrorDisc",
+                    "op": "extrude",
+                    "material": "= brass",
+                    "at": {"origin": ["= 0 mm", "= 0 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 27 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= (mirrorR + 9 mm)", "= 0 mm"],
+                        ["= (mirrorR + 9 mm) * cos(5.625 deg)", "= (mirrorR + 9 mm) * sin(5.625 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(11.25 deg)", "= (mirrorR + 9 mm) * sin(11.25 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(16.875 deg)", "= (mirrorR + 9 mm) * sin(16.875 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(22.5 deg)", "= (mirrorR + 9 mm) * sin(22.5 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(28.125 deg)", "= (mirrorR + 9 mm) * sin(28.125 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(33.75 deg)", "= (mirrorR + 9 mm) * sin(33.75 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(39.375 deg)", "= (mirrorR + 9 mm) * sin(39.375 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(45 deg)", "= (mirrorR + 9 mm) * sin(45 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(50.625 deg)", "= (mirrorR + 9 mm) * sin(50.625 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(56.25 deg)", "= (mirrorR + 9 mm) * sin(56.25 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(61.875 deg)", "= (mirrorR + 9 mm) * sin(61.875 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(67.5 deg)", "= (mirrorR + 9 mm) * sin(67.5 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(73.125 deg)", "= (mirrorR + 9 mm) * sin(73.125 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(78.75 deg)", "= (mirrorR + 9 mm) * sin(78.75 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(84.375 deg)", "= (mirrorR + 9 mm) * sin(84.375 deg)"],
+                        ["= 0 mm", "= (mirrorR + 9 mm)"],
+                        ["= (mirrorR + 9 mm) * cos(95.625 deg)", "= (mirrorR + 9 mm) * sin(95.625 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(101.25 deg)", "= (mirrorR + 9 mm) * sin(101.25 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(106.875 deg)", "= (mirrorR + 9 mm) * sin(106.875 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(112.5 deg)", "= (mirrorR + 9 mm) * sin(112.5 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(118.125 deg)", "= (mirrorR + 9 mm) * sin(118.125 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(123.75 deg)", "= (mirrorR + 9 mm) * sin(123.75 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(129.375 deg)", "= (mirrorR + 9 mm) * sin(129.375 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(135 deg)", "= (mirrorR + 9 mm) * sin(135 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(140.625 deg)", "= (mirrorR + 9 mm) * sin(140.625 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(146.25 deg)", "= (mirrorR + 9 mm) * sin(146.25 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(151.875 deg)", "= (mirrorR + 9 mm) * sin(151.875 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(157.5 deg)", "= (mirrorR + 9 mm) * sin(157.5 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(163.125 deg)", "= (mirrorR + 9 mm) * sin(163.125 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(168.75 deg)", "= (mirrorR + 9 mm) * sin(168.75 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(174.375 deg)", "= (mirrorR + 9 mm) * sin(174.375 deg)"],
+                        ["= -((mirrorR + 9 mm))", "= 0 mm"],
+                        ["= (mirrorR + 9 mm) * cos(185.625 deg)", "= (mirrorR + 9 mm) * sin(185.625 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(191.25 deg)", "= (mirrorR + 9 mm) * sin(191.25 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(196.875 deg)", "= (mirrorR + 9 mm) * sin(196.875 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(202.5 deg)", "= (mirrorR + 9 mm) * sin(202.5 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(208.125 deg)", "= (mirrorR + 9 mm) * sin(208.125 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(213.75 deg)", "= (mirrorR + 9 mm) * sin(213.75 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(219.375 deg)", "= (mirrorR + 9 mm) * sin(219.375 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(225 deg)", "= (mirrorR + 9 mm) * sin(225 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(230.625 deg)", "= (mirrorR + 9 mm) * sin(230.625 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(236.25 deg)", "= (mirrorR + 9 mm) * sin(236.25 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(241.875 deg)", "= (mirrorR + 9 mm) * sin(241.875 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(247.5 deg)", "= (mirrorR + 9 mm) * sin(247.5 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(253.125 deg)", "= (mirrorR + 9 mm) * sin(253.125 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(258.75 deg)", "= (mirrorR + 9 mm) * sin(258.75 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(264.375 deg)", "= (mirrorR + 9 mm) * sin(264.375 deg)"],
+                        ["= 0 mm", "= -((mirrorR + 9 mm))"],
+                        ["= (mirrorR + 9 mm) * cos(275.625 deg)", "= (mirrorR + 9 mm) * sin(275.625 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(281.25 deg)", "= (mirrorR + 9 mm) * sin(281.25 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(286.875 deg)", "= (mirrorR + 9 mm) * sin(286.875 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(292.5 deg)", "= (mirrorR + 9 mm) * sin(292.5 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(298.125 deg)", "= (mirrorR + 9 mm) * sin(298.125 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(303.75 deg)", "= (mirrorR + 9 mm) * sin(303.75 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(309.375 deg)", "= (mirrorR + 9 mm) * sin(309.375 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(315 deg)", "= (mirrorR + 9 mm) * sin(315 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(320.625 deg)", "= (mirrorR + 9 mm) * sin(320.625 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(326.25 deg)", "= (mirrorR + 9 mm) * sin(326.25 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(331.875 deg)", "= (mirrorR + 9 mm) * sin(331.875 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(337.5 deg)", "= (mirrorR + 9 mm) * sin(337.5 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(343.125 deg)", "= (mirrorR + 9 mm) * sin(343.125 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(348.75 deg)", "= (mirrorR + 9 mm) * sin(348.75 deg)"],
+                        ["= (mirrorR + 9 mm) * cos(354.375 deg)", "= (mirrorR + 9 mm) * sin(354.375 deg)"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "mirrorRecess",
+                    "op": "extrude",
+                    "material": "= brass",
+                    "at": {"origin": ["= 0 mm", "= -6 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 40 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= (mirrorR)", "= 0 mm"],
+                        ["= (mirrorR) * cos(5.625 deg)", "= (mirrorR) * sin(5.625 deg)"],
+                        ["= (mirrorR) * cos(11.25 deg)", "= (mirrorR) * sin(11.25 deg)"],
+                        ["= (mirrorR) * cos(16.875 deg)", "= (mirrorR) * sin(16.875 deg)"],
+                        ["= (mirrorR) * cos(22.5 deg)", "= (mirrorR) * sin(22.5 deg)"],
+                        ["= (mirrorR) * cos(28.125 deg)", "= (mirrorR) * sin(28.125 deg)"],
+                        ["= (mirrorR) * cos(33.75 deg)", "= (mirrorR) * sin(33.75 deg)"],
+                        ["= (mirrorR) * cos(39.375 deg)", "= (mirrorR) * sin(39.375 deg)"],
+                        ["= (mirrorR) * cos(45 deg)", "= (mirrorR) * sin(45 deg)"],
+                        ["= (mirrorR) * cos(50.625 deg)", "= (mirrorR) * sin(50.625 deg)"],
+                        ["= (mirrorR) * cos(56.25 deg)", "= (mirrorR) * sin(56.25 deg)"],
+                        ["= (mirrorR) * cos(61.875 deg)", "= (mirrorR) * sin(61.875 deg)"],
+                        ["= (mirrorR) * cos(67.5 deg)", "= (mirrorR) * sin(67.5 deg)"],
+                        ["= (mirrorR) * cos(73.125 deg)", "= (mirrorR) * sin(73.125 deg)"],
+                        ["= (mirrorR) * cos(78.75 deg)", "= (mirrorR) * sin(78.75 deg)"],
+                        ["= (mirrorR) * cos(84.375 deg)", "= (mirrorR) * sin(84.375 deg)"],
+                        ["= 0 mm", "= (mirrorR)"],
+                        ["= (mirrorR) * cos(95.625 deg)", "= (mirrorR) * sin(95.625 deg)"],
+                        ["= (mirrorR) * cos(101.25 deg)", "= (mirrorR) * sin(101.25 deg)"],
+                        ["= (mirrorR) * cos(106.875 deg)", "= (mirrorR) * sin(106.875 deg)"],
+                        ["= (mirrorR) * cos(112.5 deg)", "= (mirrorR) * sin(112.5 deg)"],
+                        ["= (mirrorR) * cos(118.125 deg)", "= (mirrorR) * sin(118.125 deg)"],
+                        ["= (mirrorR) * cos(123.75 deg)", "= (mirrorR) * sin(123.75 deg)"],
+                        ["= (mirrorR) * cos(129.375 deg)", "= (mirrorR) * sin(129.375 deg)"],
+                        ["= (mirrorR) * cos(135 deg)", "= (mirrorR) * sin(135 deg)"],
+                        ["= (mirrorR) * cos(140.625 deg)", "= (mirrorR) * sin(140.625 deg)"],
+                        ["= (mirrorR) * cos(146.25 deg)", "= (mirrorR) * sin(146.25 deg)"],
+                        ["= (mirrorR) * cos(151.875 deg)", "= (mirrorR) * sin(151.875 deg)"],
+                        ["= (mirrorR) * cos(157.5 deg)", "= (mirrorR) * sin(157.5 deg)"],
+                        ["= (mirrorR) * cos(163.125 deg)", "= (mirrorR) * sin(163.125 deg)"],
+                        ["= (mirrorR) * cos(168.75 deg)", "= (mirrorR) * sin(168.75 deg)"],
+                        ["= (mirrorR) * cos(174.375 deg)", "= (mirrorR) * sin(174.375 deg)"],
+                        ["= -((mirrorR))", "= 0 mm"],
+                        ["= (mirrorR) * cos(185.625 deg)", "= (mirrorR) * sin(185.625 deg)"],
+                        ["= (mirrorR) * cos(191.25 deg)", "= (mirrorR) * sin(191.25 deg)"],
+                        ["= (mirrorR) * cos(196.875 deg)", "= (mirrorR) * sin(196.875 deg)"],
+                        ["= (mirrorR) * cos(202.5 deg)", "= (mirrorR) * sin(202.5 deg)"],
+                        ["= (mirrorR) * cos(208.125 deg)", "= (mirrorR) * sin(208.125 deg)"],
+                        ["= (mirrorR) * cos(213.75 deg)", "= (mirrorR) * sin(213.75 deg)"],
+                        ["= (mirrorR) * cos(219.375 deg)", "= (mirrorR) * sin(219.375 deg)"],
+                        ["= (mirrorR) * cos(225 deg)", "= (mirrorR) * sin(225 deg)"],
+                        ["= (mirrorR) * cos(230.625 deg)", "= (mirrorR) * sin(230.625 deg)"],
+                        ["= (mirrorR) * cos(236.25 deg)", "= (mirrorR) * sin(236.25 deg)"],
+                        ["= (mirrorR) * cos(241.875 deg)", "= (mirrorR) * sin(241.875 deg)"],
+                        ["= (mirrorR) * cos(247.5 deg)", "= (mirrorR) * sin(247.5 deg)"],
+                        ["= (mirrorR) * cos(253.125 deg)", "= (mirrorR) * sin(253.125 deg)"],
+                        ["= (mirrorR) * cos(258.75 deg)", "= (mirrorR) * sin(258.75 deg)"],
+                        ["= (mirrorR) * cos(264.375 deg)", "= (mirrorR) * sin(264.375 deg)"],
+                        ["= 0 mm", "= -((mirrorR))"],
+                        ["= (mirrorR) * cos(275.625 deg)", "= (mirrorR) * sin(275.625 deg)"],
+                        ["= (mirrorR) * cos(281.25 deg)", "= (mirrorR) * sin(281.25 deg)"],
+                        ["= (mirrorR) * cos(286.875 deg)", "= (mirrorR) * sin(286.875 deg)"],
+                        ["= (mirrorR) * cos(292.5 deg)", "= (mirrorR) * sin(292.5 deg)"],
+                        ["= (mirrorR) * cos(298.125 deg)", "= (mirrorR) * sin(298.125 deg)"],
+                        ["= (mirrorR) * cos(303.75 deg)", "= (mirrorR) * sin(303.75 deg)"],
+                        ["= (mirrorR) * cos(309.375 deg)", "= (mirrorR) * sin(309.375 deg)"],
+                        ["= (mirrorR) * cos(315 deg)", "= (mirrorR) * sin(315 deg)"],
+                        ["= (mirrorR) * cos(320.625 deg)", "= (mirrorR) * sin(320.625 deg)"],
+                        ["= (mirrorR) * cos(326.25 deg)", "= (mirrorR) * sin(326.25 deg)"],
+                        ["= (mirrorR) * cos(331.875 deg)", "= (mirrorR) * sin(331.875 deg)"],
+                        ["= (mirrorR) * cos(337.5 deg)", "= (mirrorR) * sin(337.5 deg)"],
+                        ["= (mirrorR) * cos(343.125 deg)", "= (mirrorR) * sin(343.125 deg)"],
+                        ["= (mirrorR) * cos(348.75 deg)", "= (mirrorR) * sin(348.75 deg)"],
+                        ["= (mirrorR) * cos(354.375 deg)", "= (mirrorR) * sin(354.375 deg)"]
+                      ]
+                    }
+                  },
+                  {
+                    "id": "mirrorPane",
+                    "op": "extrude",
+                    "material": "= mirrorGlass",
+                    "at": {"origin": ["= 0 mm", "= -6 mm", "= 0 mm"], "axis": [0, -1, 0], "refDirection": [1, 0, 0]},
+                    "depth": "= 12 mm",
+                    "profile": {
+                      "op": "polygon",
+                      "points": [
+                        ["= (mirrorR)", "= 0 mm"],
+                        ["= (mirrorR) * cos(5.625 deg)", "= (mirrorR) * sin(5.625 deg)"],
+                        ["= (mirrorR) * cos(11.25 deg)", "= (mirrorR) * sin(11.25 deg)"],
+                        ["= (mirrorR) * cos(16.875 deg)", "= (mirrorR) * sin(16.875 deg)"],
+                        ["= (mirrorR) * cos(22.5 deg)", "= (mirrorR) * sin(22.5 deg)"],
+                        ["= (mirrorR) * cos(28.125 deg)", "= (mirrorR) * sin(28.125 deg)"],
+                        ["= (mirrorR) * cos(33.75 deg)", "= (mirrorR) * sin(33.75 deg)"],
+                        ["= (mirrorR) * cos(39.375 deg)", "= (mirrorR) * sin(39.375 deg)"],
+                        ["= (mirrorR) * cos(45 deg)", "= (mirrorR) * sin(45 deg)"],
+                        ["= (mirrorR) * cos(50.625 deg)", "= (mirrorR) * sin(50.625 deg)"],
+                        ["= (mirrorR) * cos(56.25 deg)", "= (mirrorR) * sin(56.25 deg)"],
+                        ["= (mirrorR) * cos(61.875 deg)", "= (mirrorR) * sin(61.875 deg)"],
+                        ["= (mirrorR) * cos(67.5 deg)", "= (mirrorR) * sin(67.5 deg)"],
+                        ["= (mirrorR) * cos(73.125 deg)", "= (mirrorR) * sin(73.125 deg)"],
+                        ["= (mirrorR) * cos(78.75 deg)", "= (mirrorR) * sin(78.75 deg)"],
+                        ["= (mirrorR) * cos(84.375 deg)", "= (mirrorR) * sin(84.375 deg)"],
+                        ["= 0 mm", "= (mirrorR)"],
+                        ["= (mirrorR) * cos(95.625 deg)", "= (mirrorR) * sin(95.625 deg)"],
+                        ["= (mirrorR) * cos(101.25 deg)", "= (mirrorR) * sin(101.25 deg)"],
+                        ["= (mirrorR) * cos(106.875 deg)", "= (mirrorR) * sin(106.875 deg)"],
+                        ["= (mirrorR) * cos(112.5 deg)", "= (mirrorR) * sin(112.5 deg)"],
+                        ["= (mirrorR) * cos(118.125 deg)", "= (mirrorR) * sin(118.125 deg)"],
+                        ["= (mirrorR) * cos(123.75 deg)", "= (mirrorR) * sin(123.75 deg)"],
+                        ["= (mirrorR) * cos(129.375 deg)", "= (mirrorR) * sin(129.375 deg)"],
+                        ["= (mirrorR) * cos(135 deg)", "= (mirrorR) * sin(135 deg)"],
+                        ["= (mirrorR) * cos(140.625 deg)", "= (mirrorR) * sin(140.625 deg)"],
+                        ["= (mirrorR) * cos(146.25 deg)", "= (mirrorR) * sin(146.25 deg)"],
+                        ["= (mirrorR) * cos(151.875 deg)", "= (mirrorR) * sin(151.875 deg)"],
+                        ["= (mirrorR) * cos(157.5 deg)", "= (mirrorR) * sin(157.5 deg)"],
+                        ["= (mirrorR) * cos(163.125 deg)", "= (mirrorR) * sin(163.125 deg)"],
+                        ["= (mirrorR) * cos(168.75 deg)", "= (mirrorR) * sin(168.75 deg)"],
+                        ["= (mirrorR) * cos(174.375 deg)", "= (mirrorR) * sin(174.375 deg)"],
+                        ["= -((mirrorR))", "= 0 mm"],
+                        ["= (mirrorR) * cos(185.625 deg)", "= (mirrorR) * sin(185.625 deg)"],
+                        ["= (mirrorR) * cos(191.25 deg)", "= (mirrorR) * sin(191.25 deg)"],
+                        ["= (mirrorR) * cos(196.875 deg)", "= (mirrorR) * sin(196.875 deg)"],
+                        ["= (mirrorR) * cos(202.5 deg)", "= (mirrorR) * sin(202.5 deg)"],
+                        ["= (mirrorR) * cos(208.125 deg)", "= (mirrorR) * sin(208.125 deg)"],
+                        ["= (mirrorR) * cos(213.75 deg)", "= (mirrorR) * sin(213.75 deg)"],
+                        ["= (mirrorR) * cos(219.375 deg)", "= (mirrorR) * sin(219.375 deg)"],
+                        ["= (mirrorR) * cos(225 deg)", "= (mirrorR) * sin(225 deg)"],
+                        ["= (mirrorR) * cos(230.625 deg)", "= (mirrorR) * sin(230.625 deg)"],
+                        ["= (mirrorR) * cos(236.25 deg)", "= (mirrorR) * sin(236.25 deg)"],
+                        ["= (mirrorR) * cos(241.875 deg)", "= (mirrorR) * sin(241.875 deg)"],
+                        ["= (mirrorR) * cos(247.5 deg)", "= (mirrorR) * sin(247.5 deg)"],
+                        ["= (mirrorR) * cos(253.125 deg)", "= (mirrorR) * sin(253.125 deg)"],
+                        ["= (mirrorR) * cos(258.75 deg)", "= (mirrorR) * sin(258.75 deg)"],
+                        ["= (mirrorR) * cos(264.375 deg)", "= (mirrorR) * sin(264.375 deg)"],
+                        ["= 0 mm", "= -((mirrorR))"],
+                        ["= (mirrorR) * cos(275.625 deg)", "= (mirrorR) * sin(275.625 deg)"],
+                        ["= (mirrorR) * cos(281.25 deg)", "= (mirrorR) * sin(281.25 deg)"],
+                        ["= (mirrorR) * cos(286.875 deg)", "= (mirrorR) * sin(286.875 deg)"],
+                        ["= (mirrorR) * cos(292.5 deg)", "= (mirrorR) * sin(292.5 deg)"],
+                        ["= (mirrorR) * cos(298.125 deg)", "= (mirrorR) * sin(298.125 deg)"],
+                        ["= (mirrorR) * cos(303.75 deg)", "= (mirrorR) * sin(303.75 deg)"],
+                        ["= (mirrorR) * cos(309.375 deg)", "= (mirrorR) * sin(309.375 deg)"],
+                        ["= (mirrorR) * cos(315 deg)", "= (mirrorR) * sin(315 deg)"],
+                        ["= (mirrorR) * cos(320.625 deg)", "= (mirrorR) * sin(320.625 deg)"],
+                        ["= (mirrorR) * cos(326.25 deg)", "= (mirrorR) * sin(326.25 deg)"],
+                        ["= (mirrorR) * cos(331.875 deg)", "= (mirrorR) * sin(331.875 deg)"],
+                        ["= (mirrorR) * cos(337.5 deg)", "= (mirrorR) * sin(337.5 deg)"],
+                        ["= (mirrorR) * cos(343.125 deg)", "= (mirrorR) * sin(343.125 deg)"],
+                        ["= (mirrorR) * cos(348.75 deg)", "= (mirrorR) * sin(348.75 deg)"],
+                        ["= (mirrorR) * cos(354.375 deg)", "= (mirrorR) * sin(354.375 deg)"]
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "shelf",
+          "op": "group",
+          "when": "= storage == Storage.shelf",
+          "ops": [
+            {
+              "id": "shelfBoard",
+              "op": "extrude",
+              "material": "= walnut",
+              "at": {"origin": ["= 0 mm", "= 0 mm", "= shelfZ"]},
+              "depth": "= 36 mm",
+              "profile": {
+                "op": "polygon",
+                "points": [
+                  ["= width / 2 - 10 mm", "= 0 mm"],
+                  ["= -width / 2 + 10 mm", "= 0 mm"],
+                  ["= -width / 2 + 40 mm - 30 mm", "= -depth + 60 mm"],
+                  ["= -width / 2 + 40 mm + 30 mm * cos(195 deg)", "= -depth + 60 mm + 30 mm * sin(195 deg)"],
+                  ["= -width / 2 + 40 mm + 30 mm * cos(210 deg)", "= -depth + 60 mm + 30 mm * sin(210 deg)"],
+                  ["= -width / 2 + 40 mm + 30 mm * cos(225 deg)", "= -depth + 60 mm + 30 mm * sin(225 deg)"],
+                  ["= -width / 2 + 40 mm + 30 mm * cos(240 deg)", "= -depth + 60 mm + 30 mm * sin(240 deg)"],
+                  ["= -width / 2 + 40 mm + 30 mm * cos(255 deg)", "= -depth + 60 mm + 30 mm * sin(255 deg)"],
+                  ["= -width / 2 + 40 mm", "= -depth + 60 mm - 30 mm"],
+                  ["= width / 2 - 40 mm", "= -depth + 60 mm - 30 mm"],
+                  ["= width / 2 - 40 mm + 30 mm * cos(285 deg)", "= -depth + 60 mm + 30 mm * sin(285 deg)"],
+                  ["= width / 2 - 40 mm + 30 mm * cos(300 deg)", "= -depth + 60 mm + 30 mm * sin(300 deg)"],
+                  ["= width / 2 - 40 mm + 30 mm * cos(315 deg)", "= -depth + 60 mm + 30 mm * sin(315 deg)"],
+                  ["= width / 2 - 40 mm + 30 mm * cos(330 deg)", "= -depth + 60 mm + 30 mm * sin(330 deg)"],
+                  ["= width / 2 - 40 mm + 30 mm * cos(345 deg)", "= -depth + 60 mm + 30 mm * sin(345 deg)"],
+                  ["= width / 2 - 40 mm + 30 mm", "= -depth + 60 mm"]
+                ]
+              }
+            },
+            {
+              "id": "shelfBrackets",
+              "op": "repeat",
+              "count": "= brackets",
+              "max": 4,
+              "index": "b",
+              "body": {
+                "id": "shelfBracket",
+                "op": "extrude",
+                "material": "= anthracite",
+                "at": {
+                  "origin": ["= -width / 2 + 75 mm - 15 mm + b * (width - 150 mm) / (brackets - 1)", "= 0 mm", "= shelfZ"],
+                  "axis": [1, 0, 0],
+                  "refDirection": [0, 1, 0]
+                },
+                "depth": "= 30 mm",
+                "profile": {
+                  "op": "polygon",
+                  "points": [
+                    ["= 0 mm", "= 0 mm"], ["= -depth + 70 mm", "= 0 mm"], ["= -depth + 70 mm", "= -10 mm"], ["= -60 mm", "= -34 mm"],
+                    ["= -34 mm", "= -44 mm"], ["= -14 mm", "= -64 mm"], ["= -8 mm", "= -84 mm"], ["= -8 mm", "= -190 mm"], ["= 0 mm", "= -190 mm"]
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "cabinet",
+          "op": "group",
+          "when": "= storage == Storage.drawers",
+          "ops": [
+            {
+              "id": "cabinetBody",
+              "op": "block",
+              "material": "= walnut",
+              "x": ["= -cabinetW / 2", "= cabinetW / 2"],
+              "y": ["= -cabinetD + 24 mm", "= 0 mm"],
+              "z": ["= cabinetZ", "= cabinetZ + 18 mm"]
+            },
+            {
+              "id": "cabinetLid",
+              "op": "block",
+              "material": "= walnut",
+              "x": ["= -cabinetW / 2", "= cabinetW / 2"],
+              "y": ["= -cabinetD + 2 mm", "= 0 mm"],
+              "z": ["= under - 20 mm", "= under"]
+            },
+            {
+              "id": "cabinetSides",
+              "op": "repeat",
+              "count": 2,
+              "max": 2,
+              "index": "s",
+              "body": {
+                "id": "cabinetSide",
+                "op": "block",
+                "material": "= walnut",
+                "x": ["= if(s == 0, -cabinetW / 2, cabinetW / 2 - 18 mm)", "= if(s == 0, -cabinetW / 2 + 18 mm, cabinetW / 2)"],
+                "y": ["= -cabinetD + 24 mm", "= 0 mm"],
+                "z": ["= cabinetZ + 18 mm", "= under - 20 mm"]
+              }
+            },
+            {
+              "id": "cabinetRecess",
+              "op": "block",
+              "material": "= anthracite",
+              "x": ["= -cabinetW / 2 + 18 mm", "= cabinetW / 2 - 18 mm"],
+              "y": ["= -cabinetD + 26 mm", "= -cabinetD + 40 mm"],
+              "z": ["= cabinetZ + 18 mm", "= under - 20 mm"]
+            },
+            {
+              "id": "drawerColumn",
+              "op": "repeat",
+              "count": "= drawerColumns",
+              "max": 4,
+              "index": "c",
+              "body": {
+                "id": "drawerRow",
+                "op": "repeat",
+                "count": 2,
+                "max": 2,
+                "index": "r",
+                "body": {
+                  "id": "drawer",
+                  "op": "group",
+                  "at": {"origin": ["= -cabinetW / 2 + c * frontW", "= -cabinetD + 24 mm", "= cabinetZ + r * (frontH + 4 mm)"]},
+                  "ops": [
+                    {
+                      "id": "drawerFront",
+                      "op": "block",
+                      "material": "= walnut",
+                      "x": ["= 2 mm", "= frontW - 2 mm"],
+                      "y": ["= -22 mm", "= 0 mm"],
+                      "z": ["= 0 mm", "= frontH - 18 mm"]
+                    },
+                    {
+                      "id": "drawerPull",
+                      "op": "extrude",
+                      "material": "= brass",
+                      "at": {"origin": ["= 2 mm", "= 0 mm", "= frontH - 18 mm"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                      "depth": "= frontW - 4 mm",
+                      "profile": {
+                        "op": "polygon",
+                        "points": [
+                          ["= -22 mm", "= 0 mm"], ["= -30 mm", "= 0 mm"], ["= -30 mm", "= -14 mm"], ["= -33 mm", "= -14 mm"], ["= -33 mm", "= 3 mm"],
+                          ["= -4 mm", "= 3 mm"], ["= -4 mm", "= 0 mm"]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "wall",
+          "op": "block",
+          "material": "= plaster",
+          "x": ["= -wallW / 2", "= wallW / 2"],
+          "y": ["= 12 mm", "= 90 mm"],
+          "z": ["= 0 mm", "= wallTop"]
+        },
+        {
+          "id": "tiling",
+          "op": "group",
+          "when": "= tiles",
+          "ops": [
+            {
+              "id": "tileColumn",
+              "op": "repeat",
+              "count": "= tileColumns",
+              "max": 32,
+              "index": "c",
+              "body": {
+                "id": "tileRow",
+                "op": "repeat",
+                "count": "= tileRows",
+                "max": 7,
+                "index": "r",
+                "body": {
+                  "id": "tileFace",
+                  "op": "extrude",
+                  "material": "= tile",
+                  "at": {"origin": ["= -wallW / 2 + c * tilePitch", "= 0 mm", "= 1.5 mm + r * 203 mm"]},
+                  "depth": "= 200 mm",
+                  "profile": {
+                    "op": "polygon",
+                    "points": [
+                      ["= 1.5 mm", "= 14 mm"], ["= 1.5 mm", "= 2 mm"], ["= 3.5 mm", "= 0 mm"], ["= tilePitch - 3.5 mm", "= 0 mm"],
+                      ["= tilePitch - 1.5 mm", "= 2 mm"], ["= tilePitch - 1.5 mm", "= 14 mm"]
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "tileTrim",
+              "op": "extrude",
+              "material": "= brass",
+              "at": {"origin": ["= -wallW / 2", "= 0 mm", "= tileTop"], "axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+              "depth": "= wallW",
+              "profile": {
+                "op": "polygon",
+                "points": [["= -2 mm", "= 0 mm"], ["= 14 mm", "= 0 mm"], ["= 14 mm", "= 6 mm"], ["= 0 mm", "= 6 mm"], ["= -2 mm", "= 4 mm"]]
+              }
+            }
+          ]
+        },
+        {
+          "id": "wallLining",
+          "op": "block",
+          "when": "= !tiles",
+          "material": "= plaster",
+          "x": ["= -wallW / 2", "= wallW / 2"],
+          "y": ["= 0 mm", "= 13 mm"],
+          "z": ["= 0 mm", "= tileTop"]
+        }
+      ]
+    }
+  ],
+  "interface": {
+    "ports": {
+      "waste": {
+        "code": "1",
+        "domain": "PIPE",
+        "flow": "SOURCE",
+        "system": "WASTEWATER",
+        "label": {"en": "Waste of the first bowl", "de": "Ablauf der ersten Mulde"},
+        "frame": {"origin": ["= -(bowls - 1) / 2 * pitch", "= 0 mm", "= trapZ"], "axis": [0, 1, 0], "refDirection": [1, 0, 0]},
+        "nominalSize": "DN 32",
+        "size": "= 32 mm"
+      }
+    }
+  },
+  "properties": {
+    "dev.ifclite::prop::RimHeight": {"expr": "= rimHeight", "displayUnit": "mm"},
+    "dev.ifclite::prop::Bowls": {"expr": "= bowls"},
+    "dev.ifclite::prop::BowlDepth": {"expr": "= bowlDepth", "displayUnit": "mm"},
+    "dev.ifclite::prop::Tiles": {"expr": "= if(tiles, tileColumns * tileRows, 0)"}
+  },
+  "ifc": {"type": {"PredefinedType": "WASHHANDBASIN"}}
+}

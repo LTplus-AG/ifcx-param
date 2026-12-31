@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ifcx-param</title>
+    <meta name="description" content="ifcx-param is an open draft format for parametric products, built on IFCX, the JSON encoding of IFC5. Change a number in your browser and the product, its data and its files follow." />
+    <link rel="canonical" href="https://param.ifclite.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ifcx-param" />
+    <meta property="og:title" content="ifcx-param" />
+    <meta property="og:description" content="Change one number. The product follows. An open draft format for parametric products, built on IFCX, the JSON encoding of IFC5." />
+    <meta property="og:url" content="https://param.ifclite.dev/" />
+    <meta property="og:image" content="https://param.ifclite.dev/og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A washbasin station with its dimensions, and the sentence: Change one number. The product follows." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#16181a" />
+    <link rel="preload" as="image" type="image/webp" href="/gallery/posters/washbasin-station.webp" fetchpriority="high" />
+    <link rel="preload" as="fetch" href="/gallery/gallery.json" crossorigin />
+    <link rel="preload" as="fetch" href="/gallery/openings/washbasin-station.bin" crossorigin />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>This page evaluates parametric products in your browser and needs JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

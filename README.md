@@ -2,7 +2,7 @@
 
 A draft open standard for parametric building products carried in IFCX, the JSON encoding of
 IFC5, with a reference evaluator and a conformance suite. Start with the
-[overview](docs/README.md).
+[overview](docs/README.md) or try it live at [param.ifclite.dev](https://param.ifclite.dev/) (`website/`).
 
 ## Reference evaluator
 
