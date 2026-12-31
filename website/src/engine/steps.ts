@@ -17,16 +17,19 @@ interface Plan { id: string; op: string; kind: StepKind; ops: Op[]; tool?: Op[] 
 
 const isOp = (value: unknown): value is Op => typeof record(value)?.id === 'string' && typeof record(value)?.op === 'string';
 const operands = (op: Op): string[] => ((op.op === 'difference' || op.op === 'union') && Array.isArray(op.of) ? op.of.filter((id) => typeof id === 'string') : []);
+/** One entry per op id. Op ids are unique in a definition, so a shared operand is listed once. */
+const distinct = (ops: Op[]): Op[] => [...new Map(ops.map((op) => [op.id, op])).values()];
 
 /** The ops of each step, in the order they are written. */
 export function planSteps(ops: readonly Op[]): Plan[] {
   const byId = new Map(ops.map((op) => [op.id, op]));
+  const shownId = (id: string): string => { let shown = `${id}Shown`; while (byId.has(shown)) shown += '_'; return shown; };
   const consumed = new Set(ops.flatMap(operands));
   /** An op with every op it is made of. */
-  const closure = (op: Op): Op[] => [...operands(op).flatMap((id) => closure(byId.get(id)!)), op];
+  const closure = (op: Op): Op[] => distinct([...operands(op).flatMap((id) => closure(byId.get(id)!)), op]);
   // An operand has no material of its own, and a group or a repeat cannot take one. A union of it alone is drawn with one.
   const emitted = (op: Op, material: unknown): Op[] => (
-    op.material !== undefined || material === undefined ? closure(op) : [...closure(op), { id: `${op.id}Shown`, op: 'union', of: [op.id], material }]
+    op.material !== undefined || material === undefined ? closure(op) : [...closure(op), { id: shownId(op.id), op: 'union', of: [op.id], material }]
   );
   const plan: Plan[] = [];
   let done: Op[] = [];
@@ -34,17 +37,17 @@ export function planSteps(ops: readonly Op[]): Plan[] {
     if (consumed.has(op.id)) continue;
     const parts = operands(op).map((id) => byId.get(id)).filter((part) => part !== undefined);
     if (parts.length < 2) {
-      done = [...done, ...closure(op)];
+      done = distinct([...done, ...closure(op)]);
       plan.push({ id: op.id, op: op.op, kind: 'solid', ops: done });
       continue;
     }
     const before = done;
-    plan.push({ id: parts[0].id, op: parts[0].op, kind: 'solid', ops: [...before, ...emitted(parts[0], op.material)] });
+    plan.push({ id: parts[0].id, op: parts[0].op, kind: 'solid', ops: distinct([...before, ...emitted(parts[0], op.material)]) });
     for (let count = 2; count <= parts.length; count += 1) {
       const used = parts.slice(0, count);
       const partial = count === parts.length ? op : { ...op, of: used.map((part) => part.id) };
       const tool = used[count - 1];
-      done = [...before, ...used.flatMap(closure), partial];
+      done = distinct([...before, ...used.flatMap(closure), partial]);
       plan.push({ id: tool.id, op: op.op, kind: op.op === 'union' ? 'join' : 'cut', ops: done, tool: emitted(tool, op.material) });
     }
   }

@@ -43,4 +43,15 @@ describe('the drawing without WebGPU', () => {
     drawSolid(facing(1, [0, 0, 1]), { ...view, front: 0.5 }, cut);
     expect(centre(cut)).toEqual([0, 0, 0, 0]);
   });
+
+  it('writes straight-alpha RGB when a translucent solid is drawn over empty space', () => {
+    const opaque = picture();
+    drawSolid(facing(0, [0.4, 0.7, 0.9], 1), view, opaque);
+    const translucent = picture();
+    drawSolid(facing(0, [0.4, 0.7, 0.9], 0.34), view, translucent);
+    const [or, og, ob] = centre(opaque);
+    const [tr, tg, tb, ta] = centre(translucent);
+    expect([tr, tg, tb]).toEqual([or, og, ob]);
+    expect(ta).toBe(Math.round(0.34 * 255));
+  });
 });

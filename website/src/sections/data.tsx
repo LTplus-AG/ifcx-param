@@ -19,20 +19,21 @@ const IFC_CLASSES = 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/
 /** The file of the resting values. It is written again when they change while the section is in view. */
 function useFile(seen: boolean, format: FileFormat) {
   const sealed = useProduct((state) => state.sealed);
-  const [file, setFile] = useState<FileResult & { format: FileFormat; sealed: typeof sealed }>();
-  const [error, setError] = useState<{ message: string; format: FileFormat; sealed: typeof sealed }>();
+  const finishes = useProduct((state) => state.finishes);
+  const [file, setFile] = useState<FileResult & { format: FileFormat; sealed: typeof sealed; finishes: typeof finishes }>();
+  const [error, setError] = useState<{ message: string; format: FileFormat; sealed: typeof sealed; finishes: typeof finishes }>();
   useEffect(() => {
     if (!seen || !sealed) return undefined;
     let current = true;
     writeFile(benchProduct().getState(), format).then(
-      (written) => { if (current && written) { setFile({ ...written, format, sealed }); setError(undefined); } },
-      (reason: unknown) => { if (current) setError({ message: reason instanceof Error ? reason.message : String(reason), format, sealed }); },
+      (written) => { if (current && written) { setFile({ ...written, format, sealed, finishes }); setError(undefined); } },
+      (reason: unknown) => { if (current) setError({ message: reason instanceof Error ? reason.message : String(reason), format, sealed, finishes }); },
     );
     return () => { current = false; };
-  }, [seen, sealed, format]);
+  }, [seen, sealed, finishes, format]);
   return {
-    file: sealed && file?.format === format && file.sealed === sealed ? file : undefined,
-    error: sealed && error?.format === format && error.sealed === sealed ? error.message : undefined,
+    file: sealed && file?.format === format && file.sealed === sealed && file.finishes === finishes ? file : undefined,
+    error: sealed && error?.format === format && error.sealed === sealed && error.finishes === finishes ? error.message : undefined,
   };
 }
 

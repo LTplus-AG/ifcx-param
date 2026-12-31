@@ -44,9 +44,10 @@ export function edgesOf(parts: readonly PartMesh[]): readonly Edge[] {
     }
   }
   const edges = [...found.values()].flatMap((edge) => {
-    const [a, b] = edge.normals;
+    const [a, ...rest] = edge.normals;
     // An edge with one face has its other half cut into shorter pieces.
-    const turn = b ? dot(a, b) : -1;
+    // With more faces, the sharpest turn from the first face decides.
+    const turn = rest.length ? Math.min(...rest.map((b) => dot(a, b))) : -1;
     return turn > 1 - 1e-7 ? [] : [{ ...edge, sharp: turn < SMOOTH }];
   });
   return edges.length > MOST ? edges.filter((edge) => edge.sharp).slice(0, MOST) : edges;

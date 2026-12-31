@@ -52,14 +52,15 @@ export function dimensionAt(axis: Axis, { bounds, camera, project }: Pick<FrameI
   const [a, b, c, d, e, f] = points;
   if (!a || !b || !c || !d || !e || !f) return undefined;
   const length = Math.hypot(d.x - c.x, d.y - c.y);
-  if (length < SHORTEST) return undefined;
+  const index = AXES.indexOf(axis);
+  const label = millimetres(bounds.max[index] - bounds.min[index]);
+  const textGap = label.length * CHARACTER + 14;
+  if (length < SHORTEST || length < textGap) return undefined;
   const slash = ({ x, y }: { x: number; y: number }) => `M${x - TICK},${y + TICK}L${x + TICK},${y - TICK}`;
   const gap = (start: { x: number; y: number }, end: { x: number; y: number }) =>
     `M${start.x + (end.x - start.x) * 0.25},${start.y + (end.y - start.y) * 0.25}L${end.x},${end.y}`;
-  const index = AXES.indexOf(axis);
-  const label = millimetres(bounds.max[index] - bounds.min[index]);
   // The line opens for its text, so the text needs no plate behind it.
-  const [start, end] = [-0.5, 0.5].map((side) => 0.5 + (side * (label.length * CHARACTER + 14)) / length);
+  const [start, end] = [-0.5, 0.5].map((side) => 0.5 + (side * textGap) / length);
   const at = (share: number) => `${c.x + (d.x - c.x) * share},${c.y + (d.y - c.y) * share}`;
   let angle = (Math.atan2(d.y - c.y, d.x - c.x) * 180) / Math.PI;
   if (angle > 90 || angle <= -90) angle += angle > 0 ? -180 : 180;

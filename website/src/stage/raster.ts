@@ -87,10 +87,15 @@ export function drawSolid(solid: Solid, view: View, { pixels, depth }: Picture):
         const to = pixel * 4;
         const over = opaque ? 1 : paint.opacity;
         const under = 1 - over;
-        pixels[to] = over * 255 * (red * light) ** (1 / 2.2) + under * pixels[to];
-        pixels[to + 1] = over * 255 * (green * light) ** (1 / 2.2) + under * pixels[to + 1];
-        pixels[to + 2] = over * 255 * (blue * light) ** (1 / 2.2) + under * pixels[to + 2];
-        pixels[to + 3] = over * 255 + under * pixels[to + 3];
+        const dstA = pixels[to + 3] / 255;
+        const outA = over + under * dstA;
+        if (outA > 0) {
+          const keep = under * dstA;
+          pixels[to] = (over * 255 * (red * light) ** (1 / 2.2) + keep * pixels[to]) / outA;
+          pixels[to + 1] = (over * 255 * (green * light) ** (1 / 2.2) + keep * pixels[to + 1]) / outA;
+          pixels[to + 2] = (over * 255 * (blue * light) ** (1 / 2.2) + keep * pixels[to + 2]) / outA;
+          pixels[to + 3] = outA * 255;
+        }
         if (opaque) depth[pixel] = near;
       }
     }
