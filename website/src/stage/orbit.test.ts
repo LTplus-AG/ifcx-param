@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { describe, expect, it } from 'vitest';
-import { anglesOf, Orbit, positionOf, type Pose } from './orbit.js';
+import { anglesOf, LOWEST, Orbit, positionOf, type Pose } from './orbit.js';
 
 const FRAME = 1 / 60;
 const POSE: Pose = { azimuth: 0.5, elevation: 0.3, distance: 4, target: [0, 1, 0] };
@@ -97,6 +97,43 @@ describe('the camera', () => {
     orbit.home();
     orbit.step(FRAME);
     expect(orbit.current.azimuth).toBeCloseTo(POSE.azimuth + 2 * Math.PI, 6);
+  });
+
+  it('never goes below the floor, whatever the hand, the zoom or the product does', () => {
+    // The floor is at 0, and the target is the middle of a product that stands on it.
+    const above = (orbit: Orbit) => expect(positionOf(orbit.current)[1]).toBeGreaterThan(orbit.current.target[1]);
+    const orbit = new Orbit();
+    orbit.to(POSE, true);
+    const moves = [() => orbit.drag(0, -5000), () => orbit.release(0, -9000), () => orbit.zoom(10), () => orbit.follow([0, 0.2, 0], 9), () => orbit.zoom(0.01), () => orbit.home(), () => orbit.drag(0, -5000)];
+    for (const move of moves) {
+      move();
+      for (let frame = 0; frame < 120; frame += 1) { orbit.step(FRAME); above(orbit); }
+    }
+    expect(orbit.current.elevation).toBeCloseTo(LOWEST, 6);
+    orbit.to({ ...POSE, elevation: -0.5 }, true);
+    above(orbit);
+    orbit.home();
+    rest(orbit);
+    above(orbit);
+  });
+
+  it('goes up at once with a floor that rises past it, and comes to rest where the product is', () => {
+    const orbit = new Orbit();
+    orbit.floor = 0;
+    orbit.to(POSE, true);
+    orbit.drag(0, -5000);
+    orbit.zoom(0.01);
+    rest(orbit);
+    expect(positionOf(orbit.current)[1]).toBeLessThan(5);
+    orbit.floor = 5;
+    orbit.follow([0, 6, 0], 4);
+    for (let frame = 0; frame < 120; frame += 1) {
+      orbit.step(FRAME);
+      expect(positionOf(orbit.current)[1]).toBeGreaterThan(5);
+    }
+    rest(orbit);
+    expect(orbit.current).toEqual(orbit.goal);
+    expect(orbit.current.target).toEqual([0, 6, 0]);
   });
 
   it('is where it should be at once without motion', () => {

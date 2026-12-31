@@ -58,7 +58,10 @@ h3 { font-size: 1rem; font-weight: 640; line-height: 1.3; }
 .foot { display: grid; gap: 20px 48px; padding: 36px var(--gutter) 48px; border-top: 1px solid var(--ifl-line); color: var(--ifl-ink-3); font-size: 0.875rem; }
 .foot .ifl-mono-mark { display: inline-flex; }
 .foot .ifl-mark .a { color: inherit; }
-@media (min-width: 960px) { .foot { grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr); } }
+@media (min-width: 960px) {
+  .foot { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.6fr); align-items: start; }
+  .foot > :last-child { grid-column: 2 / -1; }
+}
 
 @media (max-width: 959px) {
   .digest-table, .digest-table tbody { display: block; }

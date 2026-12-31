@@ -65,7 +65,9 @@
   .file-body pre { border-top: 0; border-left: 1px solid var(--ifl-line); }
 }
 
-.compare { padding-top: 24px; }
+/* On the same ground as the data above, so the two share their space. A link to it still clears the header, which is 60px high. */
+.data { padding-bottom: clamp(24px, 4vw, 72px); }
+.compare { padding-top: 88px; }
 .compare-scroll { overflow-x: auto; }
 .compare table { width: 100%; min-width: 940px; border-collapse: collapse; table-layout: fixed; font-size: 0.9375rem; line-height: 1.45; }
 .compare th, .compare td { padding: 15px 22px 17px 0; border-top: 1px solid var(--ifl-line); text-align: left; vertical-align: top; }

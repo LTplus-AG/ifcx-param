@@ -85,6 +85,7 @@ export abstract class Viewport {
     this.bounds = sceneBounds(model.bounds);
     this.framed = (model.focus && boxOf(model.focus)) ?? this.bounds;
     this.stale = true;
+    this.orbit.floor = this.bounds.min[1];
     if (view) {
       this.fill = view.fill ?? DEFAULT_FILL;
       this.orbit.to({ ...anglesOf(view.direction), target: centreOf(this.framed), distance: this.distance() }, view.now || first);
