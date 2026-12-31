@@ -84,4 +84,19 @@ describe('what each pixel shows', () => {
     expect(cut(one).filter((corner) => cut(other).includes(corner))).toHaveLength(1);
     expect(one).toEqual(expect.arrayContaining([a, c]));
   });
+
+  it('keeps whole-pixel region dimensions when a fractional view clips the right and bottom edges', () => {
+    const fractional: View = { camera: [0, 0, 2.2], target: [0.35, -0.35, 0], shift: { x: 0, y: 0 }, width: 40.5, height: 30.5 };
+    const mesh = buildMesh([box([0.45, -0.45, 0], 1.2)], light);
+    const { visible } = drawn(mesh, fractional);
+    const { region: { x, y, width, height }, shown } = visible;
+    expect(Number.isInteger(width)).toBe(true);
+    expect(Number.isInteger(height)).toBe(true);
+    expect(x + width).toBe(Math.ceil(fractional.width));
+    expect(y + height).toBe(Math.ceil(fractional.height));
+    for (let row = 0; row < height; row += 1) {
+      const slice = shown.subarray(row * width, (row + 1) * width);
+      expect(slice.some((pixel) => pixel > 0), `row ${row}`).toBe(true);
+    }
+  });
 });

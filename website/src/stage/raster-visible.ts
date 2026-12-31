@@ -87,7 +87,7 @@ export class Visible {
       if (v > bottom) bottom = v;
     }
     const [x, y] = [Math.max(0, Math.floor(left) - 1), Math.max(0, Math.floor(top) - 1)];
-    const [width, height] = [Math.min(view.width, Math.ceil(last) + 1) - x, Math.min(view.height, Math.ceil(bottom) + 1) - y];
+    const [width, height] = [Math.min(Math.ceil(view.width), Math.ceil(last) + 1) - x, Math.min(Math.ceil(view.height), Math.ceil(bottom) + 1) - y];
     this.region = width > 0 && height > 0 ? { x, y, width, height } : { x: 0, y: 0, width: 0, height: 0 };
   }
 

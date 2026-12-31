@@ -19,18 +19,21 @@ const IFC_CLASSES = 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/
 /** The file of the resting values. It is written again when they change while the section is in view. */
 function useFile(seen: boolean, format: FileFormat) {
   const sealed = useProduct((state) => state.sealed);
-  const [file, setFile] = useState<FileResult & { format: FileFormat }>();
-  const [error, setError] = useState<string>();
+  const [file, setFile] = useState<FileResult & { format: FileFormat; sealed: typeof sealed }>();
+  const [error, setError] = useState<{ message: string; format: FileFormat; sealed: typeof sealed }>();
   useEffect(() => {
     if (!seen || !sealed) return undefined;
     let current = true;
     writeFile(benchProduct().getState(), format).then(
-      (written) => { if (current && written) { setFile({ ...written, format }); setError(undefined); } },
-      (reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : String(reason)); },
+      (written) => { if (current && written) { setFile({ ...written, format, sealed }); setError(undefined); } },
+      (reason: unknown) => { if (current) setError({ message: reason instanceof Error ? reason.message : String(reason), format, sealed }); },
     );
     return () => { current = false; };
   }, [seen, sealed, format]);
-  return { file: file?.format === format ? file : undefined, error };
+  return {
+    file: sealed && file?.format === format && file.sealed === sealed ? file : undefined,
+    error: sealed && error?.format === format && error.sealed === sealed ? error.message : undefined,
+  };
 }
 
 export function ProductData() {
@@ -108,7 +111,7 @@ export function ProductData() {
               ))}
             </fieldset>
           </div>
-          <div className="file-body" aria-busy={!file}>
+          <div className="file-body" aria-busy={!file && !error && !refused}>
             <ul className="contents">
               {counted.map(([name, count]) => <li key={name}><code>{name}</code><span>{whole(count)}</span></li>)}
             </ul>
