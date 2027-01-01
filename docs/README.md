@@ -131,15 +131,20 @@ them, also in a product of their own and without naming us. They are, as far as 
   `planned/` and `sheets/`, without the README files;
 - in [reference/](../reference/README.md): the definitions, the catalogues and the files in `expected/`, without the README
   and the importer profiles with their schema;
-- in the [website](../website/README.md): the definitions and IFCX files in `public/gallery/` and `public/examples/`;
+- in the [website](../website/README.md): the definitions and IFCX files in `public/gallery/` and `public/examples/`, without
+  `gallery.json`, the posters, the `.bin` files and the pictures;
 - the copies of these files in the test vectors and in the npm and Python packages.
 
 Most of these definitions still say `Apache-2.0` in their member `licence`, as do their copies inside IFCX files. CC0 applies to
-them all the same. The member is part of each file's digest, so it changes when the files are next built.
+them all the same. The member is part of each file's digest, so it changes when the files are next built. Many of the files
+also name the output grant `ifcx-param-output-1.0`, which is to give no permission to extract catalogue fields
+([ADR 0018](adr/0018-licence-and-output-grant.md)). For these files that is no limit: CC0 covers their catalogue fields too.
 
 The example tools are code and stay MPL-2.0. So does every other test and data file that we made, such as the importer
-profiles, and it may be passed on too. This includes the table [settable-attributes.json](../spec/settable-attributes.json). It is generated from the
-EXPRESS files of buildingSMART; those files are not covered and are not in this repository.
+profiles, the [evals](../evals/README.md) and the table [settable-attributes.json](../spec/settable-attributes.json),
+and it may be passed on too. A document inside such a file that names a licence has that licence, as some invented
+documents in the test vectors do. The table is generated from the EXPRESS files of buildingSMART; those files are not
+covered and are not in this repository.
 
 Parts from outside keep their licence, also inside an example file. The
 [standard property sets](examples/tools/README.md) keep their [MIT licence](examples/tools/standard-sets.LICENSE.txt), and the

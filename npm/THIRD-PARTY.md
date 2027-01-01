@@ -99,6 +99,12 @@ them in `pkg/suite`, are CC0 1.0 (`LICENSE-CC0-1.0.txt`), also where one says `A
 
 ## ETIM codes
 
-Two examples in `pkg/tool-data.js`, the wall basin and the pipe elbow, hold codes and dictionary links of ETIM.
-They contain information from the ETIM classification model and ETIM MC, which are made available under the
+Two examples in `pkg/tool-data.js`, the wall basin and the pipe elbow, hold codes and dictionary links of ETIM, and so
+does `pkg/suite/vectors/hashes.json`. They contain information from the ETIM classification model and ETIM MC, which are
+made available under the
 [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/).
+
+## Material classes
+
+The skill, examples in `pkg/tool-data.js` and vector files in `pkg/suite` hold links to material classes of the Midas
+Heritage Dictionary of the Forum on Information Standards in Heritage, which is under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
