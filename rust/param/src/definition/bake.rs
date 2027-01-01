@@ -120,6 +120,19 @@ impl Bake {
     pub fn children(&self) -> &BTreeMap<String, BakedChild> {
         &self.children
     }
+
+    /// The voids among the children.
+    #[cfg(feature = "layer")]
+    pub(crate) fn voids(&self) -> impl Iterator<Item = (&String, &BakedChild)> {
+        self.children.iter().filter(|(name, _)| is_void(name))
+    }
+
+    /// The voids among the children, without the rest.
+    #[cfg(feature = "layer")]
+    pub(crate) fn into_voids(mut self) -> BTreeMap<String, BakedChild> {
+        self.children.retain(|name, _| is_void(name));
+        self.children
+    }
 }
 
 /// What the derived record takes from outside the evaluation.
@@ -193,11 +206,7 @@ impl Evaluation {
         kernel: &mut dyn Kernel,
         file: Option<&FileMeter>,
     ) -> Result<Bake, BakeError> {
-        let mut budget = Budget {
-            file,
-            ..Budget::default()
-        };
-        self.bake_with(kernel, &mut budget)
+        self.bake_with(kernel, &mut Budget::of(file))
     }
 
     fn bake_with(
@@ -511,7 +520,15 @@ pub(crate) struct Budget<'f> {
     triangles: usize,
 }
 
-impl Budget<'_> {
+impl<'f> Budget<'f> {
+    /// A budget with nothing counted yet that charges `file` too.
+    pub(super) fn of(file: Option<&'f FileMeter>) -> Self {
+        Self {
+            file,
+            ..Self::default()
+        }
+    }
+
     /// Counts the points of the mesh of the record at `path`: against the per-file vertices,
     /// which come first where both are exceeded, then against `limitOutput`.
     pub(crate) fn vertices(&mut self, points: usize, path: &str) -> Result<(), BakeError> {
