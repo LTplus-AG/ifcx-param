@@ -99,7 +99,7 @@
       { "id": "mullion", "op": "block", "material": "= frameMaterial", "when": "= sashes == 2",
         "x": ["= mid - mullionWidth / 2", "= mid + mullionWidth / 2"], "y": ["= front", "= back"], "z": ["= inB", "= inT"] },
       { "id": "sash", "op": "repeat", "index": "i", "count": "= sashes", "max": 2,
-        "key": "= concat(\"sash\", format(i + 1, \"0\"))",
+        "keyKind": "ordinal", "key": "= concat(\"sash\", format(i + 1, \"0\"))",
         "body": { "id": "sashGroup", "op": "group",
                   "at": { "origin": ["= inL + i * (sashWidth + mullionWidth)", "= front", "= inB"] },
                   "ops": [
