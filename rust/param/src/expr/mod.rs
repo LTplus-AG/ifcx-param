@@ -64,6 +64,7 @@ pub(crate) use lower::{lower_item, resolve_names};
 pub use print::to_text;
 pub(crate) use scope::after;
 pub use scope::{NameKind, Scope};
+pub(crate) use types::MAX_LIST_LENGTH;
 pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};
 pub use units::Dimension;
 pub(crate) use units::{dimension, norm, on_step, ExactQuantity, Unit, AREA, VOLTAGE};
