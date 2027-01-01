@@ -584,6 +584,10 @@ mod tests {
         pub(super) static HOLDERS: Cell<usize> = const { Cell::new(0) };
     }
 
+    // load_source_in loads the source, then loads its canonical form for
+    // schema validation and digests. Each form builds its own op graph.
+    const LOADS: usize = 2;
+
     fn load(ops: &str) {
         let text = format!(
             r#"{{"form":"source","kind":"definition","id":"example.org/placed",
@@ -595,30 +599,40 @@ mod tests {
 
     #[test]
     fn hidden_placements_share_one_pass() {
-        let mut ops = String::from(r#"{"op":"group","id":"g","ops":[{"op":"group","ops":[]}]}"#);
-        for _ in 0..8 {
-            ops.push_str(r#",{"op":"group","emit":false,"ops":[{"op":"place","of":["g"]}]}"#);
+        for size in [8, 16] {
+            // Grow both the target and the number of placements that draw it.
+            let children = vec![r#"{"op":"group","ops":[]}"#; size - 1].join(",");
+            let mut ops = format!(r#"{{"op":"group","id":"g","ops":[{children}]}}"#);
+            for _ in 0..size {
+                ops.push_str(r#",{"op":"group","emit":false,"ops":[{"op":"place","of":["g"]}]}"#);
+            }
+            VISITS.with(|v| v.set(0));
+            load(&ops);
+            // Hidden children, operand meshes and operand children.
+            let slots = size + 2 * size;
+            assert_eq!(VISITS.with(Cell::get), LOADS * 3 * slots);
         }
-        VISITS.with(|v| v.set(0));
-        load(&ops);
-        // Hidden children, operand meshes and operand children.
-        assert_eq!(VISITS.with(Cell::get), 3 * (2 + 2 * 8));
     }
 
     #[test]
     fn boolean_operands_share_their_holder_index() {
-        let mut body =
-            String::from(r#"{"op":"group","id":"a","ops":[]},{"op":"group","id":"b","ops":[]}"#);
-        for _ in 0..8 {
-            body.push_str(r#",{"op":"union","of":["a","b"]}"#);
+        for size in [8, 16] {
+            let mut body = String::from(
+                r#"{"op":"group","id":"a","ops":[]},{"op":"group","id":"b","ops":[]}"#,
+            );
+            for _ in 0..size {
+                body.push_str(r#",{"op":"union","of":["a","b"]}"#);
+            }
+            // Half the slots are unions. The other half include the two
+            // operands, their extra holders, the named group and its place.
+            for _ in 4..size {
+                body = format!(r#"{{"op":"group","ops":[{body}]}}"#);
+            }
+            HOLDERS.with(|v| v.set(0));
+            load(&format!(
+                r#"{{"op":"group","id":"g","ops":[{body}]}},{{"op":"place","of":["g"]}}"#
+            ));
+            assert_eq!(HOLDERS.with(Cell::get), LOADS * 2 * size);
         }
-        for _ in 0..4 {
-            body = format!(r#"{{"op":"group","ops":[{body}]}}"#);
-        }
-        HOLDERS.with(|v| v.set(0));
-        load(&format!(
-            r#"{{"op":"group","id":"g","ops":[{body}]}},{{"op":"place","of":["g"]}}"#
-        ));
-        assert_eq!(HOLDERS.with(Cell::get), 2 + 4 + 2 + 8);
     }
 }
