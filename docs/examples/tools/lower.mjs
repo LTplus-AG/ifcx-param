@@ -878,6 +878,9 @@ function loadChecks(d, checkNames, checkFields) {
   acyclic(nameReads(d), 'datum');
   // One form a datum, its names, parallel planes, and no datum in the slot of another axis.
   for (const { path, why } of datumErrors(d)) throw new Error(`${path}: ${why}`);
+  // Check the release before resolving op references. A placement in
+  // 1.0 is an error even if its targets are missing or form a cycle.
+  const warnings = releaseCheck(d);
   acyclic(opOf, 'op');
   for (const at of misplacedElements(d)) throw new Error(`${at}: an element stands only in a Body entry`);
   // What an `of` may name.
@@ -887,7 +890,7 @@ function loadChecks(d, checkNames, checkFields) {
   // `ifc.type` reads no instance-scoped input and no context, directly or through derived values and datums.
   const instance = instanceRead(d, d.ifc?.type);
   if (instance !== undefined) throw new Error(`ifc.type reads ${instance}, which is instance-scoped or a context`);
-  return releaseCheck(d);
+  return warnings;
 }
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
 // self-test, whose fixtures name undeclared inputs freely, turns it off.
