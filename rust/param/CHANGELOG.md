@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Composing an occurrence takes less time and memory: nodes share the attributes they inherit. Results, errors and
-  limits are the same.
+- Composing an occurrence takes less time and memory where many nodes inherit the same attributes: they share them.
+  Results, errors and limits are the same.
 
 ## 0.6.0 (2026-12-23)
 
