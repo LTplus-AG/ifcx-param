@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use crate::carrier::{composed, Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
+use crate::carrier::{Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
 use crate::cut::{CutError, CutHost, HostVoid};
 use crate::definition::{
     input_key, utf16_cmp, utf16_order, write_geometry, Bake, BakeError, BakedChild, Catalogs, Cut,
@@ -429,6 +429,16 @@ pub fn write(
     Ok(Layer { json, issues })
 }
 
+/// A node with every attribute it inherits, for what [`HostAttributes`] cannot look up.
+fn composed<'n>(
+    nodes: &'n BTreeMap<String, Node>,
+    path: &'n str,
+) -> Option<crate::carrier::Composed<'n>> {
+    #[cfg(test)]
+    work_tests::COMPOSED.with(|n| n.set(n.get() + 1));
+    crate::carrier::composed(nodes, path)
+}
+
 /// Look up only the fields the child requests. Along a single inheritance
 /// chain the closest definition wins. Multiple edges need full composition
 /// to resolve conflicts, even when they eventually share a target.
@@ -450,8 +460,6 @@ impl<'a> HostAttributes<'a> {
                 return None;
             }
             if node.inherits.len() > 1 {
-                #[cfg(test)]
-                elevation_tests::COMPOSED.with(|n| n.set(n.get() + 1));
                 return Some(Self::Composed(composed(nodes, path)?.attrs));
             }
             let Some(next) = nodes.get(node.inherits.values().next()?) else {
@@ -616,6 +624,8 @@ impl<'a> CutPlan<'a> {
 
 /// Whether `bake` holds a generated child with a void, at any depth.
 fn generates_voids(bake: &Bake) -> bool {
+    #[cfg(test)]
+    work_tests::WALKED.with(|n| n.set(n.get() + 1));
     let mut children = bake.shared_children().values();
     children.any(|child| child.voids().next().is_some() || generates_voids(child))
 }
@@ -712,6 +722,8 @@ impl<'i> Parents<'i> {
     fn first_hosts(input: &'i Input<'_>) -> BTreeMap<&'i str, &'i str> {
         let mut first = BTreeMap::new();
         for (host, child) in Self::edges(input) {
+            #[cfg(test)]
+            work_tests::EDGES.with(|n| n.set(n.get() + 1));
             let known = first.entry(child).or_insert(host);
             if utf16_cmp(host, known).is_lt() {
                 *known = host;
@@ -1821,8 +1833,12 @@ impl<'w> Writer<'w> {
         run: &mut FileRun,
         kernel: &mut dyn Kernel,
     ) -> Result<Cuts, CutError> {
-        let mut cuts = Cuts::default();
-        cuts.draws = bake.children().values().any(|child| !child.envelope);
+        #[cfg(test)]
+        work_tests::WALKED.with(|n| n.set(n.get() + 1));
+        let mut cuts = Cuts {
+            draws: bake.children().values().any(|child| !child.envelope),
+            ..Cuts::default()
+        };
         let mut plan = CutPlan::default();
         if let Some(hosts) = hosted {
             hosts.plan_voids(path, &mut plan)?;
@@ -2351,12 +2367,15 @@ fn baked_members(out: &mut String, evaluation: &Evaluation, bake: &Bake) {
 }
 
 #[cfg(test)]
+mod work_tests;
+
+#[cfg(test)]
 mod elevation_tests {
+    use super::work_tests::COMPOSED;
     use super::{parse, BTreeMap, Node, Parents, CLASS, XFORM};
     use std::cell::Cell;
 
     thread_local! {
-        pub(super) static COMPOSED: Cell<usize> = const { Cell::new(0) };
         pub(super) static VISITS: Cell<usize> = const { Cell::new(0) };
     }
 
