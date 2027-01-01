@@ -9,11 +9,14 @@
 //! the frames that enclose it, so bake sees no structure. The walk is iterative, since ops nest
 //! as deep as the document does; a `use` recurses once per level, at most `limitUseDepth`.
 //!
-//! An op that an `of` names is evaluated where it stands, like any other, and what it gives is
+//! An op that the `of` of a boolean names is evaluated where it stands, like any other, and what it gives is
 //! held until its scope ends: the entry, the `switch` case or the iteration (`spec/ops.md`, O2).
 //! Then every operand is known, whichever side of its boolean it stands on, and the booleans of
 //! the scope are put together, each after the ops it names, and take the places they stand in
 //! (Annex C items 124 to 126).
+//!
+//! An op that only a `place` or `mirror` names (1.1) is evaluated where that draws it, in a scope of its
+//! own, with the operands of the booleans in it.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,6 +51,13 @@ enum Step {
     Gather(usize),
     /// Leave the innermost `of` scope: a `switch` case or one iteration of a `repeat`.
     Close,
+    /// Draw what the `place` or `mirror` in graph slot `op` names, from the one at `next` in its `of`
+    /// on. `keys` are those around it.
+    Draw {
+        op: usize,
+        next: usize,
+        keys: Vec<String>,
+    },
     /// Run iteration `index` of the `repeat` in graph slot `op`, of `count`, after the
     /// iterations that gave `keys`.
     Iterate {
@@ -90,9 +100,12 @@ struct Waiting {
     own: Size,
 }
 
-/// An `of` scope: a representation entry, a `switch` case or one iteration of a `repeat`.
+/// An `of` scope: a representation entry, a `switch` case, one iteration of a `repeat`, or what a
+/// `place` or `mirror` draws for one name in its `of`.
 #[derive(Default)]
 struct Scope {
+    /// The op that a `place` or `mirror` draws in this scope, whatever its [`Fate`].
+    root: Option<usize>,
     /// Where its records start in the sink it stands in.
     start: usize,
     /// What each op that an `of` names gave, by slot.
@@ -117,10 +130,11 @@ impl Walk {
         self.scopes.last_mut().expect("the entry's scope")
     }
 
-    /// Opens an `of` scope whose records go to the innermost sink.
-    fn open(&mut self) {
+    /// Opens an `of` scope whose records go to the innermost sink, in which a `place` draws `root`.
+    fn open(&mut self, root: Option<usize>) {
         let start = self.sink().items.len();
         self.scopes.push(Scope {
+            root,
             start,
             ..Scope::default()
         });
@@ -156,6 +170,7 @@ impl<'d> Run<'d> {
                     let scope = walk.scopes.pop().expect("opened with the step");
                     self.close(scope, &mut walk.sink().items)?;
                 }
+                Step::Draw { op, next, keys } => self.draw(op, next, keys, &mut walk),
                 Step::Iterate {
                     op,
                     index,
@@ -163,10 +178,11 @@ impl<'d> Run<'d> {
                     keys,
                 } if index < count => {
                     self.iterate(op, index, count, keys, &mut walk.steps)?;
-                    walk.open();
+                    walk.open(None);
                 }
                 // The last step of a keyed repeat leaves its key.
                 Step::Iterate { op, .. } => {
+                    self.indices.pop();
                     if let OpKind::Repeat { key: Some(_), .. } = self.def.graph[op].kind {
                         self.keys.pop();
                     }
@@ -203,6 +219,7 @@ impl<'d> Run<'d> {
         let def: &'d Definition = self.def;
         let prefix = self.prefix;
         let Scope {
+            root,
             start,
             mut held,
             mut booleans,
@@ -354,7 +371,7 @@ impl<'d> Run<'d> {
                 Some(record)
             };
             let Some(record) = record else { continue };
-            if def.graph[slot].fate != Fate::Consumed {
+            if root == Some(slot) || def.graph[slot].fate != Fate::Consumed {
                 drawn.insert(slot, record);
             } else if takers.contains_key(&slot) {
                 ready.insert(slot, record);
@@ -375,10 +392,18 @@ impl<'d> Run<'d> {
     /// `switch` evaluates its `at`, then `on`, then queues the case `on` selects, if any, in its
     /// frame. A `repeat` evaluates its `at`, then `count`, then queues its iterations in its
     /// frame. The `at` of a `switch` or `repeat` is evaluated whether or not anything follows
-    /// (`spec/evaluation.md`, Canonical order, E4). `slot` is the op's graph slot.
+    /// (`spec/evaluation.md`, Canonical order, E4). A `place` evaluates its `at`, and a `mirror` then
+    /// its `plane`, before what it draws. `slot` is the op's graph slot.
     fn op(&mut self, slot: usize, walk: &mut Walk) -> Result<(), Failure> {
         let def: &'d Definition = self.def;
         let op = &def.graph[slot];
+        let own = match walk.scope().root == Some(slot) {
+            true => Fate::Drawn,
+            false => op.fate,
+        };
+        if own == Fate::Placed {
+            return Ok(());
+        }
         let p = |m: &'static str| At(&op.path, m);
         self.meter.exhausted(|| op.path.clone())?;
         if let Some(when) = &op.when {
@@ -388,12 +413,12 @@ impl<'d> Run<'d> {
         }
         // Where the op's records go: where it stands is itself hidden or part of an operand when
         // an op around it is.
-        let fate = match op.fate {
+        let fate = match own {
             Fate::Drawn => walk.sink().fate,
             fate => fate,
         };
         // The op of this definition that decides that: one an `of` names, or one with `emit: false`.
-        let decides = match op.fate {
+        let decides = match own {
             Fate::Drawn => walk.sink().slot,
             _ => Some(slot),
         };
@@ -405,9 +430,9 @@ impl<'d> Run<'d> {
                 match fate {
                     Fate::Drawn => self.part(op, &record)?,
                     Fate::Hidden => return Ok(()),
-                    Fate::Consumed => {}
+                    Fate::Consumed | Fate::Placed => {}
                 }
-                let named = op.fate == Fate::Consumed;
+                let named = own == Fate::Consumed;
                 if let Solid::Boolean(_) = solid {
                     let mut own = record.own(self.prefix);
                     own.text = own.text.saturating_add(self.prefix.quoted(&op.path));
@@ -430,7 +455,7 @@ impl<'d> Run<'d> {
             }
             OpKind::Group(ops) => {
                 let frames = self.at(op)?;
-                self.enter(frames, slot, walk);
+                self.enter(frames, (slot, own), walk);
                 walk.steps.extend(ops.iter().rev().map(|&i| Step::Op(i)));
             }
             OpKind::Switch { on, cases } => {
@@ -438,8 +463,8 @@ impl<'d> Run<'d> {
                 // Typed at load as a member of the enum whose members key the cases.
                 if let Val::Enum(member) = self.eval(on, &p("on"))? {
                     if let Some(case) = cases.get(&member) {
-                        self.enter(frames, slot, walk);
-                        walk.open();
+                        self.enter(frames, (slot, own), walk);
+                        walk.open(None);
                         walk.steps.push(Step::Close);
                         walk.steps.extend(case.iter().rev().map(|&i| Step::Op(i)));
                     }
@@ -461,7 +486,7 @@ impl<'d> Run<'d> {
                     &mut records,
                 )?;
                 let items = records.into_iter().map(Item::Record);
-                match op.fate {
+                match own {
                     Fate::Consumed => {
                         let held = Held::Records(items.collect(), frames);
                         walk.scope().held.insert(slot, held);
@@ -469,8 +494,30 @@ impl<'d> Run<'d> {
                     _ => walk.sink().items.extend(items),
                 }
             }
+            OpKind::Place { mirror, .. } => {
+                let mut frames = self.at(op)?;
+                if let Some((axis, at)) = mirror {
+                    let plane = p("plane");
+                    let at = self.eval(at, &At(&plane, ["x", "y", "z"][*axis]))?;
+                    let Val::Number(at) = at else {
+                        unreachable!("a plane is typed a length at load")
+                    };
+                    within(frames.len() < MAX_FRAMES, "limitFrames")?;
+                    frames = frames.around_mirror(*axis, at);
+                }
+                self.enter(frames, (slot, own), walk);
+                walk.steps.push(Step::Draw {
+                    op: slot,
+                    next: 0,
+                    keys: self.keys.clone(),
+                });
+            }
             OpKind::Repeat {
-                count, max, key, ..
+                count,
+                max,
+                key,
+                index,
+                ..
             } => {
                 let frames = self.at(op)?;
                 let Val::Integer(count) = self.eval(count, &p("count"))? else {
@@ -479,7 +526,8 @@ impl<'d> Run<'d> {
                 if !(0..=*max).contains(&count) {
                     return Err(Self::fail(p("count"), "repeatCount"));
                 }
-                self.enter(frames, slot, walk);
+                self.enter(frames, (slot, own), walk);
+                self.indices.push((index, 0));
                 if key.is_some() {
                     self.keys.push(String::new());
                 }
@@ -492,6 +540,34 @@ impl<'d> Run<'d> {
             }
         }
         Ok(())
+    }
+
+    /// The op at `next` in the `of` of a `place` or `mirror`: queues it, drawn whatever its [`Fate`], with
+    /// the operands beside it, in an `of` scope of their own, and then the one after it. Each is
+    /// evaluated as where it stands: under the keys of the `repeat`s around it, and with their
+    /// indices, which one placed before it may have bound anew. After the last the keys are again
+    /// those around the op itself.
+    fn draw(&mut self, op: usize, next: usize, keys: Vec<String>, walk: &mut Walk) {
+        for &(name, index) in &self.indices {
+            self.values.value(name, Val::Integer(index));
+        }
+        let OpKind::Place { of, .. } = &self.def.graph[op].kind else {
+            unreachable!("only a place draws")
+        };
+        let Some(drawn) = of.get(next) else {
+            self.keys = keys;
+            return;
+        };
+        self.keys = keys[..drawn.keys].to_vec();
+        walk.steps.push(Step::Draw {
+            op,
+            next: next + 1,
+            keys,
+        });
+        walk.open(Some(drawn.op));
+        walk.steps.push(Step::Close);
+        walk.steps
+            .extend(drawn.with.iter().rev().map(|&i| Step::Op(i)));
     }
 
     /// Iteration `index` of a `repeat`: binds the index, evaluates the key, which must be well
@@ -515,6 +591,7 @@ impl<'d> Run<'d> {
             unreachable!("an iteration of a repeat")
         };
         self.values.value(name, Val::Integer(index));
+        self.indices.last_mut().expect("pushed by the repeat").1 = index;
         if let Some(key) = key {
             let path = At(&repeat.path, "key");
             let Val::String(key) = self.eval(key, &path)? else {
@@ -568,6 +645,16 @@ impl<'d> Run<'d> {
         if shared && fate != Fate::Drawn {
             return Err(self.shared_undrawn(fate, decides));
         }
+        // Two places of one use, or one and an operand of it, give one address (1.1).
+        let site = step_site(id, &self.keys);
+        if self.uses.contains_key(&site) {
+            return Err(Self::fail(At(&op.path, "id"), "duplicateKey"));
+        }
+        // An odd number of mirror planes in this run passes the other side.
+        let handedness = match frames.mirrored() == self.mirrored {
+            true => self.handedness,
+            false => self.handedness.other(),
+        };
         // The node the use reaches, and through a slot the slot value in effect with the slot
         // input that holds it.
         let reached = self
@@ -593,9 +680,8 @@ impl<'d> Run<'d> {
         // An input it does not bind reads the definition's defaults, shared by every use, so a
         // use costs its bindings and slot value, not its definition's inputs.
         let mut values = Values::over(&def.defaults);
-        values.value("handedness", Val::String(self.handedness.as_str().into()));
+        values.value("handedness", Val::String(handedness.as_str().into()));
         let mut materials = BTreeMap::new();
-        let site = step_site(id, &self.keys);
         let nested = |input: &str| under(&site, &format!("#/inputs/{}", token(input)));
         let default = |input: &str| format!("#/inputs/{}/default", token(input));
         // The nested value tests that fail, by input, the first in input id order reported once
@@ -777,10 +863,15 @@ impl<'d> Run<'d> {
                 node: reached,
                 passed,
                 requested: self.requested.clone(),
-                handedness: self.handedness,
+                handedness,
+                mirrored: frames.mirrored(),
+                indices: Vec::new(),
                 child_order: Vec::new(),
                 children: BTreeMap::new(),
-                frames: Frames::default(),
+                frames: match frames.mirrored() {
+                    true => Frames::mirrored_child(),
+                    false => Frames::default(),
+                },
                 made: self.made,
                 steps: self.steps,
                 meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None, None)),
@@ -800,7 +891,7 @@ impl<'d> Run<'d> {
                 composed: BTreeSet::new(),
             };
             let child_context = super::context::Context {
-                handedness: self.handedness,
+                handedness,
                 generated: true,
                 base: None,
                 cuts: Vec::new(),
@@ -826,7 +917,9 @@ impl<'d> Run<'d> {
         let mut nested = Run {
             def,
             requested: self.requested.clone(),
-            handedness: self.handedness,
+            handedness,
+            mirrored: frames.mirrored(),
+            indices: Vec::new(),
             child_order: Vec::new(),
             children: BTreeMap::new(),
             values,
@@ -983,10 +1076,9 @@ impl<'d> Run<'d> {
 
     /// Enters the op in `slot`, which expands others: its `frames`, and a sink of its own when a
     /// boolean names it or it is hidden.
-    fn enter(&mut self, frames: Frames, slot: usize, walk: &mut Walk) {
+    fn enter(&mut self, frames: Frames, (slot, fate): (usize, Fate), walk: &mut Walk) {
         let left = std::mem::replace(&mut self.frames, frames);
         walk.steps.push(Step::Leave(left));
-        let fate = self.def.graph[slot].fate;
         if fate != Fate::Drawn {
             walk.sinks.push(Sink {
                 fate,

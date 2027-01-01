@@ -461,8 +461,7 @@ fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: 
             .shared_children()
             .iter()
             .map(|(site, (frames, child))| {
-                let frames = Value::Array(frames.iter().cloned().collect());
-                let mut fields = BTreeMap::from([("frames".into(), frames)]);
+                let mut fields = BTreeMap::from([("frames".into(), frames.placing())]);
                 evaluation_fields(&mut fields, child, values);
                 (site.clone(), Value::Object(fields))
             })

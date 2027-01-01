@@ -629,7 +629,7 @@ const direct = [
     const d = lowered({ ...block({ at: { origin: [0, 0, '= 1 m'], rotate: { axis: [1, 0, 0], angle: '= 1 rad' } } }),
       datums: { f: { frame: { origin: [0, 0, 0], rotate: { axis: [1, 0, 0], angle: '= 1 rad' } } } },
       interface: { ports: { p: { domain: 'PIPE', flow: 'SINK', size: '= 1 m', frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] } } } } });
-    const m = lowered({ representations: [{ identifier: 'Body', ops: [{ op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 1 m' } }] }] });
+    const m = lowered({ representations: [{ identifier: 'Body', ops: [{ op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 1 m' } }, { op: 'block', id: 'b' }] }] });
     const b = d.representations[0].ops[0];
     return b.at.origin.op === 'list' && isLit(b.at.rotate.angle, true) && d.datums.f.frame.rotate.axis.op === 'list'
       && d.interface.ports.p.frame.axis.op === 'list' && isLit(m.representations[0].ops[0].plane.x, true)
@@ -1130,12 +1130,14 @@ const direct = [
     return shared.every((b) => !loads('1.0', rep(b)) && loads('1.1', rep(b)))
       && element.every((b) => ['1.1', '1.2'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...rep(b) }, /form elementInRepeat needs ifcx-param\/1\.3/)) && loads('1.3', rep(b)))
       && loads('1.0', rep({ op: 'use', id: 'u', slot: 's' })); }],
-  ['emit false on a shared use, or on an op that holds one, needs v1.1, unless an of names that op', () => {
+  ['emit false on a shared use, or on an op that holds one, is a load error in every release, unless a place or mirror draws it', () => {
     const use = (more = {}) => ({ op: 'use', id: 'u', slot: 's', shared: true, ...more });
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const group = (...ops) => ({ op: 'group', id: 'g', emit: false, ops });
     const hidden = [use({ emit: false }), use({ emit: false, when: false }), group(use()), group({ op: 'group', id: 'h', ops: [use()] })];
-    return hidden.every((o) => rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body(o) }, /form hiddenSharedUse needs ifcx-param\/1\.1/) && loads('1.1', body(o)))
+    const drawn = (o) => [{ op: 'place', id: 'p', of: [o.id] }, { op: 'mirror', id: 'p', of: [o.id], plane: { x: '= 0 m' } }];
+    return hidden.every((o) => ['1.0', '1.1'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...body(o) }, /emit false hides a shared use, which no place or mirror draws/))
+        && drawn(o).every((p) => loads('1.1', body(o, p))))
       && [use({ emit: true }), use({ when: false }), use({ emit: false, shared: false }), group(use({ shared: false }))].every((o) => loads('1.0', body(o)))
       && rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body({ op: 'union', id: 'j', of: ['g'] }, group(use())) }, /a shared use in an operand/); }],
   ['each construct loads from its release and is a load error one release earlier', () => {

@@ -38,6 +38,18 @@ export function frame(f) {
   return { o, x, y, z };
 }
 
+// The reflection through the plane normal to `axis` at `c`, as a frame: that axis negated and the origin
+// at 2 × c on it (transforms-identity.md, Mirror planes), so that applying it gives 2 × c − p there.
+export function mirrorPlane(axis, c) {
+  const F = { ...frame({}), o: [0, 0, 0], mirrors: true }; const i = 'xyz'.indexOf(axis);
+  F.o[i] = 2 * c; F[axis] = F[axis].map((v) => (v === 1 ? -1 : 0));
+  return F;
+}
+// A frame of a record: an evaluated `at`, or the plane of a `mirror` as {mirror: {x: c}}.
+export const recordFrame = (f) => (f.mirror === undefined ? frame(f) : mirrorPlane(...Object.entries(f.mirror)[0]));
+// Whether frames turn an outward mesh inside out: an odd number of them are mirror planes.
+const reflects = (frames) => frames.filter((F) => F.mirrors).length % 2 === 1;
+
 export const apply = (F, p) =>
   [0, 1, 2].map((i) => F.o[i] + p[0] * F.x[i] + p[1] * F.y[i] + p[2] * F.z[i]);
 
@@ -53,9 +65,13 @@ export const leavesPlane = (f) =>
 // A direction through a frame: rotation only.
 const rotate = (F, v) => [0, 1, 2].map((i) => v[0] * F.x[i] + v[1] * F.y[i] + v[2] * F.z[i]);
 
-// A frame carried outwards through the enclosing frames, innermost first; none is the identity.
-export const compose = ([inner = frame({}), ...outer]) => outer.reduce((C, F) =>
-  ({ o: apply(F, C.o), x: rotate(F, C.x), y: rotate(F, C.y), z: rotate(F, C.z) }), inner);
+// A frame carried outwards through the enclosing frames, innermost first; none is the identity. Local x
+// is negated where they reflect, so the result is rigid (Reflection and winding).
+export const compose = (frames) => {
+  const [inner = frame({}), ...outer] = frames;
+  const C = outer.reduce((D, F) => ({ o: apply(F, D.o), x: rotate(F, D.x), y: rotate(F, D.y), z: rotate(F, D.z) }), inner);
+  return reflects(frames) ? { ...C, x: C.x.map((v) => -v) } : C;
+};
 
 // usd::xformop transform: row-vector, rows x, y, z, origin; -0 written as 0.
 const noNegZero = (v) => (v === 0 ? 0 : v);
@@ -369,9 +385,10 @@ export function revolve(r, trig) {
   return { points: P, faces: F };
 }
 
-// Points to object coordinates through the frames (innermost first), then rounded.
+// Points to object coordinates through the frames (innermost first), then rounded. Where the frames
+// reflect, each triangle (a, b, c) becomes (a, c, b).
 export const bake = (mesh, frames) => ({
-  faceVertexIndices: mesh.faces,
+  faceVertexIndices: reflects(frames) ? mesh.faces.map((_, i, all) => all[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]) : mesh.faces,
   points: mesh.points.map((p) => applyAll(frames, p).map((v) => finite(round6(v), 'mesh point'))),
 });
 

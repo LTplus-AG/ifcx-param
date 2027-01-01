@@ -90,17 +90,12 @@
       ]
     },
     "mirrorPlane": {
-      "description": "An object with exactly one of x, y, z, or an expression.",
-      "anyOf": [
-        {
-          "type": "object",
-          "minProperties": 1,
-          "maxProperties": 1,
-          "additionalProperties": false,
-          "properties": { "x": { "$ref": "#/$defs/expr" }, "y": { "$ref": "#/$defs/expr" }, "z": { "$ref": "#/$defs/expr" } }
-        },
-        { "$ref": "#/$defs/expr" }
-      ]
+      "description": "An object with exactly one of x, y, z, each a length. No expression gives a plane.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": { "x": { "$ref": "#/$defs/expr" }, "y": { "$ref": "#/$defs/expr" }, "z": { "$ref": "#/$defs/expr" } }
     },
     "inputType": {
       "anyOf": [
@@ -613,11 +608,13 @@
     },
     "op-place": {
       "allOf": [{ "$ref": "#/$defs/opCommon" }],
+      "required": ["of"],
       "properties": { "of": { "$ref": "#/$defs/opIds" } },
       "unevaluatedProperties": false
     },
     "op-mirror": {
       "allOf": [{ "$ref": "#/$defs/opCommon" }],
+      "required": ["of", "plane"],
       "properties": { "of": { "$ref": "#/$defs/opIds" }, "plane": { "$ref": "#/$defs/mirrorPlane" } },
       "unevaluatedProperties": false
     },

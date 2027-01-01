@@ -55,6 +55,9 @@ Chosen option: "`use`, `element` and keyed `repeat`". Detail is in the spec sket
   `use` outside any repeat (v1.0) is one child named by its op id; inside a keyed repeat
   (v1.1) it is one child per key.
   Mirroring a `use` passes `handedness: mirrored`.
+* **`place` and `mirror`** (v1.1) draw ops of an enclosing list in another place and add nothing to an address, so they move the one
+  child of a shared `use`. Placing one `use` twice is an evaluation error. A component placed twice is two `use` ops, or one in a
+  keyed repeat (provisional since 2027-01-01, [Placed ops](../../spec/ops.md#placed-ops), Annex C item 4).
 * **`element`** has a required `id` and declares a child with `class`, an `ifc` block,
   `properties`, `material` and its own `representations`.
   Elements may nest.

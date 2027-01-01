@@ -87,6 +87,8 @@ in parallel. Three rules fix what it observes:
    then
    * `repeat`: `at`, then `count`; then for each index from 0, its `key`, then its `body`. The
      `at` is evaluated even when `count` is 0 ([E4](#decisions));
+   * `place` and `mirror` (1.1): `at`, then the length of a `plane`, then each op that `of` names, in that order, with
+     the operands it brings along at their place in the list. An op that only a `place` or `mirror` names is not evaluated where it is written.
    * `switch`: `at`, then `on`, then the case it selects. The `at` is evaluated even when no case
      is selected ([E4](#decisions));
    * `use`: `at`, then for a shared `use` in an operand `sharedOperand` (Annex C
@@ -495,6 +497,6 @@ representation, and every `ifc` error of [Settable IFC attributes](settable-attr
 `load` at an attribute that is not settable, whose literal is not a member of its enumeration or
 whose value is not of its kind, and `ifcBound` at a literal outside its IFC bound and nowhere
 else, every error of a closed set, every required `size` with a `when` and every literal `portSize`, every cable field on a port that is not `CABLE` or of another
-type than the field's, every `material` that is not a bare reference to a material input, every `emit` of a profile, every frame written as an expression before 1.2, every binding of a nested enum input that is refused, every slot `default` whose candidate does not fit, every `targetView` whose baked child name holds a `/` or could be taken twice, every malformed or repeated `ifcProperty`, every error at the `of` of a `difference` or `union`, and every error of a data package or
+type than the field's, every `material` that is not a bare reference to a material input, every `emit` of a profile, every frame written as an expression before 1.2, every binding of a nested enum input that is refused, every slot `default` whose candidate does not fit, every `targetView` whose baked child name holds a `/` or could be taken twice, every malformed or repeated `ifcProperty`, every error at the `of` of a `difference`, `union`, `place` or `mirror`, every `plane` written as an expression, every `emit: false` that hides a shared `use`, and every error of a data package or
 below `/tables`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
 outcome.

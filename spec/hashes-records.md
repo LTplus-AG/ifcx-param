@@ -231,7 +231,8 @@ The preimage is `{"v": "ifcx-param-body/1", "language", "definition", "uses", "p
 "representation", "values", "context", "cuts"}`, plus `slots` when present (below): the `sourceHash` members with `bakeProfile`
 replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, `packages`,
 `values` and `context` restricted to the entries that the representation reads. It leaves out a cut
-host's `base`, which the other members determine. A representation reads every name its entries'
+host's `base`, which the other members determine. The `context` of a mirrored generated child always has `handedness`, since its
+meshes are reflected whether or not an expression reads it. A representation reads every name its entries'
 expressions hold, in every branch, closed over derived values; the `Clearance` representation also
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
 geometry to cache. The restriction is [H4](#decisions). A slot that a non-shared `use` reads
@@ -355,7 +356,7 @@ Every record has these members:
 |---|---|
 | `record` | `extrude`, `revolve`, `boolean` or `mesh` |
 | `path` | the [field path](evaluation.md#field-paths) of the op that emitted it, its pointer naming the op: `#/representations/0/ops/1`, `#/interface/envelopes/functional`, `leaf:left#/representations/0/ops/2` |
-| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]`, and an `at` gives both `axis` and `refDirection` or neither, one alone being a load error (Annex C item 72). An op or enclosing op without `at` adds no frame. |
+| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]`, and an `at` gives both `axis` and `refDirection` or neither, one alone being a load error (Annex C item 72). An op or enclosing op without `at` adds no frame. A `place` or `mirror` (1.1) gives its `at` to what it draws, and a `mirror` its plane before that, as `{"mirror": {"x": c}}` with the evaluated length c, or with `y` or `z`. The records of a mirrored generated child end with `{"mirror": {"x": 0}}` ([Mirror planes](transforms-identity.md#mirror-planes)). |
 | `material` | on a solid or `mesh` op that has one: its value as stored, `{"ref": "<node path>"}`, or `{"uri": ...}` where V5 gives the default URI |
 | `part` | the part the [partition](#material-partition) assigns: the id of the material input that `material` names, also when the op has a `part`; absent on a solid with neither, which takes the object's material. A solid with a `part` and no `material` is a load error (Annex C item 47), and so is a `material` that is not a bare reference to a material input (Annex C item 147) |
 
@@ -395,7 +396,8 @@ sign, since rounding writes `-0` as `0` and no comparison in them tells the two 
 
 An op whose `when` is false emits no record. An op with `emit: false` emits no record where it
 stands. An op that a `difference` or `union` names in `of` is consumed: it emits no record where it
-stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4). `group`, `switch` and `repeat`
+stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4). One that a `place` or `mirror`
+(1.1) names emits its record once for each that draws it, at that position ([Placed ops](ops.md#placed-ops)). `group`, `switch`, `repeat`, `place` and `mirror`
 emit none of their own; their ops' records carry their frames. As an operand, one of these or a
 non-shared `use` that gives two or more records enters as one `boolean` record with `operation`
 `union`, the op's `path`, the `frames` of a solid in its place, no `material` or `part`, and those

@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { load } from './schemas.mjs';
 import { WEIGHTS, placed as entriesOf } from './weights.mjs';
 import { isAstNode, lower, evaluator, typeOf } from '../../docs/examples/tools/lib.mjs';
+import { placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
 
 // ---- The table of limits.md: code to its Checked cell and the numbers of its Number cell ----
 
@@ -39,6 +40,7 @@ const pkg = (name, members) => ({
   keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: {}, ...members,
 });
 const key = (d) => `${d.id}@${d.version}`;
+const V11 = { language: 'ifcx-param/1.1' };
 const block = { op: 'block', id: 'box', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };
 const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
 const useOf = (d) => ({ op: 'use', id: 'u', ref: { definition: key(d), digest: ZERO } });
@@ -208,6 +210,12 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     // Three blocks beside a boolean of them, which counts its own weight and one for each name, and not its operands again.
     ...['union', 'difference'].map((op) => [op, { op: 'group', id: 'x', ops: [{ op, id: 'y', of: ['p', 'q', 't'] }, ...['p', 'q', 't'].map((id) => ({ ...block, id }))] },
       w('group', op) + 3 + 3 * (w('block') + 9)]),
+    // A block that two places draw and that counts nothing where it is written.
+    ['place', { op: 'group', id: 'x', ops: [{ op: 'place', id: 'y', of: ['p'] }, { op: 'place', id: 'z', of: ['p'] }, { ...block, id: 'p' }] },
+      w('group') + 2 * (w('place', 'block') + 1 + 9), V11],
+    // A union that one draws with its block, which counts where it is written too, as a boolean names it.
+    ['mirror', { op: 'group', id: 'x', ops: [{ op: 'mirror', id: 'y', of: ['u'], plane: { x: '= 1 m' } }, { op: 'union', id: 'u', of: ['p'] }, { ...block, id: 'p' }] },
+      w('group', 'mirror', 'union', 'block', 'block') + 1 + 1 + 1 + 2 * 9, V11],
     // What holds no op and no expression counts 1: each iteration, the port, and the entry added below.
     ['repeat-empty', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, body: [] }, w('repeat') + 1 + 3],
     ['port', { op: 'group', id: 'x', ops: [] }, w('group') + 1, { interface: { ports: { p: { frame: {}, domain: 'CABLE', flow: 'SINK' } } } }],
@@ -239,6 +247,8 @@ pair('limitBooleanDepth', (n) => {
   return [
     ['boolean-depth', { document: doc(`boolean-depth-${n}`, body(...unions(n))) }],
     ['boolean-depth-groups', { document: doc(`boolean-depth-groups-${n}`, body(...ops)) }],
+    // A mirror as an operand counts one, and what it draws.
+    ['boolean-depth-mirror', { document: doc(`boolean-depth-mirror-${n}`, { ...V11, ...body(union('top', 'm'), { op: 'mirror', id: 'm', of: ['u0'], plane: { x: '= 1 m' } }, ...unions(n - 2)) }) }],
     ['boolean-depth-use', { document: doc(`boolean-depth-use-${n}`, body(union('top', 'u'), useOf(leaf))), bundle: { [key(leaf)]: leaf } }],
   ];
 });
@@ -269,12 +279,14 @@ pair('limitUseDepth', (n) => {
   const [root, ...rest] = chain;
   return [['use-depth', { document: root, bundle: Object.fromEntries(rest.map((d) => [key(d), d])) }]];
 });
-// use occurrences: one use in a repeat whose max is n.
+// use occurrences: one use in a repeat whose max is n, and the same repeat drawn by a place alone.
 pair('limitUseCount', (n) => {
   const leaf = doc(`use-count-leaf-${n}`, body(block));
-  return [['use-count', { document: doc(`use-count-${n}`, body({
-    op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: useOf(leaf),
-  })), bundle: { [key(leaf)]: leaf } }]];
+  const repeat = { op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: useOf(leaf) };
+  return [
+    ['use-count', { document: doc(`use-count-${n}`, body(repeat)), bundle: { [key(leaf)]: leaf } }],
+    ['use-count-place', { document: doc(`use-count-place-${n}`, { ...V11, ...body(repeat, { op: 'place', id: 'p', of: ['r'] }) }), bundle: { [key(leaf)]: leaf } }],
+  ];
 });
 // Slots by path, all unset: 64 uses of a definition with 64 uses of one whose slots take EACH bytes at
 // each path, and slots in the root for the rest. The root's uses sit in a repeat whose max is 0.
@@ -414,16 +426,20 @@ const recount = {
   // Every op's weight and the nodes of its lowered expressions, a repeat's body `max` times. It
   // holds for these shapes: a key only where `max` is 0 or the body is empty, one case or none that costs. A use adds what
   // it places: the inputs and the cost of its definition. A name in an `of` counts 1, and so do an
-  // iteration, an entry and a port that hold nothing to count, and each element a `flatten` gives.
+  // iteration, an entry and a port that hold nothing to count, and each element a `flatten` gives. A place
+  // and a mirror count what they draw, and an op that only they name counts there alone.
   limitCost: function cost(c) {
     const { doc: d } = lower(c.document);
     const placed = (d) => entriesOf(lower(d).doc) + cost({ ...c, document: d });
+    const [only, draws] = [placedIds(d.representations), placements(d.representations.flatMap((r, i) => r.ops.map((op, j) => [op, `/representations/${i}/ops/${j}`])))];
     const costed = (x) => {
       if (x === null || typeof x !== 'object') return 0;
+      if (Array.isArray(x)) return x.filter((o) => !(o?.op && only.has(o.id))).reduce((s, o) => s + costed(o), 0);
       if (x.op === 'flatten') return 1 + x.args[0].args.reduce((s, l) => s + l.args.length, 0) + costed(x.args);
       if (isAstNode(x)) return x.op === 'lit' ? 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0) : 1 + costed(x.args);
       const { body: inner, key, ...own } = x;
-      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * Math.max(1, costed(key) + costed(inner)) : 0);
+      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0)
+        + (draws.get(x) ?? []).flatMap((named) => named.with).reduce((s, [o]) => s + costed(o), 0) + (inner ? x.max * Math.max(1, costed(key) + costed(inner)) : 0);
     };
     const each = (list) => Object.values(list ?? {}).reduce((s, x) => s + Math.max(1, costed(x)), 0);
     return costed(d.derived) + each(d.representations) + each(d.interface?.ports);
@@ -438,6 +454,7 @@ const recount = {
       const of = (o) => {
         if (!known.has(o)) {
           known.set(o, o.op === 'union' ? 1 + maxOf(o.of, (id) => of(byId.get(id)) + (['union', 'block'].includes(byId.get(id).op) ? 0 : 1))
+            : o.op === 'mirror' ? maxOf(o.of, (id) => of(byId.get(id)))
             : o.op === 'use' ? depth(c.bundle[o.ref.definition]) : maxOf(o.ops ?? [], of));
         }
         return known.get(o);

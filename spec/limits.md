@@ -237,13 +237,13 @@ hidden record counts nothing, nor does a hidden boolean, which takes no operands
 
 The frames of a record are the evaluated `at` of its op and of each op around it, also of those around
 each enclosing `use` that is not shared. The frames of a shared child that is placed are those of its
-`use`, and its own records start without any. An `at` that moves nothing is a frame, an op without an
+`use`, and its own records start without any. An `at` that moves nothing is a frame, the plane of a `mirror` (1.1) is one around what it draws, an op without an
 `at` adds none, and the own frame of a profile is not counted.
 
 The work an instance causes is bounded before it is done, so both numbers of `limitFrames` are tested
 before a frame or a record is added (Annex C item 158):
 
-* **64 on one record or placed shared child**: when an `at` has evaluated and 64 frames enclose its op
+* **64 on one record or placed shared child**: when an `at` or a plane has evaluated and 64 frames enclose it
   already, whatever the op then gives.
 * **250,000 per instance**: each record adds its frames where it counts towards `limitRecords`
   ([Counting records](#counting-records)), after that count, so a record that passes both limits is
@@ -335,9 +335,11 @@ Depth(d), the deepest chain of nested uses; Uses(d), the use occurrences its exp
 Cost(d), the weighted work; Booleans(d), how deep its booleans nest; Slots(d), the slots by path its
 [body key](hashes-records.md#body-key) can hold; and Placed(d), the same for the shared children it
 places. Each walks every representation entry of d (Cost also its
-envelopes), whatever the bake profile, and counts every op regardless of `when`. They cover the v1.0 ops; a later release that
-adds an op holding ops, such as `element` (1.1), adds its row. For an op list L, X(L) is the sum of X(o) over
-its ops.
+envelopes), whatever the bake profile, and counts every op regardless of `when`. They cover the v1.0 ops, `place` and `mirror`; a later
+slice that adds an op holding ops, such as `element` (1.1), adds its row. For an op list L, X(L) is the sum of X(o) over
+its ops, but for those that only a `place` or `mirror` names, which count 0 there. For a `place` or `mirror` o, D(o) is what it draws:
+each op that its `of` names, with the operands that come along ([Placed ops](ops.md#placed-ops)), an op counted again for each name that
+brings it, and there by its own row.
 
 | Op o | Uses(o) | Cost(o) |
 |---|---|---|
@@ -347,17 +349,18 @@ its ops.
 | `repeat` | `max` × Uses(`body`) | w(o) + N(o) + `max` × (N(`key`) + Cost(`body`)), the bracket at least 1 |
 | `switch` | the greatest Uses(case) | w(o) + N(o) + the greatest Cost(case) |
 | `group` | Uses(`ops`) | w(o) + N(o) + Cost(`ops`) |
+| `place`, `mirror` (1.1) | Uses(D(o)) | w(o) + N(o) + Cost(D(o)) |
 | `extrude`, `revolve` | 0 | w(o) + N(o) + Cost(`profile`) |
 | any other op | 0 | w(o) + N(o) |
 
 * Uses(d) is Uses(L) over the op lists of d's representation entries.
 * Depth(d) is 0 when d holds no `use`, and otherwise the greatest 1 + Depth(d′) over its uses at any
-  depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches. A slot use
+  depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches, drawn where it stands or not. A slot use
   adds no level at load or when its slot is unset; in step 4 it reaches its candidate (below).
 * Booleans(d) is the greatest Booleans(o) over the ops of d's representation entries. For a
   `difference` or `union` it is 1 plus the greatest over the ops its `of` names, where a `group`,
-  `switch`, `repeat` or `use` counts 1 more, for the `union` it may stand for; for a `group`, `switch`
-  or `repeat` it is the greatest over the ops it holds; for a `use` it is Booleans of the definition it
+  `switch`, `repeat`, `place`, `mirror` or `use` counts 1 more, for the `union` it may stand for; for a `group`, `switch`
+  or `repeat` it is the greatest over the ops it holds; for a `place` or `mirror` the greatest over the ops its `of` names; for a `use` it is Booleans of the definition it
   reaches, and 0 through a slot at load or when the slot is unset; for any other op it is 0. So no
   record nests more booleans than its definition counts, and at 256 a record set stays within the
   nesting of `limitJsonDepth` (Annex C item 127).
@@ -365,14 +368,14 @@ its ops.
   [body key](hashes-records.md#body-key) lists them: the id of each slot that a non-shared `use` in
   d's entries for R names, and `<use id>/` before each path of Slots(d′, R), for each non-shared `use`
   with `ref` naming d′ in them. It takes every op, in every case of a `switch`, whatever the `max` of a
-  `repeat`, since the body key lists a slot also where no evaluation draws it. A path of an unset slot
+  `repeat`, since the body key lists a slot also where no evaluation draws it. A `place` or `mirror` adds no path. A path of an unset slot
   is in it. In step 4 a slot with a slot value in effect also adds the path of every slot value nested
   in its `values`, at any depth, as `frame.bracket`.
 * SlotBytes(d, R) is the sum over Slots(d, R) of the UTF-8 bytes of the path plus 77, for what a
   preimage writes with it: a digest of 71 characters, four quotation marks, a colon and a comma. Ids are ASCII,
   so the bytes of a path are its characters. A walk need not list the paths: n paths of b bytes in all take
   b + n × (k + 1) under the prefix of a `use` whose id has k bytes, so each definition gives two numbers.
-* Placed(o) follows the rows of Uses: it is SlotBytes(d′) for a shared `use` that reaches d′, and
+* Placed(o) follows the rows of Uses, that of `place` and `mirror` included: it is SlotBytes(d′) for a shared `use` that reaches d′, and
   Placed(d′) for a non-shared one, by `ref` or, in step 4, through a slot. Placed(d) is Placed(L) over
   the op lists of d's entries.
 * SlotBytes(d) is the greatest SlotBytes(d, R) plus Placed(d). It bounds what the body keys of one
@@ -389,9 +392,9 @@ its ops.
   like the others (L4). A `flatten` call (1.1) counts 1 more for each element it gives, in an untaken branch too
   ([B3](builtins.md#decisions)).
 * N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `repeat`'s `count`, a
-  `switch`'s `on`, a `use`'s `values` and every other member that is not `body`, `ops`, `cases`,
+  `switch`'s `on`, the length of a `mirror`'s `plane`, a `use`'s `values` and every other member that is not `body`, `ops`, `cases`,
   `profile` or a `repeat`'s `key`, which the `repeat` row counts per iteration. Each name in an `of` counts 1 as well.
-  The operand it names is counted where it is defined, not again (Annex C item 114).
+  The operand that a boolean names is counted where it is defined, not again (Annex C item 114).
 * w(o) is the [weight](#op-weights) of the op's kind.
 * E(d) is what each placement of d reads again, shared or not: its `inputs`, its `tables` that name a
   `package`, and its inline tables that [check its values](value-resolution.md#tables-that-check-themselves),
@@ -443,6 +446,9 @@ evaluator's own part, without the kernel's work: `limitOutput` counts the meshes
 the kernel has a budget of its own. Both weigh the least there is: a boolean of two blocks costs the evaluator
 less than the two blocks alone, whose meshes it then does not write.
 
+`place` and `mirror` have the weight of a `group`, the least there is, since what they draw counts in full. It is not
+measured yet and provisional (Annex C item 22).
+
 The weights leave out what grows with the points of one mesh: a wider turn, more points of a `polygon`, a
 larger supplied mesh. `limitOutput` bounds that work.
 
@@ -451,6 +457,8 @@ larger supplied mesh. `limitOutput` bounds that work.
 | `group` | 1 |
 | `switch` | 1 |
 | `repeat` | 1 |
+| `place` | 1 |
+| `mirror` | 1 |
 | `use` | 13 |
 | `block` | 49 |
 | `extrude` | 1 |
@@ -490,7 +498,7 @@ where both do (Annex C item 141):
   * an op of the representations, in an `ops`, a `cases` or a `body` at any depth, and the solid of an
     envelope. An empty `group` is an op. A profile is not one: it belongs to its solid. An operand
     counts where it is defined;
-  * a case of a `switch`, a name in an `of`, and an entry in the `values` of a `use`;
+  * a case of a `switch`, a name in the `of` of a boolean, an op that a `place` or `mirror` draws, and an entry in the `values` of a `use`;
   * an input, and for a slot input each input and each port that its type `requires`;
   * an entry in the `values` of each slot value in effect.
 
@@ -574,7 +582,8 @@ recount by the recurrence with the [op weights](#op-weights) and change with the
 names next to two nested repeats that make up the rest, so a weight that is one off moves its outcome.
 `cost-placed` and `cost-placed-shared` hold a `use` of a definition with two inputs and a `use` in a
 `repeat` of `max` 0, which each placement pays for. The two `cost-of` cases differ by one name in an `of` and in
-nothing else. `cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
+nothing else. `cost-place` has a block that two `place`s draw and `cost-mirror` a `union` that a `mirror` draws with
+its block. `cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
 
 The file holds `format`, `description`, `limits` (each tested code to its number, and
 `limitTable.cells` to the second number of `limitTable`) and `cases`. A case has an
@@ -616,7 +625,8 @@ id, of 256 and 257 characters. `package-rows` and `package-cells` are the tables
 and `table-cells`.
 
 The `boolean-depth` cases chain unions; `boolean-depth-groups` nests half as many, each over a
-`group` that counts one more; `boolean-depth-use` has a `union` of a `use`.
+`group` that counts one more; `boolean-depth-use` has a `union` of a `use` and `boolean-depth-mirror` one of a `mirror`.
+`use-count-place` has the `repeat` of `use-count` drawn by a `place`, so its uses count there and not where it is written.
 
 The uses of the `slot-bytes` cases stand where no evaluation expands them, and the ids of the slots
 differ in length so that the bytes meet the limit.
@@ -688,8 +698,8 @@ and one past it by the least a charge can add. In every case past the limit but 
   `values-instance-limit-alone` and `values-both-limits`: an instance far past `limitValueBytes`, which
   charges the file one byte more than it had left;
 * `held-records`: `limitRecords` on records that booleans hold as operands and none draws;
-* `frames-record`, `frames-use`, `frames-child` and `frames-group`: the first number of `limitFrames`, passed
-  by a block, a block in a `use` that is not shared, a shared child, and a `group` without ops. Each
+* `frames-record`, `frames-use`, `frames-child`, `frames-group` and `frames-mirror`: the first number of `limitFrames`, passed
+  by a block, a block in a `use` that is not shared, a shared child, a `group` without ops, and the plane of a `mirror`. Each
   `at` moves nothing. `angle-before-frames`: a `revolve` whose `angle` passes `limitString` and whose `at`
   passes that number. The `angle` evaluates first;
 * `frames`, `shared-frames` and `held-frames`: the second number, by drawn records, by two shared children with

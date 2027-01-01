@@ -9,6 +9,11 @@ evaluates to the same bytes as before.
   ([builtin catalogue](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/builtins.md)), with the error codes
   `switchMiss` and `listIndex`, and `limitListLength` at load. Cost counts each element that a `flatten` gives. New in the API: `ErrorCode::ListLengthLimit`,
   `EvalErrorCode::SwitchMiss` and `EvalErrorCode::ListIndex`.
+* The ops `place` and `mirror`
+  ([placed ops](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/ops.md#placed-ops),
+  [mirror planes](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/transforms-identity.md#mirror-planes)), and a shared `use`
+  in the body of a keyed `repeat`, which gives a generated child for each key. A record's `frames` can hold a plane,
+  `{"mirror": {"x": ...}}`: a reader of records that takes every entry for a frame with an `origin` has to handle it.
 
 ## 0.6.0 (2026-12-23)
 

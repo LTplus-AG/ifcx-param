@@ -25,8 +25,8 @@ const errorOf = (f) => {
   throw new Error('an error case did not fail');
 };
 const mapVals = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
-const strFrame = (f) => mapVals(f, S);
-const numFrame = (f) => mapVals(f, N);
+const strFrame = (f) => mapVals(f, (v, k) => (k === 'mirror' ? mapVals(v, S) : S(v)));
+const numFrame = (f) => mapVals(f, (v, k) => (k === 'mirror' ? mapVals(v, N) : N(v)));
 const strOp = (o) => mapVals(o, (v, k) => (k === 'op' ? v : k === 'profile' ? strOp(v) : k === 'at' ? strFrame(v) : S(v)));
 const SOLIDS = { block: G.block, extrude: G.extrude, revolve: G.revolve };
 const solid = (op) => {
@@ -74,7 +74,7 @@ const identity = {
 // ---- transforms.json ----
 
 const tCase = (name, frames, point) => {
-  const F = frames.map(G.frame);
+  const F = frames.map(G.recordFrame);
   return { name, frames: frames.map(strFrame), point: S(point),
     axes: F.map((f) => ({ x: S(f.x), y: S(f.y), z: S(f.z) })), result: S(G.applyAll(F, point)) };
 };
@@ -98,7 +98,7 @@ const accepted = [
   ['within the bound as rounded, past it with fused multiply-add', { axis: [0.92, -0.67, 0.72], refDirection: [0.81, -0.41, -1.4165277777775989] }],
   ['within the bound summed from the left, past it from the right', { axis: [-0.75, -0.7, -0.82], refDirection: [0.9, 0.08, -0.891463414634262] }],
 ];
-const placement = (frames) => S(G.xformop(G.compose(frames.map(G.frame))));
+const placement = (frames) => S(G.xformop(G.compose(frames.map(G.recordFrame))));
 const pCase = (name, frames) => ({ name, frames: frames.map(strFrame), transform: placement(frames) });
 const transforms = {
   spec: 'spec/transforms-identity.md#frames',
@@ -113,6 +113,13 @@ const transforms = {
       { origin: [0.01, 0.02, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] },
       { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] }], [0.5, 0.25, 0.125]),
     ...accepted.map(([name, f]) => tCase(name, [{ origin: [0, 0, 0], ...f }], [1, 2, 3])),
+    // The planes of a `mirror` (1.1): 2 × c, then minus p, each rounded once.
+    tCase('mirror plane normal to x', [{ mirror: { x: 0.45 } }], [0.1, 0.2, 0.3]),
+    tCase('mirror plane normal to y at 0', [{ mirror: { y: 0 } }], [0.1, 0.2, -0]),
+    tCase('mirror plane normal to z, where c - p + c is another number', [{ mirror: { z: 0.1 } }], [0.1, 0.2, 0.7]),
+    tCase('op frame, mirror plane, frame of the mirror, innermost first', [
+      { origin: [0.01, 0.02, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }, { mirror: { x: 0.3 } },
+      { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] }], [0.5, 0.25, 0.125]),
   ],
   placements: [
     pCase('handle:sash1 (casement-in-wall.ifcx): use frame in the sash group', [
@@ -122,6 +129,14 @@ const transforms = {
       { origin: [0.1, 0.2, 0.3], axis: [0, 1, 0], refDirection: [1, 0, 0] },
       { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] },
       { origin: [-0.5, 0, 0], axis: [1, 1, 0], refDirection: [1, -1, 0] }]),
+    // Under a `mirror` (1.1) local x is negated, which keeps the placement rigid.
+    pCase('mirrored use, its own frame turned', [
+      { origin: [0.61, 0.06, 0.54], axis: [0, 1, 0], refDirection: [1, 0, 0] }, { mirror: { x: 0.6 } },
+      { origin: [0.06, 0.115, 0.06] }]),
+    pCase('use without a frame, mirrored in y', [{ mirror: { y: 0.1 } }]),
+    pCase('two mirror planes, which leave local x', [
+      { origin: [0.1, 0.2, 0.3], axis: [0, 1, 0], refDirection: [1, 0, 0] }, { mirror: { x: 0.5 } },
+      { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] }, { mirror: { z: 1 } }]),
     pCase('signed zero in a placement, written as 0', [{ origin: [-0, 0.1, -0] }]),
     pCase('signed zero in a placement axis, written as 0', [{ origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, -0, 0] }]),
   ],
@@ -150,7 +165,7 @@ const transforms = {
 
 // With `envelope`, a kind, the op is an envelope of it, whose one frame is its `at`.
 const mCase = (name, op, frames = [], envelope) => {
-  const baked = G.bake(envelope ? G.envelope(envelope, op, pinned) : solid(op), frames.map(G.frame));
+  const baked = G.bake(envelope ? G.envelope(envelope, op, pinned) : solid(op), frames.map(G.recordFrame));
   return { name, ...(envelope && { envelope }), op: strOp(op), frames: frames.map(strFrame), points: S(baked.points), faceVertexIndices: baked.faceVertexIndices };
 };
 // The largest extent e with 2 × (e × e) finite, and the next double (O7, ruled 2026-12-11).
@@ -261,6 +276,16 @@ const meshes = {
     mCase(KEPT.name, KEPT.op),
     mCase('block with x from 0 to 1e-7: both bounds round to 0, the triangles are kept',
       { op: 'block', x: [0, 0.0000001], y: [0, 1], z: [0, 1] }),
+    // Under a `mirror` (1.1): each point reflected before rounding, each triangle (a, b, c) as (a, c, b).
+    mCase('block reflected in x, its points rounded after the reflection', { op: 'block', x: [0.0000005, 0.5], y: [0, 0.03], z: [0.1, 1.2] },
+      [{ mirror: { x: 0.0000015 } }]),
+    mCase('block in a frame, reflected in y inside a group', { op: 'block', x: [0, 0.5], y: [0, 0.03], z: [0.1, 1.2] },
+      [{ origin: [0.2, 0.1, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }, { mirror: { y: 0.45 } }, { origin: [1, 2, 3] }]),
+    mCase('extrude of an L shape reflected twice, which keeps its triangles', { op: 'extrude', depth: 0.1,
+      profile: { op: 'polygon', points: [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]] } },
+      [{ mirror: { x: 1 } }, { origin: [0.5, 0, 0] }, { mirror: { z: 0 } }]),
+    mCase('revolve of a circle by 90 deg, reflected in z', { op: 'revolve', angle: DEG90,
+      profile: { op: 'circle', radius: 0.05, origin: [0.2, 0] } }, [{ mirror: { z: 0.3 } }]),
     mCase('block in a frame', { op: 'block', x: [0, 0.5], y: [0, 0.03], z: [0.1, 1.2] },
       [{ origin: [0.2, 0.1, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }]),
     mCase('extrude of a rectangle with an origin', { op: 'extrude', depth: 0.07,
@@ -417,7 +442,7 @@ function recompute() {
   if (!isDeepStrictEqual(stored, transforms.placements.find((c) => c.name.startsWith('handle:sash1')).transform)) {
     throw new Error('handle:sash1 transform differs from the example');
   }
-  for (const c of transforms.cases) if (!isDeepStrictEqual(S(G.applyAll(c.frames.map((f) => G.frame(numFrame(f))), N(c.point))), c.result)) throw new Error(c.name);
+  for (const c of transforms.cases) if (!isDeepStrictEqual(S(G.applyAll(c.frames.map((f) => G.recordFrame(numFrame(f))), N(c.point))), c.result)) throw new Error(c.name);
 }
 
 // Every accepted frame fails the exact test, or it would show nothing about the bound.
@@ -484,6 +509,9 @@ function closedAndOutward() {
     for (let i = 0; i < F.length; i += 3) for (let e = 0; e < 3; e++) { const k = F[i + e] * n + F[i + (e + 1) % 3]; E.set(k, (E.get(k) ?? 0) + 1); }
     for (const [k, c] of E) if (c !== 1 || E.get((k % n) * n + Math.floor(k / n)) !== 1) throw new Error(`${name}: not closed`);
     if (!(stats(usdMesh(m)).volume > 0)) throw new Error(`${name}: not outward`);
+    // Reflected by a `mirror`, it points outward still.
+    const plane = G.recordFrame({ mirror: { x: 0.5 } });
+    if (!(stats(G.bake(m, [plane])).volume > 0) || stats(G.bake(m, [])).volume * stats(G.bake(m, [plane, plane])).volume <= 0) throw new Error(`${name}: reflected, not outward`);
     const at = m.points.map((p) => p.map((v) => v + 0).join());
     for (let i = 0; i < F.length; i += 3) if (new Set([0, 1, 2].map((e) => at[F[i + e]])).size !== 3) throw new Error(`${name}: triangle ${i / 3} has no area`);
   };

@@ -745,6 +745,9 @@ test('bounds follow frames, revolves, differences and supplied meshes', () => {
   assert.deepEqual(bounds([cut], []), { min: [0, 0, 0], max: [1000, 1000, 1000], upperBound: true });
   const mesh = { record: 'mesh', digest: 'd', frames: [{ origin: [1, 0, 0] }] };
   assert.deepEqual(bounds([mesh], [], () => ({ points: [[0, 0, 0], [1, 2, 3]] })), { min: [1000, 0, 0], max: [2000, 2000, 3000] });
+  // A mirror plane at x = 1 m, then a frame turned a quarter.
+  const turned = { origin: [1, 0, 0], axis: [0, 0, 1], refDirection: [0, 1, 0] };
+  assert.deepEqual(bounds([{ ...solid(0.5), frames: [{ mirror: { x: 1 } }, turned] }], []), { min: [0, 1500, 0], max: [1000, 2000, 1000] });
 });
 
 const MESH = JSON.stringify({ points: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], faceVertexIndices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3] });

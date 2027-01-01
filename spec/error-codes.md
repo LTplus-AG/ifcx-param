@@ -63,7 +63,7 @@ expression.
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
 | `repeatCount` | evaluation | 6 | a `repeat` `count` outside `0..max` | [`repeat`](../docs/spec-sketch.md#repeat) |
-| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` twice (1.1) | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](transforms-identity.md#generated-identity) |
+| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` twice (1.1), at the `id` of the `use` | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](transforms-identity.md#generated-identity) |
 | `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](transforms-identity.md#generated-identity) |
 | `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
@@ -232,7 +232,7 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | `context`, in a definition and on a `use`; field paths; `isBound` | 1.1 |
 | `datums` | 1.1; `frame` and `in`, 1.3 |
 | `interface.outputs`, `interface.voids` | 1.1 |
-| a shared `use` in the body of a `repeat`; `emit: false` on a shared `use` or on an op that holds one | 1.1 |
+| a shared `use` in the body of a `repeat` | 1.1 |
 | the ops `place`, `mirror`, `element`, `line`, `arc`, `polyline` | 1.1 |
 | the representations `FootPrint` and `Annotation` | 1.1 |
 | the ops `sweep`, `sweepLayers`, `polyline3`; `clips` on a solid | 1.2 |

@@ -42,18 +42,18 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 179, 179),
-    ("file-limits.json", FileLimits, 114, 114),
-    ("hashes.json", Hashes, 261, 261),
+    ("file-limits.json", FileLimits, 116, 116),
+    ("hashes.json", Hashes, 266, 266),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
-    ("limits.json", Limits, 133, 133),
-    ("load.json", Load, 138, 138),
+    ("limits.json", Limits, 141, 141),
+    ("load.json", Load, 145, 145),
     ("lowering.json", Lowering, 257, 257),
-    ("meshes.json", Meshes, 135, 135),
+    ("meshes.json", Meshes, 139, 139),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 21, 21),
-    ("resolution.json", Resolution, 501, 501),
-    ("transforms.json", Transforms, 39, 39),
+    ("resolution.json", Resolution, 511, 511),
+    ("transforms.json", Transforms, 46, 46),
 ];
 
 /// The example carriers, read at compile time like the vectors.
@@ -1148,7 +1148,10 @@ fn meshes_and_frames_are_computed_not_read() {
         let Value::Object(frame) = &mut frames[0] else {
             panic!("a frame")
         };
-        nudge(frame.get_mut("origin").expect("an origin"));
+        match frame.get_mut("mirror") {
+            Some(Value::Object(plane)) => nudge(plane.values_mut().next().expect("a plane")),
+            _ => nudge(frame.get_mut("origin").expect("an origin")),
+        }
     };
     let valid = |text: &'static str| move |v: &mut Value| *v = parse(text).unwrap();
     let (turn, tenth) = (valid(r#""7""#), valid(r#""0.1""#));
@@ -1294,14 +1297,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`261/261`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`266/266`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 261);
+    assert_eq!(base_report.cases.len(), 266);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",

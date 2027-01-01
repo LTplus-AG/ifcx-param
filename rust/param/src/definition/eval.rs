@@ -400,7 +400,8 @@ impl Evaluation {
     }
 
     /// Generated instances by use site, each with its placement frames (innermost first)
-    /// and its own evaluation. Each child owns its nested shared instances.
+    /// and its own evaluation. Each child owns its nested shared instances. Under an odd number of mirror
+    /// planes the child is a mirrored one, and [`Evaluation::shared_transform`] gives its rigid placement.
     pub fn shared_children(&self) -> &BTreeMap<String, (Frames, Evaluation)> {
         &self.children
     }
@@ -422,7 +423,7 @@ impl Evaluation {
     /// when the composed frame is not finite, a case the spec gives no code yet.
     pub fn shared_transform(&self, site: &str) -> Option<Value> {
         let (frames, _) = self.children.get(site)?;
-        Placement::composed(frames.placements()).transform()
+        frames.composed().transform()
     }
 
     /// The record set, `{"representations": {...}, "envelopes"?: {...}}`, built anew at each call.
@@ -898,15 +899,23 @@ impl Definition {
                 (id.clone(), Arc::new(obj([(form, v.clone())])))
             })
             .collect();
+        // A generated child that is mirrored is one on its own too, and no other instance is: what a
+        // flex case binds is a value to read.
+        let mirrored = context.generated && context.handedness == super::Handedness::Mirrored;
         let mut run = Run {
             def: self,
             requested: profile.to_vec(),
             handedness: context.handedness,
+            mirrored,
+            indices: Vec::new(),
             child_order: Vec::new(),
             children: BTreeMap::new(),
             values: resolved,
             stored: source_values,
-            frames: Frames::default(),
+            frames: match mirrored {
+                true => Frames::mirrored_child(),
+                false => Frames::default(),
+            },
             made: Size::default(),
             steps: Steps::new(STEPS),
             meter: Meter::new(trace.file, Some(host)),
@@ -1076,8 +1085,13 @@ impl Definition {
         run.meter.exhausted(|| "#".into())?;
         let source_hash =
             value_digest(&source_preimage).map_err(|_| Run::fail("#/inputs", "nonFinite"))?;
-        let body_keys =
-            super::body_key::compute(self, &source_preimage, &profile, run.node, &run.meter)?;
+        let body_keys = super::body_key::compute(
+            self,
+            &source_preimage,
+            &profile,
+            (run.node, run.mirrored),
+            &run.meter,
+        )?;
         trace.uses = run.sites.take();
         Ok(Evaluation {
             child_order: std::mem::take(&mut run.child_order),
@@ -1572,7 +1586,15 @@ impl fmt::Display for At<'_> {
 
 pub(super) struct Run<'d> {
     pub(super) requested: Vec<String>,
+    /// What `handedness` reads in this run. A `use` in an odd number of mirror planes of it passes
+    /// the other side.
     pub(super) handedness: super::context::Handedness,
+    /// Whether the frames around this run are mirrored: those of a mirrored generated child, whose
+    /// geometry and ports are reflected through x = 0, or of a non-shared `use` under a `mirror`.
+    pub(super) mirrored: bool,
+    /// The index of each enclosing `repeat`, outermost first. One placed by an op in another repeat
+    /// may bind the same name, which is bound again after it.
+    pub(super) indices: Vec<(&'d str, i64)>,
     pub(super) child_order: Vec<String>,
     pub(super) children: BTreeMap<String, (Frames, Evaluation)>,
     pub(super) def: &'d Definition,
@@ -1581,7 +1603,7 @@ pub(super) struct Run<'d> {
     pub(super) values: Values,
     /// The root inputs' `sourceHash` forms, a material's its node path; empty in a nested run.
     pub(super) stored: BTreeMap<String, Value>,
-    /// The evaluated `at` of each op enclosing the one being evaluated.
+    /// The evaluated `at` of each op enclosing the one being evaluated, and each mirror plane.
     pub(super) frames: Frames,
     /// The records made so far, for `limitRecords`, the frames that they and the shared children
     /// placed list, for `limitFrames`, and the text of the records, for `limitRecordText`, over every
@@ -2264,6 +2286,16 @@ impl Run<'_> {
                             .or_insert_with(|| vector([0.0, 0.0, 1.0]));
                         m.entry("refDirection".into())
                             .or_insert_with(|| vector([1.0, 0.0, 0.0]));
+                        // A mirrored child's port, in the object frame: reflected through x = 0.
+                        if self.mirrored {
+                            for v in m.values_mut() {
+                                if let Value::Array(v) = v {
+                                    if let Some(Value::Number(x)) = v.first_mut() {
+                                        *x = 0.0 - *x;
+                                    }
+                                }
+                            }
+                        }
                     }
                     frame
                 }

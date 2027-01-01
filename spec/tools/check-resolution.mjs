@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { firstNaming } from '../../docs/examples/tools/booleans.mjs';
+import { firstNaming, placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
 import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
 import { portValueError } from '../../docs/examples/tools/ports.mjs';
 import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, revolveFault, sweepSegments, GeometryError } from './geometry.mjs';
@@ -288,9 +288,18 @@ const consumed = (doc, id) => {
   if (!consumedBy.has(doc)) consumedBy.set(doc, consumedIds(doc.representations));
   return consumedBy.get(doc).has(id);
 };
+// What the `place` and `mirror` ops of a document draw, and the ops that only they name.
+const placingBy = new Map();
+const placing = (doc) => {
+  if (!placingBy.has(doc)) {
+    const draws = doc.representations.map((rep, i) => placements(rep.ops.map((op, j) => [op, `/representations/${i}/ops/${j}`])));
+    placingBy.set(doc, { only: placedIds(doc.representations), draws: new Map(draws.flatMap((m) => [...m])) });
+  }
+  return placingBy.get(doc);
+};
 // The records these nodes draw where they stand, each as {split, mesh, cut}: whether it has a part,
 // whether it places a supplied mesh and the path of the first `of` that takes one into a `difference`.
-const drawnOf = (nodes) => nodes.filter(({ op, named }) => op.emit !== false && !named).flatMap(given);
+const drawnOf = (nodes) => nodes.filter(({ op, named, root }) => root || (op.emit !== false && !named)).flatMap(given);
 // Those one op gives, whatever its `emit`. A `difference` whose first operand is empty and a `union`
 // of empty ones give none (O6).
 function given({ op, scope, split, empty, kids, at }) {
@@ -303,7 +312,7 @@ function given({ op, scope, split, empty, kids, at }) {
   return [{ split, mesh, cut }];
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
-const EXPANDS = new Set(['repeat', 'switch', 'use']);
+const EXPANDS = new Set(['repeat', 'switch', 'use', 'place', 'mirror']);
 const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh', 'difference', 'union']);
 const PROFILES = new Set(['rectangle', 'rectangleHollow', 'circle', 'circleHollow']);
 // The result of `f`, a geometry error in it being the failure `code` at `path`.
@@ -316,22 +325,34 @@ function testCap(ctx, loops, path) {
   geometryTest(ctx, 'capTriangulation', path, () => capEars(loops));
 }
 // False when the op's `when` is false; else a solid's or profile's evaluated members.
+// An op that only a `place` or `mirror` names is not evaluated where it stands, and as the `root` of
+// what one draws it is drawn whatever its `emit`.
 function walkOp(ctx, op, ptr) {
+  const root = op === ctx.root;
+  if (!root && op.id !== undefined && placing(ctx.doc).only.has(op.id)) return false;
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return false;
-  const named = consumed(ctx.doc, op.id);
-  const fate = named ? 'operand' : op.emit === false ? 'hidden' : ctx.fate;
-  const node = { op, named, scope: ctx.scope, split: false, empty: false, at: fp(ctx, ptr), ...(!SOLIDS.has(op.op) && { kids: [] }) };
+  const named = !root && consumed(ctx.doc, op.id); const hides = !root && op.emit === false;
+  const fate = named ? 'operand' : hides ? 'hidden' : ctx.fate;
+  const node = { op, named, root, scope: ctx.scope, split: false, empty: false, at: fp(ctx, ptr), ...(!SOLIDS.has(op.op) && { kids: [] }) };
   if (!PROFILES.has(op.op)) {
     ctx.nodes.push(node);
     if (op.id !== undefined) ctx.scope.set(op.id, node);
     const outer = ctx;
     ctx = { ...ctx, fate, nodes: node.kids,
       ...(named ? { undrawnShared: () => fail(outer, 'sharedOperand', `${firstNaming(outer.doc, op.id)}/of`) }
-        : op.emit === false && { undrawnShared: () => fail(outer, 'sharedHidden', `${ptr}/emit`) }) };
+        : hides && { undrawnShared: () => fail(outer, 'sharedHidden', `${ptr}/emit`) }) };
   }
   // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
   // or the slot, even when nothing follows (spec/evaluation.md, E4). Other ops take `at` in name order.
   if (EXPANDS.has(op.op) && op.at !== undefined) evalFrame(ctx, op.at, `${ptr}/at`);
+  if (op.op === 'place' || op.op === 'mirror') {
+    for (const [axis, at] of Object.entries(op.plane ?? {})) evalAt(ctx, at, `${ptr}/plane/${axis}`);
+    for (const drawn of placing(ctx.doc).draws.get(op)) {
+      const sub = { ...ctx, mirrored: op.op === 'mirror' ? !ctx.mirrored : ctx.mirrored, root: drawn.op, scope: new Map(), repeatKeys: ctx.repeatKeys.slice(0, drawn.keys) };
+      for (const [o, path] of drawn.with) walkOp(sub, o, path);
+    }
+    return;
+  }
   if (op.op === 'repeat') {
     const count = evalAt(ctx, op.count, `${ptr}/count`);
     // A count or key of the wrong type is a load error (Annex C item 58), which no case expects.
@@ -480,6 +501,8 @@ function expandUse(ctx, op, ptr) {
   const site = `${ctx.site ? ctx.site + '/' : ''}${op.id}${ctx.repeatKeys.map((k) => ':' + k).join('')}`;
   // Load refuses the ones it sees, so a slot brought this one (Annex C items 126 and 128).
   if (op.shared === true && ctx.fate !== 'drawn') ctx.undrawnShared();
+  // Two places of one `use` give one address (transforms-identity.md, What adds to identity).
+  if (Object.hasOwn(ctx.uses, site)) fail(ctx, 'duplicateKey', `${ptr}/id`);
   let pin; let sv = null; let holder = null;
   if (op.ref) pin = op.ref.definition;
   else {
@@ -510,7 +533,9 @@ function expandUse(ctx, op, ptr) {
   // Each inline table of the nested definition; its catalog table has no package, since a `use` pins none.
   for (const t of inlineTables(nd)) if (comparedInputs(nd, t).length && !matchingRows(nd, t, vals).length) throw new Failure({ kind: 'evaluation', code: 'rowNoMatch', path: `${site}#/tables/${t.name}` });
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated };
+  // An odd number of `mirror`s from the root to here passes the other side.
+  const mirrored = ctx.mirrored === true;
+  const sub = { doc: nd, mirrored, E: evaluator(nd, vals, packagesOf(nd), { handedness: mirrored ? 'mirrored' : 'normal' }), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated };
   if (op.shared === true) ctx.baked.children.push(sub.baked);
   // Its node and those of its own children (transforms-identity.md, Generated identity): the use site is the
   // one within the instance that places it.

@@ -31,7 +31,22 @@ const FRAME: Shape = Shape::Object(
     ],
     &[],
 );
-const FRAMES: Shape = Shape::List(&FRAME);
+/// A frame, or the plane of a `mirror`: `{"mirror": {"x": c}}`.
+const FRAMES: Shape = Shape::List(&Shape::Object(
+    &[
+        ("origin", NUMBERS),
+        ("axis", NUMBERS),
+        ("refDirection", NUMBERS),
+        (
+            "mirror",
+            Shape::Object(
+                &[("x", Shape::Str), ("y", Shape::Str), ("z", Shape::Str)],
+                &[],
+            ),
+        ),
+    ],
+    &[],
+));
 const PROFILE: Shape = Shape::Object(
     &[
         ("op", Shape::Str),
@@ -392,13 +407,16 @@ fn placement(case: &Value) -> Result<(), String> {
     ]);
     let eval = evaluate(shared, &frames).map_err(|e| e.to_string())?;
     let placements: Vec<Placement> = frames.iter().map(Placement::of).collect();
+    // Local x is negated where the frames mirror, so the placement is a rigid one.
+    let mut composed = Placement::composed(&placements);
+    let planes = frames.iter().filter(|f| get(f, "mirror").is_some());
+    if planes.count() % 2 == 1 {
+        composed.axes[0] = composed.axes[0].map(|v| -v);
+    }
     // The document's frames hold `0` for a `-0`, so the case's own are composed as well.
     for (what, got) in [
         ("shared_transform", eval.shared_transform("u")),
-        (
-            "the frames composed",
-            Placement::composed(&placements).transform(),
-        ),
+        ("the frames composed", composed.transform()),
     ] {
         let got = got.ok_or_else(|| format!("{what}: no finite transform"))?;
         same(member(&got, "transform")?, &want, what)?;
@@ -529,7 +547,7 @@ fn envelope(kind: &Value, op: Value, frames: &[Value]) -> Result<Value, String> 
     }
     let interface = object([("envelopes", object([("e", Value::Object(op))]))]);
     let run = || {
-        let text = document("case", cube(), Some(interface))?;
+        let text = document("case", vec![cube()], Some(interface))?;
         let def = Definition::load(&text).map_err(Raised::other)?;
         let eval = def
             .evaluate(&BTreeMap::new(), &["Clearance".into()])
@@ -543,8 +561,10 @@ fn envelope(kind: &Value, op: Value, frames: &[Value]) -> Result<Value, String> 
 }
 
 /// `op`, the only op of a definition, evaluated with `frames` around it, innermost first: the
-/// first its own `at`, each other the `at` of a `group` around the ones before.
+/// first its own `at`, each other the `at` of a `group` around the ones before. A plane is that of a
+/// `mirror` beside the op or `group` before, which it draws.
 fn evaluate(op: Value, frames: &[Value]) -> Result<Evaluation, Raised> {
+    let text = |s: &str| Value::String(s.into());
     let placed = |op: Value, frame: Option<&Value>| match (op, frame) {
         (Value::Object(mut op), Some(frame)) => {
             op.insert("at".into(), at(frame));
@@ -552,54 +572,74 @@ fn evaluate(op: Value, frames: &[Value]) -> Result<Evaluation, Raised> {
         }
         (op, _) => op,
     };
-    let mut op = placed(op, frames.first());
-    for (i, frame) in frames.iter().enumerate().skip(1) {
-        let group = object([
-            ("op", Value::String("group".into())),
-            ("id", Value::String(format!("g{i}"))),
-            ("ops", Value::Array(vec![op])),
+    let plane = |frame: &Value| get(frame, "mirror").cloned();
+    let first = frames.first().filter(|f| plane(f).is_none());
+    let mut ops = vec![placed(op, first)];
+    for (i, frame) in frames.iter().enumerate().skip(usize::from(first.is_some())) {
+        let Some(at) = plane(frame) else {
+            let group = object([("op", text("group")), ("ops", Value::Array(ops))]);
+            ops = vec![placed(group, Some(frame))];
+            continue;
+        };
+        let Some(Value::Object(drawn)) = ops.last_mut() else {
+            return Err(Raised::other("an op is an object"));
+        };
+        let id = drawn.entry("id".into()).or_insert(text(&format!("o{i}")));
+        let members = entries(Some(&at)).into_iter();
+        let at = members.map(|(k, v)| (k.clone(), literal(v, Some("m"))));
+        let mirror = object([
+            ("op", text("mirror")),
+            ("of", Value::Array(vec![id.clone()])),
+            ("plane", Value::Object(at.collect())),
         ]);
-        op = placed(group, Some(frame));
+        ops.push(mirror);
     }
-    let leaf = definition("leaf", cube())?;
+    let leaf = document("leaf", vec![cube()], None)?;
     let resolve = |_: &str, _: &str| Some(leaf.clone());
-    let def =
-        Definition::load_with(&definition("case", op)?, &resolve).map_err(
-            |errors| match &errors[..] {
-                [LoadError::Invalid { code, path, .. }] => Raised::load(code, format!("#{path}")),
-                _ => Raised::other(errors),
-            },
-        )?;
+    let def = Definition::load_with(&document("case", ops, None)?, &resolve).map_err(|errors| {
+        match &errors[..] {
+            [LoadError::Invalid { code, path, .. }] => Raised::load(code, format!("#{path}")),
+            _ => Raised::other(errors),
+        }
+    })?;
     def.evaluate(&BTreeMap::new(), &[]).map_err(|e| match e {
         Failure::Evaluation { code, path, .. } => Raised::evaluation(code, path),
         e => Raised::other(e),
     })
 }
 
-/// The canonical definition `example.org/test/<name>@1.0.0` with `op` as its `Body`.
-fn definition(name: &str, op: Value) -> Result<String, Raised> {
-    document(name, op, None)
-}
-
-/// As [`definition`], with an `interface`.
-fn document(name: &str, op: Value, interface: Option<Value>) -> Result<String, Raised> {
+/// The canonical definition `example.org/test/<name>@1.0.0` with `ops` as its `Body`, and an
+/// `interface`. It is of 1.0, and of 1.1 where a `mirror` is among the ops, at any depth.
+fn document(name: &str, ops: Vec<Value>, interface: Option<Value>) -> Result<String, Raised> {
     let text = |s: &str| Value::String(s.into());
-    let body = object([
-        ("identifier", text("Body")),
-        ("ops", Value::Array(vec![op])),
-    ]);
+    let release = match ops.iter().any(mirrors) {
+        true => "1.1",
+        false => "1.0",
+    };
+    let body = object([("identifier", text("Body")), ("ops", Value::Array(ops))]);
     let mut doc = object([
         ("form", text("canonical")),
         ("kind", text("definition")),
         ("id", text(&format!("example.org/test/{name}"))),
         ("version", text("1.0.0")),
-        ("language", text("ifcx-param/1.0")),
+        ("language", text(&format!("ifcx-param/{release}"))),
         ("representations", Value::Array(vec![body])),
     ]);
     if let (Value::Object(m), Some(interface)) = (&mut doc, interface) {
         m.insert("interface".into(), interface);
     }
     canonical_string(&doc).map_err(Raised::other)
+}
+
+/// Whether an op is a `mirror`, or holds one.
+fn mirrors(op: &Value) -> bool {
+    let Value::Object(op) = op else { return false };
+    let held = ["ops", "body"].iter().filter_map(|k| op.get(*k));
+    matches!(op.get("op"), Some(Value::String(s)) if s == "mirror")
+        || held.into_iter().any(|v| match v {
+            Value::Array(ops) => ops.iter().any(mirrors),
+            one => mirrors(one),
+        })
 }
 
 /// A case's op as a canonical op: its numbers as literals, in metres or, an `angle`, radians.

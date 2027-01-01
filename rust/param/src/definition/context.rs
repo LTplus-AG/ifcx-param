@@ -30,6 +30,14 @@ impl Handedness {
         }
     }
 
+    /// The side a reflection gives.
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::Normal => Self::Mirrored,
+            Self::Mirrored => Self::Normal,
+        }
+    }
+
     /// The side [`Handedness::as_str`] writes as `s`, or `None` for another string.
     pub fn parse(s: &str) -> Option<Self> {
         [Self::Normal, Self::Mirrored]

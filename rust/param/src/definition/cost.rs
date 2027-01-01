@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use super::body_key::Slots;
-use super::{LoadError, Op, OpKind, Solid, Target};
+use super::{Fate, LoadError, Op, OpKind, Solid, Target};
 use crate::expr::{Lit, Node, NodeKind, Type, Typed};
 use crate::jcs::Value;
 
@@ -42,6 +42,7 @@ fn op_weight(kind: &OpKind) -> u64 {
         OpKind::Group(_) => 1,
         OpKind::Switch { .. } => 1,
         OpKind::Repeat { .. } => 1,
+        OpKind::Place { .. } => 1,
         OpKind::Use { .. } => 13,
         OpKind::Solid { solid, .. } => match solid {
             Solid::Block(_) => 49,
@@ -207,7 +208,8 @@ pub(super) fn at_load(target: &Target) -> Bounds {
 
 /// The bounds of a definition whose expressions weigh `weight` in all, given each graph slot's
 /// own weight (a `repeat`'s key included), the slots of its envelopes and those of its entries'
-/// ops, and what the `use` in each slot reaches. A slot an error left empty weighs [`LEAST`] and
+/// ops, and what the `use` in each slot reaches. `order` lists the slots of each entry with an
+/// `of`, each op after those it holds and names. A slot an error left empty weighs [`LEAST`] and
 /// none of its nodes, which may be a key a `max` of 0 never charges, and reaches no use, so
 /// each bound is a lower bound that can be reported next to that error; an empty slot in `past`
 /// adds its bounds. A shared `use` places a child with body keys of its own. Saturates rather than
@@ -217,18 +219,29 @@ pub(super) fn bounds(
     own: &BTreeMap<usize, u64>,
     past: &BTreeMap<usize, Past>,
     weight: u64,
-    (envelopes, entries): (&[usize], &[usize]),
+    (envelopes, entries, order): (&[usize], &[usize], &[usize]),
     reach: impl Fn(usize, &Target) -> Bounds,
 ) -> Bounds {
     let mut cost = vec![0u64; graph.len()];
     let mut uses = vec![0u64; graph.len()];
     let mut placed = vec![0u64; graph.len()];
-    let sum = |of: &[u64], ops: &[usize]| ops.iter().fold(0u64, |s, &i| s.saturating_add(of[i]));
+    let all = |of: &[u64], ops: &[usize]| ops.iter().fold(0u64, |s, &i| s.saturating_add(of[i]));
+    // An op that only a `place` or `mirror` names is not evaluated where it stands.
+    let sum = |of: &[u64], ops: &[usize]| {
+        let stands = |&&i: &&usize| graph[i].op().is_none_or(|op| op.fate != Fate::Placed);
+        let costs = ops.iter().filter(stands).map(|&i| of[i]);
+        costs.fold(0, u64::saturating_add)
+    };
     let most = |of: &[u64], cases: &BTreeMap<String, Vec<usize>>| {
         cases.values().map(|c| sum(of, c)).max().unwrap_or(0)
     };
     // An op's children sit in later slots than the op, so one pass from the end sees them first.
-    for (slot, op) in graph.iter().enumerate().rev() {
+    // What a `place` names may sit before it, and `order` has those entries.
+    let mut ordered = vec![false; graph.len()];
+    order.iter().for_each(|&slot| ordered[slot] = true);
+    let others = (0..graph.len()).rev().filter(|&slot| !ordered[slot]);
+    for slot in others.chain(order.iter().copied()) {
+        let op = &graph[slot];
         let n = own.get(&slot).copied().unwrap_or_default();
         let (n, inner, reached, below) = match op.op().map(|op| &op.kind) {
             None => past.get(&slot).map_or((0, 0, 0, 0), |p| {
@@ -241,6 +254,15 @@ pub(super) fn bounds(
                 ..
             }) => (n, boolean.of.len() as u64, 0, 0),
             Some(OpKind::Solid { .. }) => (n, 0, 0, 0),
+            // Each op it draws, and a name in an `of` as a node.
+            Some(OpKind::Place { of, .. }) => {
+                let drawn = |costs: &[u64]| {
+                    let each = of.iter().map(|drawn| all(costs, &drawn.with));
+                    each.fold(0, u64::saturating_add)
+                };
+                let inner = drawn(&cost).saturating_add(of.len() as u64);
+                (n, inner, drawn(&uses), drawn(&placed))
+            }
             Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops), sum(&placed, ops)),
             Some(OpKind::Switch { cases, .. }) => {
                 let [cost, uses, placed] = [&cost, &uses, &placed].map(|of| most(of, cases));

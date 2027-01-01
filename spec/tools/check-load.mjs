@@ -40,7 +40,7 @@
 //    input (Annex C item 147), and at every `emit` of a profile, which the schemas refuse too (item 148), or that
 //    hides a shared `use` (item 126).
 //    `load` at the `at` of an op or the `frame` of a port is expected exactly where it is an expression
-//    before 1.2 (item 149).
+//    before 1.2 (item 149), and at the `plane` of a `mirror` where it is one in any release.
 // 10. `load` at the binding of a nested enum input is expected exactly where the binding has no enum as
 //    its type or, through `ref`, one with a member that the nested enum lacks (item 150). `slotClass`
 //    and `slotRequires` are expected exactly at each slot `default` whose candidate in `bundle` does not
@@ -154,8 +154,9 @@ const REFUSED = {
   targetView: (doc) => childNameErrors(doc ?? {}).map((i) => `/representations/${i}/targetView`),
   material: (doc) => opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)).map(([, at]) => `${at}/material`),
   emit: (doc, nested) => [...opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
-    ...(doc.language === 'ifcx-param/1.0' ? hiddenSharedUses(doc, nested) : [])],
+    ...hiddenSharedUses(doc, nested)],
   at: (doc) => opsOf(doc).filter(([op]) => early(doc, op.at)).map(([, at]) => `${at}/at`),
+  plane: (doc) => opsOf(doc).filter(([op]) => op.op === 'mirror' && op.plane?.op !== undefined).map(([, at]) => `${at}/plane`),
   frame: (doc) => Object.entries(doc?.interface?.ports ?? {}).filter(([, p]) => early(doc, p.frame)).map(([id]) => `/interface/ports/${token(id)}/frame`),
 };
 // The bindings of nested enum inputs, as [pointer, whether it is a load error]: with `ref` to a
@@ -244,12 +245,12 @@ for (const c of bundle.cases) {
   const unknown = (e) => (/^\/accessories\/[^/]+$/.test(e.instancePath) ? e.params.additionalProperty : undefined);
   const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (IFC_PROPERTY.test(e.instancePath) ? e.params.additionalProperty : undefined) ?? (/\/(?:rows|inputs|properties)$/.test(e.instancePath) ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
-  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${token(failed(e))}`);
+  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (['minProperties', 'maxProperties', 'additionalProperties'].includes(e.keyword) && e.instancePath.endsWith('/plane')) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${token(failed(e))}`);
   // The schemas refuse the cable fields of a port as a whole, here at the port.
   const cable = cableErrors(c.document).map(({ path }) => path);
   const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
   ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && refusedAt(at(e)))),
-    `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, profile emit, ifcProperty or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
+    `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, mirror plane, profile emit, ifcProperty or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
   const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();

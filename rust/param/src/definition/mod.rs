@@ -464,6 +464,9 @@ enum Fate {
     Hidden,
     /// Into the `operands` of the booleans whose `of` names it, whatever its `emit`.
     Consumed,
+    /// Nowhere where it stands, and it is not evaluated there: only a `place` or `mirror` names it,
+    /// and it is evaluated where that draws it, whatever its `emit`.
+    Placed,
 }
 
 impl Fate {
@@ -503,6 +506,12 @@ enum OpKind {
         key_nodes: u64,
         body: Vec<usize>,
     },
+    /// A `place` or `mirror` (1.1): the ops its `of` names, each drawn in its frame.
+    Place {
+        of: Vec<Drawn>,
+        /// Of a `mirror`, the axis its plane is normal to (0 for x) and where the plane lies on it.
+        mirror: Option<(usize, Node)>,
+    },
     /// A `use`: what it inserts, and each binding of `values` by nested input id,
     /// typed as that input.
     Use {
@@ -511,6 +520,18 @@ enum OpKind {
         target: Target,
         values: BTreeMap<String, Node>,
     },
+}
+
+/// An op that a `place` or `mirror` draws.
+#[derive(Debug, Clone)]
+struct Drawn {
+    /// Its graph slot.
+    op: usize,
+    /// It and the operands that booleans in it name beside it, in document order: what is evaluated
+    /// to draw it. Every `place` of the op shares the list.
+    with: Arc<[usize]>,
+    /// How many keyed `repeat`s enclose it where it stands, whose keys its use sites have.
+    keys: usize,
 }
 
 impl OpKind {
@@ -1399,7 +1420,7 @@ impl Loader<'_> {
             &self.own_weight,
             &self.past,
             self.weight,
-            (&envelope_ops, &entry_ops),
+            (&envelope_ops, &entry_ops, &self.ranked),
             |_, target| cost::at_load(target),
         );
         // A slot counts 1 until step 4 knows the slot values nested in its own.
@@ -2757,6 +2778,9 @@ impl Loader<'_> {
         let name = self.keep(str_member(m, "op", path))?;
         match name {
             "group" | "switch" | "repeat" => self.structure(name, m, path, work),
+            "place" | "mirror" if !after("1.1", self.release) => {
+                self.structure(name, m, path, work)
+            }
             "use" | "element" => match self.keyless().cloned() {
                 Some(repeat) => {
                     self.op_id(m, path);
@@ -3400,15 +3424,18 @@ fn instance_read(
 /// document order, through `group`, `switch` and `repeat`; a `use` adds none of them, since a
 /// mix it merges in is the evaluation error `mixedPartition`. Only drawn solids count: an operand,
 /// an op with `emit: false` and what either holds do not (Annex C item 129, ruled 2026-12-22). An op
-/// that failed to load, and what it holds, is skipped.
+/// that failed to load, and what it holds, is skipped. One that only a `place` or `mirror` names counts
+/// where that draws it.
 fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
     let mut split_of: BTreeMap<&str, bool> = BTreeMap::new();
     for entry in entries {
         let mut stack: Vec<usize> = entry.ops.iter().rev().copied().collect();
+        // Those that a `place` or `mirror` draws, each walked once.
+        let mut placed: BTreeSet<usize> = BTreeSet::new();
         while let Some(slot) = stack.pop() {
             let Some(op) = &graph[slot] else { continue };
             let held: &[usize] = match &op.kind {
-                _ if op.fate != Fate::Drawn => &[],
+                _ if op.fate != Fate::Drawn && !placed.contains(&slot) => &[],
                 OpKind::Solid { material, .. } => {
                     let split = material.is_some();
                     if *split_of.entry(&entry.key).or_insert(split) != split {
@@ -3424,6 +3451,11 @@ fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
                 OpKind::Repeat { body, .. } => body,
                 OpKind::Switch { cases, .. } => {
                     stack.extend(cases.values().rev().flat_map(|ops| ops.iter().rev()));
+                    &[]
+                }
+                OpKind::Place { of, .. } => {
+                    let new = of.iter().rev().map(|drawn| drawn.op);
+                    stack.extend(new.filter(|&op| placed.insert(op)));
                     &[]
                 }
                 OpKind::Use { .. } => &[],

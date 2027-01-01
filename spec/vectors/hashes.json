@@ -189,6 +189,12 @@
       "digest": "sha256-7bff2b24a7e5fc0ee011210270e98cdb98a3653b352ceaffb0e60173c2bca6f3"
     },
     {
+      "name": "a handle that only a mirror draws",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mirrored-latch\",\"inputs\":{\"finish\":{\"default\":{\"uri\":\"https://example.org/material/brass\"},\"type\":\"material\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"handle\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle@1.0.0\",\"digest\":\"sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b\"},\"shared\":true,\"values\":{\"material\":{\"args\":[\"finish\"],\"op\":\"ref\"}}},{\"id\":\"other\",\"of\":[\"handle\"],\"op\":\"mirror\",\"plane\":{\"x\":{\"args\":[0.45,{\"m\":1}],\"op\":\"lit\"}}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-dda82fad41ed3b601cfa4b7c2b08802c54b1b3a5bd2b15a3bc60e68b86d629f2"
+    },
+    {
       "name": "a nested enum input",
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"enums\":{\"Hand\":[{\"id\":\"left\"},{\"id\":\"right\"},{\"id\":\"both\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/flap\",\"inputs\":{\"hand\":{\"default\":{\"enum\":\"Hand\",\"member\":\"both\"},\"type\":{\"enum\":\"Hand\"}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"cases\":{\"both\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"left\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"right\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}},\"on\":{\"args\":[\"hand\"],\"op\":\"ref\"},\"op\":\"switch\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -7785,6 +7791,49 @@
       "digest": "sha256-2ab23013ea1b1fdc8e1de4005a14f37c780b169a2b4cd8831fd7c136ce624afc"
     },
     {
+      "name": "generated child of a mirrored use",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "useSite": "handle",
+      "root": {
+        "definition": "example.org/test/mirrored-latch@1.0.0",
+        "given": {
+          "finish": {
+            "ref": "material-brass"
+          }
+        }
+      },
+      "context": {
+        "handedness": "mirrored"
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "mirrored"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-81ca5c35814cf50b24916e7c75f9478118c7cf792db3d896daf50b516d975e87"
+    },
+    {
       "name": "generated child whose use binds a material that is at its own default",
       "definition": "example.org/hardware/lever-handle@1.0.0",
       "useSite": "latch/bound",
@@ -12014,6 +12063,72 @@
       "digest": "sha256-bfb007c213efc6dd5d489b1b526d182b52e86477d963b7d5825da3f5fa6d7265"
     },
     {
+      "name": "normal generated child, whose body does not read handedness",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "representation": "Body",
+      "useSite": "handle",
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-a652fe521801998834a4750feb21d0b9eed3e1da49648eedea52037c5aa485d2"
+    },
+    {
+      "name": "mirrored generated child, whose body does not read handedness",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "representation": "Body",
+      "useSite": "handle",
+      "context": {
+        "handedness": "mirrored"
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "mirrored"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"context\":{\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-1cbb09e209013a2a76dc17c383748a1b955ace753d1945e7f062d5bf7fcddb17"
+    },
+    {
       "name": "booleans Body, values only an operand reads",
       "definition": "example.org/test/booleans@1.0.0",
       "representation": "Body",
@@ -12226,6 +12341,10 @@
     {
       "name": "a bake profile digest follows the effective profile",
       "compare": [["bakeProfileDigest","basin, Body and Clearance (catalog-products.ifcx)","basin, Body only","differ"], ["bakeProfileDigest","basin, Body and Clearance (catalog-products.ifcx)","basin, another order and one name twice","same"], ["bakeProfileDigest","elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)","elbow, Body only","same"]]
+    },
+    {
+      "name": "a generated child and its mirror image (1.1)",
+      "compare": [["sourceHash","generated child whose material the use binds","generated child of a mirrored use","differ"], ["bodyKey","normal generated child, whose body does not read handedness","mirrored generated child, whose body does not read handedness","differ"]]
     },
     {
       "name": "body key against sourceHash",

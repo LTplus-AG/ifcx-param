@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 
 const section = readFileSync(new URL('../limits.md', import.meta.url), 'utf8').split('\n### Op weights\n')[1].split('\n#')[0];
 export const WEIGHTS = new Map([...section.matchAll(/^\| `(\w+)` \| (\d[\d,]*) \|/gm)].map(([, op, w]) => [op, Number(w.replaceAll(',', ''))]));
-if (WEIGHTS.size !== 15) throw new Error(`limits.md weighs ${WEIGHTS.size} ops, not 15`);
+if (WEIGHTS.size !== 17) throw new Error(`limits.md weighs ${WEIGHTS.size} ops, not 17`);
 
 const units = (start) => {
   const row = section.split('\n').find((l) => l.startsWith(`| ${start} |`));

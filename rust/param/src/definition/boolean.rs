@@ -10,12 +10,16 @@
 //! Load errors, each at the `of` that breaks the rule: an id that names no op of the entry in the
 //! boolean's scope, an id named twice, a cycle of op references, a supplied mesh in an operand of
 //! a `difference`, and a shared `use` in an operand (Annex C item 128). At an `emit`:
-//! one that hides a shared `use`, which 1.0 has not (Annex C item 126).
+//! one that hides a shared `use` (Annex C item 126).
+//!
+//! The `of` of a `place` or `mirror` (1.1) is resolved here too. It names ops of the lists that enclose
+//! it, and what it draws brings the operands beside it along ([`Loader::placed`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::cost::GraphSlot;
-use super::{invalid, Fate, Loader, Member, OpKind, Solid, Target};
+use super::{after, invalid, Drawn, Fate, Loader, Member, OpKind, Solid, Target};
 use crate::expr::is_id;
 use crate::jcs::Value;
 
@@ -88,6 +92,10 @@ pub(super) fn depth(
                 most.unwrap_or(0).saturating_add(1)
             }
             OpKind::Solid { .. } | OpKind::Use { .. } => continue,
+            OpKind::Place { of, .. } => {
+                let drawn: Vec<usize> = of.iter().map(|drawn| drawn.op).collect();
+                most(&drawn)
+            }
             OpKind::Group(ops) => most(ops),
             OpKind::Repeat { body, .. } => most(body),
             OpKind::Switch { cases, .. } => cases.values().map(|c| most(c)).max().unwrap_or(0),
@@ -108,7 +116,7 @@ pub(super) fn at_load(target: &Target) -> u32 {
 /// Where an op stands: the op that holds it, and its scope. A scope is the ops of one
 /// representation entry, of one `repeat` body or of one `switch` case, those a `group` there
 /// holds included.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Place {
     pub(super) holder: Option<usize>,
     pub(super) scope: usize,
@@ -118,7 +126,7 @@ pub(super) struct Place {
 pub(super) struct Written<'v> {
     pub(super) slot: usize,
     pub(super) value: &'v Value,
-    /// Its path, kept for a `difference` or `union`, and for an op with `emit: false`.
+    /// Its path, kept for an op with an `of`, and for one with `emit: false`.
     pub(super) path: Option<String>,
 }
 
@@ -126,11 +134,15 @@ impl Written<'_> {
     fn boolean(&self) -> bool {
         string(self.value, "op").is_some_and(is_boolean)
     }
+
+    fn places(&self) -> bool {
+        string(self.value, "op").is_some_and(is_placing)
+    }
 }
 
 /// Whether [`Written::path`] is kept for `op`.
 pub(super) fn keeps_path(op: &Value) -> bool {
-    string(op, "op").is_some_and(is_boolean) || hides(op)
+    string(op, "op").is_some_and(|op| is_boolean(op) || is_placing(op)) || hides(op)
 }
 
 fn hides(op: &Value) -> bool {
@@ -139,6 +151,10 @@ fn hides(op: &Value) -> bool {
 
 fn is_boolean(op: &str) -> bool {
     matches!(op, "difference" | "union")
+}
+
+fn is_placing(op: &str) -> bool {
+    matches!(op, "place" | "mirror")
 }
 
 fn string<'v>(v: &'v Value, member: &str) -> Option<&'v str> {
@@ -187,9 +203,9 @@ impl Loader<'_> {
         }
     }
 
-    /// Resolves the `of` of every boolean among `ops`, the ops of one entry with record-set key
-    /// `key` in document order, whose graph slots start at `base`, marks the ops they name
-    /// consumed, and ranks every op. An `emit: false` that hides a shared `use` is found here too,
+    /// Resolves the `of` of every boolean, `place` and `mirror` among `ops`, the ops of one entry with
+    /// record-set key `key` in document order, whose graph slots start at `base`, marks the ops they
+    /// name consumed or placed, and ranks every op. An `emit: false` that hides a shared `use` is found here too,
     /// since an op that an `of` names is not hidden.
     pub(super) fn booleans(&mut self, base: usize, ops: &[Written<'_>], key: Option<&str>) {
         let mut all = Holds::default();
@@ -212,6 +228,11 @@ impl Loader<'_> {
         let mut paths: BTreeMap<usize, &str> = BTreeMap::new();
         let mut hidden: BTreeMap<usize, &str> = BTreeMap::new();
         let mut ids: BTreeMap<(usize, &str), usize> = BTreeMap::new();
+        // For a `place`, which may name an op of a scope around its own.
+        let mut anywhere: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut placing = vec![false; count];
+        // In an earlier release the op itself is the error.
+        let places = !after("1.1", self.release);
         for (op, own) in ops.iter().zip(own) {
             let n = op.slot - base;
             (mesh[n], shared[n]) = (own.mesh, own.shared);
@@ -224,9 +245,11 @@ impl Loader<'_> {
             if let Some(id) = string(op.value, "id") {
                 // A second op with one id is an error of its own.
                 ids.entry((place.scope, id)).or_insert(n);
+                anywhere.entry(id).or_insert(n);
             }
             if let Some(path) = &op.path {
-                if op.boolean() {
+                placing[n] = places && op.places();
+                if op.boolean() || placing[n] {
                     paths.insert(n, path);
                 }
                 if hides(op.value) {
@@ -247,7 +270,14 @@ impl Loader<'_> {
             for id in list {
                 // An item that is not an id is reported where the op loads.
                 let Value::String(id) = id else { continue };
-                match ids.get(&(scope, id.as_str())) {
+                let named = match placing[n] {
+                    true => {
+                        let named = anywhere.get(id.as_str());
+                        named.filter(|&&named| self.encloses(base + named, base + n))
+                    }
+                    false => ids.get(&(scope, id.as_str())),
+                };
+                match named {
                     Some(_) if !seen.insert(id.as_str()) => {
                         twice.get_or_insert(id);
                     }
@@ -262,6 +292,9 @@ impl Loader<'_> {
             }
             // One error for each `of`, however many of its ids break a rule.
             let message = match (unknown, twice) {
+                (Some(id), _) if placing[n] => {
+                    format!("{id:?} names no op of a list that encloses this op")
+                }
                 (Some(id), _) => format!("{id:?} names no op of this entry in the boolean's scope"),
                 (None, Some(id)) => format!("{id:?} is named twice"),
                 (None, None) => continue,
@@ -271,24 +304,30 @@ impl Loader<'_> {
         let named: BTreeSet<usize> = of.iter().flatten().copied().collect();
         for (n, path) in hidden {
             // A boolean gives records only, and a shared use in its operands is an error at its `of`.
-            if named.contains(&n) || paths.contains_key(&n) {
+            if named.contains(&n) || (paths.contains_key(&n) && !placing[n]) {
                 continue;
             }
             // What the op holds, at any depth.
             let mut stack = vec![n];
+            let mut seen = BTreeSet::new();
             let mut found = false;
             while let Some(op) = stack.pop() {
+                if !seen.insert(op) {
+                    continue;
+                }
                 found |= shared[op];
                 stack.extend(&holds[op]);
+                if placing[op] {
+                    stack.extend(&of[op]);
+                }
             }
             if found {
-                let what = "emit false on a shared use, or on an op that holds one,";
-                let e = self.beyond("1.1", &format!("{path}/emit"), what);
-                self.report(e);
+                let what = "emit false on a shared use, or on an op that holds one, that no place or mirror draws";
+                self.report(invalid(&format!("{path}/emit"), what));
             }
         }
         let (meshed, shares) = (above(mesh, &up), above(shared, &up));
-        for (&n, path) in &paths {
+        for (&n, path) in paths.iter().filter(|(&n, _)| !placing[n]) {
             let any = |held: &[bool]| of[n].iter().any(|&o| held[o]);
             if difference[n] && any(&meshed) {
                 let what = "a supplied mesh in an operand of a difference";
@@ -301,6 +340,7 @@ impl Loader<'_> {
         }
         // Depth first in document order, each op after those it holds and names. A reference that
         // returns to an op of the chain closes a cycle, reported at the last `of` on it.
+        let mut cycle = false;
         let mut state = vec![0u8; count];
         for root in ops.iter().map(|op| op.slot - base) {
             if state[root] != 0 {
@@ -321,6 +361,7 @@ impl Loader<'_> {
                         chain.push((to, 0));
                     }
                     Some(to) if state[to] == 1 => {
+                        cycle = true;
                         // An op stands in one place, so a cycle takes at least one `of`.
                         let last = chain.iter().rev().map(|(n, _)| *n);
                         if let Some(n) = last.into_iter().find(|n| paths.contains_key(n)) {
@@ -340,7 +381,10 @@ impl Loader<'_> {
                 }
             }
         }
-        for (n, operands) in of.into_iter().enumerate() {
+        if !cycle && placing.contains(&true) {
+            self.placed(base, ops, &paths, &placing, (&holds, &of));
+        }
+        for (n, operands) in of.into_iter().enumerate().filter(|(n, _)| !placing[*n]) {
             for &o in &operands {
                 if let Some(op) = &mut self.graph[base + o] {
                     op.fate = Fate::Consumed;
@@ -356,18 +400,142 @@ impl Loader<'_> {
         }
     }
 
-    /// The `of` of a `difference` or `union` as written: a list of op ids, not empty. The ids are
-    /// resolved by [`Loader::booleans`] once the entry has loaded.
+    /// Whether the op in graph slot `op` stands in the list of the one in `inner`, or in one that holds
+    /// an op around that.
+    fn encloses(&self, op: usize, inner: usize) -> bool {
+        let list = self.places[op];
+        let mut at = Some(inner);
+        while let Some(slot) = at {
+            if self.places[slot] == list {
+                return true;
+            }
+            at = self.places[slot].holder;
+        }
+        false
+    }
+
+    /// What each `place` and `mirror` of an entry draws ([`Loader::booleans`], whose lists by slot from
+    /// `base` these are). A boolean in an op that it draws brings its operands along, each of which
+    /// stands in the list of the op drawn or in an op so drawn, so that the frame of every op stays
+    /// what it is; any other is a load error at the `of`. An op that only a `place` or `mirror` names is
+    /// not evaluated where it stands, so a boolean outside it that names an op in it is one too.
+    fn placed(
+        &mut self,
+        base: usize,
+        ops: &[Written<'_>],
+        paths: &BTreeMap<usize, &str>,
+        placing: &[bool],
+        (holds, of): (&[Vec<usize>], &[Vec<usize>]),
+    ) {
+        let boolean = |n: usize| paths.contains_key(&n) && !placing[n];
+        let keyed = |op: &&Written<'_>| {
+            string(op.value, "op") == Some("repeat") && op.value.get_member("key").is_some()
+        };
+        let keyed: BTreeSet<usize> = ops.iter().filter(keyed).map(|op| op.slot).collect();
+        let holders = |loader: &Self, n: usize| {
+            let mut around = Vec::new();
+            let mut at = loader.places[base + n].holder;
+            while let Some(slot) = at {
+                around.push(slot);
+                at = loader.places[slot].holder;
+            }
+            around
+        };
+        // What each op named is drawn with, or none when an operand stands elsewhere.
+        let mut drawn: BTreeMap<usize, Option<Arc<[usize]>>> = BTreeMap::new();
+        let mut consumed: BTreeSet<usize> = BTreeSet::new();
+        for n in (0..of.len()).filter(|&n| boolean(n)) {
+            consumed.extend(&of[n]);
+        }
+        for (&n, path) in paths.iter().filter(|(&n, _)| placing[n]) {
+            for &root in &of[n] {
+                let with = drawn.entry(root).or_insert_with(|| {
+                    let list = self.places[base + root];
+                    let (mut with, mut inside) = (BTreeSet::from([root]), BTreeSet::new());
+                    let mut elsewhere = Vec::new();
+                    let mut stack = vec![root];
+                    while let Some(op) = stack.pop() {
+                        if !inside.insert(op) {
+                            continue;
+                        }
+                        stack.extend(&holds[op]);
+                        for &operand in of[op].iter().filter(|_| boolean(op)) {
+                            if self.places[base + operand] == list {
+                                with.insert(operand);
+                                stack.push(operand);
+                            } else {
+                                elsewhere.push(operand);
+                            }
+                        }
+                    }
+                    let drawn = elsewhere.iter().all(|operand| inside.contains(operand));
+                    drawn.then(|| with.into_iter().map(|n| base + n).collect())
+                });
+                if with.is_none() {
+                    let what = "a boolean it draws names an operand that stands elsewhere than the op named";
+                    self.report(invalid(&format!("{path}/of"), what));
+                    break;
+                }
+            }
+        }
+        let only: BTreeSet<usize> = (drawn.keys().copied())
+            .filter(|n| !consumed.contains(n))
+            .map(|n| base + n)
+            .collect();
+        for (&n, path) in paths.iter().filter(|(&n, _)| boolean(n)) {
+            let own = holders(self, n);
+            let lost = |&o: &usize| {
+                let around = holders(self, o);
+                around.iter().any(|h| only.contains(h) && !own.contains(h))
+            };
+            if of[n].iter().any(lost) {
+                let what = "an operand in an op that only a place or mirror draws";
+                self.report(invalid(&format!("{path}/of"), what));
+            }
+        }
+        for &slot in &only {
+            if let Some(op) = &mut self.graph[slot] {
+                op.fate = Fate::Placed;
+            }
+        }
+        for n in (0..of.len()).filter(|&n| placing[n]) {
+            let draws = of[n].iter().filter_map(|root| {
+                let around = holders(self, *root);
+                Some(Drawn {
+                    op: base + root,
+                    with: drawn.get(root)?.clone()?,
+                    keys: around.iter().filter(|slot| keyed.contains(slot)).count(),
+                })
+            });
+            let draws: Vec<Drawn> = draws.collect();
+            if let Some(OpKind::Place { of, .. }) =
+                self.graph[base + n].as_mut().map(|op| &mut op.kind)
+            {
+                *of = draws;
+            }
+        }
+    }
+
+    /// The `of` of a `difference` or `union` as written. The ids are resolved by
+    /// [`Loader::booleans`] once the entry has loaded.
     pub(super) fn boolean(
         &mut self,
         name: &str,
         of: Option<&Value>,
         path: &str,
     ) -> Option<Boolean> {
+        self.op_ids(of, path).then(|| Boolean {
+            difference: name == "difference",
+            ..Boolean::default()
+        })
+    }
+
+    /// Whether `of` is a list of op ids, not empty.
+    pub(super) fn op_ids(&mut self, of: Option<&Value>, path: &str) -> bool {
         match of {
             Some(Value::Array(ids)) if ids.is_empty() => {
                 self.report(invalid(path, "an empty of (O2)"));
-                None
+                false
             }
             Some(Value::Array(ids)) => {
                 let mut ok = true;
@@ -377,14 +545,11 @@ impl Loader<'_> {
                         ok = false;
                     }
                 }
-                ok.then(|| Boolean {
-                    difference: name == "difference",
-                    ..Boolean::default()
-                })
+                ok
             }
             _ => {
                 self.report(invalid(path, "missing or not an array"));
-                None
+                false
             }
         }
     }

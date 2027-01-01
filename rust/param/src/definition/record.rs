@@ -16,7 +16,8 @@ use crate::jcs::{write_value, Length, Value};
 use crate::kernel::polygon::Cap;
 
 /// The frames of a record or of a shared child, innermost first: each evaluated `at`, as
-/// `{"origin": [...], "axis"?: [...], "refDirection"?: [...]}`. A clone shares them.
+/// `{"origin": [...], "axis"?: [...], "refDirection"?: [...]}`, and the plane of each `mirror`
+/// (1.1), as `{"mirror": {"x": ...}}`, with `y` or `z` for the other axes. A clone shares them.
 #[derive(Clone, Default)]
 pub struct Frames(Option<Arc<Link>>);
 
@@ -25,6 +26,8 @@ struct Link {
     at: Value,
     placement: Placement,
     len: usize,
+    /// Whether this frame and those around it hold an odd number of mirror planes.
+    mirrored: bool,
     around: Frames,
 }
 
@@ -54,8 +57,51 @@ impl Frames {
             placement: Placement::of(&at),
             at,
             len: self.len() + 1,
+            mirrored: self.mirrored(),
             around: self.clone(),
         })))
+    }
+
+    /// These frames around the plane of a `mirror`, normal to `axis` (0 for x) at `at`.
+    pub(super) fn around_mirror(&self, axis: usize, at: f64) -> Self {
+        let plane = BTreeMap::from([(["x", "y", "z"][axis].to_string(), Value::Number(at))]);
+        let plane = BTreeMap::from([("mirror".to_string(), Value::Object(plane))]);
+        Self(Some(Arc::new(Link {
+            placement: Placement::mirror(axis, at),
+            at: Value::Object(plane),
+            len: self.len() + 1,
+            mirrored: !self.mirrored(),
+            around: self.clone(),
+        })))
+    }
+
+    /// What a mirrored generated child starts with: the plane x = 0 of its own object frame.
+    pub(super) fn mirrored_child() -> Self {
+        Self::default().around_mirror(0, 0.0)
+    }
+
+    /// Whether they turn an outward mesh inside out: an odd number of them are mirror planes.
+    pub(super) fn mirrored(&self) -> bool {
+        self.0.as_ref().is_some_and(|link| link.mirrored)
+    }
+
+    /// The composed frame of a generated child placed in them, with its local x negated when they
+    /// are mirrored, which keeps it rigid (`spec/transforms-identity.md`, Reflection and winding).
+    pub(super) fn composed(&self) -> Placement {
+        let mut frame = Placement::composed(self.placements());
+        if self.mirrored() {
+            frame.axes[0] = frame.axes[0].map(|v| -v);
+        }
+        frame
+    }
+
+    /// The frames that place a generated child, innermost first. Those of a mirrored one start with the
+    /// plane x = 0 of its own object frame, which its records end with, so composed in order they give
+    /// the rigid placement that [`Frames::composed`] does.
+    pub(crate) fn placing(&self) -> Value {
+        let own = self.mirrored().then(Self::mirrored_child);
+        let own = own.iter().flat_map(Self::iter);
+        Value::Array(own.chain(self.iter()).cloned().collect())
     }
 
     /// Each frame as a placement, innermost first.

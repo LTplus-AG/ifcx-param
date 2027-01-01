@@ -707,6 +707,7 @@ fn size(def: &Definition) -> u64 {
             solid: Solid::Boolean(boolean),
             ..
         } => 1 + boolean.of.len(),
+        OpKind::Place { of, .. } => 1 + of.iter().map(|drawn| drawn.with.len()).sum::<usize>(),
         _ => 1,
     });
     let inputs = def.inputs.values().map(|input| {
@@ -860,7 +861,7 @@ impl Nodes<'_> {
             &r.own,
             &BTreeMap::new(),
             r.weight,
-            (&r.envelopes, &r.entries),
+            (&r.envelopes, &r.entries, &node.def.ranked),
             |slot, target| {
                 let Some(c) = reached(slot) else {
                     return Bounds::default();

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { frameWarnings, nameWarnings } from '../tools/lint.js';
+import { frameWarnings, keyWarnings, nameWarnings } from '../tools/lint.js';
 
 const ETIM = { frameConvention: 'etim-mc' };
 const port = (origin, axis) => ({ frame: { origin, ...(axis && { axis, refDirection: [1, 0, 0] }) } });
@@ -143,4 +143,23 @@ test('a property that only repeats an input is its name in an export, and frees 
   const column = [['#/tables/t', { a: { role: 'property', property: 'y::width' } }]];
   assert.deepEqual(at({ 'x::Size': ref('width') }, column), []);
   assert.deepEqual(at({}, column), ['#/tables/t/columns/a/property']);
+});
+
+test('a repeat key built from the index alone is an ordinal', () => {
+  const [i, n] = ['i', 'step'].map((name) => ({ op: 'ref', args: [name] }));
+  const concat = (...args) => ({ op: 'concat', args });
+  const lit = { op: 'lit', args: ['p'] };
+  const warned = (key, more = {}, derived = {}) => {
+    const repeat = { op: 'repeat', index: 'i', key, body: [], ...more };
+    return keyWarnings({ derived, representations: [{ identifier: 'Body', ops: [{ op: 'group', ops: [] }, { op: 'group', ops: [repeat] }] }] }).warnings.map((w) => w.path);
+  };
+  const at = ['#/representations/0/ops/1/ops/0/key'];
+  assert.deepEqual(warned(concat(lit, i)), at);
+  assert.deepEqual(warned(concat(lit, i), { keyKind: 'ordinal' }), []);
+  // An input tells the parts apart, itself or through a derived value, and a derived constant does not.
+  assert.deepEqual(warned(concat(n, i)), []);
+  assert.deepEqual(warned(concat(n, i), {}, { step: { expr: { op: 'ref', args: ['width'] } } }), []);
+  assert.deepEqual(warned(concat(n, i), {}, { step: { expr: lit } }), at);
+  // The index of a repeat around it is another name.
+  assert.deepEqual(warned({ op: 'ref', args: ['j'] }), []);
 });

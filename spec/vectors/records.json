@@ -38,6 +38,12 @@
       "digest": "sha256-1ee5e0403e141681eddad942407164ae2c39ac4fadede2ffb1880e12ee1377b9"
     },
     {
+      "name": "placed ops",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/placed-ops\",\"inputs\":{\"both\":{\"default\":true,\"type\":\"boolean\"},\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"n\":{\"default\":2,\"type\":\"integer\"},\"w\":{\"default\":{\"q\":\"2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"hand\",\"op\":\"group\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"set\",\"of\":[\"pane\",\"post\"],\"op\":\"place\"},{\"id\":\"other\",\"of\":[\"post\"],\"op\":\"mirror\",\"plane\":{\"x\":{\"args\":[{\"args\":[\"w\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}},\"when\":{\"args\":[\"both\"],\"op\":\"ref\"}}]},{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"post\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"emit\":false,\"id\":\"pane\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[4,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"flip\",\"of\":[\"cut\"],\"op\":\"mirror\",\"plane\":{\"y\":{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}}},{\"id\":\"blank\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0.5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"hole\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[3,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[3,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"cut\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"blank\",\"hole\"],\"op\":\"difference\"},{\"id\":\"twice\",\"of\":[\"flip\"],\"op\":\"mirror\",\"plane\":{\"z\":{\"args\":[\"w\"],\"op\":\"ref\"}}},{\"body\":[{\"id\":\"pair\",\"of\":[\"rail\",\"knobs\"],\"op\":\"mirror\",\"plane\":{\"x\":{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"}}},{\"at\":{\"origin\":{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[10,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"end\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"count\":{\"args\":[\"n\"],\"op\":\"ref\"},\"id\":\"rows\",\"index\":\"i\",\"max\":3,\"op\":\"repeat\"},{\"id\":\"rail\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"body\":{\"at\":{\"origin\":{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"knob\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"count\":{\"args\":[2],\"op\":\"lit\"},\"id\":\"knobs\",\"index\":\"i\",\"max\":2,\"op\":\"repeat\"},{\"id\":\"seals\",\"of\":[\"seal\"],\"op\":\"mirror\",\"plane\":{\"x\":{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}}},{\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"seal\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"mesh\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-9dc7e3ea86afee5349a072baa676199454494a1ea8cabdbd5d061c0ce2c79860"
+    },
+    {
       "name": "mesh placer",
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-placer\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"a\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7\"],\"op\":\"lit\"},\"id\":\"b\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"c\",\"op\":\"mesh\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -2098,6 +2104,558 @@
           "representation": "Body",
           "part": "mat",
           "records": [0, 1],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      }
+    },
+    {
+      "name": "placed and mirrored ops",
+      "definition": "example.org/test/placed-ops@1.0.0",
+      "digest": "sha256-9dc7e3ea86afee5349a072baa676199454494a1ea8cabdbd5d061c0ce2c79860",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        }
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/2",
+              "frames": [
+                {
+                  "origin": [5, 0, 0]
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "block": {
+                "x": [1, 3],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [
+                {
+                  "origin": [0, 0, 2],
+                  "axis": [0, 1, 0],
+                  "refDirection": [1, 0, 0]
+                },
+                {
+                  "origin": [5, 0, 0]
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "block": {
+                "x": [0, 2],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [
+                {
+                  "origin": [0, 0, 2],
+                  "axis": [0, 1, 0],
+                  "refDirection": [1, 0, 0]
+                },
+                {
+                  "mirror": {
+                    "x": 1
+                  }
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "block": {
+                "x": [0, 2],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/6",
+              "frames": [
+                {
+                  "mirror": {
+                    "y": 0
+                  }
+                },
+                {
+                  "origin": [0, 0, 4]
+                },
+                {
+                  "mirror": {
+                    "z": 2
+                  }
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/4",
+                  "frames": [
+                    {
+                      "mirror": {
+                        "y": 0
+                      }
+                    },
+                    {
+                      "origin": [0, 0, 4]
+                    },
+                    {
+                      "mirror": {
+                        "z": 2
+                      }
+                    }
+                  ],
+                  "block": {
+                    "x": [2, 4],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/5",
+                  "frames": [
+                    {
+                      "origin": [0, 0.5, 0]
+                    },
+                    {
+                      "mirror": {
+                        "y": 0
+                      }
+                    },
+                    {
+                      "origin": [0, 0, 4]
+                    },
+                    {
+                      "mirror": {
+                        "z": 2
+                      }
+                    }
+                  ],
+                  "block": {
+                    "x": [3, 5],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/9",
+              "frames": [
+                {
+                  "mirror": {
+                    "x": 0
+                  }
+                }
+              ],
+              "block": {
+                "x": [4, 6],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/10/body",
+              "frames": [
+                {
+                  "origin": [0, 0, 0]
+                },
+                {
+                  "mirror": {
+                    "x": 0
+                  }
+                }
+              ],
+              "block": {
+                "x": [5, 7],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/10/body",
+              "frames": [
+                {
+                  "origin": [1, 0, 0]
+                },
+                {
+                  "mirror": {
+                    "x": 0
+                  }
+                }
+              ],
+              "block": {
+                "x": [5, 7],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/8/body/1",
+              "frames": [
+                {
+                  "origin": [0, 0, 0]
+                }
+              ],
+              "block": {
+                "x": [7, 9],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/9",
+              "frames": [
+                {
+                  "mirror": {
+                    "x": 1
+                  }
+                }
+              ],
+              "block": {
+                "x": [4, 6],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/10/body",
+              "frames": [
+                {
+                  "origin": [0, 0, 0]
+                },
+                {
+                  "mirror": {
+                    "x": 1
+                  }
+                }
+              ],
+              "block": {
+                "x": [5, 7],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/10/body",
+              "frames": [
+                {
+                  "origin": [1, 0, 0]
+                },
+                {
+                  "mirror": {
+                    "x": 1
+                  }
+                }
+              ],
+              "block": {
+                "x": [5, 7],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/8/body/1",
+              "frames": [
+                {
+                  "origin": [10, 0, 0]
+                }
+              ],
+              "block": {
+                "x": [7, 9],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "mesh",
+              "path": "#/representations/0/ops/12",
+              "frames": [
+                {
+                  "mirror": {
+                    "x": 0
+                  }
+                }
+              ],
+              "digest": "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      }
+    },
+    {
+      "name": "placed and mirrored ops, one switched off and none repeated",
+      "definition": "example.org/test/placed-ops@1.0.0",
+      "digest": "sha256-9dc7e3ea86afee5349a072baa676199454494a1ea8cabdbd5d061c0ce2c79860",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        },
+        "both": false,
+        "n": 0
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/2",
+              "frames": [
+                {
+                  "origin": [5, 0, 0]
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "block": {
+                "x": [1, 3],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [
+                {
+                  "origin": [0, 0, 2],
+                  "axis": [0, 1, 0],
+                  "refDirection": [1, 0, 0]
+                },
+                {
+                  "origin": [5, 0, 0]
+                },
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "block": {
+                "x": [0, 2],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            },
+            {
+              "record": "boolean",
+              "path": "#/representations/0/ops/6",
+              "frames": [
+                {
+                  "mirror": {
+                    "y": 0
+                  }
+                },
+                {
+                  "origin": [0, 0, 4]
+                },
+                {
+                  "mirror": {
+                    "z": 2
+                  }
+                }
+              ],
+              "operation": "difference",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/4",
+                  "frames": [
+                    {
+                      "mirror": {
+                        "y": 0
+                      }
+                    },
+                    {
+                      "origin": [0, 0, 4]
+                    },
+                    {
+                      "mirror": {
+                        "z": 2
+                      }
+                    }
+                  ],
+                  "block": {
+                    "x": [2, 4],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/5",
+                  "frames": [
+                    {
+                      "origin": [0, 0.5, 0]
+                    },
+                    {
+                      "mirror": {
+                        "y": 0
+                      }
+                    },
+                    {
+                      "origin": [0, 0, 4]
+                    },
+                    {
+                      "mirror": {
+                        "z": 2
+                      }
+                    }
+                  ],
+                  "block": {
+                    "x": [3, 5],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            },
+            {
+              "record": "mesh",
+              "path": "#/representations/0/ops/12",
+              "frames": [
+                {
+                  "mirror": {
+                    "x": 0
+                  }
+                }
+              ],
+              "digest": "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c",
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0, 1, 2, 3],
           "inherits": {
             "material": "steel"
           }
