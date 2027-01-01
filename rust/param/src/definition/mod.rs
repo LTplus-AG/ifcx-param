@@ -2968,21 +2968,10 @@ impl Loader<'_> {
     ) -> Option<Op> {
         let m = self.keep(obj(v, path))?;
         let name = self.keep(str_member(m, "op", path))?;
-        if self.in_void() {
-            // Its child has no material and is one solid, so nothing names a part of it.
-            for k in ["material", "part"]
-                .into_iter()
-                .filter(|k| m.contains_key(*k))
-            {
-                self.report(invalid(&format!("{path}/{k}"), format!("a {k} in a void")));
-            }
-            if ["use", "element", "mesh"].contains(&name) {
-                self.report(invalid(
-                    &format!("{path}/op"),
-                    format!("a {name} in a void"),
-                ));
-                return None;
-            }
+        if self.in_void() && ["use", "element", "mesh"].contains(&name) {
+            let message = format!("a {name} in a void");
+            self.report(invalid(&format!("{path}/op"), message));
+            return None;
         }
         match name {
             "group" | "switch" | "repeat" => self.structure(name, m, path, work),
@@ -3087,8 +3076,15 @@ impl Loader<'_> {
             let e = self.beyond("1.2", &p("clips"), "clips (Annex C item 37)");
             self.report(e);
         }
+        // The child of a void has no material and is one solid, so nothing names a part of it.
+        let void = !envelope && self.in_void();
+        for k in ["material", "part"] {
+            if void && m.contains_key(k) {
+                self.report(invalid(&p(k), format!("a {k} in a void")));
+            }
+        }
         // An envelope's `part`, `emit` and `material` are reported as unknown members only.
-        let get = |k: &str| m.get(k).filter(|_| !envelope);
+        let get = |k: &str| m.get(k).filter(|_| !envelope && !void);
         let part = get("part");
         if matches!(part, Some(v) if !matches!(v, Value::String(s) if structural(s))) {
             self.report(invalid(&p("part"), "not a structural string"));
