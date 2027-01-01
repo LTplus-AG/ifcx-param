@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { load } from './schemas.mjs';
 import { WEIGHTS, placed as entriesOf } from './weights.mjs';
 import { isAstNode, lower, evaluator, typeOf } from '../../docs/examples/tools/lib.mjs';
-import { placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
+import { drawnCount, placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
 
 // ---- The table of limits.md: code to its Checked cell and the numbers of its Number cell ----
 
@@ -267,6 +267,43 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
 // and a union of a use, which counts one, of a definition with n - 2.
 const union = (id, of) => ({ op: 'union', id, of: [of] });
 const unions = (n) => [...list(n, (i) => union(`u${i}`, i + 1 < n ? `u${i + 1}` : 'box')), block];
+// Each root visits itself, the common union, 30 unions and 30 groups,
+// plus seven children. The boolean names count 1 + 30 + 30*30. Moving
+// one group out of reach costs one visit, replaced by an eighth child.
+function drawnEntry(identifier, count, mode = '') {
+  const prefix = identifier.toLowerCase();
+  const elsewhere = mode === 'elsewhere';
+  const empty = () => ({ op: 'group', ops: [] });
+  const groups = list(30, (i) => ({ ...empty(), id: `${prefix}g${i}` }));
+  groups[0].ops = list(elsewhere ? 8 : 7, empty);
+  const sides = list(30, (i) => ({ op: 'union', id: `${prefix}s${i}`, of: groups.map((o) => o.id) }));
+  if (elsewhere) {
+    const inner = groups.pop();
+    groups.push({ op: 'group', ops: [inner] });
+  }
+  const middle = { op: 'union', id: `${prefix}m`, of: sides.map((o) => o.id) };
+  const roots = list(Math.floor(count / 1000), (i) => union(`${prefix}u${i}`, middle.id));
+  if (count % 1000) roots.push({ ...empty(), id: `${prefix}extra` });
+  const place = { op: 'place', of: roots.map((o) => o.id) };
+  const ops = [...groups, ...sides, middle, ...roots];
+  // Reusing a root in a second placement adds nothing.
+  if (mode === 'zero') ops.push({ op: 'repeat', index: 'i', count: 0, max: 0, body: place });
+  else ops.push(place, { op: 'mirror', of: [roots[0].id], plane: { x: '= 0 m' } });
+  return { identifier, ops };
+}
+const drawnDoc = (id, ...representations) => ({ document: doc(id, { ...V11, representations }) });
+pair('limitDrawn', (n) => [
+  ['drawn', drawnDoc(`drawn-${n}`, drawnEntry('Body', n))],
+  // The Body and the void each have about half.
+  ['drawn-void', { document: doc(`drawn-void-${n}`, { ...V11, representations: [drawnEntry('Body', 500000)], interface: { voids: { hole: drawnEntry('Void', n - 500000).ops } } }) }],
+]);
+for (const mode of ['zero', 'elsewhere', 'entries']) {
+  const n = limitOf('limitDrawn') + 1;
+  const entries = mode === 'entries'
+    ? [drawnEntry('Body', 500000), drawnEntry('Axis', n - 500000)]
+    : [drawnEntry('Body', n, mode)];
+  add('limitDrawn', `drawn-${mode}`, n, drawnDoc(`drawn-${mode}`, ...entries), err('limitDrawn'));
+}
 pair('limitBooleanDepth', (n) => {
   let ops = [block];
   for (let i = n >> 1; i > 0; i--) ops = [union(`u${i}`, `g${i}`), { op: 'group', id: `g${i}`, ops }];
@@ -483,6 +520,7 @@ const recount = {
     const each = (list) => Object.values(list ?? {}).reduce((s, x) => s + Math.max(1, costed(x)), 0);
     return costed(d.derived) + each(d.representations) + each(d.interface?.ports) + each(d.interface?.voids) + costed(d.interface?.outputs);
   },
+  limitDrawn: (c) => drawnCount(c.document),
   // Booleans(d) by recursion over the ops these cases use, whose ids are unique in their document.
   limitBooleanDepth: (c) => {
     const depth = (d) => {
@@ -551,7 +589,7 @@ const recount = {
     s + Object.keys(c.scope.tables[t].rows).length * (c.scope.tables[t].keys.length + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
 };
 // The codes the example tools enforce, and how their errors read.
-const byCode = Object.fromEntries(['limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent', 'limitListLength']
+const byCode = Object.fromEntries(['limitDrawn', 'limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent', 'limitListLength']
   .map((code) => [code, (e) => e.code === code]));
 const ENFORCED = { ...byCode, limitPow: (e) => /pow takes an integer literal exponent/.test(e.message) };
 const { validate } = load();

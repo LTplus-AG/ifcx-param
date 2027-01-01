@@ -46,7 +46,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 * JSON nesting is found while parsing, before any other rule; the nesting a source document gains
   in canonical form is found once it is lowered. [Names](#names) are checked next, on the document
   as parsed, and one past `limitName` stops the load too: it reports each such name and nothing
-  else, so no rule builds a path from one. A loader reports every other load error
+  else, so no rule builds a path from one. Except for checks cut short by [`limitDrawn`](#counting-placed-ops), a loader reports every other load error
   ([Load report](evaluation.md#load-report)).
 * Each code is in the [registry](error-codes.md#resource-limits). An evaluation or step 4 limit
   found while a type node is expanded is a validation error of that node with the same code; an
@@ -77,6 +77,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Ops in step 4 | `limitNodeOps` | evaluation, step 4 | 1,000,000 | NodeOps of the instance: the ops, inputs and values that the walks of step 4 go over, on every node, the root too, counted before a node is added ([nodes](#nodes-in-step-4)) (Annex C item 141). |
 | Slots by path | `limitSlotBytes` | load; evaluation, step 4 | 16,777,216 bytes (16 MiB) | SlotBytes of the root definition: the slots by path in its body key and in those of the shared children it places, each the bytes of its path and 77 more ([recurrence](#the-static-recurrence)) (Annex C item 141). |
 | Weighted cost | `limitCost` | load; evaluation, step 4 | 10,000,000 units | Cost of the root definition ([recurrence](#the-static-recurrence)), with the [op weights](#op-weights). |
+| Placed ops | `limitDrawn` | load | 1,000,000 | Per definition in 1.1, the ops reached and boolean operand names in the [walk for each distinct placement target](#counting-placed-ops). |
 | Boolean nesting | `limitBooleanDepth` | load; evaluation, step 4 | 256 | Booleans of the root definition ([recurrence](#the-static-recurrence)) (Annex C item 127). |
 | String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an expression reads from an input or slot value or a `lookup` returns, in code points. A material that an op or a binding reads counts by its node path or URI, wherever it comes from (Annex C item 145). `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
 | `lookup` units | `limitLookup` | evaluation | 10,000,000 units per instance | Each `lookup` the instance evaluates charges R × (K + L) before it scans: R rows in the table, K key columns, and L the code points of the string key values the call passes, summed. |
@@ -95,6 +96,28 @@ A table that breaks `limitTable` is split into several data packages
 since they are no text and could be very many. An op named in an `of` is consumed:
 it emits no record of its own where it stands, only within its boolean's `operands`
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 4).
+
+### Counting placed ops
+
+In 1.1, `limitDrawn` bounds the work of finding the [ops drawn together](ops.md#placed-ops) at load.
+Start a walk for each distinct op named by a `place` or `mirror` in the definition. Several placements of
+the same op give one walk. Sum the walks across all entries and [voids](cuts.md#voids) of the document. A void counts like an entry.
+
+* Visit the named op. Visit the ops of every `group`, every `switch` case and every `repeat` body
+  reached, in the same representation entry. Follow no `use` into another definition.
+* At each `difference` or `union` reached, visit each operand that stands in the same list as the
+  starting op. A name inside a sibling does not bring that sibling along. A `place` or `mirror`
+  reached adds no visits for its own `of` in this walk. Its targets have walks of their own.
+* Count one for each op visited, once per walk, plus one for each name written in the `of` of
+  every boolean visited. Two booleans naming the same operand count both names. Count even
+  when a name fails the sibling rule, a `when` is false, `emit` is false or a repeat has `max` zero.
+
+For example, let a union name two blocks beside it. A `place` and a `mirror` both name the union.
+The one walk counts five units, three ops and two names. If the `place` also names the first block,
+its own walk adds one unit, for six in all.
+
+At 1,000,001 stop the walks and report `limitDrawn` at `#`. Checks that need the unfinished lists
+can give fewer errors. The order of the [load report](evaluation.md#load-report) is unchanged.
 
 ### Counting at intake
 
@@ -602,7 +625,9 @@ names next to two nested repeats that make up the rest, so a weight that is one 
 `cost-placed` and `cost-placed-shared` hold a `use` of a definition with two inputs and a `use` in a
 `repeat` of `max` 0, which each placement pays for. The two `cost-of` cases differ by one name in an `of` and in
 nothing else. `cost-place` has a block that two `place`s draw and `cost-mirror` a `union` that a `mirror` draws with
-its block. `cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
+its block. The `drawn-*` cases count overlapping boolean operands at and past `limitDrawn`,
+including a placement under a zero repeat, an operand outside the list, and two entries, or an entry
+and a void, that only exceed the limit together. `cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
 
 The file holds `format`, `description`, `limits` (each tested code to its number, and
 `limitTable.cells` to the second number of `limitTable`) and `cases`. A case has an
