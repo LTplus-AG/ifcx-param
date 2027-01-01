@@ -20,7 +20,7 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
-import { drawnCount, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import { booleanDepth, drawnCount, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
 import assert from 'node:assert/strict';
 
 // Repeated placements reuse the target and the shared-use check.
@@ -75,6 +75,9 @@ import { contextDeclaration } from './lower.mjs';
   assert.throws(() => lowerChecked(older), /op place needs ifcx-param\/1\.1/);
   assert.equal(drawnCount(older), 0);
   assert.deepEqual(hiddenSharedUses(older), []);
+  // Both the place and the mirror are unavailable. Only the three
+  // levels of unions and their group operands contribute to depth.
+  assert.equal(booleanDepth(older), 4);
   const cycle = { identifier: 'Body', ops: [{ op: 'place', id: 'p', of: ['p'] }] };
   assert.throws(() => lowerChecked({ ...older, representations: [cycle] }), /op place needs ifcx-param\/1\.1/);
   assert.throws(() => lowerChecked({ ...document, representations: [cycle] }), /op cycle/);
@@ -90,6 +93,20 @@ import { contextDeclaration } from './lower.mjs';
   assert.equal(count({ ...group, id: 7 }, [7]), 0);
   assert.equal(count({ ...group, ops: { op: 'group', ops: [] } }), 1);
   assert.equal(count({ op: 'union', id: 'g', of: [7] }), 2);
+}
+
+// A repeat body and a switch case accept one op or a list. In both
+// forms, count the holder and its child, even in a zero repeat.
+for (const body of [(op) => op, (op) => [op]]) {
+  const leaf = () => body({ op: 'group', ops: [] });
+  const ops = [
+    { op: 'repeat', id: 'r', index: 'i', count: 0, max: 0, body: leaf() },
+    { op: 'switch', id: 's', on: '= E.a', cases: { a: leaf() } },
+    { op: 'place', of: ['r', 's'] },
+  ];
+  const doc = { representations: [{ identifier: 'Body', ops }] };
+  assert.equal(drawnCount(doc), 4);
+  assert.deepEqual(ofErrors(doc), []);
 }
 
 // Reading singleton draws need not scan unrelated siblings.
