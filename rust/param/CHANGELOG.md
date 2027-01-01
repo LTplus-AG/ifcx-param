@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.6.1 (2027-01-02)
+## 0.6.1 (2027-01-01)
 
 A patch release without a breaking change. Nothing has to be written anew, and the API is that of 0.6.0.
 
