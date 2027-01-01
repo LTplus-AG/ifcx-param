@@ -25,7 +25,7 @@ previews, tables of contents and papers only.
   lowering, types and numbers, builtins, value resolution, evaluation order and diagnostics with the
   error code registry, the op catalogue, transforms and generated identity, hashes and records, limits,
   and the settable attribute allowlist. Most parts have test vectors.
-- A [reference evaluator](../rust/param/README.md) in Rust, released as `ifcx-param` 0.6.0 on
+- A [reference evaluator](../rust/param/README.md) in Rust, released as `ifcx-param` 0.6.1 on
   [crates.io](https://crates.io/crates/ifcx-param) and, for JavaScript, on
   [npm](https://www.npmjs.com/package/ifcx-param) with [authoring tools](../npm/README.md#tools) for people and AI
   agents. It loads definitions and data packages and evaluates them. The Rust crate also meshes the result; booleans
