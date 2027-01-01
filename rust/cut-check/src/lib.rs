@@ -23,6 +23,8 @@ const CLEAR: f64 = 2.0 * MOVED;
 const BESIDE: f64 = 2.0 * CLEAR;
 /// Two faces that cross do so at more than 1 in 10 (`spec/cuts.md`, Overshoot), so a corner moves ten times as far as they.
 const CORNER: f64 = 10.0 * MOVED;
+/// Up to what height a triangle has no normal to speak of: one corner can have moved by an eighth of it.
+const THIN: f64 = 8.0 * MOVED;
 
 /// The sine and the cosine of `angle`, the same on every machine.
 pub fn turn(angle: f64) -> (f64, f64) {
@@ -250,25 +252,31 @@ pub fn compare(
     for t in &triangles {
         let normal = cross(sub(t[1], t[0]), sub(t[2], t[0]));
         let size = length(normal);
-        if size < 1e-12 {
+        let middle = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
+        let edge = |i: usize| length(sub(t[(i + 1) % 3], t[i]));
+        let longest = edge(0).max(edge(1)).max(edge(2));
+        let on = |planes: &[Vec<solid::Plane>]| {
+            let mut planes = planes.iter().flatten();
+            planes.any(|plane| plane.height(middle).abs() < CLEAR)
+        };
+        let on_host = on(&of_host);
+        if size <= THIN * longest {
+            // Its normal says nothing: each corner can have moved by a good part of its height. It still lies on a face.
+            if !on_host && !on(&of_voids) {
+                return Err(format!("a thin triangle at {middle:?} is on no face"));
+            }
             continue;
         }
-        let middle = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
-        // Between two layers of a part there is inside on both sides.
-        let mut planes = of_host.iter().flatten();
-        let on_host = planes.any(|plane| plane.height(middle).abs() < CLEAR);
         for (off, want) in [(BESIDE, false), (-BESIDE, true)] {
+            // Between two layers of a part there is inside on both sides.
             if on_host && !want {
                 continue;
             }
             let p = along(middle, normal, off / size);
             if expected(&of_host, &of_voids, p).is_some_and(|got| got != want) {
-                let edges = [0, 1, 2].map(|i| length(sub(t[(i + 1) % 3], t[i])));
-                let longest = edges.into_iter().fold(0.0, f64::max);
                 return Err(format!(
-                    "a triangle bounds nothing, thin {:.1e}, n {:?}, want {want}, {middle:?}",
-                    size / longest,
-                    normal.map(|v| (v / size * 1000.0).round() / 1000.0)
+                    "a triangle at {middle:?}, {:.1e} m high, bounds nothing",
+                    size / longest
                 ));
             }
         }
@@ -377,7 +385,7 @@ pub fn scenes<T: Send>(
         .iter()
         .take(400)
         .map(|(n, why)| {
-            let why: String = why.chars().take(420).collect();
+            let why: String = why.chars().take(900).collect();
             format!("  scene {n}: {why}")
         })
         .collect();

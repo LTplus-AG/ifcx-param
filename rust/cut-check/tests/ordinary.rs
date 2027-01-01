@@ -7,7 +7,9 @@
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
-use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
+use ifcx_param::cut::{cut_parts, CutError, HostVoid};
+use ifcx_param::definition::Cut;
+use ifcx_param::kernel::{Kernel, Mesh};
 use ifcx_param_cut_check::solid::Solid;
 use ifcx_param_cut_check::{compare, mesh, turn, IfcLite, Random};
 
@@ -16,16 +18,17 @@ type Rect = [f64; 4];
 
 /// What a way to cut gave: nothing wrong, a refusal, or a result that is not the one defined.
 fn outcome(
-    left: Result<Mesh, KernelFailure>,
+    left: Result<Mesh, CutError>,
     host: &Solid,
     voids: &[Solid],
     random: &mut Random,
 ) -> &'static str {
     match left {
-        Err(KernelFailure::Rejected(why)) if why.contains("not closed") => "not closed",
-        Err(KernelFailure::Rejected(why)) if why.contains("volume") => "volume",
-        Err(KernelFailure::Rejected(why)) if why.contains("split") => "not split",
-        Err(_) => "refused otherwise",
+        Err(CutError::Rejected { reason, .. }) if reason.contains("not closed") => "not closed",
+        Err(why) => {
+            println!("OTHER {why}");
+            "refused otherwise"
+        }
         Ok(mesh) => match compare(&mesh, std::slice::from_ref(host), voids, random) {
             Ok(_) => "right",
             Err(why) => {
@@ -41,20 +44,85 @@ type Counts = BTreeMap<(String, &'static str), usize>;
 fn cut(
     kind: &str,
     host: &Solid,
-    voids: &[Solid],
+    voids: &[(Solid, Placed)],
     random: &mut Random,
     counts: &mut Counts,
 ) -> &'static str {
     let first = mesh(std::slice::from_ref(host));
-    let others: Vec<Mesh> = voids
+    let stored: Vec<Mesh> = voids
         .iter()
-        .map(|v| mesh(std::slice::from_ref(v)))
+        .map(|(own, _)| mesh(std::slice::from_ref(own)))
         .collect();
-    let left = IfcLite::default().difference(&first, &others);
-    let got = outcome(left, host, voids, random);
+    let of = |(n, (mesh, (_, at))): (usize, (_, &(Solid, Placed)))| HostVoid {
+        cut: Cut {
+            child: format!("opening-{n}"),
+            void: "Void".to_string(),
+            digest: String::new(),
+            transform: at.matrix(),
+        },
+        mesh,
+    };
+    let given: Vec<HostVoid<'_>> = stored.iter().zip(voids).enumerate().map(of).collect();
+    let parts = BTreeMap::from([("BodyBase".to_string(), &first)]);
+    let left = cut_parts(&parts, &given, &mut IfcLite::default());
+    let left = left.map(|mut parts| parts.remove("BodyBase").unwrap_or_default());
+    let voids: Vec<Solid> = voids
+        .iter()
+        .map(|(own, at)| own.map(|p| at.of(p)))
+        .collect();
+    let got = outcome(left, host, &voids, random);
     *counts.entry((kind.to_string(), got)).or_default() += 1;
     got
 }
+
+/// Where an opening stands: turned about z and then moved.
+#[derive(Clone, Copy)]
+struct Placed {
+    turn: (f64, f64),
+    at: [f64; 3],
+}
+
+impl Placed {
+    const HERE: Self = Self {
+        turn: (0.0, 1.0),
+        at: [0.0; 3],
+    };
+
+    fn of(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let ((sin, cos), at) = (self.turn, self.at);
+        [
+            at[0] + x * cos - y * sin,
+            at[1] + x * sin + y * cos,
+            at[2] + z,
+        ]
+    }
+
+    fn back(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let ((sin, cos), at) = (self.turn, self.at);
+        let (x, y) = (x - at[0], y - at[1]);
+        [x * cos + y * sin, y * cos - x * sin, z - at[2]]
+    }
+
+    fn matrix(&self) -> [[f64; 4]; 4] {
+        let ((sin, cos), at) = (self.turn, self.at);
+        [
+            [cos, sin, 0.0, 0.0],
+            [-sin, cos, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [at[0], at[1], at[2], 1.0],
+        ]
+    }
+}
+
+/// How the wall and its openings are drawn: the wall along x, or at an angle in its own frame; the openings each from its lower left
+/// corner along the wall, or in the frame of the wall, or each in a frame that stands anyhow.
+const DRAWN: [&str; 5] = [
+    "along x",
+    "along x, openings turned round",
+    "at an angle",
+    "at an angle, openings in its frame",
+    "at an angle, openings in any frame",
+];
 
 fn mm(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
@@ -128,34 +196,51 @@ fn ordinary_walls() {
     let mut counts = Counts::new();
     for (k, kind) in KINDS.into_iter().enumerate() {
         for gaps in ["same gaps", "own gaps"] {
-            for turned in ["straight", "turned"] {
+            for drawn in DRAWN {
                 for scene in 0..100 {
                     let random = &mut Random::new(20_270_101 + k as u64, scene);
                     let (long, high) = (mm(random.within(2.5, 10.0)), mm(random.within(2.4, 4.0)));
                     let deep = mm(random.within(0.1, 0.5));
                     let n = 1 + random.below(5);
                     let rects = layout(random, kind, n, long, high);
-                    let angle = if turned == "turned" {
-                        random.within(0.0, TAU)
-                    } else {
-                        0.0
+                    let angle = match drawn.starts_with("along x") {
+                        true => 0.0,
+                        false => random.within(0.0, TAU),
                     };
-                    let (sin, cos) = turn(angle);
-                    let place = |[x, y, z]: [f64; 3]| [x * cos - y * sin, x * sin + y * cos, z];
-                    let host = Solid::block([0.0; 3], [long, deep, high]).map(place);
-                    let voids: Vec<Solid> = rects
+                    let wall = Placed {
+                        turn: turn(angle),
+                        ..Placed::HERE
+                    };
+                    let host = Solid::block([0.0; 3], [long, deep, high]).map(|p| wall.of(p));
+                    let voids: Vec<(Solid, Placed)> = rects
                         .iter()
                         .enumerate()
-                        .map(|(i, [x0, x1, z0, z1])| {
-                            let gap = if gaps == "own gaps" {
-                                0.01 + 0.005 * i as f64
-                            } else {
-                                0.01
+                        .map(|(i, &[x0, x1, z0, z1])| {
+                            let gap = match gaps {
+                                "own gaps" => 0.01 + 0.005 * i as f64,
+                                _ => 0.01,
                             };
-                            Solid::block([*x0, -gap, *z0], [*x1, deep + gap, *z1]).map(place)
+                            let (low, high) = ([x0, -gap, z0], [x1, deep + gap, z1]);
+                            let at = match drawn {
+                                "along x" | "at an angle" => Placed {
+                                    turn: wall.turn,
+                                    at: wall.of([x0, 0.0, z0]),
+                                },
+                                "along x, openings turned round" => Placed {
+                                    turn: (0.0, -1.0),
+                                    at: [x1, deep, z0],
+                                },
+                                "at an angle, openings in its frame" => Placed::HERE,
+                                _ => Placed {
+                                    turn: turn(random.within(0.0, TAU)),
+                                    at: [0; 3].map(|_| mm(random.within(-3.0, 3.0))),
+                                },
+                            };
+                            let own = Solid::block(low, high).map(|p| at.back(wall.of(p)));
+                            (own, at)
                         })
                         .collect();
-                    let name = format!("{kind}, {gaps}, {turned}");
+                    let name = format!("{kind}, {gaps}, {drawn}");
                     cut(&name, &host, &voids, random, &mut counts);
                 }
             }
@@ -191,7 +276,13 @@ fn whole_numbers() {
                 (0, _) => format!("touching, {same} sides on one line"),
                 _ => format!("overlapping, {same} sides on one line"),
             };
-            let got = cut(&kind, &host, &[solid(a), solid(b)], random, &mut counts);
+            let got = cut(
+                &kind,
+                &host,
+                &[(solid(a), Placed::HERE), (solid(b), Placed::HERE)],
+                random,
+                &mut counts,
+            );
             if got != "right" {
                 let pair = [mesh(&[solid(a)]), mesh(&[solid(b)])];
                 let united = IfcLite::default().union(&pair).is_ok();
@@ -216,7 +307,9 @@ fn whole_numbers() {
     }
     for n in [3, 4, 5, 8] {
         for _ in 0..400 {
-            let some: Vec<Solid> = (0..n).map(|_| solid(&random.of(&rects))).collect();
+            let some: Vec<_> = (0..n)
+                .map(|_| (solid(&random.of(&rects)), Placed::HERE))
+                .collect();
             cut(&format!("{n} at random"), &host, &some, random, &mut counts);
         }
     }
