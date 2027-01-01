@@ -428,10 +428,18 @@ impl Loader<'_> {
         (holds, of): (&[Vec<usize>], &[Vec<usize>]),
     ) {
         let boolean = |n: usize| paths.contains_key(&n) && !placing[n];
-        let keyed = |op: &&Written<'_>| {
-            string(op.value, "op") == Some("repeat") && op.value.get_member("key").is_some()
-        };
-        let keyed: BTreeSet<usize> = ops.iter().filter(keyed).map(|op| op.slot).collect();
+        // Document order visits a holder before its children. Count its
+        // keys once, however many placements name those children.
+        let mut keys = vec![0; ops.len()];
+        for op in ops {
+            let n = op.slot - base;
+            let keyed =
+                string(op.value, "op") == Some("repeat") && op.value.get_member("key").is_some();
+            let depth = keys[n] + usize::from(keyed);
+            for &child in &holds[n] {
+                keys[child] = depth;
+            }
+        }
         let holders = |loader: &Self, n: usize| {
             let mut around = Vec::new();
             let mut at = loader.places[base + n].holder;
@@ -500,11 +508,10 @@ impl Loader<'_> {
         }
         for n in (0..of.len()).filter(|&n| placing[n]) {
             let draws = of[n].iter().filter_map(|root| {
-                let around = holders(self, *root);
                 Some(Drawn {
                     op: base + root,
                     with: drawn.get(root)?.clone()?,
-                    keys: around.iter().filter(|slot| keyed.contains(slot)).count(),
+                    keys: keys[*root],
                 })
             });
             let draws: Vec<Drawn> = draws.collect();

@@ -84,7 +84,7 @@ function solidRecord(op, path, frames, ev, values, doc) {
 // node of a `use` holds as `nested`; without it a `use` throws. `placing` gives the ops that only a
 // `place` or `mirror` names, `only`, which are not evaluated where they stand, and what each of those
 // draws, `draws`: every name in its own scope, whose op is the `root` of its kids.
-function walk(ops, { frames, ev, evWith, locals, scope, use, placing, root }, doc, values) {
+function walk(ops, { frames, ev, withIndex, scope, use, placing, root }, doc, values) {
   const nodes = [];
   for (const [op, path] of ops) {
     if (op !== root && placing.only.has(op.id)) continue;
@@ -92,7 +92,7 @@ function walk(ops, { frames, ev, evWith, locals, scope, use, placing, root }, do
     const node = { op, path: `#${path}`, scope, root: op === root };
     // The nodes of a member, one op or a list, inside this op's frame.
     const inside = (x, p, more = {}) => walk(Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]],
-      { frames: node.frames, ev, evWith, locals, scope, use, placing, root, ...more }, doc, values);
+      { frames: node.frames, ev, withIndex, scope, use, placing, root, ...more }, doc, values);
     if (['group', 'switch', 'repeat', 'place', 'mirror'].includes(op.op)) {
       node.frames = withAt(op, frames, ev); node.kids = [];
     }
@@ -104,13 +104,12 @@ function walk(ops, { frames, ev, evWith, locals, scope, use, placing, root }, do
       const count = ev(op.count);
       if (!(count >= 0 && count <= op.max)) throw new Error('repeatCount');
       for (let i = 0; i < count; i++) {
-        const bound = { ...locals, [op.index]: i };
-        node.kids.push(...inside(op.body, `${path}/body`, { scope: new Map(), locals: bound, ev: (n) => evWith(bound, n) }));
+        node.kids.push(...withIndex(op.index, i, () => inside(op.body, `${path}/body`, { scope: new Map() })));
       }
     } else if (op.op === 'place' || op.op === 'mirror') {
       for (const [axis, at] of Object.entries(op.plane ?? {})) node.frames = [{ mirror: { [axis]: ev(at) } }, ...node.frames];
       for (const drawn of placing.draws.get(op)) {
-        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, evWith, locals, scope: new Map(), use, placing, root: drawn.op }, doc, values));
+        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, withIndex, scope: new Map(), use, placing, root: drawn.op }, doc, values));
       }
     } else if (op.op === 'use' && use) node.nested = use(op, ev);
     else node.record = solidRecord(op, node.path, frames, ev, values, doc);
@@ -149,7 +148,7 @@ const placingOf = (entry, ops) => ({ only: placedIds(entry), draws: placements(o
 // The records of one evaluation: representation entries in the effective profile, merged by
 // identifier and view in list order, then the envelopes when the profile includes Clearance.
 export function emitRecords(doc, values, profile, packages = {}) {
-  const { ev, evWith } = evaluator(doc, values, packages);
+  const { ev, withIndex } = evaluator(doc, values, packages);
   const consumed = consumedIds(doc.representations);
   const eff = effectiveProfile(doc, profile).representations;
   const representations = {};
@@ -158,7 +157,7 @@ export function emitRecords(doc, values, profile, packages = {}) {
     if (entry.when !== undefined && ev(entry.when) !== true) return;
     const key = entry.targetView === undefined ? entry.identifier : `${entry.identifier}@${entry.targetView}`;
     const ops = entry.ops.map((op, j) => [op, `/representations/${i}/ops/${j}`]);
-    const list = drawn(walk(ops, { frames: [], ev, evWith, locals: {}, scope: new Map(), placing: placingOf(entry, ops) }, doc, values), consumed);
+    const list = drawn(walk(ops, { frames: [], ev, withIndex, scope: new Map(), placing: placingOf(entry, ops) }, doc, values), consumed);
     if (list.length) (representations[key] ??= []).push(...list);
   });
   const set = { representations };
@@ -183,7 +182,7 @@ export function emitRecords(doc, values, profile, packages = {}) {
 export function suppliedMeshes(doc, values, profile, documents = {}) {
   const found = new Set();
   const read = (d, given, reads) => {
-    const { ev, evWith } = evaluator(d, given);
+    const { ev, withIndex } = evaluator(d, given);
     const use = (op, at) => {
       const nested = op.ref && own(documents, op.ref.definition);
       if (!nested) throw new Error(`the list of supplied meshes needs the document of use ${op.id} through ref`);
@@ -200,7 +199,7 @@ export function suppliedMeshes(doc, values, profile, documents = {}) {
         }
       };
       const ops = entry.ops.map((op) => [op, '']);
-      list(walk(ops, { frames: [], ev, evWith, locals: {}, scope: new Map(), use, placing: placingOf(entry, ops) }, d, given));
+      list(walk(ops, { frames: [], ev, withIndex, scope: new Map(), use, placing: placingOf(entry, ops) }, d, given));
     }
   };
   read(doc, values, (e) => effectiveProfile(doc, profile).representations.includes(e.identifier));
