@@ -225,7 +225,10 @@ pub(super) fn bounds(
     let mut cost = vec![0u64; graph.len()];
     let mut uses = vec![0u64; graph.len()];
     let mut placed = vec![0u64; graph.len()];
-    let mut sums = super::draw::Sums::default();
+    // All members precede the first placement of a root. Sum each list
+    // once per recurrence, then charge that sum for every occurrence.
+    let mut sums = BTreeMap::new();
+    let add = |a: [u64; 3], b: [u64; 3]| std::array::from_fn(|i| a[i].saturating_add(b[i]));
     // An op that only a `place` or `mirror` names is not evaluated where it stands.
     let sum = |of: &[u64], ops: &[usize]| {
         let stands = |&&i: &&usize| graph[i].op().is_none_or(|op| op.fate != Fate::Placed);
@@ -256,10 +259,16 @@ pub(super) fn bounds(
             Some(OpKind::Solid { .. }) => (n, 0, 0, 0),
             // Each op it draws, and a name in an `of` as a node.
             Some(OpKind::Place { of, .. }) => {
-                let each = of
-                    .iter()
-                    .map(|d| d.with.totals([&cost, &uses, &placed], &mut sums));
-                let [inner, reached, below] = each.fold([0; 3], super::draw::add);
+                let each = of.iter().map(|d| {
+                    *sums.entry(d.op).or_insert_with(|| {
+                        #[cfg(test)]
+                        super::boolean::tests::SUMMED.with(|n| n.set(n.get() + d.with.len()));
+                        d.with
+                            .iter()
+                            .fold([0; 3], |sum, &i| add(sum, [cost[i], uses[i], placed[i]]))
+                    })
+                });
+                let [inner, reached, below] = each.fold([0; 3], add);
                 (n, inner.saturating_add(of.len() as u64), reached, below)
             }
             Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops), sum(&placed, ops)),
