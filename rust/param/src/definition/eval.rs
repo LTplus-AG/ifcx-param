@@ -784,12 +784,18 @@ impl Definition {
 
     /// The enums, the only names a typed literal reads.
     pub(super) fn enum_scope(&self) -> Scope {
-        let mut scope = Scope::new();
-        for (name, members) in &self.enums {
-            // Declared at load, so they fit the grammar.
-            let _ = scope.declare_enum(name, members.iter().cloned());
-        }
-        scope
+        self.enum_scope
+            .get_or_init(|| {
+                let mut scope = Scope::new();
+                for (name, members) in &self.enums {
+                    #[cfg(test)]
+                    meter_tests::ENUM_MEMBERS.with(|n| n.set(n.get() + members.len()));
+                    // Declared at load, so they fit the grammar.
+                    let _ = scope.declare_enum(name, members.iter().cloned());
+                }
+                scope
+            })
+            .clone()
     }
 
     /// The stored form of `v`, a typed literal a flex case expects of a value of type `ty`, or
@@ -2556,6 +2562,35 @@ fn partition(records: &RecordSet) -> Value {
 mod meter_tests {
     use super::*;
     use crate::expr::{NameKind, TypeEnv};
+
+    thread_local! {
+        pub(super) static ENUM_MEMBERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[cfg(feature = "layer")]
+    #[test]
+    fn stored_values_share_one_enum_scope_per_definition() {
+        for size in [16, 32] {
+            let members = (0..size)
+                .map(|i| format!(r#""m{i}""#))
+                .collect::<Vec<_>>()
+                .join(",");
+            let text = format!(
+                r#"{{"form":"source","kind":"definition","id":"example.org/shared",
+            "version":"1.0.0","language":"ifcx-param/1.0","class":"IfcBuildingElementProxy",
+            "enums":{{"E":[{members}]}},"inputs":{{"x":{{"type":"integer","default":0}}}},
+            "representations":[{{"identifier":"Body","ops":[{{"op":"group","ops":[]}}]}}]}}"#
+            );
+            ENUM_MEMBERS.with(|n| n.set(0));
+            let document = crate::document::Document::load(&text).unwrap();
+            for i in 0..size {
+                let values = BTreeMap::from([("x".to_string(), Value::Number(i as f64))]);
+                let stored = document.definition().stored_values(&values).unwrap();
+                assert_eq!(stored.values().next(), values.get("x"));
+            }
+            assert_eq!(ENUM_MEMBERS.with(std::cell::Cell::get), size);
+        }
+    }
 
     /// `concat` counts 3 nodes in `limitCost`, whatever it joins, so the scan watchdog counts the
     /// text: 62,500,000 code points an instance, ASCII text not at all.

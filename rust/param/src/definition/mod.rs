@@ -335,6 +335,8 @@ pub struct Definition {
     env: TypeEnv,
     /// Each enum's member ids.
     enums: BTreeMap<String, BTreeSet<String>>,
+    /// Stored values share the enum namespace across occurrences.
+    enum_scope: std::sync::OnceLock<Scope>,
     inputs: BTreeMap<String, Input>,
     /// Its `<id>@<version>`, which step 4 tells definitions apart by.
     pin: String,
@@ -1695,6 +1697,7 @@ impl Loader<'_> {
             language,
             env: self.env,
             enums: self.enums,
+            enum_scope: std::sync::OnceLock::new(),
             pin: nest::pin_of(doc).unwrap_or_default(),
             class: match doc.get_member("class") {
                 Some(Value::String(c)) => c.clone(),
