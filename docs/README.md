@@ -123,9 +123,10 @@ MPL-2.0 ([LICENSE](../LICENSE)), subject to dependency review. The reference mat
 MIT and Sun fdlibm code; its notices are in
 [rust/param/src/math/NOTICE.md](../rust/param/src/math/NOTICE.md).
 
-The example files are dedicated to the public under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
-([text](../LICENSE-CC0-1.0.txt)), as decided by the maintainer on 1 January 2027. Anyone may copy, change and publish
-them, also in a product of their own and without naming us. They are, as far as we made them:
+LTplus AG and Louis Trümpler, whichever of them holds the rights, dedicate the example files listed here, as far as we
+made them, to the public under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+([text](../LICENSE-CC0-1.0.txt)). Anyone may copy, change and publish them, also in a product of their own and without
+naming us. They are:
 
 - in [examples/](examples/README.md): the definitions, data packages and IFCX files, and those in `expected/`, `host-exchange/`,
   `planned/` and `sheets/`, without the README files;
