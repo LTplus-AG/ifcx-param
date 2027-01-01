@@ -1909,6 +1909,8 @@ impl<'w> Writer<'w> {
             children.insert(name.clone(), child.path.clone());
         }
         let generated = evaluation.generated_children(path);
+        // By UTF-8, and not by UTF-16 as in `cuts`: it is the order of the nodes in `data`, for which the specification has no rule,
+        // and another one would change the bytes of files of 1.0.
         for (site, (_, child)) in evaluation.shared_children() {
             let at = &generated[site];
             if children.contains_key(&at.child_name) {

@@ -229,6 +229,19 @@ fn winding(triangles: &[[Point; 3]], p: Point) -> f64 {
     triangles.iter().map(angle).sum::<f64>() / (4.0 * PI)
 }
 
+/// Whether `u` faces the way of `normal` and holds `p` well inside its edges. The right surface passes no place twice that way.
+fn lies_over(p: Point, normal: Point, u: &[Point; 3]) -> bool {
+    let n = cross(sub(u[1], u[0]), sub(u[2], u[0]));
+    let size = length(n);
+    size > 0.0
+        && dot(n, normal) > 0.99 * size * length(normal)
+        && dot(n, sub(p, u[0])).abs() < MOVED * size
+        && (0..3).all(|k| {
+            let edge = sub(u[(k + 1) % 3], u[k]);
+            dot(cross(n, edge), sub(p, u[k])) > BESIDE * size * length(edge)
+        })
+}
+
 /// Compares `left`, what a cut made of the solids `host`, which share no more than faces, with what is in none of `voids`.
 pub fn compare(
     left: &Mesh,
@@ -319,6 +332,12 @@ pub fn compare(
         if size <= THIN * longest {
             // Its normal says nothing: each corner can have moved by a good part of its height.
             continue;
+        }
+        if triangles
+            .iter()
+            .any(|u| !std::ptr::eq(t, u) && lies_over(middle, normal, u))
+        {
+            return Err(format!("two triangles at {middle:?} face the same way"));
         }
         let mut planes = of_host.iter().flatten();
         let on_host = planes.any(|plane| plane.height(middle).abs() < CLEAR);
@@ -587,6 +606,21 @@ mod tests {
             check(&with).expect("the post is there");
             check(&without).expect_err("the post is missing");
         }
+    }
+
+    /// Two solids of a host that touch have a face each where they do, so there is inside on both sides of it.
+    #[test]
+    fn a_sheet_between_two_solids_is_found() {
+        let host = [
+            Solid::block([0.0; 3], [2.0, 0.3, 3.0]),
+            Solid::block([2.0, 0.0, 0.0], [5.0, 0.3, 3.0]),
+        ];
+        let both = mesh(&host);
+        let check = |mesh: &Mesh| compare(mesh, &host, &[], &mut Random::new(1, 0));
+        check(&both).expect("each has its own face");
+        let sheet = [[2.0, 0.0, 1.0], [2.0, 0.3, 1.0], [2.0, 0.3, 2.0]];
+        let why = check(&with_sheet(&both, sheet)).expect_err("a sheet");
+        assert!(why.contains("face the same way"), "{why}");
     }
 
     #[test]

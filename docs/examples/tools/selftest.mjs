@@ -629,6 +629,15 @@ const direct = [
       return chain.every(({ path }) => out.errors.some((e) => e.at === path) && !out.text.includes(globalId(path))
         && left.some((m) => m.includes(path)) && !facts.has(globalId(path)));
     })],
+  ['an element is the host of the opening it generates, and no outside host', () => {
+    const f = structuredClone(casement); nestedFlight(f, 'valid');
+    const w = windowOcc(f); const tread = node(f, node(f, w.children.flight).children.tread);
+    node(f, tread.children.bracket).children.Void = w.children.Void;
+    const inside = verify(f).lines;
+    f.data.push({ path: 'another-host', children: { Vent: tread.children.bracket } });
+    const outside = verify(f).lines;
+    return !inside.some((l) => l.includes('outside host')) && outside.some((l) => l.includes('outside host another-host of'));
+  }],
   ['a bracket under two elements is aggregated and its parent mesh is checked against the owning record', () => {
     const f = structuredClone(casement); nestedFlight(f, 'valid');
     const w = windowOcc(f); const tread = node(f, node(f, w.children.flight).children.tread);

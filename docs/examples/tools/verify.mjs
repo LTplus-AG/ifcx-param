@@ -241,7 +241,7 @@ export function verify(file) {
           const edge = [n, name, p]; generated.push(edge); have.push(edge);
           if (generatedPaths.has(p)) continue;
           generatedPaths.add(p);
-          if (site.op.op === 'use') generatedUses.set(p, { root, name, ...site });
+          if (site.op.op === 'use') generatedUses.set(p, { root, parent: n, name, ...site });
           else {
             elements.add(p);
             const child = nodes.get(p);
@@ -389,7 +389,7 @@ export function verify(file) {
     const bound = { ...rec.context };
     // A generated child is an opening when it has a stored void (cuts.md), which a declared one need not draw.
     if (site && Object.entries(n.children ?? {}).some(([name, path]) => isVoid(name) && baked.has(path))) {
-      const outside = hosts.filter((p) => p !== site.root).map((p) => p.path).sort()[0];
+      const outside = hosts.filter((p) => p !== site.parent).map((p) => p.path).sort()[0];
       ok(outside === undefined, `outside host ${outside} of generated opening ${n.path}`);
     }
     if (opening && !site) {

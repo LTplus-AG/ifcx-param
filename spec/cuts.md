@@ -131,7 +131,8 @@ invisible and without inherited material. It does so between steps 2 and 3, so t
 Parts are taken by name, by UTF-16 code units, in every step. The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
 
 1. **Placement.** The opening stands upright in its host. Its `transform` turns about z and moves, and nothing else: the third row is
-   `[0, 0, 1, 0]`, the third column is 0 elsewhere, the fourth column is `0, 0, 0, 1`, all exactly. With the first two rows `[a, b, 0, 0]` and
+   `[0, 0, 1, 0]`, the third column is 0 elsewhere, the fourth column is `0, 0, 0, 1`, all exactly, and the three
+   numbers of its translation, the first three of the fourth row, are finite. With the first two rows `[a, b, 0, 0]` and
    `[c, d, 0, 0]`, each of `|sqrt(a*a + b*b) - 1|`, `|sqrt(c*c + d*d) - 1|` and `|a*c + b*d|` is at most 10^-6, and `a*d - b*c` is above 0. Any other is `voidPlacement`, at the first such opening in the order of `cuts`. A mirrored opening needs no reflection here:
    its stored void is mirrored already.
 2. **Limits.** The pairs of triangles, those of the parts times those of the voids, are at most 20,000,000, else `limitCutPairs`. The points of every part

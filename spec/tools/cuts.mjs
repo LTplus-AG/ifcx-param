@@ -254,7 +254,7 @@ export function left(mesh, voids) {
 const PAIRS = Number(/`limitCutPairs` \| [^|]* \| ([\d,]+) /.exec(readFileSync(new URL('../limits.md', import.meta.url), 'utf8'))[1].replaceAll(',', ''));
 const pairsFit = (parts, voids) => BigInt(parts.reduce((s, n) => s + n, 0)) * BigInt(voids.reduce((s, n) => s + n, 0)) <= BigInt(PAIRS);
 const upright = (m) => [0, 1].every((i) => m[i][2] === 0 && m[2][i] === 0 && Math.abs(Math.sqrt(m[i][0] * m[i][0] + m[i][1] * m[i][1]) - 1) <= UPRIGHT) && m[2][2] === 1
-  && m.every((row, i) => row[3] === (i === 3 ? 1 : 0)) && Math.abs(m[0][0] * m[1][0] + m[0][1] * m[1][1]) <= UPRIGHT && m[0][0] * m[1][1] - m[0][1] * m[1][0] > 0;
+  && m.every((row, i) => row[3] === (i === 3 ? 1 : 0)) && Math.abs(m[0][0] * m[1][0] + m[0][1] * m[1][1]) <= UPRIGHT && m[0][0] * m[1][1] - m[0][1] * m[1][0] > 0 && m[3].every(Number.isFinite);
 /** What cutting `parts` with `voids` gives: the volume and the first moments of each part that is left, or the error. */
 function cutParts(parts, voids) {
   const all = sorted(voids); const names = Object.keys(parts).sort();
@@ -498,6 +498,11 @@ for (const { rough, vector: c } of cutCases) {
     const falls = (past) => hole(past).some((v) => corners(host).some((h) => fallsShort(v, h)));
     check(!falls(0.001) && falls(0.00099), `a wall ${long} m long at ${angle}, turn ${i} of the seed 20270101`);
   }
+}
+// JSON holds no such number, so no vector can.
+for (const bad of [NaN, Infinity, -Infinity]) for (const cell of [0, 1, 2]) {
+  const m = at(1, 0, 1); m[3][cell] = bad;
+  check(jcs(cutParts(wall, [{ ...opening('a', 1, 1, 1, 1), transform: m }])) === jcs({ error: 'voidPlacement', child: 'a' }), `a translation of ${bad}`);
 }
 check(pairCases.map((c) => c.fits).join() === 'true,false,true', 'the pair cases are at the limit and one past it');
 

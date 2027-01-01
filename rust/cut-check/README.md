@@ -20,6 +20,7 @@ and in no opening. Compared are:
 * the place of every triangle of the result: its corners, and the middle of each part that the planes of the host and the openings cut off it, are on the right
   surface, whatever its normal, so a sheet in an opening is found even when a second one the other way round hides it from every sum;
 * both sides of every triangle of the result, one of which is inside and one outside, so a skin between two openings is found;
+* that no two triangles that face the same way lie over each other, so a sheet on the face that two solids of a host share is found;
 * that the result is closed;
 * its volume and its box, from the host taken apart along the planes of the openings;
 * that the middle of each piece of the host taken apart is in the result, so a small post between openings cannot be missing within what the volume may differ.
@@ -32,7 +33,11 @@ move farther and would then fail. Of the fixed seed no point of a right result i
 of its corners can turn it by any angle. Its place is.
 
 The check does not see two such thin triangles back to back where both lie on the right surface: they add no edge, no volume and nothing
-off the surface. It does not see either a missing piece whose middle is less than 3.4 x 10^-5 m from one of its faces.
+off the surface. It does not see either:
+
+* a missing piece whose middle is less than 3.4 x 10^-5 m from one of its faces;
+* a hollow thinner than about 10^-4 m inside the host that was not cut;
+* whether triangles share their points in the list, or four meet at one edge. An edge is judged by where its ends are, and by that it runs as often one way as the other.
 
 `tests/layer.rs` also compares the whole stamp of every host: its entries in order, each with the transform the opening was given and a digest worked out
 again from the void in the file, and the code, the message and the marker of every host that is refused.
