@@ -324,9 +324,9 @@ fn on_stack<T: Send>(size: usize, f: impl FnOnce() -> T + Send) -> T {
 }
 
 /// Every shape at the deepest depth that lowers evaluates on a 1 MiB stack in a debug build, so
-/// evaluation reaches as deep as lowering and typing do. Natively, lowering and typing run on a
-/// larger stack, so the 1 MiB is `evaluate`'s alone. This is the tripwire for the evaluator's
-/// frame sizes, and CI also runs it on wasm32-wasip1.
+/// evaluation reaches as deep as lowering and typing do. Typing gets 1.5 MiB, since a document loads
+/// on a thread of 2 MiB, and lowering natively more, so each size is that step's alone. This is the
+/// tripwire for the frame sizes of both, and CI also runs it on wasm32-wasip1.
 #[test]
 fn the_deepest_expressions_evaluate_on_a_small_stack() {
     let n = ifcx_param::expr::MAX_AST_DEPTH - 1;
@@ -368,7 +368,9 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
     for (text, want) in cases {
         let got = on_stack(64 << 20, || {
             let node = lower(&Value::String(text.clone()), &scope).unwrap();
-            let typed = typecheck(&node, &env).unwrap().unwrap();
+            let typed = on_stack(3 << 19, || typecheck(&node, &env))
+                .unwrap()
+                .unwrap();
             on_stack(1 << 20, || evaluate(&typed, &values))
         });
         assert_eq!(got, Ok(want), "{text:.20}");

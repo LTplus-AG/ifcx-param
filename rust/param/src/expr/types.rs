@@ -702,9 +702,21 @@ fn call<'n>(
         .iter()
         .map(|a| value_at(a, env))
         .collect::<Result<Vec<_>, _>>()?;
+    let ty = result(op, args, &typed, env)?;
+    Ok(Typed {
+        node,
+        ty,
+        args: typed,
+    })
+}
+
+/// The type of a call from its typed arguments. Out of line, so that each level of the recursion
+/// through [`call`] costs little stack in a debug build.
+#[inline(never)]
+fn result(op: &str, args: &[Node], typed: &[Typed<'_>], env: &Checker<'_>) -> Result<Type, Error> {
     let tys: Vec<&Type> = typed.iter().map(|t| &t.ty).collect();
     let q = |d: Dimension| Ok(Type::Quantity(d));
-    let ty = match (op, tys.as_slice()) {
+    match (op, tys.as_slice()) {
         ("neg" | "abs", [t]) if t.is_number() => Ok((*t).clone()),
         ("!", [Type::Boolean]) | ("&&" | "||", [Type::Boolean, Type::Boolean]) => Ok(Type::Boolean),
         ("+" | "-" | "min" | "max" | "roundTo", _) => unify_numbers(op, &tys),
@@ -777,12 +789,7 @@ fn call<'n>(
             flatten(items, env)?.ok_or_else(|| wrong(op, signature(op), &tys))
         }
         _ => Err(wrong(op, signature(op), &tys)),
-    }?;
-    Ok(Typed {
-        node,
-        ty,
-        args: typed,
-    })
+    }
 }
 
 /// `switch(on, key, value, ..., default)` over its arguments and their types
