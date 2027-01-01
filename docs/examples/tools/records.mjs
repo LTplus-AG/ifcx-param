@@ -222,15 +222,16 @@ export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages 
 // fields named that its binding has. A `use` that passes one on names all its fields. `handedness` stands
 // as it is given.
 export function readContext(doc, bound = {}) {
-  const named = {};
+  const named = {}; const passed = new Set();
   const name = (n, fields) => { if (own(doc.context, n)) fields.forEach((f) => (named[n] ??= new Set()).add(f)); };
   const visit = (x) => {
     if (x === null || typeof x !== 'object') return;
     if (isAstNode(x) && x.op === 'ref') { if (own(doc.context, x.args[0])) { named[x.args[0]] ??= new Set(); name(x.args[0], x.args.slice(1, 2)); } return; }
-    if (x.op === 'use' && Array.isArray(x.context)) for (const n of x.context) { if (own(doc.context, n)) { named[n] ??= new Set(); name(n, Object.keys(doc.context[n].provides ?? {})); } }
+    if (x.op === 'use' && Array.isArray(x.context)) for (const n of x.context) { if (own(doc.context, n)) { named[n] ??= new Set(); passed.add(n); } }
     Object.values(x).forEach(visit);
   };
   visit(doc);
+  for (const n of passed) name(n, Object.keys(doc.context[n].provides ?? {}));
   const held = boundContext(doc, bound);
   const out = Object.hasOwn(bound, 'handedness') ? { handedness: bound.handedness } : {};
   if (bound.$mirrorX === true) out.$mirrorX = true;

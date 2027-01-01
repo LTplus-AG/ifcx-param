@@ -850,6 +850,15 @@ const direct = [
       && raises('contextField', () => host({ host: { thickness: '0.3' } }, ['host', 'thickness']))
       // A -0 in a context reads as +0 (types-numerics.md T3).
       && Object.is(host({ host: { thickness: -0 } }, ['host', 'thickness']), 0); }],
+  ['passing a host through several uses collects its fields once', () => {
+    let scans = 0;
+    const provides = new Proxy({ width: { type: 'length' }, count: { type: 'integer' } },
+      { ownKeys(o) { scans++; return Reflect.ownKeys(o); } });
+    const d = { context: { host: { from: 'parent', provides } }, ops: Array.from({ length: 8 }, () => ({ op: 'use', context: ['host'] })) };
+    const result = readContext(d, { host: { width: 1, count: 3 } });
+    // The AST check and traversal each enumerate the declaration, then one scan collects the fields.
+    return scans <= 3 && jcs(result) === jcs({ host: { width: 1, count: 3 } });
+  }],
   ['the context of the sourceHash preimage has each bound context that is named, with the fields named', () => {
     const d = (expr, more = {}) => ({ inputs: {}, context: { host: { from: 'parent', provides: { a: { type: 'length' }, b: { type: 'integer' } } }, cut: { kind: 'viewCut' } }, derived: { x: { expr } }, ...more });
     const bound = { host: { a: 1, b: 2, c: 3 }, cut: {} }; const same = (doc, ctx, want) => jcs(readContext(doc, ctx)) === jcs(want);

@@ -1260,6 +1260,8 @@ struct Loader<'r> {
     broken: BTreeSet<String>,
     /// The contexts declared (1.1).
     contexts: BTreeMap<String, context::Declared>,
+    /// Why a host context cannot be passed to a pinned child, by document digest and context name.
+    context_fits: BTreeMap<(String, String), Option<String>>,
     /// Whether the document is a package loaded by itself, so its enums are not known.
     alone: bool,
     /// For a lookup package, checked once for all that pin it: what it leaves to each definition.

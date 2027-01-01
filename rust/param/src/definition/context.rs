@@ -191,6 +191,7 @@ pub(super) fn named(doc: &Value, contexts: &BTreeMap<String, Declared>) -> Named
     if contexts.is_empty() {
         return out;
     }
+    let mut passed = BTreeSet::new();
     let mut stack = vec![doc];
     while let Some(v) = stack.pop() {
         let m = match v {
@@ -221,16 +222,21 @@ pub(super) fn named(doc: &Value, contexts: &BTreeMap<String, Declared>) -> Named
             continue;
         }
         if op == "use" {
-            for passed in list("context") {
-                if let Value::String(name) = passed {
-                    if let Some(c) = contexts.get(name) {
-                        let fields = out.0.entry(name.clone()).or_default();
-                        fields.extend(c.provides.keys().cloned());
-                    }
+            for item in list("context") {
+                if let Value::String(name) = item {
+                    passed.insert(name);
                 }
             }
         }
         stack.extend(m.values());
+    }
+    for name in passed {
+        if let Some(c) = contexts.get(name) {
+            let fields = out.0.entry(name.clone()).or_default();
+            #[cfg(test)]
+            tests::NAMED.with(|n| n.set(n.get() + c.provides.len()));
+            fields.extend(c.provides.keys().cloned());
+        }
     }
     out
 }
@@ -433,7 +439,8 @@ impl Loader<'_> {
             self.report(invalid(at, "not a list of context names"));
             return None;
         };
-        let mut out: Vec<String> = Vec::new();
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
         for (i, name) in list.iter().enumerate() {
             let at = format!("{at}/{i}");
             let why = match name {
@@ -441,9 +448,16 @@ impl Loader<'_> {
                 Value::String(name) => match self.contexts.get(name) {
                     None => Some("no context that the definition declares".to_string()),
                     Some(c) if !c.parent => Some("only the host can be passed on".into()),
-                    Some(_) if out.contains(name) => Some("passed on twice".into()),
+                    Some(_) if !seen.insert(name) => Some("passed on twice".into()),
                     Some(c) => {
-                        let why = nested.and_then(|d| lacks(c, d.contexts.get(name)));
+                        // A definition's declarations are fixed throughout this load.
+                        // Reuse the answer, but report a mismatch at each use site.
+                        let why = nested.and_then(|d| {
+                            self.context_fits
+                                .entry((d.document_digest.clone(), name.clone()))
+                                .or_insert_with(|| lacks(c, d.contexts.get(name)))
+                                .clone()
+                        });
                         out.push(name.clone());
                         why
                     }
@@ -463,6 +477,8 @@ fn lacks(here: &Declared, there: Option<&Declared>) -> Option<String> {
     let Some(there) = there.filter(|c| c.parent) else {
         return Some("the nested definition declares no host of this name".into());
     };
+    #[cfg(test)]
+    tests::CHECKED.with(|n| n.set(n.get() + 1));
     let field = (there.provides.iter()).find(|(f, d)| match here.provides.get(*f) {
         // Each definition has enums of its own.
         Some(h) => h.ty != d.ty || matches!(d.ty, Type::Enum(_)),
@@ -720,5 +736,66 @@ impl Run<'_> {
             )),
             None => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{named, Loader, Member};
+    use crate::document::Document;
+    use crate::jcs::{parse, Value};
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(super) static NAMED: Cell<usize> = const { Cell::new(0) };
+        pub(super) static CHECKED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// #174: all uses contribute the same set of fields, and the same
+    /// target declaration needs just one compatibility check per loader.
+    #[test]
+    fn repeated_uses_collect_and_check_a_context_once() {
+        let child = Document::load(r#"{"form":"source","kind":"definition","id":"example.org/test/door",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcDoor","inputs":{},
+            "context":{"host":{"from":"parent","provides":{"width":{"type":"length"},"count":{"type":"integer"}}}}}"#).unwrap();
+        let def = child.definition();
+        let mut loader = Loader {
+            contexts: def.contexts.clone(),
+            ..Loader::default()
+        };
+        let use_op = parse(r#"{"op":"use","context":["host"]}"#).unwrap();
+        let names = use_op.get_member("context").unwrap();
+        let ops = Value::Array(vec![use_op.clone(); 8]);
+        NAMED.with(|n| n.set(0));
+        CHECKED.with(|n| n.set(0));
+        let fields = named(&ops, &loader.contexts);
+        assert_eq!(fields.0["host"].len(), 2);
+        for i in 0..8 {
+            let at = format!("/ops/{i}/context");
+            assert_eq!(
+                loader.passed_contexts(names, &at, Some(def)).unwrap(),
+                ["host"]
+            );
+        }
+        assert_eq!(NAMED.with(Cell::get), 2);
+        assert_eq!(CHECKED.with(Cell::get), 1);
+        assert!(loader.errors.is_empty());
+
+        // A different parent lacks width. Keep both diagnostics, in path order,
+        // even if we visit its uses in the other order.
+        let mut contexts = def.contexts.clone();
+        contexts.get_mut("host").unwrap().provides.remove("width");
+        let mut missing = Loader {
+            contexts,
+            ..Loader::default()
+        };
+        for i in [2, 1] {
+            let at = format!("/ops/{i}/context");
+            missing.passed_contexts(names, &at, Some(def)).unwrap();
+        }
+        let errors = missing.errors.finish();
+        let paths: Vec<_> = errors.iter().map(|error| error.path()).collect();
+        assert_eq!(paths, ["/ops/1/context/0", "/ops/2/context/0"]);
+        assert_eq!(CHECKED.with(Cell::get), 2);
     }
 }
