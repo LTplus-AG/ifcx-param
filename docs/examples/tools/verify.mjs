@@ -177,6 +177,7 @@ export function verify(file) {
     baked.set(n.path, d);
   }
 
+  const isVoid = (name) => name === 'Void' || name.startsWith('Void.');
   // Composition used here: own attributes over those inherited through one "...Type" edge.
   const typeEdge = (n) => Object.entries(n.inherits || {}).find(([k]) => k.endsWith('Type'));
   const composed = (n) => { const e = typeEdge(n); return { ...(e ? nodes.get(e[1])?.attributes : {}), ...n.attributes }; };
@@ -386,7 +387,11 @@ export function verify(file) {
     const hosts = [...(parents.get(n.path) ?? [])];
     const opening = Object.keys(doc.interface?.voids ?? {}).length > 0;
     const bound = { ...rec.context };
-    if (opening && site) ok(hosts.every((p) => p === site.root), `outside host of generated opening ${n.path}`);
+    // A generated child is an opening when it has a stored void (cuts.md), which a declared one need not draw.
+    if (site && Object.entries(n.children ?? {}).some(([name, path]) => isVoid(name) && baked.has(path))) {
+      const outside = hosts.filter((p) => p !== site.root).map((p) => p.path).sort()[0];
+      ok(outside === undefined, `outside host ${outside} of generated opening ${n.path}`);
+    }
     if (opening && !site) {
       for (const [name, decl] of Object.entries(doc.context ?? {})) {
         if (decl.kind !== 'viewCut') continue;
@@ -480,7 +485,7 @@ export function verify(file) {
     for (const child of new Set(Object.values(host.children ?? {}))) {
       const occ = nodes.get(child);
       for (const [name, path] of Object.entries(occ?.children ?? {})) {
-        if (!(name === 'Void' || name.startsWith('Void.')) || !baked.has(path)) continue;
+        if (!isVoid(name) || !baked.has(path)) continue;
         const placement = occ.attributes?.['usd::xformop'];
         const transform = placement === undefined ? identity : placement?.transform;
         cuts.push({ child, void: name, digest: baked.get(path), transform });

@@ -42,9 +42,9 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 179, 179),
-    ("cuts.json", Cuts, 97, 97),
+    ("cuts.json", Cuts, 102, 102),
     ("file-limits.json", FileLimits, 117, 117),
-    ("hashes.json", Hashes, 301, 301),
+    ("hashes.json", Hashes, 305, 305),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
     ("limits.json", Limits, 173, 173),

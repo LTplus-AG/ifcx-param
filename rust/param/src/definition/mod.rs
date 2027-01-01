@@ -975,7 +975,7 @@ fn standard_property(v: &Value) -> Option<(&str, &str)> {
 
 /// An object's members in the order of their names' UTF-16 code units, the order RFC 8785 and
 /// the spec's "id order" and "key order" use.
-fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
+pub(crate) fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
     let mut out: Vec<_> = m.iter().collect();
     out.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
     out

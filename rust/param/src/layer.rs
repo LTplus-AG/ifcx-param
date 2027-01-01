@@ -46,9 +46,9 @@ use std::sync::{Arc, OnceLock};
 use crate::carrier::{composed, Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
 use crate::cut::{CutError, CutHost, HostVoid};
 use crate::definition::{
-    input_key, write_geometry, Bake, BakeError, BakedChild, Catalogs, Cut, ElementChild,
-    Evaluation, Failure, FileLimits, FileRun, Given, HostNode, Instance, InstanceFailure, Member,
-    Meshes, Resolve, Stamp, Surroundings,
+    input_key, utf16_cmp, utf16_order, write_geometry, Bake, BakeError, BakedChild, Catalogs, Cut,
+    ElementChild, Evaluation, Failure, FileLimits, FileRun, Given, HostNode, Instance,
+    InstanceFailure, Member, Meshes, Resolve, Stamp, Surroundings,
 };
 use crate::document::{checks_json, report, Diagnostic, Document, Flex};
 use crate::hash::{definition_key, digest, identity_uuid, inputs_hash};
@@ -180,7 +180,7 @@ pub fn write(
         .values()
         .any(|d| d.document.definition().declares_voids());
     let parents = Parents::new(&input, openings);
-    let mut writer = Writer::new(&input, &source, &parents);
+    let mut writer = Writer::new(&input, &source);
 
     // The nodes the values are composed over, by path.
     let mut nodes: BTreeMap<String, Node> = BTreeMap::new();
@@ -407,7 +407,9 @@ pub fn write(
             Err(issue) => found.push(issue),
         }
     }
-    for (host, openings) in &hosts.plain {
+    let mut plain: Vec<_> = hosts.plain.iter().collect();
+    plain.sort_by(|(a, _), (b, _)| utf16_cmp(a, b));
+    for (host, openings) in plain {
         if openings.iter().any(|o| hosts.known.contains_key(o)) {
             let message = "it is no occurrence, so it is not cut here: what the openings in it take away is still there";
             (writer.issues).push(Issue::plain(host, message.to_string()));
@@ -491,7 +493,9 @@ impl<'i> Hosts<'i> {
                     }
                 }
                 next.push((path, true));
-                next.extend(own.iter().rev().map(|opening| (*opening, false)));
+                let mut own: Vec<&str> = own.iter().copied().collect();
+                own.sort_by(|a, b| utf16_cmp(b, a));
+                next.extend(own.into_iter().map(|opening| (opening, false)));
             }
         }
         Ok(hosts)
@@ -570,6 +574,23 @@ fn generates_voids(bake: &Bake) -> bool {
     children.any(|child| child.voids().next().is_some() || generates_voids(child))
 }
 
+/// Adds to `out` the path of each generated child of `evaluation`, which is at `path`, that has a void, at any depth.
+fn generated_openings(
+    path: &str,
+    evaluation: &Evaluation,
+    bake: &Bake,
+    out: &mut BTreeSet<String>,
+) {
+    let generated = evaluation.generated_children(path);
+    for (site, (_, child)) in evaluation.shared_children() {
+        let (at, drawn) = (&generated[site].path, &bake.shared_children()[site]);
+        if drawn.voids().next().is_some() {
+            out.insert(at.clone());
+        }
+        generated_openings(at, child, drawn, out);
+    }
+}
+
 /// Whether a generated child draws something that is seen, itself or through its own.
 fn draws(bake: &Bake) -> bool {
     bake.children().values().any(|child| !child.envelope)
@@ -643,6 +664,12 @@ impl<'i> Parents<'i> {
         let occurrences = input.occurrences.iter().map(|o| (o.path, &o.children));
         (nodes.chain(occurrences))
             .flat_map(|(path, children)| children.values().map(move |c| (path, c.as_str())))
+    }
+
+    /// The first supplied edge, by its host and then its child by UTF-16 code units, to one of `children`.
+    fn first_to(input: &'i Input<'_>, children: &BTreeSet<String>) -> Option<(&'i str, &'i str)> {
+        let edges = Self::edges(input).filter(|(_, child)| children.contains(*child));
+        edges.min_by(|a, b| utf16_cmp(a.0, b.0).then_with(|| utf16_cmp(a.1, b.1)))
     }
 
     fn of(&self, path: &str) -> Option<&'i str> {
@@ -1514,7 +1541,6 @@ struct Written<'w, 'i> {
 
 /// The nodes written so far, and what they need beside them.
 struct Writer<'w> {
-    parents: &'w Parents<'w>,
     input: &'w Input<'w>,
     source: &'w Source<'w>,
     /// The file, up to the last node written.
@@ -1538,7 +1564,7 @@ struct Writer<'w> {
 }
 
 impl<'w> Writer<'w> {
-    fn new(input: &'w Input<'w>, source: &'w Source<'w>, parents: &'w Parents<'w>) -> Self {
+    fn new(input: &'w Input<'w>, source: &'w Source<'w>) -> Self {
         let (mut material_nodes, mut materials) = (BTreeSet::new(), BTreeMap::new());
         for node in &input.nodes {
             let Some(material) = node.attributes.get(MATERIAL) else {
@@ -1550,7 +1576,6 @@ impl<'w> Writer<'w> {
             }
         }
         Self {
-            parents,
             input,
             source,
             json: String::from("{\"data\":["),
@@ -1727,7 +1752,7 @@ impl<'w> Writer<'w> {
         }
         let mut beside = Vec::new();
         let generated = evaluation.generated_children(path);
-        for (site, (_, child)) in evaluation.shared_children() {
+        for (site, (_, child)) in utf16_order(evaluation.shared_children()) {
             let (at, drawn) = (&generated[site].path, &bake.shared_children()[site]);
             let inner = self.cuts(at, (child, drawn), None, run, kernel)?;
             cuts.children.insert(site.clone(), inner);
@@ -1788,6 +1813,15 @@ impl<'w> Writer<'w> {
             document,
         } = written;
         let path = occurrence.path;
+        // A generated opening belongs to its product. Another host that names it is in no cut plan.
+        if generates_voids(bake) {
+            let mut openings = BTreeSet::new();
+            generated_openings(path, evaluation, bake, &mut openings);
+            if let Some((host, opening)) = Parents::first_to(self.input, &openings) {
+                let why = format!("opening {opening} belongs to its generating product");
+                return Err(Issue::node(host, "validation", "generatedOpening", why));
+            }
+        }
         evaluation.supplied_meshes(&mut self.meshes);
         let json = self.document(evaluation.document_digest());
         self.pinned.insert(evaluation.document_digest().to_string());
@@ -1930,14 +1964,6 @@ impl<'w> Writer<'w> {
         evaluation: &Evaluation,
         baked: (&Bake, &Cuts),
     ) -> Result<(), Issue> {
-        // The generating edge is written here. Any input edge to this
-        // opening would leave another host outside the cut plan.
-        if baked.0.voids().next().is_some() {
-            if let Some(host) = self.parents.of(&at.path) {
-                let why = format!("opening {} belongs to its generating product", at.path);
-                return Err(Issue::node(host, "validation", "generatedOpening", why));
-            }
-        }
         if let Some(element) = evaluation.element() {
             return self.element(at, placement, (evaluation, element), baked);
         }

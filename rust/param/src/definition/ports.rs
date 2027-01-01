@@ -135,7 +135,7 @@ fn record_holds(name: &str, v: &Value, release: u64) -> bool {
         "language" => self::release(v).is_some(),
         "context" => context(v),
         "outputs" => release >= 1 && matches!(v, Value::Object(_)),
-        "cuts" => release >= 1 && matches!(v, Value::Array(cuts) if cuts.iter().all(cut)),
+        "cuts" => release >= 1 && matches!(v, Value::Array(list) if cuts(list)),
         "baseKnown" => release >= 1 && matches!(v, Value::Bool(_)),
         _ => false,
     }
@@ -190,6 +190,17 @@ fn context(v: &Value) -> bool {
         "$mirrorX" if matches!(v, Value::Bool(true)) => m.contains_key("handedness"),
         _ => matches!(v, Value::Object(_)),
     }))
+}
+
+/// Whether `list` is the `cuts` of a stamp: each entry complete, and after the one before it by `child` and then `void`
+/// (`spec/cuts.md`, The stamp), so no pair is there twice.
+fn cuts(list: &[Value]) -> bool {
+    let name = |v: &Value, k: &str| match v.get_member(k) {
+        Some(Value::String(s)) => s.encode_utf16().collect(),
+        _ => Vec::new(),
+    };
+    let key = |v: &Value| (name(v, "child"), name(v, "void"));
+    list.iter().all(cut) && list.windows(2).all(|w| key(&w[0]) < key(&w[1]))
 }
 
 fn cut(v: &Value) -> bool {

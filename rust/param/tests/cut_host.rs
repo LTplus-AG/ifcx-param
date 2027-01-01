@@ -217,6 +217,90 @@ fn a_kernel_that_fails_gives_no_host() {
     }
 }
 
+/// A number that is not finite stands in no canonical byte, and hides no error that comes before it: the order is that
+/// of `spec/cuts.md`, the same for a host and for its parts.
+#[test]
+fn a_placement_that_is_not_finite_is_refused_in_order() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let hole = &opening.children()["Void"];
+    let body = &uncut.children()["Body.core"].mesh;
+    let parts = BTreeMap::from([("BodyBase.core".to_string(), body)]);
+    let placement = |child: &str| CutError::Placement {
+        child: child.into(),
+    };
+    let twice = CutError::Duplicate {
+        child: "a".into(),
+        void: "Void".into(),
+    };
+    for bad in [f64::NAN, f64::INFINITY] {
+        for (row, column) in [(3, 0), (0, 0), (0, 3)] {
+            let mut off = at(1.0, 1.0);
+            off[row][column] = bad;
+            let one = void("a", hole, off);
+            let other = void("b", hole, at(2.5, 1.0));
+            for (voids, want) in [
+                (vec![one.clone()], placement("a")),
+                (vec![other.clone(), one.clone()], placement("a")),
+                (vec![other, one.clone(), one.clone()], twice.clone()),
+            ] {
+                let host = cut_host(&uncut, &voids, &mut NoKernel);
+                assert_eq!(host.map(|_| ()), Err(want.clone()));
+                let left = cut_parts(&parts, &voids, &mut NoKernel);
+                assert_eq!(left.map(|_| ()), Err(want));
+            }
+            // The stamp is counted before either.
+            let long = void(&"x".repeat(4 * 1024 * 1024), hole, at(2.5, 1.0));
+            let voids = [one.clone(), one, long];
+            let host = cut_host(&uncut, &voids, &mut NoKernel);
+            assert_eq!(host.map(|_| ()), Err(CutError::LimitBytes));
+        }
+    }
+}
+
+/// Parts are taken by their names in UTF-16 code units, in which U+1F6AA comes before U+FF5E; in UTF-8 it comes after.
+#[test]
+fn the_first_part_is_that_of_the_specification() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let voids = [void("a", &opening.children()["Void"], at(1.0, 1.0))];
+    let names = ["BodyBase.\u{ff5e}", "BodyBase.\u{1f6aa}"];
+    let parts = BTreeMap::from([
+        (names[0].to_string(), &uncut.children()["Body.core"].mesh),
+        (names[1].to_string(), &uncut.children()["Body.plaster"].mesh),
+    ]);
+    let mut kernel = Scripted::new([Err(KernelFailure::Pending)]);
+    let pending = CutError::Pending {
+        part: names[1].to_string(),
+    };
+    assert_eq!(cut_parts(&parts, &voids, &mut kernel), Err(pending));
+}
+
+/// What has no triangle is in no pair of `limitCutPairs`, so it must cost no comparison: 9 x 10^10 of them would not end.
+#[test]
+fn what_has_no_triangle_is_not_compared() {
+    const MANY: usize = 300_000;
+    let empty = Mesh::default();
+    let holes: Vec<HostVoid<'_>> = (0..MANY)
+        .map(|n| HostVoid {
+            cut: Cut {
+                child: n.to_string(),
+                void: "Void".into(),
+                digest: common::ZEROS.into(),
+                transform: at(0.0, 0.0),
+            },
+            mesh: &empty,
+        })
+        .collect();
+    let body = dust(1, MANY);
+    let one = BTreeMap::from([("BodyBase".to_string(), &body)]);
+    let left = cut_parts(&one, &holes, &mut NoKernel).expect("cuts nothing");
+    assert_eq!(left["BodyBase"], body);
+    let names = (0..MANY).map(|n| (format!("BodyBase.{n}"), &empty));
+    let left = cut_parts(&names.collect(), &holes, &mut NoKernel);
+    assert_eq!(left, Ok(BTreeMap::new()));
+}
+
 /// A mesh of `points` points and `triangles` triangles, none of them with an area, 10 m off.
 fn dust(points: usize, triangles: usize) -> Mesh {
     Mesh {

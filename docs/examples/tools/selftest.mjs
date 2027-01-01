@@ -455,6 +455,12 @@ const cases = [
   ['casement: first opening on an unstamped wall', 'caught', (f) => {
     delete plainHost(f).attributes[P + 'derived'];
   }, /cut pending/],
+  // The generated handle gets a stored void, so it is an opening, and two other nodes name it.
+  ...[['a', 'b'], ['b', 'a']].map((order) => [`casement: outside hosts ${order} of a generated opening, the first by path named`, 'caught', (f) => {
+    const path = windowOcc(f).children['handle:sash1'];
+    node(f, path).children.Void = f.data.find((n) => n.attributes?.[P + 'baked']).path;
+    f.data.push(...order.map((host) => ({ path: `${host}-host`, children: { Vent: path } })));
+  }, /outside host a-host of generated opening/]),
   ['casement: an opening without a placement uses identity', 'ignored', (f) => {
     const r = plainHost(f).attributes[P + 'derived'];
     delete windowOcc(f).attributes['usd::xformop'];

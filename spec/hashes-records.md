@@ -295,7 +295,7 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `portsDigest` | the digest of `ports` ([Port digest](#port-digest)) |
 | `context` | the `sourceHash` `context` object, present exactly when it is not empty. The flag `$mirrorX: true` requires `handedness`, even when a 1.1 parent generates a 1.0 child. An object under that key remains an ordinary context value as in 1.0 |
 | `outputs` (1.1) | each [output](context.md#outputs-of-a-host) to its value in stored form, present exactly when the definition declares `interface.outputs`; in no hash |
-| `cuts` (1.1), `baseKnown` (1.1) | [Cut hosts](cuts.md#the-stamp) |
+| `cuts` (1.1), `baseKnown` (1.1) | [Cut hosts](cuts.md#the-stamp). `cuts` that are not in the order given there, or have a pair of `child` and `void` twice, are outside the type |
 
 ### Record shape
 

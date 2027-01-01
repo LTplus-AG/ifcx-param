@@ -12,7 +12,7 @@ mod common;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use common::{canon, entries, get, items, text, Boxes, NoKernel};
+use common::{canon, entries, get, items, text, Boxes, NoKernel, Scripted};
 use ifcx_param::definition::{FileLimits, Meshes, Resolve};
 use ifcx_param::document::Document;
 use ifcx_param::hash::{baked_node_path, digest, identity_uuid};
@@ -1134,14 +1134,26 @@ fn a_wall_that_is_not_cut_has_no_result() {
 
 /// An opening `size` wide and high whose void goes from `from` to `to` through its host, as deep as `thickness`
 /// itself. It reads nothing of its host.
-fn opening(name: &str, size: &str, [from, to]: [&str; 2], thickness: &str) -> String {
+fn opening(name: &str, size: &str, reach: [&str; 2], thickness: &str) -> String {
+    opening_when("= true", name, size, reach, thickness)
+}
+
+/// That opening, its void drawn when `when` holds.
+fn opening_when(
+    when: &str,
+    name: &str,
+    size: &str,
+    [from, to]: [&str; 2],
+    thickness: &str,
+) -> String {
     hosting(
         name,
         &r#""class": "IfcWindow", "inputs": {},
-        "interface": {"voids": {"hole": {"id": "h", "op": "block",
+        "interface": {"voids": {"hole": {"id": "h", "op": "block", "when": "WHEN",
             "x": "= [0 m, SIZE]", "y": "= [FROM, TO]", "z": "= [0 m, SIZE]"}}},
         "representations": [{"identifier": "Body", "ops": [{"id": "b", "op": "block",
             "x": "= [0 m, SIZE]", "y": "= [0 m, THICK]", "z": "= [0 m, SIZE]"}]}]"#
+            .replace("WHEN", when)
             .replace("SIZE", size)
             .replace("FROM", from)
             .replace("TO", to)
@@ -1483,6 +1495,27 @@ fn a_generated_opening_cuts_its_host() {
         let host = if plain { "plain" } else { "other" };
         assert_eq!(codes(&found), format!("{host} generatedOpening"));
     }
+    // Of two such hosts the first by UTF-16 code units is named, whichever the input has first.
+    let mut hosts =
+        [WIDE, DOOR, "other"].map(|path| placed(path, ("other", &other), [0.0; 3], &[generated]));
+    for _ in 0..3 {
+        hosts.rotate_left(1);
+        let mut all = vec![placed("wall", ("wall", &wall), [0.0; 3], &[])];
+        all.extend(hosts[..2].iter().cloned());
+        let result = write(
+            &with_openings(&all, ""),
+            &more,
+            FileLimits::default(),
+            &mut Boxes::default(),
+        );
+        let there = |path: &str| {
+            all.iter()
+                .any(|o| o.contains(&format!(r#""path": "{path}""#)))
+        };
+        let first = ["other", DOOR, WIDE].into_iter().find(|path| there(path));
+        let found = codes(&result.expect_err("two outside edges"));
+        assert_eq!(found, format!("{} generatedOpening", first.unwrap()));
+    }
     let left = volume_of(&file, "wall", "Body");
     assert!((left - (4.5 - 0.3 - 0.003)).abs() < 1e-9, "{left}");
 
@@ -1498,6 +1531,83 @@ fn a_generated_opening_cuts_its_host() {
     assert_eq!(cut.len(), 1, "{cut:?}");
     let left = volume_of(&file, cut[0], "Body");
     assert!((left - (4.5 - 0.003)).abs() < 1e-9, "{left}");
+}
+
+/// A door, U+1F6AA, and a wide tilde, U+FF5E: in this order by UTF-16 code units, the other way round in UTF-8.
+const DOOR: &str = "\u{1f6aa}";
+const WIDE: &str = "\u{ff5e}";
+
+/// An opening is a child with a stored void. A generated child whose void draws nothing is none, so another node may name it.
+#[test]
+fn a_generated_child_without_a_stored_void_is_no_opening() {
+    let vent = opening_when("= false", "vent", "100 mm", ["-10 mm", "310 mm"], "20 mm");
+    let ops = format!(
+        r##"{}, {{"id": "v", "op": "use", "shared": true, "ref": "#vent",
+            "at": {{"origin": ["= 3 m", "= 0 m", "= 1 m"]}}}}"##,
+        solid(["5 m", "300 mm", "3 m"])
+    );
+    let wall = using("wall", &ops, &[("vent", &vent)]);
+    let other = using("other", &solid(["5 m", "300 mm", "3 m"]), &[]);
+    let bundle = Bundle::of(&[&vent, &wall, &other]);
+    let wall = placed("wall", ("wall", &wall), [0.0; 3], &[]);
+    let input = with_openings(std::slice::from_ref(&wall), "");
+    let (file, _) = written_by("", &input, &bundle, &mut NoKernel);
+    let children = entries(get(nodes(&file)["wall"], "children"));
+    let generated = children.iter().find(|(name, _)| *name == "v");
+    let generated = text(generated.expect("the vent").1);
+    let other = placed("other", ("other", &other), [0.0; 3], &[generated]);
+    let input = with_openings(&[wall, other], "");
+    let (file, issues) = written_by("cut-not-drawn", &input, &bundle, &mut NoKernel);
+    assert_eq!(codes(&issues), "");
+    assert_eq!(stamped(&file, "wall"), None);
+}
+
+/// Hosts are cut, and named in issues, in the order of their paths by UTF-16 code units.
+#[test]
+fn hosts_are_taken_in_the_order_of_the_specification() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let bundle = Bundle::of(&[&wall, &window, &vent]);
+    let input = with_openings(
+        &[
+            placed("wall", ("wall", &wall), [0.0; 3], &[WIDE, DOOR]),
+            placed(WIDE, ("window", &window), [1.0, 0.0, 1.0], &["vent"]),
+            placed(DOOR, ("window", &window), [3.0, 0.0, 1.0], &["vent"]),
+            placed("vent", ("vent", &vent), [0.4, 0.0, 0.4], &[]),
+        ],
+        "",
+    );
+    let no = || Err(KernelFailure::Rejected("no".into()));
+    let (_, issues) = written_by("", &input, &bundle, &mut Scripted::new([no(), no()]));
+    assert_eq!(
+        codes(&issues),
+        format!("{DOOR} kernelBoolean; {WIDE} kernelBoolean")
+    );
+
+    // Two plain nodes with an opening in each.
+    let input = with_openings(
+        &[placed("vent", ("vent", &vent), [1.0, 0.0, 1.0], &[])],
+        r#""Vent":"vent""#,
+    );
+    let both = format!(r#""Plain":"{WIDE}","Plain2":"{DOOR}""#);
+    let Value::Object(mut input) = json(&canon(&input).replace(r#""Plain":"plain""#, &both)) else {
+        panic!("an object");
+    };
+    let Some(Value::Array(all)) = input.get_mut("nodes") else {
+        panic!("nodes");
+    };
+    let plain = all.pop().expect("the plain node");
+    for path in [WIDE, DOOR] {
+        let Value::Object(mut node) = plain.clone() else {
+            panic!("an object");
+        };
+        node.insert("path".to_string(), Value::String(path.to_string()));
+        all.push(Value::Object(node));
+    }
+    let (_, issues) = written_by("", &Value::Object(input), &bundle, &mut NoKernel);
+    let named: Vec<_> = issues.iter().filter_map(|i| i.node.as_deref()).collect();
+    assert_eq!(named, [DOOR, WIDE], "{}", codes(&issues));
 }
 
 /// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is.

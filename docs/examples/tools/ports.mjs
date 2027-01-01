@@ -77,7 +77,9 @@ const RECORD = {
   context: [0, (v) => map(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => (k === '$mirrorX' && x === true ? Object.hasOwn(v, 'handedness') : k === 'handedness' ? x === 'normal' || x === 'mirrored' : map(x)))],
   outputs: [1, map],
   cuts: [1, (v) => Array.isArray(v) && v.every((c) => only(c, ['child', 'void', 'digest', 'transform']) && text(c.child) && text(c.void) && digest(c.digest)
-    && vector4(c.transform) && c.transform.every((r) => vector4(r) && r.every(Number.isFinite)))],
+    && vector4(c.transform) && c.transform.every((r) => vector4(r) && r.every(Number.isFinite)))
+    // Each after the one before it, by `child` and then `void` (cuts.md, The stamp).
+    && v.every((c, i) => i === 0 || v[i - 1].child < c.child || (v[i - 1].child === c.child && v[i - 1].void < c.void))],
   baseKnown: [1, (v) => typeof v === 'boolean'],
 };
 // The minor release `language` names, from 1.0 on, `Infinity` for one of a later major release.

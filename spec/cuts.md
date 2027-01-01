@@ -52,6 +52,8 @@ The stamp of a host says what its stored `Body` was cut from:
 * **`cuts`**, in the record and in the preimage: one entry `{child, void, digest, transform}` for each void, sorted by `child` and then
   `void`, by UTF-16 code units. `child` is the node path of the opening, `void` the name of its void child, `digest` the `outputDigest` of that
   child, and `transform` the matrix that places the opening in its host, its own `usd::xformop`, or the identity when it has none.
+  A stored list in which an entry does not come after the one before it is no stamp: it is [`recordShape`](hashes-records.md#record-shape) at `/cuts`
+  in the record of an instance, and in every record it makes the host [cut pending](#is-the-cut-current).
 
 A host with parts has a `BodyBase` child for each `Body` child, with the same [suffix](hashes-records.md): `BodyBase.brick`
 beside `Body.brick`. Each part is cut by every void. A part that a cut takes away whole has its `BodyBase` child and no `Body` child.
@@ -67,6 +69,8 @@ A reader compares `cuts` with the openings as composed, and evaluates nothing. T
   is **changed**. Numbers of a `transform` are compared as doubles, so `-0` equals `0`, and there is no tolerance.
 * Each pair of `child` and `void` occurs once. A repeated pair on either side counts as **changed** once,
   even when the entries agree. No entry can hide an earlier one.
+* An entry of `cuts` that does not come after the entry before it, by `child` and then `void`, counts as **changed**. The composed openings may
+  be read in any order.
 * A host with any of these is **cut pending**.
 
 Comparing paths alone is not enough: an opening that got wider or moved keeps its path.
@@ -115,22 +119,24 @@ evaluated again, so a writer that has only the file cuts as the one that made th
 for byte, and no kernel is needed.
 
 Before building a stamp, the writer counts the canonical bytes of its `cuts` array, with each path counted for every void.
-Over 4,194,304 bytes the host fails with [`limitCutBytes`](limits.md#the-table). For scale, 10,000 openings with one void each
+Over 4,194,304 bytes the host fails with [`limitCutBytes`](limits.md#the-table). A number that is not finite has no canonical bytes and counts none; its
+opening is refused below with `voidPlacement`. For scale, 10,000 openings with one void each
 and 400 bytes per entry, including its separator, use at most 4,000,002 bytes including brackets. A typical UUID, a short void name,
 a SHA-256 digest and an upright placement fit in 400 bytes. The limit applies to one host, not the building.
 A pair of `child` and `void` given twice is then refused with `duplicateCut`, as in a [recut](#recutting).
 
-Before a writer makes a cut that it stamps, it checks each `digest` against the output digest of the stored void mesh,
-invisible and without inherited material, before placement. A mismatch refuses the cut before any kernel call.
+Before a writer makes a cut that it stamps, it checks each `digest` against the output digest of the void mesh as it is stored,
+invisible and without inherited material. It does so between steps 2 and 3, so the limits bound what it hashes. A mismatch refuses the cut.
 
-The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
+Parts are taken by name, by UTF-16 code units, in every step. The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
 
 1. **Placement.** The opening stands upright in its host. Its `transform` turns about z and moves, and nothing else: the third row is
    `[0, 0, 1, 0]`, the third column is 0 elsewhere, the fourth column is `0, 0, 0, 1`, all exactly. With the first two rows `[a, b, 0, 0]` and
    `[c, d, 0, 0]`, each of `|sqrt(a*a + b*b) - 1|`, `|sqrt(c*c + d*d) - 1|` and `|a*c + b*d|` is at most 10^-6, and `a*d - b*c` is above 0. Any other is `voidPlacement`, at the first such opening in the order of `cuts`. A mirrored opening needs no reflection here:
    its stored void is mirrored already.
 2. **Limits.** The pairs of triangles, those of the parts times those of the voids, are at most 20,000,000, else `limitCutPairs`. The points of every part
-   and void count once towards the vertices of `limitOutput` ([Limits](limits.md#the-table)).
+   and void count once towards the vertices of `limitOutput` ([Limits](limits.md#the-table)). A part or a void without a triangle is in no pair and is left
+   out of the steps after this.
 3. **Overshoot.** Every void is placed, with the [point formula of a frame](transforms-identity.md#frames) and no rounding, and tested as below.
 4. **Operands.** Each part is taken apart into its connected solids, since the records of a part are stored side by side: triangles that share a point of
    the list are connected. When each has every edge once in each direction and a positive volume, each is cut by itself, in the order of their first
@@ -154,7 +160,8 @@ Several hosts may share an opening occurrence only when they give it the [same c
 Different local view cuts or different declared host bindings are `openingContext` at the opening, in either file order.
 
 Only its generating product may host a generated opening. When a supplied `children` edge of an occurrence or plain node
-names such an opening, even one generated several levels down, the writer refuses the file with `generatedOpening` at that host.
+names such an opening, even one generated several levels down, the writer refuses the file with `generatedOpening` at that host, the first by path in
+UTF-16 code units where there are several. A generated child whose void draws nothing has no stored `Void`, so it is no opening and this does not apply to it.
 
 A writer of a file settles its hosts **from the inside out**. A host can be an opening itself, as a window with a vent in it is, and only when it is cut is it known
 whether the file holds its void:
@@ -180,7 +187,7 @@ that draws something, whether or not an opening reaches it. A host that is not c
 
 A void has to reach past the host at a face it opens. A face of the void that lies on a face of the host leaves it to rounding whether a skin of the host
 stays, and a kernel need not take such operands. So where a face of a void lies along and over a face of the host, it is at least 1 mm from it at every
-point, on either side. Otherwise the cut is refused with `voidOvershoot`, at the first void in the order of `cuts` and then the first part by name.
+point, on either side. Otherwise the cut is refused with `voidOvershoot`, at the first void in the order of `cuts` and then the first part by name, by UTF-16 code units.
 
 The test is made for each triangle `v` of a placed void and each triangle `h` of a part, those without an area left out. With `n` the unit normal of the host triangle `h`
 and `m` the unit normal of the void triangle `v`, `v` falls short at `h` when all of these hold:
@@ -235,3 +242,5 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
 * **C10.** Each connected solid of a part is cut by itself. Side by side they are no operand, and uniting them first would change the mesh of a wall
   without an opening.
 * **C11.** A reflection in the placement of an opening is refused. A mirrored instance has its handedness in its mesh.
+* **C12.** A stored `cuts` out of its order is not current, and is not sorted by the reader. The order is part of what the stamp is hashed
+  from, so a list in another order was not written by the rule, and one reader that sorted it would call current what another refuses.

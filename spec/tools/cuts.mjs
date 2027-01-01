@@ -20,20 +20,22 @@ const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export const sorted = (cuts) => [...cuts].sort((a, b) => order(a.child, b.child) || order(a.void, b.void));
 const same = (a, b) => a.digest === b.digest && a.transform.every((row, i) => row.every((x, j) => x === b.transform[i][j]));
 
-/** What differs between the `cuts` of a host and the voids of its openings as composed. */
+const after = (a, b) => order(a.child, b.child) > 0 || (a.child === b.child && order(a.void, b.void) > 0);
+
+/** What differs between the `cuts` of a host, which are in order, and the voids of its openings as composed, in any. */
 export function differences(stored, composed) {
-  const repeated = new Set();
+  const changed = new Set(stored.filter((c, i) => i > 0 && !after(c, stored[i - 1])).map(key));
   const [a, b] = [stored, composed].map((cuts) => {
     const map = new Map();
     for (const c of cuts) {
-      if (map.has(key(c))) repeated.add(key(c));
+      if (map.has(key(c))) changed.add(key(c));
       map.set(key(c), c);
     }
     return map;
   });
   return sorted([...a.values(), ...[...b.values()].filter((c) => !a.has(key(c)))]).flatMap((c) => {
     const [was, is] = [a.get(key(c)), b.get(key(c))];
-    const change = repeated.has(key(c)) ? 'changed' : !was ? 'added' : !is ? 'removed' : same(was, is) ? null : 'changed';
+    const change = changed.has(key(c)) ? 'changed' : !was ? 'added' : !is ? 'removed' : same(was, is) ? null : 'changed';
     return change ? [{ child: c.child, void: c.void, change }] : [];
   });
 }
@@ -114,6 +116,8 @@ const compare = [
   ['a repeated stamp key cannot be current', [A2, A], [A]],
   ['the same opening twice', [A], [A, A]],
   ['the same, in another order', [A, B], [B, A]],
+  ['a stamp out of order cannot be current', [B, A], [A, B]],
+  ['a stamp out of order, its void gone', [B, A], [B]],
   ['none', [], []],
   ['one added', [A], [A, B]],
   ['one removed', [A, B], [B]],
@@ -134,6 +138,8 @@ const recuts = [
   ['the last opening removed', true, [A], []],
   ['no base, nothing differs', false, [A], [A]],
   ['no base, one added', false, [A], [B, A]],
+  ['a clean recut from the base replaces a stamp out of order', true, [B, A], [A, B]],
+  ['no base, a stamp out of order', false, [B, A], [A, B]],
   ['no base, one removed', false, [A, B], [B]],
   ['no base, one moved', false, [A, B], [A3, B]],
   ['no base, one added and a later one changed', false, [B], [A, { ...B, digest: sha('wide door') }]],
@@ -355,6 +361,7 @@ const cutCases = [
   ['a niche in the two inner layers', layers, [opening('a', 1, 1, 1, 1, [0.25, 0.31])], { calls: 2, same: ['BodyBase.brick'], worked: { 'BodyBase.brick': [BRICK], 'BodyBase.insulation': [INSULATION, less('1 * 0.03 * 1', 1.5, 0.265, 1.5)], 'BodyBase.plaster': [PLASTER, less('1 * 0.02 * 1', 1.5, 0.29, 1.5)] } }],
   ['an opening that takes a whole layer away', layers, [opening('a', -1, -1, 6, 5, [0.27, 0.31])], { calls: 2, same: ['BodyBase.brick'], worked: { 'BodyBase.brick': [BRICK], 'BodyBase.insulation': [['4 * 0.07 * 3', [2, 0.235, 1.5]]] } }],
   ['a niche that ends where two layers meet', layers, [opening('a', 1, 1, 1, 1, [0.2, 0.31])], short('BodyBase.brick')],
+  ['two parts that fall short: the first by UTF-16 code units', { 'BodyBase.\uFF5E': layers['BodyBase.brick'], 'BodyBase.\u{1F6AA}': layers['BodyBase.plaster'] }, [opening('a', 1, 0, 1, 1)], short('BodyBase.\u{1F6AA}')],
   // Two solids in one part, a corner of walls that overlap: each is cut by itself, and one that no void reaches is not passed on.
   ['a part of two solids, one of them cut', { BodyBase: both(block([0, 4], [0, 0.3], [0, 3]), block([3.7, 4], [0.1, 2], [0, 3])) }, [opening('a', 1, 1, 1, 1)], { calls: 1, worked: { BodyBase: [WALL, ['0.3 * 1.9 * 3', [3.85, 1.05, 1.5]], less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
   ['a host without its base, cut from its Body', { Body: wall.BodyBase }, [opening('a', 1, 1, 1, 1)], { calls: 1, worked: { Body: [WALL, less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],

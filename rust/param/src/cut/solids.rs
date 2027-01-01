@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::definition::{
-    append, baked, checked_mesh, mesh_digest, stored_bytes, utf16_cmp, Bake, BakeError, BakedChild,
-    Budget, Cut,
+    append, baked, checked_mesh, mesh_digest, stored_bytes, utf16_cmp, utf16_order, Bake,
+    BakeError, BakedChild, Budget, Cut,
 };
 use crate::jcs::{write_number, write_string, Length};
 use crate::kernel::{Kernel, KernelFailure, Mesh};
@@ -40,7 +40,8 @@ impl StampSize {
         }
         // Matrix and four rows, each with two brackets and three commas.
         bytes.0 += 5 * 5;
-        for &cell in transform.iter().flatten() {
+        // A cell that is not finite has no canonical bytes. It is refused after this, as `voidPlacement`.
+        for &cell in transform.iter().flatten().filter(|cell| cell.is_finite()) {
             write_number(&mut bytes, cell).map_err(|_| CutError::NonFinite)?;
         }
         if bytes.0 > MAX {
@@ -199,8 +200,8 @@ impl From<BakeError> for CutError {
 ///
 /// # Errors
 ///
-/// As [`cut_parts`], with a part named as its `BodyBase` child. A digest that does not
-/// identify its stored void mesh is [`CutError::Input`] before the first kernel call.
+/// [`CutError::LimitBytes`], then those of [`cut_parts`] in its order, with a part named as its `BodyBase` child. A
+/// digest that does not identify its stored void mesh is [`CutError::Input`], after the limits and before a void that falls short.
 pub fn cut_host(
     bake: &Bake,
     voids: &[HostVoid<'_>],
@@ -255,7 +256,8 @@ pub(crate) fn cut_host_in(
 
 /// Each of `parts`, the stored meshes of a host by name, minus every one of `voids`. A part without a triangle left is
 /// not in the result, and one that no void reaches is as it was. `kernel` gets one `difference` for each connected
-/// solid of a part that a void reaches, with the voids that reach it in the order of `cuts`.
+/// solid of a part that a void reaches, with the voids that reach it in the order of `cuts`. The parts are taken in the order of
+/// their names by UTF-16 code units.
 ///
 /// # Errors
 ///
@@ -292,12 +294,13 @@ fn cut_parts_in(
         return Err(CutError::Placement { child });
     }
     let triangles = |mesh: &Mesh| mesh.triangles.len() as u64;
-    let of_parts = parts.values().map(|mesh| triangles(mesh));
+    let parts = utf16_order(parts);
+    let of_parts = parts.iter().map(|(_, mesh)| triangles(mesh));
     if !pairs_fit(of_parts, order.iter().map(|v| triangles(v.mesh))) {
         return Err(CutError::LimitPairs);
     }
     // What is read, once; the operands of the calls follow.
-    let given = parts.values().copied().chain(order.iter().map(|v| v.mesh));
+    let given = (parts.iter().map(|(_, mesh)| **mesh)).chain(order.iter().map(|v| v.mesh));
     for mesh in given {
         budget.vertices(mesh.points.len(), "")?;
         sound(mesh)?;
@@ -314,13 +317,18 @@ fn cut_parts_in(
             }
         }
     }
+    // A void without a triangle cuts nothing and nothing is left of such a part. Neither is in the pairs counted above, so
+    // neither may cost a comparison below.
+    order.retain(|v| !v.mesh.triangles.is_empty());
+    let parts = parts.into_iter().map(|(name, mesh)| (name, *mesh));
+    let parts: Vec<(&String, &Mesh)> = parts.filter(|(_, m)| !m.triangles.is_empty()).collect();
     let placed = order.iter().map(|v| place(v.mesh, &v.cut.transform));
     let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;
     for (v, mesh) in order.iter().zip(&placed) {
-        for (part, host) in parts {
+        for (part, host) in &parts {
             if falls_short(mesh, host) {
                 let Cut { child, void, .. } = v.cut.clone();
-                let part = part.clone();
+                let part = (*part).clone();
                 return Err(CutError::Overshoot { child, void, part });
             }
         }
@@ -335,7 +343,7 @@ fn cut_parts_in(
             let reach: Vec<usize> = reach.collect();
             (solid, reach)
         });
-        plan.push((name, *mesh, solids.collect()));
+        plan.push((name, mesh, solids.collect()));
     }
     for (solid, reach) in plan.iter().flat_map(|(_, _, solids)| solids) {
         if !reach.is_empty() {
@@ -346,10 +354,8 @@ fn cut_parts_in(
     let mut out = BTreeMap::new();
     for (name, mesh, solids) in plan {
         if solids.iter().all(|(_, reach)| reach.is_empty()) {
-            if !mesh.triangles.is_empty() {
-                budget.bytes(stored_bytes(mesh)?)?;
-                out.insert(name.clone(), mesh.clone());
-            }
+            budget.bytes(stored_bytes(mesh)?)?;
+            out.insert(name.clone(), mesh.clone());
             continue;
         }
         let mut left = Mesh::default();
