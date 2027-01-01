@@ -87,6 +87,9 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | Interface output (1.1) | `type`, `expr` |
 | `line`, `arc`, `polyline` (1.1) | `class`, `style` and the expressions in [Curves](ops.md#curves) |
 
+For the three 2D ops the loader enforces the required members after the release check.
+The shared wire schemas leave them optional so incomplete 1.0 ops retain their release diagnostic.
+
 The later ops `sweep`, `sweepLayers` and `polyline3` require only `op` until M3.
 
 ### Closed sets

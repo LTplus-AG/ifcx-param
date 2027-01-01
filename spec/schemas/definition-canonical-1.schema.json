@@ -2238,12 +2238,6 @@
       "unevaluatedProperties": false
     },
     "op-line": {
-      "required": [
-        "class",
-        "style",
-        "from",
-        "to"
-      ],
       "allOf": [
         {
           "$ref": "#/$defs/opCommon"
@@ -2263,14 +2257,6 @@
       "unevaluatedProperties": false
     },
     "op-arc": {
-      "required": [
-        "class",
-        "style",
-        "center",
-        "radius",
-        "start",
-        "end"
-      ],
       "allOf": [
         {
           "$ref": "#/$defs/opCommon"
@@ -2296,11 +2282,6 @@
       "unevaluatedProperties": false
     },
     "op-polyline": {
-      "required": [
-        "class",
-        "style",
-        "points"
-      ],
       "allOf": [
         {
           "$ref": "#/$defs/opCommon"

@@ -172,6 +172,29 @@ const drawn = { class: 'cut', style: 'edge' };
 pair('limitPoints', (n) => [['polyline', { document: doc(`polyline-${n}`, symbol([
   { op: 'polyline', id: 'path', ...drawn, points: '= [' + list(n, (i) => '[' + i + ' m,0 m]').join(',') + ']' },
 ])) }]]);
+const drawing = (ops) => ({ inputs: {}, ...symbol(ops) });
+// Each repeat draws 100 × count points. Closing the last run adds just one point.
+pair('limitOutput', (n) => [['curve-points', { document: doc('curve-points-' + n, drawing(
+  [9999, 1].map((count) => ({ op: 'repeat', index: 'i', count, max: count, body: {
+    op: 'polyline', ...drawn, closed: count === 1 && n > 1000000,
+    points: '= [' + list(100, (i) => '[' + i + ' m,0 m]').join(',') + ']',
+  } })),
+)) }]]);
+// Two repeats under 53 groups each. The path is 350 ASCII characters, so a 50-character
+// style, class cut and three pairs of quotes cost 409 bytes. Six of ten styles add one byte.
+// 8192 × (6 × 410 + 4 × 409) = 32 MiB. Lengthen one style in the last iteration for +1.
+pair('limitRecordText', (n) => [['curve-text', { document: doc('curve-text-' + n, drawing(
+  [8191, 1].map((count) => nest(53, {
+    op: 'repeat', index: 'i', count, max: count, body: list(10, (i) => ({
+      op: 'line', class: 'cut', from: '= [0 m,0 m]', to: '= [1 m,0 m]',
+      style: 's'.repeat(i < 6 || (i === 6 && count === 1 && n > 33554432) ? 51 : 50),
+    })),
+  }, (op) => ({ op: 'group', ops: [op] }))),
+)) }]]);
+// The flatten bound applies while typing, before the polyline sees a list.
+pair('limitListLength', (n) => [['curve-flatten', { document: doc('curve-flatten-' + n, drawing([
+  { op: 'polyline', ...drawn, points: '= flatten([[' + list(n, (i) => '[' + i + ' m,0 m]').join(',') + ']])' },
+])) }]]);
 pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, body: block })) }]]);
 // Weighted cost: two nested repeats over an empty group, work no record meters, and a derived value
 // of k nodes that makes up the rest. Then one case per weight of limits.md (Op weights): the op
@@ -472,6 +495,14 @@ const recount = {
   limitAstDepth: (c) => (c.value ? astDepth(c.value) : c.text.split('abs(').length),
   limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
+  limitRecordText: (c) => c.document.representations[0].ops.reduce((total, root, index) => {
+    let op = root; let path = '#/representations/0/ops/' + index;
+    while (op.op === 'group') { path += '/ops/0'; op = op.ops[0]; }
+    return total + op.count * op.body.reduce((sum, line, i) => sum + [path + '/body/' + i, line.style, line.class]
+      .reduce((bytes, v) => bytes + Buffer.byteLength(JSON.stringify(v)), 0), 0);
+  }, 0),
+  limitOutput: (c) => c.document.representations[0].ops.reduce((total, { count, body }) =>
+    total + count * (body.points.match(/\[[^[\]]*\]/g).length + Number(body.closed)), 0),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
   // Every op's weight and the nodes of its lowered expressions, a repeat's body `max` times. It
   // holds for these shapes: a key only where `max` is 0 or the body is empty, one case or none that costs. A use adds what
@@ -546,6 +577,7 @@ const recount = {
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
   // Each element is a 0; those of the inner call, if there is one, count twice.
   limitListLength: (c) => {
+    if (c.id.startsWith('curve-flatten-')) return c.document.representations[0].ops[0].points.match(/\[[^[\]]*\]/g).length;
     if (c.document) return [...c.document.derived.a.expr.matchAll(/\[([^[\]]+)\]/g)].reduce((s, [, l]) => s + l.split(',').length, 0);
     return c.text.match(/0/g).length + (/flatten\(\[flatten\(\[\[([^\]]*)/.exec(c.text)?.[1].split(',').length ?? 0);
   },

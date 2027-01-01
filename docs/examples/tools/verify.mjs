@@ -519,7 +519,7 @@ export function verify(file) {
       }
       checkBakedMaterials(n, rec, doc, values, consumed, ev);
       const entries = doc.representations.filter((r) => eff.representations.includes(r.identifier));
-      const curves = drawCurves(entries, { evWith });
+      const curves = drawCurves(entries, { evWith, mirrorX: rec.context?.$mirrorX === true });
       const storedCurves = Object.fromEntries(Object.entries(n.children ?? {}).filter(([k]) => /^(FootPrint|Annotation)@/.test(k))
         .map(([k, p]) => [k, nodes.get(p)?.attributes?.['usd::usdgeom::basiscurves']]));
       ok(same(storedCurves, curves), `authored curves of ${n.path}`);

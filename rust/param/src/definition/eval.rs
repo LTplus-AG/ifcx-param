@@ -2023,28 +2023,42 @@ impl Run<'_> {
                     let v = self.eval(node, &p(k))?;
                     r.insert(k.into(), json(&v));
                 }
+                // Compare in the same coordinates and at the same precision as the baked run.
+                // The records themselves keep the original, unrounded coordinates.
+                let key = |point: &Value| {
+                    let Value::Array(xy) = point else {
+                        unreachable!()
+                    };
+                    let n = |i: usize| match xy[i] {
+                        Value::Number(v) => v,
+                        _ => unreachable!(),
+                    };
+                    let placed = frames
+                        .placements()
+                        .fold([n(0), n(1), 0.0], |p, f| f.apply(p));
+                    let bits = |x| {
+                        let v = super::bake::round(x)
+                            .ok_or_else(|| Self::fail(&op.path, "nonFinite"))?;
+                        Ok::<_, Failure>(if v == 0.0 { 0 } else { v.to_bits() })
+                    };
+                    Ok::<_, Failure>((bits(placed[0])?, bits(placed[1])?))
+                };
                 match *kind {
-                    "line" if r["from"] == r["to"] => {
+                    "line" if key(&r["from"])? == key(&r["to"])? => {
                         return Err(Self::fail(p("to"), "curvePoints"))
                     }
                     "polyline" => {
                         let Value::Array(points) = &r["points"] else {
                             unreachable!()
                         };
-                        let mut seen = BTreeSet::new();
-                        if points.len() < (if *closed { 3 } else { 2 })
-                            || points.iter().any(|point| {
-                                let Value::Array(xy) = point else {
-                                    unreachable!()
-                                };
-                                let bits = |v: &Value| match v {
-                                    Value::Number(n) if *n != 0.0 => n.to_bits(),
-                                    _ => 0,
-                                };
-                                !seen.insert((bits(&xy[0]), bits(&xy[1])))
-                            })
-                        {
+                        if points.len() < (if *closed { 3 } else { 2 }) {
                             return Err(Self::fail(p("points"), "curvePoints"));
+                        }
+                        let mut seen = BTreeSet::new();
+                        for point in points {
+                            if !seen.insert(key(point)?) {
+                                return Err(Self::fail(p("points"), "curvePoints"));
+                            }
                         }
                         r.insert("closed".into(), Value::Bool(*closed));
                     }
@@ -2056,7 +2070,7 @@ impl Run<'_> {
                         if number("radius") <= 0.0 {
                             return Err(Self::fail(p("radius"), "nonPositiveSize"));
                         }
-                        if segments(number("end") - number("start")).is_none() {
+                        if super::bake::arc_segments(number("end") - number("start")).is_none() {
                             return Err(Self::fail(p("end"), "arcSweep"));
                         }
                     }
