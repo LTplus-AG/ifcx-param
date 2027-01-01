@@ -216,6 +216,47 @@ function nestedFlight(f, fault) {
   restamp(f, { source: true });
 }
 
+// A second window failed its first evaluation. Its type still declares the same
+// geometry, but this occurrence has no record to account for any generated edge.
+function failedWindow(f, kind) {
+  const w = windowOcc(f); const second = structuredClone(w);
+  second.path = uuidv5(ID_NS, 'failed-window'); second.children = {};
+  delete second.attributes[P + 'derived']; delete second.attributes[P + 'ifc'];
+  f.data.find((n) => n.children?.Wall).children.Failed = second.path;
+  f.data.push(second);
+  if (kind === 'shared') {
+    const h = structuredClone(node(f, w.children['handle:sash1']));
+    h.path = uuidv5(ID_NS, second.path + '/handle/sash1');
+    second.children['handle:sash1'] = h.path; f.data.push(h);
+    return [second, h];
+  }
+  const chain = [second];
+  const ids = kind === 'deep' ? ['flight', 'ghost'] : ['ghost'];
+  const ops = ids.reduceRight((children, id) => [{
+    op: 'element', id, class: 'IfcMember', ...(children.length && { representations: [{ identifier: 'Body', ops: children }] }),
+  }], []);
+  editDoc(f, 'example.org/windows/casement', (doc) => {
+    const group = { id: 'hg', op: 'group', ops };
+    if (kind !== 'drawn') group.when = { op: 'lit', args: [false] };
+    doc.representations[0].ops.push(group);
+  });
+  const member = (parent, id) => {
+    const path = uuidv5(ID_NS, parent.path + '/' + id);
+    const child = { path, attributes: { 'bsi::ifc::class': { code: 'IfcMember' } }, children: {} };
+    parent.children[id] = path; f.data.push(child); return child;
+  };
+  if (kind !== 'empty') {
+    for (const id of ids) chain.push(member(chain.at(-1), id));
+    if (kind === 'drawn') member(w, 'ghost'); // Only the recorded window may have this child.
+    else {
+      chain.at(-1).attributes[P + 'ifc'] = { occurrence: { Tag: 'BOGUS' } };
+      chain.at(-1).children.Body = w.children['Body.frameMaterial'];
+    }
+  }
+  restamp(f, { source: true });
+  return chain;
+}
+
 const cases = [
   ['a child named as a representation that is no baked node', 'caught', (f) => { basin1(f).children['Body.extra'] = f.data[0].path; }, /child Body\.extra .* is none/],
   ['a child named after an op of the definition that generates none', 'caught', (f) => { basin1(f).children['bowl:one'] = f.data[0].path; }, /child bowl:one .* is none/],
@@ -379,6 +420,18 @@ const cases = [
   ['the B600 type ifc key copied onto Basin_1, which declares no ifc.occurrence', 'caught', (f) => {
     node(f, occurrence(f, 'Basin_1')).attributes[P + 'ifc'] = structuredClone(typeRow(f, 'B600').attributes[P + 'ifc']); }],
 ].map(([name, want, edit, note]) => [name, want, edit, note, original]).concat([
+  ...['hidden', 'deep', 'drawn', 'shared'].map((kind) => [
+    `casement: unrecorded window with a generated child, ${kind}`, 'caught', (f) => failedWindow(f, kind), /generated child .* without a derived record/,
+  ]),
+  ['casement: unrecorded window with no generated children', 'ignored', (f) => failedWindow(f, 'empty')],
+  ['casement: unrecorded shared use with a cap', 'caught', (f) => {
+    nestedFlight(f, 'valid');
+    const h = node(f, windowOcc(f).children['handle:sash1']);
+    const cap = node(f, h.children.cap);
+    cap.attributes[P + 'ifc'].occurrence.Tag = 'BOGUS';
+    cap.children.Body = h.children.Body;
+    delete h.attributes[P + 'derived']; delete h.children.Body;
+  }, /generated child cap .* without a derived record/],
   ['casement: generated child key with / and .., restamped', 'caught', (f) => {
     const w = windowOcc(f); const key = 'sash1/../x'; const old = w.children['handle:sash1']; const p = uuidv5(ID_NS, [w.path, 'handle', key].join('/'));
     delete w.children['handle:sash1']; w.children['handle:' + key] = p; node(f, old).path = p;
@@ -543,6 +596,13 @@ const window = JSON.parse(readFileSync(`${EX}/casement-in-wall.ifcx`, 'utf8'));
 const isLit = (n, dim) => n.op === 'lit' && (dim ? n.args.length === 2 : n.args.length === 1);
 const len = (q) => ({ q, u: 'm' });
 const direct = [
+  ['both IFC exports omit a failed window and every generated descendant', () =>
+    ['deep', 'shared'].every((kind) => {
+      const f = structuredClone(casement); const chain = failedWindow(f, kind);
+      const left = []; const facts = exportFacts(f, 'IFC4', left); const out = exportIfc(f, 'IFC4');
+      return chain.every(({ path }) => out.errors.some((e) => e.at === path) && !out.text.includes(globalId(path))
+        && left.some((m) => m.includes(path)) && !facts.has(globalId(path)));
+    })],
   ['a bracket under two elements is aggregated and its parent mesh is checked against the owning record', () => {
     const f = structuredClone(casement); nestedFlight(f, 'valid');
     const w = windowOcc(f); const tread = node(f, node(f, w.children.flight).children.tread);
