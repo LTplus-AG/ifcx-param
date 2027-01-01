@@ -168,8 +168,8 @@ A void has to reach past the host at a face it opens. A face of the void that li
 stays, and a kernel need not take such operands. So where a face of a void lies along and over a face of the host, it is at least 1 mm from it at every
 point, on either side. Otherwise the cut is refused with `voidOvershoot`, at the first void in the order of `cuts` and then the first part by name.
 
-The test is made for each triangle `v` of a placed void and each triangle `h` of a part, those without an area left out. With `n` and `m` their unit
-normals, `v` falls short at `h` when all of these hold:
+The test is made for each triangle `v` of a placed void and each triangle `h` of a part, those without an area left out. With `n` the unit normal of the host triangle `h`
+and `m` the unit normal of the void triangle `v`, `v` falls short at `h` when all of these hold:
 
 1. **Along.** `v` rises over `h` by at most 1 in 10: `|n x m| <= 0.1 * |n . m|`.
 2. **Over.** Seen along `n`, the two share a convex polygon in the plane of `h` that is wider than 0.00002 m. Its width is the least distance between two
@@ -191,7 +191,9 @@ Where the numbers come from:
 It holds at every face: at the foot of a wall for a door, and where two parts of a host meet for a niche that ends there. It says nothing of a void that
 ends well inside its host. That is a niche, or a hole made for a thinner wall, and the opening is then stale.
 
-An authoring tool has no host to measure. It evaluates the definition of the opening in its flex cases and at its defaults, and looks at each void along the axes on which
+An authoring tool has no host to measure. It checks the opening at its defaults and in its flex cases that supply the host.
+A tool that samples cases MUST report the range it checked and how many cases there are. The reference tool checks the first eight cases
+and the defaults. It looks at each void along the axes on which
 it grows with a length that the definition reads of its host, as `host.thickness`. It warns of one that is less than 2 mm deeper than that length, which
 cannot be 1 mm past both faces, and of one that ends less than 1 mm from 0 or from that length, where a host that starts at the origin has its faces. It is a
 warning and no error, since where the host stands is known only to the file.

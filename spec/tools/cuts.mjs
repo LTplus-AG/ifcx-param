@@ -324,6 +324,9 @@ const cutCases = [
   ['the end of a void slopes across the face, from 0.5 mm before it to 1.5 mm past it', wall, [ends(0.2995, 0.3015)], short()],
   ['the end of a void slopes, all of it 1 mm past the face or more', wall, [ends(0.301, 0.303)], { calls: 1, worked: { BodyBase: [WALL, less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
   ['the end of a void slopes, one edge of it 0.99 mm past the face', wall, [ends(0.30099, 0.303)], short()],
+  // Rise 0.09 per metre. The host normal gives 0.996 mm at x = 1, the void normal about 1.000026 mm.
+  ['a slope of 0.09 starts 0.996 mm beyond the host along its normal', wall, [ends(0.300996, 0.390996)], short()],
+  ['a slope of 0.09 starts 1 mm beyond the host along its normal', wall, [ends(0.301, 0.391)], { calls: 1, worked: { BodyBase: [WALL, less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
   ['the end of a niche slopes, its far edge 1 mm before the other face', wall, [ends(0.289, 0.299)], { calls: 1, worked: { BodyBase: [WALL, less('1 * 0.289 * 1', 1.5, 0.1445, 1.5), less('1 * 0.01 / 2 * 1', '1 + 2 / 3', '0.289 + 0.01 / 3', 1.5)] } }],
   ['the end of a niche slopes, its far edge 0.99 mm before the other face', wall, [ends(0.289, 0.29901)], short()],
   // It crosses the face 0.5 m along: at 1 in 11 it is an end that falls short, at 1 in 8 a side of the cut.

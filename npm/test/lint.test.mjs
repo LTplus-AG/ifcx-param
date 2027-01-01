@@ -202,6 +202,16 @@ test('a void is measured in the flex cases that give the host', () => {
   assert.deepEqual(voids(() => undefined, { flex: flex({ q: '100', u: 'mm' }) }), []);
 });
 
+test('a ninth case outside the void check is reported and the defaults are still checked', () => {
+  const flex = Array.from({ length: 9 }, (_, i) => ({ context: { host: { thickness: { q: i === 8 ? '100' : '200', u: 'mm' } } } }));
+  const at = (t) => ({ Void: t < 200 ? [0, t] : [-10, t + 10] });
+  const [warning] = voids(at, { flex });
+  assert.equal(warning?.path, '#/flex/8');
+  assert.match(warning.message, /overshoot.*first 8 of 9/);
+  const defaults = voids((t) => ({ Void: t >= 300 ? [0, t] : [-10, t + 10] }), { flex });
+  assert.ok(defaults.some((w) => /^at the defaults.*voidOvershoot/.test(w.message)));
+});
+
 test('a cutOut without a void cuts nothing from 1.1 on', () => {
   const face = { envelopes: { round: { kind: 'cutOut' }, room: { kind: 'operation' } } };
   const lint = (doc) => voidWarnings(doc, () => assert.fail('nothing to measure')).map((w) => w.path);
