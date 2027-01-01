@@ -51,7 +51,8 @@ expected file.
 ### Running the checks
 
 Outside the repository, with Python 3.12. The IfcOpenShell build is not on PyPI; this is the one for a
-Mac with Apple silicon, and the same address holds the other platforms.
+Mac with Apple silicon. For Linux the name ends in `linux64.zip`, with the SHA-256
+`6b5170ca169004c818e89bffe579177a39e264bd6c8a073b06528274917b06d3`; the same address holds the other platforms.
 
 ```sh
 EXT=${EXT:-$HOME/.cache/ifcx-param}

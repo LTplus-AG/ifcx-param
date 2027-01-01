@@ -161,7 +161,8 @@ input. An importer refuses a row with another.
   connection is not stated, any size of a flange says that it is one. The holes must stay inside 0.995 of the
   diameter, since the plate is drawn with 32 straight sides.
 - **Boolean.** The bolt holes are one `difference`, so a baked file of a drilled flange needs an evaluator with a
-  kernel. The other products do not. No kernel has baked this one yet.
+  kernel. The other products do not. The vessel in
+  [expected/](expected) was baked with the kernel of ifc-lite.
 - **Overall diameter** is that of the smallest circle around the centre that holds the drawing from above, legs and rim
   included. With our sizes for the legs it can be a little off.
 - **In an IFC file** the diameter goes to `NominalLengthOrDiameter` of `Pset_TankTypeCommon`, which IFC describes as the diameter
@@ -211,12 +212,31 @@ input. An importer refuses a row with another.
   size and no outer diameter. It has a length and a sheet thickness of a frame, and whether the casing is
   that frame is not clear.
 
+## Expected files
+
+[expected/](expected) holds the way of each catalogue from an ETIM file to IFC, ten products each:
+
+| File | What it is | Made by |
+|---|---|---|
+| `<name>.xchange.json` | the catalogue as an ETIM xChange V2.0 file | `make-xchange.mjs`, which reads the importer profile backwards |
+| `<name>.ifcx` | the baked IFCX file: definition, rows, a type and an occurrence for each row, geometry | `param import-etim` and `param batch` of `@ifc-lite/cli` 0.60.0, with `ifcx-param` 0.6.0 |
+| `<name>.IFC4.ifc`, `<name>.IFC4X3_ADD2.ifc` | its two exports | the [reference exporter](../docs/examples/tools/README.md) |
+| `<name>.ids` | what the exports must state | `make-ids.mjs` |
+
+The ETIM files are as invented as the catalogues, and no maker wrote them. Importing one gives the rows of the
+catalogue with two differences. Names carry the language with its country, `en-GB` and `de-DE`. The nominal voltage and
+the rated current of the charging devices are empty, since the ETIM class has no feature for them.
+
+The importer asks before some readings, as the profiles say. These files were made with the answer yes to
+`axes` for the charging device, `inlet` for the duct valve and `height` for the vessel.
+
 ## Checks
 
 CI checks this folder with the scripts of the examples. From `docs/examples`:
 
 ```sh
 node tools/check-reference.mjs ../../reference
+node tools/check-products.mjs ../../reference
 node tools/check-lowering.mjs ../../spec/vectors/lowering.json ../../reference
 node tools/check-settable.mjs ../../spec/settable-attributes.json ../../reference
 ```
@@ -230,8 +250,10 @@ case and compares its extent with `EXPECTED` in the script, where a new definiti
 its extents. For a round body it compares the angles of the corners too. A check that only warns is printed
 and refuses no row.
 
+`check-products.mjs` checks the [expected files](#expected-files).
+
 **Not checked:** the sign of an axis that is not confirmed, the links themselves against bSDD, the
 anchors, whether the readings and the description are complete, the `alsoAccepted` versions, the values
 under `accept`, whether zero means not stated, a feature that should have `onlyWhen`, whether a reading
 should refuse a row, the names in `ifcProperty`, the shape of a solid within its extent, gaps between the
-parts of a body that is not round, the result of a boolean and a bake in Rust. No IFCX file holds these products yet.
+parts of a body that is not round, the result of a boolean and a bake in Rust. CI does not bake the expected files again.

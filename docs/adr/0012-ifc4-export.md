@@ -94,9 +94,8 @@ warnings do not, and each expected warning is listed with its reason
 ([validation pin](../export-acceptance.md#validation-pin), 2026-12-22). The
 [EN 17549-2 subset](../export-acceptance.md#the-en-17549-2-subset) is written from public sources. The IDS and the
 script exist and run on the catalog example and its cases ([the IDS and the script](../export-acceptance.md#the-ids-and-the-script),
-2026-12-22). They also passed on baked files of the reference definitions that are not published
-([review log](../review-log.md)). Still open, an M1d item
-([plan](../implementation.md#milestones)): published baked files, to run them on in CI.
+2026-12-22). Since 2027-01-01 the baked files of the reference definitions are
+[published](../../reference/README.md#expected-files) with their exports and IDS, and CI runs the script on them.
 
 The IDS, one specification set each for `IFC4` and `IFC4X3_ADD2`, checks per suite case: the entity
 and `PredefinedType` of every type and occurrence; the type of each occurrence, through a value of the type;
