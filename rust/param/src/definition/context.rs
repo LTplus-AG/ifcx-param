@@ -149,7 +149,8 @@ pub(super) struct Declared {
     /// `from: "parent"`, and not a kind.
     pub(super) parent: bool,
     /// The IFC classes the host may have; empty for any.
-    pub(super) class: Vec<String>,
+    // The document retains the ordered list. Binding only tests membership.
+    class: BTreeSet<String>,
     required: bool,
     pub(super) provides: BTreeMap<String, Field>,
 }
@@ -322,7 +323,7 @@ impl Loader<'_> {
                 false
             }
         };
-        let mut class = Vec::new();
+        let mut class = BTreeSet::new();
         match m.get("class") {
             None => {}
             Some(_) if !parent => {
@@ -330,8 +331,10 @@ impl Loader<'_> {
             }
             Some(Value::Array(list)) if !list.is_empty() => {
                 for (i, c) in list.iter().enumerate() {
+                    #[cfg(test)]
+                    tests::CLASSES.with(|n| n.set(n.get() + 1));
                     match c {
-                        Value::String(c) if !class.contains(c) => class.push(c.clone()),
+                        Value::String(c) if class.insert(c.clone()) => {}
                         _ => wrong(
                             self,
                             &format!("{}/{i}", p("class")),
@@ -488,30 +491,51 @@ fn lacks(here: &Declared, there: Option<&Declared>) -> Option<String> {
     field.map(|(f, _)| format!("the nested definition reads {f}, which is not provided here"))
 }
 
+/// The two context queries used to order and prepare occurrences.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Kinds {
+    host: bool,
+    view_cut: bool,
+}
+
+impl Kinds {
+    pub(super) fn of(contexts: &BTreeMap<String, Declared>) -> Self {
+        let mut kinds = Self::default();
+        for c in contexts.values() {
+            #[cfg(test)]
+            tests::KINDS.with(|n| n.set(n.get() + 1));
+            kinds.host |= c.parent;
+            kinds.view_cut |= !c.parent;
+        }
+        kinds
+    }
+}
+
 impl Definition {
     /// Whether an occurrence has to be evaluated after the node it is a child of: whether a declared context is
     /// its host (`spec/context.md`, Host).
     pub fn reads_host(&self) -> bool {
-        self.contexts.values().any(|c| c.parent)
+        self.kinds.host
     }
 
     /// Whether the effective bake profile has the `cutHeight` of the project's: whether a declared context is a
     /// view cut.
     pub fn reads_view_cut(&self) -> bool {
-        self.contexts.values().any(|c| !c.parent)
+        self.kinds.view_cut
     }
 
     /// The context of an occurrence of this definition with `around` around it (`spec/context.md`, Host and
     /// View cut). A host whose class a declaration does not list binds nothing. A field is the host's output of
     /// the name given, else its attribute, and the binding lacks one that is neither or has another type.
     pub fn context_from(&self, around: &Surroundings<'_>) -> Result<Context, Failure> {
-        self.bind_host(around, &mut Meter::new(None, None))
+        self.bind_host(around, &mut Meter::new(None, None), |_| None)
     }
 
-    pub(super) fn bind_host(
+    pub(super) fn bind_host<'a>(
         &self,
         around: &Surroundings<'_>,
         meter: &mut Meter<'_>,
+        lookup: impl Fn(&str) -> Option<&'a Value>,
     ) -> Result<Context, Failure> {
         self.context_space(meter, "#")?;
         let mut bound = BTreeMap::new();
@@ -524,7 +548,7 @@ impl Definition {
                 continue;
             }
             let Some(host) = &around.host else { continue };
-            let listed = |class: &str| c.class.iter().any(|c| c == class);
+            let listed = |class: &str| c.class.contains(class);
             if !c.class.is_empty() && !host.class.is_some_and(listed) {
                 continue;
             }
@@ -542,12 +566,13 @@ impl Definition {
                         }
                     }
                     value
-                } else if let Some(value) = d
-                    .attribute
-                    .as_ref()
-                    .and_then(|a| host.attributes.get(a.as_str()))
-                {
-                    *value
+                } else if let Some(value) = d.attribute.as_ref().and_then(|a| {
+                    host.attributes
+                        .get(a.as_str())
+                        .copied()
+                        .or_else(|| lookup(a))
+                }) {
+                    value
                 } else {
                     continue;
                 };
@@ -748,8 +773,50 @@ mod tests {
     use std::cell::Cell;
 
     thread_local! {
+        pub(super) static KINDS: Cell<usize> = const { Cell::new(0) };
+        pub(super) static CLASSES: Cell<usize> = const { Cell::new(0) };
         pub(super) static NAMED: Cell<usize> = const { Cell::new(0) };
         pub(super) static CHECKED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn occurrence_order_reuses_the_context_kinds() {
+        KINDS.with(|n| n.set(0));
+        let doc = Document::load(
+            r#"{"form":"source","kind":"definition","id":"example.org/test/window",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcWindow","inputs":{},
+            "context":{"wall":{"from":"parent"},"host":{"from":"parent"}}}"#,
+        )
+        .unwrap();
+        for _ in 0..16 {
+            assert!(doc.definition().reads_host());
+            assert!(!doc.definition().reads_view_cut());
+        }
+        assert_eq!(KINDS.with(Cell::get), 2);
+    }
+
+    #[test]
+    fn each_host_class_is_indexed_once_in_declaration_order() {
+        let mut loader = Loader::default();
+        let mut list: Vec<_> = (0..32)
+            .map(|i| Value::String(format!("IfcClass{i}")))
+            .collect();
+        let declaration = |list| {
+            Value::Object(std::collections::BTreeMap::from([
+                ("from".into(), Value::String("parent".into())),
+                ("class".into(), Value::Array(list)),
+            ]))
+        };
+        CLASSES.with(|n| n.set(0));
+        let valid = loader
+            .context(&declaration(list.clone()), "/context/host")
+            .unwrap();
+        assert_eq!(valid.class.len(), list.len());
+        assert_eq!(CLASSES.with(Cell::get), list.len());
+        list.push(list[0].clone());
+        assert!(loader
+            .context(&declaration(list), "/context/host")
+            .is_none());
     }
 
     /// #174: all uses contribute the same set of fields, and the same

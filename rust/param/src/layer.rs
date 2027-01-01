@@ -209,6 +209,9 @@ pub fn write(
     // composition is dropped before the next is made, here and below.
     found.extend(writer.undescribed(&nodes, &documents));
     let parents = Parents::new(&input);
+    // Computed properties cannot write CLASS or XFORM, so elevations
+    // remain valid as each occurrence publishes its properties.
+    let mut elevations = BTreeMap::new();
     let order = (parents.order(&input, &documents)).map_err(one)?;
     for occurrence in &order {
         if source.exhausted() {
@@ -264,9 +267,9 @@ pub fn write(
         }
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
-        let host = parent.and_then(|host| composed(&nodes, host));
-        let host = host.map(|node| HostNode {
-            class: match node.attrs.get(CLASS).and_then(|c| c.get_member("code")) {
+        let attrs = parent.and_then(|host| HostAttributes::new(&nodes, host));
+        let host = attrs.as_ref().map(|node| HostNode {
+            class: match node.get(CLASS).and_then(|c| c.get_member("code")) {
                 Some(Value::String(code)) => Some(code),
                 _ => None,
             },
@@ -274,7 +277,7 @@ pub fn write(
             definition: parent
                 .and_then(|host| outputs.get(host))
                 .map(|(def, _)| *def),
-            attributes: node.attrs,
+            attributes: BTreeMap::new(),
         });
         let context = run.bind_host(
             path,
@@ -283,9 +286,10 @@ pub fn write(
                 host,
                 cut_height: input.cut_height,
                 elevation: (definition.reads_view_cut())
-                    .then(|| parents.elevation(&nodes, path))
+                    .then(|| parents.elevation(&nodes, path, &mut elevations))
                     .flatten(),
             },
+            |name| attrs.as_ref()?.get(name),
         );
         let context = match context {
             Ok(context) => context,
@@ -338,6 +342,47 @@ pub fn write(
     let issues = std::mem::take(&mut writer.issues);
     let json = writer.finish()?;
     Ok(Layer { json, issues })
+}
+
+/// Look up only the fields the child requests. Along a single inheritance
+/// chain the closest definition wins. Multiple edges need full composition
+/// to resolve conflicts, even when they eventually share a target.
+enum HostAttributes<'a> {
+    Chain(Vec<&'a Node>),
+    Composed(BTreeMap<&'a str, &'a Value>),
+}
+
+impl<'a> HostAttributes<'a> {
+    fn new(nodes: &'a BTreeMap<String, Node>, path: &'a str) -> Option<Self> {
+        let mut chain = Vec::new();
+        let mut node = nodes.get(path)?;
+        loop {
+            chain.push(node);
+            if node.inherits.is_empty() {
+                break;
+            }
+            if chain.len() > crate::carrier::MAX_DEPTH {
+                return None;
+            }
+            if node.inherits.len() > 1 {
+                #[cfg(test)]
+                elevation_tests::COMPOSED.with(|n| n.set(n.get() + 1));
+                return Some(Self::Composed(composed(nodes, path)?.attrs));
+            }
+            let Some(next) = nodes.get(node.inherits.values().next()?) else {
+                break;
+            };
+            node = next;
+        }
+        Some(Self::Chain(chain))
+    }
+
+    fn get(&self, key: &str) -> Option<&'a Value> {
+        match self {
+            Self::Chain(nodes) => nodes.iter().find_map(|node| node.attributes.get(key)),
+            Self::Composed(attrs) => attrs.get(key).copied(),
+        }
+    }
 }
 
 /// The node that each node of the input is a child of.
@@ -407,23 +452,42 @@ impl<'i> Parents<'i> {
     }
 
     /// How far the origin of the node at `path` lies above its storey ([`Surroundings::elevation`]).
-    fn elevation(&self, nodes: &BTreeMap<String, Node>, path: &str) -> Option<f64> {
+    fn elevation(
+        &self,
+        nodes: &BTreeMap<String, Node>,
+        path: &'i str,
+        cache: &mut BTreeMap<&'i str, Option<f64>>,
+    ) -> Option<f64> {
         let mut heights = Vec::new();
-        let mut at = nodes.get_key_value(path)?.0.as_str();
-        // A tree has no longer way up than it has nodes.
-        for _ in 0..nodes.len() {
-            let node = composed(nodes, at)?;
-            let class = node.attrs.get(CLASS).and_then(|c| c.get_member("code"));
-            if class == Some(&text("IfcBuildingStorey")) {
-                return Some(heights.iter().rev().fold(0.0, |sum, z| sum + z));
+        let mut at = path;
+        let mut elevation = loop {
+            if let Some(&known) = cache.get(at) {
+                break known?;
             }
-            heights.push(match node.attrs.get(XFORM) {
+            // A second visit on the way up is a cycle. An unresolved
+            // chain stays unknown, including any prefix leading into it.
+            cache.insert(at, None);
+            #[cfg(test)]
+            elevation_tests::VISITS.with(|v| v.set(v.get() + 1));
+            let node = HostAttributes::new(nodes, at)?;
+            let class = node.get(CLASS).and_then(|c| c.get_member("code"));
+            if class == Some(&text("IfcBuildingStorey")) {
+                cache.insert(at, Some(0.0));
+                break 0.0;
+            }
+            let z = match node.get(XFORM) {
                 Some(placement) => upright(placement)?,
                 None => 0.0,
-            });
-            at = nodes.get_key_value(self.of(at)?)?.0;
+            };
+            heights.push((at, z));
+            at = self.of(at)?;
+        };
+        // Add in storey-to-child order to preserve floating point rounding.
+        for (path, z) in heights.into_iter().rev() {
+            elevation += z;
+            cache.insert(path, Some(elevation));
         }
-        None
+        Some(elevation)
     }
 }
 
@@ -1752,5 +1816,106 @@ fn baked_members(out: &mut String, evaluation: &Evaluation, bake: &Bake) {
             out.push_str(",\"sourceHash\":");
             write_string(out, evaluation.source_hash());
         }
+    }
+}
+
+#[cfg(test)]
+mod elevation_tests {
+    use super::{parse, BTreeMap, Node, Parents, CLASS, XFORM};
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(super) static COMPOSED: Cell<usize> = const { Cell::new(0) };
+        pub(super) static VISITS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn direct_hosts_need_no_attribute_map_per_child() {
+        let mut host = Node::default();
+        host.attributes.insert(CLASS.into(), super::text("wall"));
+        let nodes = BTreeMap::from([("host".to_string(), host)]);
+        COMPOSED.with(|v| v.set(0));
+        for _ in 0..16 {
+            let host = super::HostAttributes::new(&nodes, "host").unwrap();
+            assert_eq!(host.get(CLASS), Some(&super::text("wall")));
+        }
+        assert_eq!(COMPOSED.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn host_lookups_follow_composition() {
+        let mut nodes = BTreeMap::new();
+        for i in 0..=crate::carrier::MAX_DEPTH + 1 {
+            let mut node = Node::default();
+            if i != 0 {
+                node.inherits.insert("base".into(), (i - 1).to_string());
+            }
+            if i == 0 || i == 3 {
+                node.attributes
+                    .insert("Width".into(), super::text(&i.to_string()));
+            }
+            nodes.insert(i.to_string(), node);
+        }
+        let mut branch = Node::default();
+        branch.inherits.insert("one".into(), "1".into());
+        branch.inherits.insert("two".into(), "2".into());
+        nodes.insert("both".into(), branch);
+        for path in nodes.keys() {
+            let expected = super::composed(&nodes, path);
+            let host = super::HostAttributes::new(&nodes, path);
+            assert_eq!(expected.is_some(), host.is_some());
+            assert_eq!(
+                host.as_ref().and_then(|h| h.get("Width")),
+                expected.and_then(|n| n.attrs.get("Width").copied())
+            );
+        }
+    }
+
+    #[test]
+    fn view_cuts_share_the_walk_to_the_storey() {
+        let parents = Parents(BTreeMap::from([
+            ("a", "level"),
+            ("b", "a"),
+            ("c", "b"),
+            ("d", "b"),
+            ("x", "y"),
+            ("y", "x"),
+            ("z", "x"),
+        ]));
+        let mut nodes = BTreeMap::new();
+        let mut storey = Node::default();
+        storey.attributes.insert(
+            CLASS.into(),
+            parse(r#"{"code":"IfcBuildingStorey"}"#).unwrap(),
+        );
+        nodes.insert(String::from("level"), storey);
+        for (name, z) in [
+            ("a", "1e16"),
+            ("b", "-1e16"),
+            ("c", "1"),
+            ("d", "2"),
+            ("x", "1"),
+            ("y", "1"),
+            ("z", "1"),
+        ] {
+            let mut node = Node::default();
+            let transform =
+                format!(r#"{{"transform":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,{z},1]]}}"#);
+            node.attributes
+                .insert(XFORM.into(), parse(&transform).unwrap());
+            nodes.insert(name.into(), node);
+        }
+        let mut cache = BTreeMap::new();
+        VISITS.with(|v| v.set(0));
+        for (name, expected) in [
+            ("c", Some(1.0)),
+            ("d", Some(2.0)),
+            ("b", Some(0.0)),
+            ("z", None),
+            ("y", None),
+        ] {
+            assert_eq!(parents.elevation(&nodes, name, &mut cache), expected);
+        }
+        assert_eq!(VISITS.with(Cell::get), nodes.len());
     }
 }

@@ -380,6 +380,7 @@ pub struct Definition {
     /// The contexts it declares (1.1), and what its expressions and uses name of them.
     contexts: BTreeMap<String, context::Declared>,
     named: context::Named,
+    kinds: context::Kinds,
     /// `interface.outputs` (1.1) in id order; none where the document declares none.
     interface_outputs: Option<Published>,
     /// The bounds of the static recurrence (`spec/limits.md`) a parent's own add: Uses(d) and
@@ -1716,6 +1717,7 @@ impl Loader<'_> {
             ports,
             declares_ports,
             named: context::named(doc, &self.contexts),
+            kinds: context::Kinds::of(&self.contexts),
             contexts: self.contexts,
             interface_outputs,
             // A nested definition's expressions evaluate in this instance.
@@ -2583,7 +2585,12 @@ impl Loader<'_> {
                     ErrorCode::ListLengthLimit => past_list_length(&node, env),
                     _ => item_node(&node, |n| typecheck(n, env).is_err()),
                 };
-                let span = e.span.filter(|_| text.span.is_some());
+                // Only the combined length of several items can leave a
+                // flatten error without a single expression to point to.
+                // Other errors keep their span even if an item types alone.
+                let span = e
+                    .span
+                    .filter(|_| e.code != ErrorCode::ListLengthLimit || text.span.is_some());
                 let source = SourceSpan::of(format!("{pointer}{at}"), span);
                 self.report(located_error(path, e, source));
                 return None;
