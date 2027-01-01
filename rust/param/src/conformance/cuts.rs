@@ -13,7 +13,7 @@
 use super::hashes::{parse_base, parse_cuts};
 use super::*;
 use crate::cut::{
-    cut_parts, differences, is_current, near, pairs_fit, plain_source_preimage, recut,
+    cut_parts, differences, is_current, pairs_fit, plain_source_preimage, recut, voids_near,
     work_of_call, work_of_void, CutError, CutFrom, HostVoid, Recut,
 };
 use crate::definition::{baked, Cut};
@@ -372,7 +372,7 @@ fn near_voids(case: &Value) -> Result<(), String> {
     };
     let voids = items(get(case, "voids")).iter().map(void);
     let voids = voids.collect::<Result<Vec<_>, String>>()?;
-    let found = near(&voids).map_err(|e| e.to_string())?;
+    let found = voids_near(&voids).map_err(|e| e.to_string())?;
     let found = voids.iter().zip(found).map(|((mesh, _), (count, theirs))| {
         let row = [mesh.triangles.len() as u64, count, theirs];
         Value::Array(row.map(|n| Value::Number(n as f64)).into())

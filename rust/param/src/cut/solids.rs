@@ -478,7 +478,7 @@ fn near_boxes(voids: &[(u64, &Box3)]) -> Vec<(u64, u64)> {
 
 /// [`near_boxes`] of voids that are placed by these matrices.
 #[cfg(feature = "conformance")]
-pub(crate) fn near(voids: &[(Mesh, [[f64; 4]; 4])]) -> Result<Vec<(u64, u64)>, CutError> {
+pub(crate) fn voids_near(voids: &[(Mesh, [[f64; 4]; 4])]) -> Result<Vec<(u64, u64)>, CutError> {
     let placed = voids.iter().map(|(mesh, transform)| place(mesh, transform));
     let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;
     let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
