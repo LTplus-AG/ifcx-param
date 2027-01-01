@@ -95,6 +95,8 @@ In 1.1 [`limitDrawn`](../../spec/limits.md#counting-placed-ops) allows 1,000,000
 to resolve what each distinct placement target draws with it (Annex C item 4). Loading checks even
 a body with zero iterations. Its placements add nothing to Cost, yet every boolean reference there
 must be resolved. Each walk counts the ops it visits and all their boolean operand names.
+The entries share one count. The load report lists this code after the five step 4 charges at
+the same path. Step 4 uses the lists already found and does not charge this limit again.
 
 Decided 2026-12-22 (maintainer): booleans nest at most 256 deep
 (`limitBooleanDepth`, item 127), `limitRecords` counts every record a boolean holds, each copy

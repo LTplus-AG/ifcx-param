@@ -8,7 +8,7 @@
 
 const isBoolean = (op) => op?.op === 'difference' || op?.op === 'union';
 const isPlacing = (op) => op?.op === 'place' || op?.op === 'mirror';
-const listed = (x) => (Array.isArray(x) ? x : x === undefined ? [] : [x]);
+const listed = (x) => (Array.isArray(x) ? x : []);
 const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 
 // The ops an op holds, as [op, path, whether they are a scope of their own].
@@ -95,7 +95,7 @@ export function placements(ops, meter = { count: 0 }) {
   const find = (list, id) => {
     if (!byList.has(list)) {
       const index = new Map();
-      for (const pair of list) if (!index.has(pair[0]?.id)) index.set(pair[0]?.id, pair);
+      for (const pair of list) if (typeof pair[0]?.id === 'string' && !index.has(pair[0].id)) index.set(pair[0].id, pair);
       byList.set(list, index);
     }
     return byList.get(list).get(id);
@@ -140,6 +140,9 @@ export function placements(ops, meter = { count: 0 }) {
   })]));
   return draws;
 }
+
+// As in the loader, 1.0 rejects the placement itself and never walks its targets.
+const placementsIn = (doc, ops, meter) => doc.language === 'ifcx-param/1.0' ? new Map() : placements(ops, meter);
 
 const MAX_DRAWN = 1_000_000;
 
@@ -233,7 +236,7 @@ export function ofErrors(doc, nested = () => undefined, meter = { count: 0 }) {
         paths.set(op, path);
       }
     }
-    const placed = placements(top, meter); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
+    const placed = placementsIn(doc, top, meter); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
     for (const [op, draws] of placed) {
       const path = where.get(op); const of = listed(op.of);
       if (!of.length) add(path, 'an empty of');
@@ -297,7 +300,7 @@ export function hiddenSharedUses(doc, nested = () => undefined) {
     const { entry } = at; const top = opsAt(at);
     const consumed = new Set();
     for (const { ids, booleans } of scopes(top)) for (const [op] of booleans) for (const id of listed(op.of)) consumed.add(ids.get(id));
-    const drawn = new Map([...placements(top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
+    const drawn = new Map([...placementsIn(doc, top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
     for (const ops of drawn.values()) ops.forEach((op) => consumed.add(op));
     const hidden = new Map();
     const visit = ([op, path]) => {
@@ -334,7 +337,7 @@ export function booleanDepth(doc, nested = () => undefined, done = new Map()) {
     for (const { ids, booleans } of scopes(listed(entry.ops).map((op) => [op, '']))) {
       for (const [op] of booleans) names.set(op, listed(op.of).filter((id) => ids.has(id)).map((id) => ids.get(id)));
     }
-    for (const [op, draws] of placements(listed(entry.ops).map((op) => [op, '']))) names.set(op, draws.map((d) => d.op).filter(Boolean));
+    for (const [op, draws] of placementsIn(doc, listed(entry.ops).map((op) => [op, '']))) names.set(op, draws.map((d) => d.op).filter(Boolean));
     const known = new Map();
     const of = (op) => {
       if (known.has(op)) return known.get(op);

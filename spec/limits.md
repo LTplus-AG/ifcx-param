@@ -118,7 +118,8 @@ The one walk counts five units, three ops and two names. If the `place` also nam
 its own walk adds one unit, for six in all.
 
 At 1,000,001 stop the walks and report `limitDrawn` at `#`. Checks that need the unfinished lists
-can give fewer errors. The order of the [load report](evaluation.md#load-report) is unchanged.
+can give fewer errors. In the [load report](evaluation.md#load-report) this code follows
+`limitBooleanDepth` at the same path. The other codes keep their order.
 
 ### Counting at intake
 
@@ -668,7 +669,10 @@ names next to two nested repeats that make up the rest, so a weight that is one 
 nothing else. `cost-place` has a block that two `place`s draw and `cost-mirror` a `union` that a `mirror` draws with
 its block. The `drawn-*` cases count overlapping boolean operands at and past `limitDrawn`,
 including a placement under a zero repeat, an operand outside the list, and two entries, or an entry
-and a void, that only exceed the limit together. `cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
+and a void, that only exceed the limit together. At 1,000,000, `drawn-elsewhere-at` fails only because the operand
+stands outside the list. The name counts but the operand itself is never visited. One more
+visit in the first entry makes `drawn-elsewhere` fail with `limitDrawn` instead.
+`cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
 
 The file holds `format`, `description`, `limits` (each tested code to its number, and
 `limitTable.cells` to the second number of `limitTable`) and `cases`. A case has an
