@@ -11,11 +11,12 @@
       { "name": "cap", "material": {"uri": "https://example.org/materials/aluminium-anodised"}, "profile": { "op": "rectangle", "origin": [{"q": "-25", "u": "mm"}, {"q": "30", "u": "mm"}], "x": {"q": "50", "u": "mm"}, "y": {"q": "15", "u": "mm"} } } ] } },
     "face": { "type": "length", "default": {"q": "50", "u": "mm"} },
     "glass": { "type": "material", "default": {"uri": "https://example.org/materials/glass"} },
-    "door": { "type": {"slot": {"class": "IfcDoor", "requires": {"inputs": {"width": "length", "height": "length"}}}}, "scope": "instance" }
+    "door": { "type": {"slot": {"class": "IfcDoor", "requires": {"inputs": {"width": "length", "height": "length"}}}}, "scope": "instance", "optional": true }
   },
   "derived": {
     "xs": { "type": {"list": "length", "max": 61}, "expr": "= map(range(len(columns) + 1, 61), i => sum(map(range(i, 60), j => at(columns, j), 60)), 61)" },
     "zs": { "type": {"list": "length", "max": 31}, "expr": "= map(range(len(rows) + 1, 31), i => sum(map(range(i, 30), j => at(rows, j), 30)), 31)" },
+    "hasDoor": { "type": "boolean", "expr": "= isSet(door) && doorColumn >= 1 && doorColumn <= len(columns)" },
     "width": { "type": "length", "expr": "= at(xs, len(columns))" },
     "height": { "type": "length", "expr": "= at(zs, len(rows))" }
   },
@@ -25,16 +26,16 @@
         "representations": [ { "identifier": "Body", "ops": [ { "id": "mullionBody", "op": "extrude", "profiles": "= mullion", "depth": "= height" } ] } ] } },
     { "id": "transomRows", "op": "repeat", "index": "r", "count": "= len(zs)", "max": 31, "keyKind": "ordinal", "key": "= concat(\"T\", format(r, \"0\"))",
       "body": { "id": "transomColumns", "op": "repeat", "index": "c", "count": "= len(columns)", "max": 60, "keyKind": "ordinal", "key": "= concat(\"C\", format(c + 1, \"0\"))",
-        "body": { "id": "transom", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "MULLION" }, "when": "= !(r == 0 && c + 1 == doorColumn)",
+        "body": { "id": "transom", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "MULLION" }, "when": "= !(hasDoor && r == 0 && c + 1 == doorColumn)",
           "at": { "origin": ["= at(xs, c) + face / 2", "= 0 m", "= at(zs, r)"], "axis": [1, 0, 0], "refDirection": [0, 0, -1] },
           "representations": [ { "identifier": "Body", "ops": [ { "id": "transomBody", "op": "extrude", "profiles": "= mullion", "depth": "= at(columns, c) - face" } ] } ] } } },
     { "id": "panelRows", "op": "repeat", "index": "r", "count": "= len(rows)", "max": 30, "keyKind": "ordinal", "key": "= concat(\"R\", format(r + 1, \"0\"))",
       "body": { "id": "panelColumns", "op": "repeat", "index": "c", "count": "= len(columns)", "max": 60, "keyKind": "ordinal", "key": "= concat(\"C\", format(c + 1, \"0\"))",
-        "body": { "id": "panel", "op": "element", "class": "IfcPlate", "ifc": { "PredefinedType": "CURTAIN_PANEL" }, "when": "= !(r == 0 && c + 1 == doorColumn)",
+        "body": { "id": "panel", "op": "element", "class": "IfcPlate", "ifc": { "PredefinedType": "CURTAIN_PANEL" }, "when": "= !(hasDoor && r == 0 && c + 1 == doorColumn)",
           "at": { "origin": ["= at(xs, c) + face / 2", "= 0 m", "= at(zs, r) + face / 2"] },
           "representations": [ { "identifier": "Body", "ops": [ { "id": "glazing", "op": "block", "material": "= glass",
             "x": ["= 0 m", "= at(columns, c) - face"], "y": ["= 0 m", "= 28 mm"], "z": ["= 0 m", "= at(rows, r) - face"] } ] } ] } } },
-    { "id": "doorLeaf", "op": "use", "slot": "door", "shared": true, "when": "= doorColumn >= 1 && doorColumn <= len(columns)",
+    { "id": "doorLeaf", "op": "use", "slot": "door", "shared": true, "when": "= hasDoor",
       "at": { "origin": ["= at(xs, doorColumn - 1) + face / 2", "= 0 m", "= 0 m"] },
       "values": { "width": "= at(columns, doorColumn - 1) - face", "height": "= at(rows, 0) - face / 2" } }
   ] } ]

@@ -19,7 +19,8 @@
     "waist": {"type": "length", "default": {"q": "160", "u": "mm"}},
     "railHeight": {"type": "length", "default": {"q": "900", "u": "mm"}},
     "concrete": {"type": "material", "default": {"uri": "https://example.org/materials/concrete"}},
-    "steel": {"type": "material", "default": {"uri": "https://example.org/materials/steel"}}
+    "steel": {"type": "material", "default": {"uri": "https://example.org/materials/steel"}},
+    "landingDepth": {"type": "length", "default": {"q": "200", "u": "mm"}}
   },
   "context": {"base": {"kind": "level", "required": true}, "top": {"kind": "level", "required": true}},
   "derived": {
@@ -30,7 +31,7 @@
     "riser": {"type": "length", "expr": "= rise / risers"},
     "going": {"type": "length", "expr": "= stepLength - 2 * riser"},
     "quarter": {"type": "boolean", "expr": "= shape == Shape.quarterLeft"},
-    "lower": {"type": "integer", "expr": "= if(quarter, max(2, min(risers - 2, floor(lowerRun / going + 0.000000001) + 1)), risers)"},
+    "lower": {"type": "integer", "expr": "= if(quarter, max(3, min(risers - 3, floor(lowerRun / going + 0.000000001) + 1)), risers)"},
     "counts": {"type": {"list": "integer", "max": 2}, "expr": "= [lower, risers - lower]"},
     "runA": {"type": "length", "expr": "= (lower - 1) * going"},
     "runB": {"type": "length", "expr": "= max(0, risers - lower - 1) * going"},
@@ -38,7 +39,12 @@
     "drop": {"type": "length", "expr": "= waist * sqrt(riser * riser + going * going) / going"}
   },
   "checks": {
-    "countExists": {"expr": "= rise > 0 m && fewest <= most && risers >= 4 && risers <= 40", "severity": "error", "message": {"en": "No riser count fits"}}
+    "countExists": {"expr": "= rise > 0 m && fewest <= most && risers >= 6 && risers <= 40", "severity": "error", "message": {"en": "No riser count fits"}},
+    "soffit": {
+      "expr": "= (lower - 1) * riser > drop && landingDepth >= drop",
+      "severity": "error",
+      "message": {"en": "The waist is too deep for the flight or the landing"}
+    }
   },
   "representations": [
     {
@@ -74,7 +80,7 @@
                     "at": {"axis": [1, 0, 0], "refDirection": [0, 1, 0]},
                     "profile": {
                       "op": "polygon",
-                      "points": "= flatten([flatten(map(range(at(counts, f), 40), i => [[i * going, i * riser], [i * going, (i + 1) * riser]], 40)), [[(at(counts, f) - 1) * going, (at(counts, f) - 1) * riser - drop], [drop * going / riser, 0 m]]])"
+                      "points": "= flatten([[[0 m, 0 m]], flatten(map(range(at(counts, f) - 1, 40), i => [[i * going, (i + 1) * riser], [(i + 1) * going, (i + 1) * riser]], 40)), [[(at(counts, f) - 1) * going, (at(counts, f) - 1) * riser - drop], if(f == 0, [drop * going / riser, 0 m], [0 m, -drop])]])"
                     }
                   }
                 ]
@@ -98,7 +104,7 @@
                   "material": "= concrete",
                   "x": ["= 0 m", "= width"],
                   "y": ["= runA", "= runA + width"],
-                  "z": ["= levelA - waist", "= levelA"]
+                  "z": ["= levelA - landingDepth", "= levelA"]
                 }
               ]
             }

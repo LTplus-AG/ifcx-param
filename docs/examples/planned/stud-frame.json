@@ -24,8 +24,8 @@
   "representations": [ { "identifier": "Body", "ops": [
     { "id": "studRow", "op": "repeat", "index": "i", "count": "= studs + 1", "max": 400, "keyKind": "ordinal", "key": "= if(i == studs, \"END\", concat(\"S\", format(i, \"0\")))",
       "body": { "id": "stud", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "STUD" },
-        "when": "= sum(map(range(len(openX), 20), j => if(min(i * spacing, length - t) + t > at(openX, j) - t && min(i * spacing, length - t) < at(openX, j) + at(openW, j) + t, 1, 0), 20)) == 0",
-        "at": { "origin": ["= min(i * spacing, length - t)", "= 0 m", "= t"] },
+        "when": "= sum(map(range(len(openX), 20), j => if(if(i == studs, length - t, min(i * spacing, length - 2 * t)) + t > at(openX, j) - t && if(i == studs, length - t, min(i * spacing, length - 2 * t)) < at(openX, j) + at(openW, j) + t, 1, 0), 20)) == 0",
+        "at": { "origin": ["= if(i == studs, length - t, min(i * spacing, length - 2 * t))", "= 0 m", "= t"] },
         "representations": [ { "identifier": "Body", "ops": [ { "id": "studBody", "op": "block", "material": "= timber", "x": ["= 0 m", "= t"], "y": ["= 0 m", "= d"], "z": ["= 0 m", "= height - 2 * t"] } ] } ] } },
     { "id": "openings", "op": "repeat", "index": "o", "count": "= len(openX)", "max": 20, "keyKind": "ordinal", "key": "= concat(\"O\", format(o + 1, \"0\"))",
       "body": [

@@ -15,18 +15,20 @@
     "steel": { "type": "material", "default": {"uri": "https://example.org/materials/steel"} }
   },
   "derived": {
-    "legs": { "type": {"list": "path", "max": 20}, "expr": "= segments(path)" },
-    "bays": { "type": {"list": "integer", "max": 20}, "expr": "= map(legs, l => max(1, ceil(length(l) / maxPostSpacing - 0.000000001)), 20)" },
-    "bay": { "type": {"list": "length", "max": 20}, "expr": "= map(range(len(legs), 20), i => length(at(legs, i)) / at(bays, i), 20)" },
-    "bars": { "type": {"list": "integer", "max": 20}, "expr": "= map(bay, b => max(0, ceil((b - postSize - maxGap) / (maxGap + balusterDia) - 0.000000001)), 20)" },
-    "pitch": { "type": {"list": "length", "max": 20}, "expr": "= map(range(len(legs), 20), i => (at(bay, i) - postSize + balusterDia) / (at(bars, i) + 1), 20)" }
+    "legs": { "type": {"list": "path", "max": 15}, "expr": "= segments(path)" },
+    "endPoint": { "type": "point", "expr": "= pointAt(at(legs, len(legs) - 1), length(at(legs, len(legs) - 1)))" },
+    "open": { "type": "boolean", "expr": "= at(endPoint, 0) != at(pointAt(path, 0 m), 0) || at(endPoint, 1) != at(pointAt(path, 0 m), 1)" },
+    "bays": { "type": {"list": "integer", "max": 15}, "expr": "= map(legs, l => max(1, ceil(length(l) / maxPostSpacing - 0.000000001)), 15)" },
+    "bay": { "type": {"list": "length", "max": 15}, "expr": "= map(range(len(legs), 15), i => length(at(legs, i)) / at(bays, i), 15)" },
+    "bars": { "type": {"list": "integer", "max": 15}, "expr": "= map(bay, b => max(0, ceil((b - postSize - maxGap) / (maxGap + balusterDia) - 0.000000001)), 15)" },
+    "pitch": { "type": {"list": "length", "max": 15}, "expr": "= map(range(len(legs), 15), i => (at(bay, i) - postSize + balusterDia) / (at(bars, i) + 1), 15)" }
   },
   "representations": [
     { "identifier": "Axis", "ops": [ { "id": "line", "op": "polyline3", "style": "axis", "path": "= path" } ] },
     { "identifier": "Body", "ops": [
       { "id": "handrail", "op": "sweep", "material": "= steel", "profile": { "op": "circle", "radius": "= handrailDia / 2" },
         "path": "= offsetPath(path, 0 m, height - handrailDia / 2)" },
-      { "id": "legPosts", "op": "repeat", "index": "i", "count": "= len(legs)", "max": 20, "keyKind": "ordinal", "key": "= concat(\"S\", format(i + 1, \"0\"))",
+      { "id": "legPosts", "op": "repeat", "index": "i", "count": "= len(legs)", "max": 15, "keyKind": "ordinal", "key": "= concat(\"S\", format(i + 1, \"0\"))",
         "body": [
           { "id": "posts", "op": "repeat", "index": "p", "count": "= at(bays, i)", "max": 20, "keyKind": "ordinal", "key": "= concat(\"P\", format(p + 1, \"0\"))",
             "body": { "id": "post", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "POST" }, "at": "= frameAt(at(legs, i), p * at(bay, i))",
@@ -39,7 +41,7 @@
                 "representations": [ { "identifier": "Body", "ops": [ { "id": "barBody", "op": "extrude", "material": "= steel",
                   "at": { "origin": ["= 0 m", "= 0 m", "= 100 mm"] }, "profile": { "op": "circle", "radius": "= balusterDia / 2" }, "depth": "= height - handrailDia / 2 - 100 mm" } ] } ] } } }
         ] },
-      { "id": "endPost", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "POST" }, "at": "= frameAt(path, length(path))",
+      { "id": "endPost", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "POST" }, "when": "= open", "at": "= frameAt(at(legs, len(legs) - 1), length(at(legs, len(legs) - 1)))",
         "representations": [ { "identifier": "Body", "ops": [ { "id": "endBody", "op": "block", "material": "= steel",
           "x": ["= -postSize / 2", "= postSize / 2"], "y": ["= -postSize / 2", "= postSize / 2"], "z": ["= 0 m", "= height - handrailDia / 2"] } ] } ] }
     ] }
