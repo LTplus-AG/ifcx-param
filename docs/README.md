@@ -129,16 +129,16 @@ them, also in a product of their own and without naming us. They are, as far as 
 
 - in [examples/](examples/README.md): the definitions, data packages and IFCX files, and those in `expected/`, `host-exchange/`,
   `planned/` and `sheets/`, without the README files;
-- in [reference/](../reference/README.md): the definitions, the catalogues, the importer profiles and the files in
-  `expected/`, without the README and the schema of the profiles;
+- in [reference/](../reference/README.md): the definitions, the catalogues and the files in `expected/`, without the README
+  and the importer profiles with their schema;
 - in the [website](../website/README.md): the definitions and IFCX files in `public/gallery/` and `public/examples/`;
 - the copies of these files in the test vectors and in the npm and Python packages.
 
 Most of these definitions still say `Apache-2.0` in their member `licence`, as do their copies inside IFCX files. CC0 applies to
 them all the same. The member is part of each file's digest, so it changes when the files are next built.
 
-The example tools are code and stay MPL-2.0. So does every other test and data file that we made, and it may be passed
-on too. This includes the table [settable-attributes.json](../spec/settable-attributes.json). It is generated from the
+The example tools are code and stay MPL-2.0. So does every other test and data file that we made, such as the importer
+profiles, and it may be passed on too. This includes the table [settable-attributes.json](../spec/settable-attributes.json). It is generated from the
 EXPRESS files of buildingSMART; those files are not covered and are not in this repository.
 
 Parts from outside keep their licence, also inside an example file. The
