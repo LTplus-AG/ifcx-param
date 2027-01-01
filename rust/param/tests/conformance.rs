@@ -1359,6 +1359,23 @@ fn body_keys_and_cuts_are_computed_not_read() {
         "sourceHash",
         "basin B600 as a cut host with one opening",
         |m| {
+            let digest = Value::String(format!("sha256-{}", "0".repeat(64)));
+            m.insert(
+                "base".into(),
+                Value::Object(BTreeMap::from([("BodyBase".to_string(), digest)])),
+            );
+        },
+    );
+    assert!(
+        matches!(&bad_cut_base, Fail(w) if w.contains("the preimage")),
+        "{bad_cut_base:?}"
+    );
+
+    // `base` maps names to digests (`spec/cuts.md`, "The stamp"); one digest is not that form.
+    let single_digest = edit_list(
+        "sourceHash",
+        "basin B600 as a cut host with one opening",
+        |m| {
             m.insert(
                 "base".into(),
                 Value::String(format!("sha256-{}", "0".repeat(64))),
@@ -1366,8 +1383,8 @@ fn body_keys_and_cuts_are_computed_not_read() {
         },
     );
     assert!(
-        matches!(&bad_cut_base, Fail(w) if w.contains("the preimage")),
-        "{bad_cut_base:?}"
+        matches!(&single_digest, Fail(w) if w.contains("base is not an object")),
+        "{single_digest:?}"
     );
 
     let bad_cuts = edit_list(
