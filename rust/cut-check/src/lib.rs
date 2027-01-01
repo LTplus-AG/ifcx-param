@@ -56,6 +56,21 @@ fn back(
 
 impl Kernel for IfcLite {
     fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        if given("CUT_CHECK_ROUNDS").is_some() {
+            return in_rounds(self, first, others);
+        }
+        self.at_once(first, others)
+    }
+
+    fn union(&mut self, operands: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        let operands: Vec<_> = operands.iter().map(there).collect();
+        back(of_release::Kernel::union(&mut self.0, &operands))
+    }
+}
+
+impl IfcLite {
+    /// One call of the kernel.
+    pub fn at_once(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
         let others: Vec<_> = others.iter().map(there).collect();
         back(of_release::Kernel::difference(
             &mut self.0,
@@ -63,11 +78,43 @@ impl Kernel for IfcLite {
             &others,
         ))
     }
+}
 
-    fn union(&mut self, operands: &[Mesh]) -> Result<Mesh, KernelFailure> {
-        let operands: Vec<_> = operands.iter().map(there).collect();
-        back(of_release::Kernel::union(&mut self.0, &operands))
+/// `first` minus `others` in rounds: each void goes to the first round whose voids are all more than 1 mm from it, by their boxes.
+pub fn in_rounds(
+    kernel: &mut IfcLite,
+    first: &Mesh,
+    others: &[Mesh],
+) -> Result<Mesh, KernelFailure> {
+    let around = |mesh: &Mesh| {
+        let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for p in &mesh.points {
+            low = [0, 1, 2].map(|i| low[i].min(p[i]));
+            high = [0, 1, 2].map(|i| high[i].max(p[i]));
+        }
+        (low, high)
+    };
+    let boxes: Vec<_> = others.iter().map(around).collect();
+    let near = |a: usize, b: usize| {
+        let ((al, ah), (bl, bh)) = (boxes[a], boxes[b]);
+        (0..3).all(|i| al[i] - 0.001 <= bh[i] && bl[i] - 0.001 <= ah[i])
+    };
+    let mut rounds: Vec<Vec<usize>> = Vec::new();
+    for i in 0..others.len() {
+        match rounds.iter().position(|r| r.iter().all(|&j| !near(i, j))) {
+            Some(k) => rounds[k].push(i),
+            None => rounds.push(vec![i]),
+        }
     }
+    let mut left = first.clone();
+    for round in rounds {
+        if left.triangles.is_empty() {
+            break;
+        }
+        let voids: Vec<Mesh> = round.iter().map(|&i| others[i].clone()).collect();
+        left = kernel.at_once(&left, &voids)?;
+    }
+    Ok(left)
 }
 
 /// Numbers that only the seed decides (SplitMix64).
@@ -369,8 +416,11 @@ pub fn scenes<T: Send>(
     let count = failed.len();
     let lines: Vec<String> = failed
         .iter()
-        .take(20)
-        .map(|(n, why)| format!("  scene {n}: {why}"))
+        .take(80)
+        .map(|(n, why)| {
+            let why: String = why.chars().take(1500).collect();
+            format!("  scene {n}: {why}")
+        })
         .collect();
     assert!(
         failed.is_empty(),

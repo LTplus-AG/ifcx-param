@@ -157,7 +157,11 @@ jobs:
         with:
           workspaces: rust/cut-check
       - run: cargo fmt --manifest-path rust/cut-check/Cargo.toml -- --check
-      - run: cargo test --manifest-path rust/cut-check/Cargo.toml --locked -- --nocapture
+      - run: cargo test --manifest-path rust/cut-check/Cargo.toml --locked --no-fail-fast -- --nocapture
+      - if: always()
+        env:
+          CUT_CHECK_ROUNDS: 1
+        run: cargo test --manifest-path rust/cut-check/Cargo.toml --locked --no-fail-fast -- --nocapture
       - run: cargo clippy --manifest-path rust/cut-check/Cargo.toml --all-targets --locked -- -D warnings
 
   package:
