@@ -609,7 +609,15 @@ impl<'n> Composer<'n> {
         let mut twice = Growing::new();
         let mut type_name = None;
         let node = self.nodes.get(name);
+        // A second edge to one target conflicts on every key that
+        // target supplies. A third cannot remove or restore any key.
+        let mut counts = BTreeMap::new();
         for target in node.iter().flat_map(|node| node.inherits.values()) {
+            let count = counts.entry(target).or_insert(0);
+            if *count == 2 {
+                continue;
+            }
+            *count += 1;
             let sub = &self.done[target.as_str()];
             type_name = type_name.or(sub.type_name);
             if all.is_none() && attrs.is_empty() {
@@ -621,6 +629,8 @@ impl<'n> Composer<'n> {
             }
             let all = all.get_or_insert_with(|| attrs.iter().copied().collect());
             for (i, word) in sub.attrs.iter() {
+                #[cfg(test)]
+                tests::WORDS.with(|n| n.set(n.get() + 1));
                 let held = all.entry(*i).or_default();
                 if *held & word != 0 {
                     *twice.entry(*i).or_default() |= *held & word;
@@ -703,12 +713,20 @@ impl<'n> Composer<'n> {
                 }
             }
             wanted.retain(|_, word| *word != 0);
+            // Finding the source of a surviving key is a union. Each
+            // target receives the same request on all of its edges.
+            let mut seen = BTreeSet::new();
             for target in node.inherits.values() {
+                if !seen.insert(target) {
+                    continue;
+                }
                 let below = open.entry(target).or_default();
                 if wanted.is_empty() {
                     continue;
                 }
                 for (i, held) in self.done[target.as_str()].attrs.iter() {
+                    #[cfg(test)]
+                    tests::WORDS.with(|n| n.set(n.get() + 1));
                     let found = wanted.get(i).map_or(0, |word| word & held);
                     if found != 0 {
                         *below.entry(*i).or_default() |= found;
@@ -776,6 +794,43 @@ mod tests {
         let own = node.iter().flat_map(|node| &node.attributes);
         out.attrs.extend(own.map(|(k, v)| (k.as_str(), (name, v))));
         Some(out)
+    }
+
+    thread_local! {
+        pub(super) static WORDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn repeated_targets_supply_conflicts_once() {
+        for size in [16, 32] {
+            let mut root = Node::default();
+            let mut base = Node::default();
+            let mut other = Node::default();
+            for i in 0..size {
+                root.inherits.insert(format!("edge{i}"), "base".into());
+            }
+            root.inherits.insert("last".into(), "other".into());
+            other.attributes.insert("extra".into(), Value::Null);
+            for i in 0..64 * size {
+                base.attributes.insert(format!("k{i}"), Value::Null);
+            }
+            root.attributes.insert("k0".into(), Value::Bool(true));
+            let nodes = BTreeMap::from([
+                ("root".into(), root),
+                ("base".into(), base),
+                ("other".into(), other),
+            ]);
+            WORDS.with(|n| n.set(0));
+            let Ok(composer) = Composer::of(&nodes, "root") else {
+                panic!("one level")
+            };
+            let result = composer.composed("root");
+            assert_eq!(result.attrs.len(), 2);
+            assert_eq!(result.attrs["k0"], &Value::Bool(true));
+            assert_eq!(result.holder["extra"], "other");
+            assert_eq!(result.conflicts.keys().len(), size * 64);
+            assert!(WORDS.with(std::cell::Cell::get) <= 3 * (size + 1));
+        }
     }
 
     /// Random graphs of up to 12 nodes, some with a missing node, a cycle or too many levels, and more keys
