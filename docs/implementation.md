@@ -494,8 +494,8 @@ For v1.1 (M2):
   and have to tell a nested list from a switch case or an envelope of that name;
 * a style in the name of a 2D baked child. Item 28 gives each style a child, and the names have no part
   for it, so two styles of one representation would share a name;
-* vectors for `contextField` and `contextUnbound`, and in v1.2 for `limitListLength`: no release before
-  has a construct that raises them.
+* vectors for `contextField` and `contextUnbound`, and in v1.2 for `limitListLength` at evaluation: no
+  release before has a construct that raises them there.
 
 ## Publishing the crate
 

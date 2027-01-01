@@ -1439,7 +1439,10 @@ mod expressions {
             Err(e)
                 if matches!(
                     e.code,
-                    ErrorCode::Type | ErrorCode::Lookup | ErrorCode::ExponentLimit
+                    ErrorCode::Type
+                        | ErrorCode::Lookup
+                        | ErrorCode::ExponentLimit
+                        | ErrorCode::ListLengthLimit
                 ) =>
             {
                 Loaded::TypeError(e.to_string(), e.code.registry_code())

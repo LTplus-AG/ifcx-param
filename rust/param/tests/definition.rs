@@ -901,14 +901,11 @@ fn load_rules() {
 #[test]
 fn load_rules_round_four() {
     let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
-    let sum = format!(
-        r#"{{"op": "sum", "args": [{{"op": "list", "args": [{}]}}]}}"#,
-        lit("1")
-    );
+    let range = call("range", &lit("0"), &lit("3"));
     let pending = with(&format!(
-        r#""derived": {{"n": {{"type": "integer", "expr": {sum}}}}}"#
+        r#""derived": {{"n": {{"type": "integer", "expr": {range}}}}}"#
     ))
-    .replace("ifcx-param/1.0", "ifcx-param/1.1");
+    .replace("ifcx-param/1.0", "ifcx-param/1.2");
     assert_eq!(unsupported(&pending), "/derived/n/expr");
     assert_eq!(
         invalid_at(&with(r#""tables": {"w": {"catalog": "example.org/x/y"}}"#)),
@@ -1296,29 +1293,29 @@ fn load_rules_round_six() {
     // An anchor point typing leaves pending loads, since nothing evaluates it; a port, which
     // evaluates, is unsupported.
     let len = format!(
-        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        r#"{{"op": "length", "args": [{{"op": "list", "args": [{}]}}]}}"#,
         lit("1")
     );
-    let to_11 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.1");
+    let to_12 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.2");
     assert_eq!(
-        unsupported(&to_11(pipe(&format!(r#", "code": {len}"#)))),
+        unsupported(&to_12(pipe(&format!(r#", "code": {len}"#)))),
         "/interface/ports/p/code"
     );
     let at_len = format!(
-        r#"{{"op": "at", "args": [{{"op": "list", "args": [{point}]}}, {}]}}"#,
+        r#"{{"op": "pointAt", "args": [{{"op": "list", "args": [{point}]}}, {}]}}"#,
         lit("0")
     );
-    let anchor_pending = to_11(with(&format!(
+    let anchor_pending = to_12(with(&format!(
         r#""interface": {{"anchors": {{"a": {{"point": {at_len}}}}}}}"#
     )));
     assert!(Definition::load(&anchor_pending).is_ok());
     // So does an `ifc.type` value, and a `ui` flag, which nothing evaluates either.
     let positive = format!(r#"{{"op": ">", "args": [{len}, {}]}}"#, lit("0"));
-    let type_pending = to_11(with(&format!(
+    let type_pending = to_12(with(&format!(
         r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {len}}}}}"#
     )));
     assert!(Definition::load(&type_pending).is_ok());
-    let ui_pending = to_11(definition(&body(&unit_block(""))).replace(
+    let ui_pending = to_12(definition(&body(&unit_block(""))).replace(
         r#""type":"length"}"#,
         &format!(
             r#""type":"length","ui":{{"visible":{}}}}}"#,
@@ -1328,19 +1325,19 @@ fn load_rules_round_six() {
     assert!(Definition::load(&ui_pending).is_ok());
     // A pending `ifc.type` value still may not read an instance input.
     let handed_len = format!(
-        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        r#"{{"op": "length", "args": [{{"op": "list", "args": [{}]}}]}}"#,
         r("handedness")
     );
-    let handed_pending = to_11(with(&format!(
+    let handed_pending = to_12(with(&format!(
         r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {handed_len}}}}}"#
     )));
     assert_eq!(invalid_at(&handed_pending), "/ifc/type/NominalLength");
     // Names resolve and releases hold whether typing covers the expression or not.
     let undeclared = format!(
-        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        r#"{{"op": "length", "args": [{{"op": "list", "args": [{}]}}]}}"#,
         r("nope")
     );
-    let ghost = to_11(with(&format!(
+    let ghost = to_12(with(&format!(
         r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {undeclared}}}}}"#
     )));
     assert_eq!(invalid_at(&ghost), "/ifc/type/NominalLength");

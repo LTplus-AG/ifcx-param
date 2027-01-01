@@ -41,12 +41,12 @@ macro_rules! vectors {
 
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
-    ("builtins.json", Expressions, 108, 108),
-    ("file-limits.json", FileLimits, 112, 112),
+    ("builtins.json", Expressions, 178, 178),
+    ("file-limits.json", FileLimits, 114, 114),
     ("hashes.json", Hashes, 261, 261),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
-    ("limits.json", Limits, 125, 125),
+    ("limits.json", Limits, 129, 129),
     ("load.json", Load, 138, 138),
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 135, 135),
@@ -774,6 +774,16 @@ fn evaluation_errors_carry_their_codes() {
         ("lookup-unset-equal", "unsetCell"),
         ("concat-over-cap", "limitString"),
         ("format-over-cap", "limitString"),
+        ("switch-miss", "switchMiss"),
+        ("switch-on-error", "divisionByZero"),
+        ("switch-selected-error", "divisionByZero"),
+        ("len-evaluates", "divisionByZero"),
+        ("at-past", "listIndex"),
+        ("at-negative", "listIndex"),
+        ("at-other-element-error", "divisionByZero"),
+        ("at-list-error-first", "divisionByZero"),
+        ("sum-overflow", "integerOverflow"),
+        ("sum-not-finite", "nonFinite"),
     ];
     let mut coded = 0;
     for v in VECTORS.iter().filter(|v| v.kind == Kind::Expressions) {

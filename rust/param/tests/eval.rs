@@ -224,6 +224,21 @@ fn a_null_result_cell_is_unset_cell() {
 }
 
 #[test]
+fn the_list_builtins_and_switch_have_codes_of_their_own() {
+    for (text, code) in [
+        ("= switch(n, 1, 2 m)", EvalErrorCode::SwitchMiss),
+        ("= at([1, 2], 2)", EvalErrorCode::ListIndex),
+        ("= at([1, 2], -1)", EvalErrorCode::ListIndex),
+        (
+            "= sum([9007199254740991, 1])",
+            EvalErrorCode::IntegerOverflow,
+        ),
+    ] {
+        assert_eq!(eval(text).unwrap_err().code, code, "{text}");
+    }
+}
+
+#[test]
 fn the_caller_sets_the_field_path() {
     let e = eval("= opt + 1 m").unwrap_err();
     assert_eq!(e.path, None);
@@ -338,6 +353,11 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
             Val::String("x".into()),
         ),
         (deepest("[", "n", "]"), list),
+        (deepest("switch(n, 7, ", "len", ", 1 m)"), Val::Number(2.0)),
+        (deepest("switch(n, 1, 1 m, ", "len", ")"), Val::Number(2.0)),
+        // A list adds a level here too.
+        (nested("at([", "abs(len)", "], 0)", n / 2), Val::Number(2.0)),
+        (nested("sum([", "abs(len)", "])", n / 2), Val::Number(2.0)),
         // The key list adds a level, so half as many lookups, and `abs` fills the last level.
         (
             nested("lookup(t, [", "abs(len)", r#"], "w", "exact")"#, n / 2),

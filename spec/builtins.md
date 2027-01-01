@@ -22,6 +22,8 @@ capitals. Types, promotion, unification and arithmetic are those of
 - [Rounding](#rounding)
 - [`isSet`](#isset)
 - [`lookup`](#lookup)
+- [`switch`](#switch)
+- [Lists](#lists)
 - [Strings](#strings)
 - [`format`](#format)
 - [Vectors](#vectors)
@@ -59,7 +61,11 @@ integer, promoted to dimensionless, so `sqrt(2)` and `pow(2, 3)` type.
 | `format(x, pattern)` | 1.0 | an integer or `Q({})`; a pattern string literal | `string` | [`format`](#format) |
 | field path `a.b` ([rule 5](grammar-and-lowering.md#lowering)) | 1.1 | a context name and one of its fields ([Context](../docs/spec-sketch.md#context)); on other names a load error or pending, as rule 5 says | the field's type | |
 | `isBound(name)` | 1.1 | a context name | `boolean` | |
-| `switch`, `len`, `at`, `sum`, `flatten` | 1.1 | signatures specified in M2; `sum` of an empty list is the zero of its element type, taken from its declaration; with none it is a load error, checked once M2 specifies the signatures; no declaration can carry a list type before declared `list` types arrive (item 37) ([T2](types-numerics.md#decisions), [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 6); `switch` branches [unify](types-numerics.md#promotion-and-unification) | | |
+| `switch(on, key, value, ..., default)` | 1.1 | a value `==` takes; one or more pairs of a literal comparable with it and a value; optionally a default; the values and the default unify | the unified type | [`switch`](#switch) |
+| `len(list)` | 1.1 | a list | `integer` | the number of its elements |
+| `at(list, i)` | 1.1 | a list whose elements unify, not empty; an `integer` | the unified type of the elements | [Lists](#lists) |
+| `sum(list)` | 1.1 | a list of numbers that unify, not empty | the unified type; `integer` when all are integers | [Lists](#lists) |
+| `flatten(lists)` | 1.1 | a list of lists | the list of their elements, each of its own type | [Lists](#lists) |
 | `get`: a field after a value that is not a name, `(v).field` ([rule 5](grammar-and-lowering.md#lowering); no call form, [rule 10](grammar-and-lowering.md#lowering), [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 84) | 1.2 | a value that is not a name, a field name | the field's type | |
 | `x => body` (`lambda`; no call form, [rule 10](grammar-and-lowering.md#lowering)) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is specified with the release that adds it ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 37) | |
 | `range`, `map` | 1.2 | signature specified in M3 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 37) | a list | |
@@ -130,6 +136,44 @@ as an `exact` miss is ([B1](#decisions)). The result is the selected row's cell 
 `column`. A `null` cell there gives an unset value. [`isSet`](#isset) takes only an input name, so an
 expression cannot test that value in v1.0; using it is the evaluation error `unsetCell` at that field path ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 60). Lookup work is metered ([Limits](limits.md#the-table)).
 
+## `switch`
+
+`switch(on, key1, value1, key2, value2, ...)` (1.1) gives the value after the key that equals `on`. With
+an even number of arguments the last one is the default, the result when no key does. It is the
+expression form of the [`switch` op](ops.md#structure).
+
+**At load.** There are three arguments or more. Each key is a [literal](#calls), whose type MUST
+unify with that of `on`, and `on` is of a type `==` takes: a number, a boolean, a string or an enum.
+Two keys that are `==` are a load error, so `1` and `1.0`, or `1 m` and `1000 mm`, cannot both be keys. The
+values and the default unify left to right, in the order written, and the result has the unified type.
+
+**Value.** Evaluation evaluates `on`, then only the value it selects, which is promoted to the unified type. Without a default,
+an `on` that equals no key is the evaluation error `switchMiss`. An enum member without a key is no load
+error, since the `allowed` of an input can exclude it ([B3](#decisions)).
+
+## Lists
+
+A list is a value of an expression only: no input, derived value or property can declare one before
+declared `list` types arrive ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 37). Its
+type is the sequence of its element types ([T2](types-numerics.md#decisions)), so its length is known at
+load. `len`, `at`, `sum` and `flatten` (1.1) evaluate every element of their list, so an error in an element is
+the error of the call, in `len` too.
+
+* **`at(list, i)`** gives the element at index `i`, the first being 0. The elements MUST unify, left to
+  right, also when `i` is a literal, and the element is promoted to the unified type. An `i` below 0 or not
+  below the length is the evaluation error `listIndex`, a literal one included, since the test is on the value.
+* **`sum(list)`** adds the elements left to right, as `+` does: `sum([a, b, c])` is `a + b + c` at the
+  unified type of the elements. When all are integers each addition is exact and range-checked; otherwise
+  each element is promoted before it is added and each addition is rounded once in binary64. The sum of one
+  element is that element.
+* **`flatten(lists)`** gives the elements of each list in turn, one level down: `flatten([[1, 2], [3]])` is
+  `[1, 2, 3]`. An element that is not a list is a load error. The elements of the result need not unify, and it can be empty.
+
+An empty list has no element type, so `at` and `sum` of one are load errors ([Annex C](../docs/spec-sketch.md#annex-c-open-items)
+item 6). Once a declaration can carry a list type, `sum` of an empty list is the zero of the element type it
+declares. The elements that the `flatten` calls of one expression give are limited at load, and the lists an instance
+builds are metered ([Limits](limits.md#the-table), `limitListLength` and `limitListBytes`).
+
 ## Strings
 
 Strings compare and count by code point. `concat` joins its arguments in order and normalises the
@@ -181,9 +225,9 @@ the format of [Types and numerics](types-numerics.md#vectors). The values of `si
 
 ## Decisions
 
-The maintainer decided each item on 2026-12-07. They are in
-[Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 103 and 104, and the vectors follow
-each decision.
+The maintainer decided B1 and B2 on 2026-12-07. They are in
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 103 and 104. B3 is provisional, in item 6. The vectors
+follow each.
 
 * **B1.** Edge cases the sketch's Builtins and Tables sections left open. Decided:
   `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not
@@ -193,3 +237,9 @@ each decision.
 * **B2.** Whether `concat` normalises its result to NFC. Decided: it does. A `concat` result
   is NFC like every string literal, so it is `==` to a literal of the same text however that
   literal is composed.
+* **B3.** What item 6 leaves open in the signatures of the 1.1 builtins. Provisional 2027-01-01: the keys of
+  `switch` are literals and no two are equal; the default is optional, and no match without one is
+  an evaluation error rather than a load error for a missing enum member; `at` counts from 0 and its
+  elements unify also under a literal index; `sum` adds left to right; `flatten` takes off one level;
+  `limitListLength` bounds at load what the `flatten` calls of one expression give, as their
+  types hold each element.

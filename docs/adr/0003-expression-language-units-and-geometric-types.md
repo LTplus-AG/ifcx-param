@@ -110,9 +110,10 @@ its own choices are Annex C items 84 to 87. Types, the full unit table, operator
 signatures and arithmetic are in [Types and numerics](../../spec/types-numerics.md), and the v1.0
 builtin signatures in the [Builtin catalogue](../../spec/builtins.md), each with golden vectors;
 their choices are Annex C items 100 to 105. The
-signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) are M2; an empty
-`sum` is zero of the list's element type, taken from its declaration; with none it is a type
-error (item 6). Amended 2026-12-07 (maintainer):
+signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) are in the
+[catalogue](../../spec/builtins.md#switch) too, their open points provisional since 2027-01-01 (B3
+there); an empty `sum` is zero of the list's element type, taken from its declaration; with none it
+is a type error (item 6). Amended 2026-12-07 (maintainer):
 M1b adds declarable value types and typed literals for a dimensionless number, pressure, time,
 volumetric flow and voltage (Annex C item 65). Confirmed 2026-12-22 (maintainer):
 the types are `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`; a dimensionless

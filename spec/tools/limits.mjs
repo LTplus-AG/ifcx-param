@@ -23,7 +23,7 @@ for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8'
   TABLE.set(code, { checked: cells[2], numbers });
 }
 // The error kind of each Checked cell, as the registry's Kind column writes it.
-const KIND = { intake: 'validation of the file', 'validation of a node': 'validation', load: 'load', 'load; intake, on an embedded supplied mesh': 'load; validation of the file, on an embedded supplied mesh', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
+const KIND = { intake: 'validation of the file', 'validation of a node': 'validation', load: 'load', 'load; intake, on an embedded supplied mesh': 'load; validation of the file, on an embedded supplied mesh', evaluation: 'evaluation', 'load; evaluation': 'load for `flatten`; evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
 
 // ---- Building blocks ----
 
@@ -129,6 +129,16 @@ for (const last of [7, 8]) {
   add('limitExponent', `exponent-pow-${last * 16 ** 7}`, last * 16 ** 7,
     { text: `= ${'pow('.repeat(8)}1 m${', 16)'.repeat(7)}, ${last})`, ...(last === 8 ? { typing: true } : {}) },
     last === 7 ? 'ok' : err('limitExponent'));
+}
+// Elements the flatten calls of one expression give: one call over two lists, and a call in a call,
+// whose 3,000 elements count twice.
+for (const n of [limitOf('limitListLength'), limitOf('limitListLength') + 1]) {
+  const zeros = (k) => `[${list(k, () => '0').join(',')}]`;
+  const past = n > limitOf('limitListLength');
+  for (const [id, text] of [['flatten', `= len(flatten([${zeros(5000)}, ${zeros(n - 5000)}]))`],
+    ['flatten-nested', `= len(flatten([flatten([${zeros(3000)}]), ${zeros(n - 6000)}]))`]]) {
+    add('limitListLength', `${id}-${n}`, n, { text, ...(past ? { typing: true } : {}) }, past ? err('limitListLength') : 'ok');
+  }
 }
 // Points: a comb, counter-clockwise: along y = 0, then back along a top edge zigzagging between 1 and 2.
 pair('limitPoints', (n) => {
@@ -456,6 +466,8 @@ const recount = {
   // The max call, its arguments, and the derived literal, read from the text so the recount does
   // not depend on the lowering it checks; it holds for this one shape.
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
+  // Each element is a 0; those of the inner call, if there is one, count twice.
+  limitListLength: (c) => c.text.match(/0/g).length + (/flatten\(\[flatten\(\[\[([^\]]*)/.exec(c.text)?.[1].split(',').length ?? 0),
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
@@ -467,7 +479,7 @@ const recount = {
     s + Object.keys(c.scope.tables[t].rows).length * (c.scope.tables[t].keys.length + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
 };
 // The codes the example tools enforce, and how their errors read.
-const byCode = Object.fromEntries(['limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent']
+const byCode = Object.fromEntries(['limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent', 'limitListLength']
   .map((code) => [code, (e) => e.code === code]));
 const ENFORCED = { ...byCode, limitPow: (e) => /pow takes an integer literal exponent/.test(e.message) };
 const { validate } = load();

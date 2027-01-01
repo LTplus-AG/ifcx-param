@@ -80,8 +80,8 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Boolean nesting | `limitBooleanDepth` | load; evaluation, step 4 | 256 | Booleans of the root definition ([recurrence](#the-static-recurrence)) (Annex C item 127). |
 | String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an expression reads from an input or slot value or a `lookup` returns, in code points. A material that an op or a binding reads counts by its node path or URI, wherever it comes from (Annex C item 145). `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
 | `lookup` units | `limitLookup` | evaluation | 10,000,000 units per instance | Each `lookup` the instance evaluates charges R × (K + L) before it scans: R rows in the table, K key columns, and L the code points of the string key values the call passes, summed. |
-| List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
-| List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
+| List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built, and each `flatten` (1.1) the same for its result, after its argument's own charges. |
+| List length | `limitListLength` | load; evaluation | 10,000 | At load, the elements that the `flatten` calls (1.1) of one expression give, summed over the calls, one in an untaken branch or in another's argument included. At evaluation, the elements of a list whose length is known only then, as the 1.2 builtins `range` and `map` build. No v1.0 list is either: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
 | Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. A record a boolean holds counts too, each copy again, and so does the union a composed operand stands for ([Counting records](#counting-records)). |
 | Frames | `limitFrames` | evaluation | 64 on one record or placed shared child; 250,000 per instance | The [frames](hashes-records.md#procedural-records) that place a record or a placed shared child: one for the `at` of its op and of each op around it, enclosing uses included. Per instance: those of all records that `limitRecords` counts, copies included, and of all placed shared children ([Counting frames](#counting-frames)) (Annex C item 158). |
 | Text of records | `limitRecordText` | evaluation | 33,554,432 bytes (32 MiB) per instance | For each record that `limitRecords` counts, copies included: the RFC 8785 bytes of the values of its `path`, `material` and `part`, as the [record form](hashes-records.md#procedural-records) writes them. A member the record lacks counts nothing ([Counting record text](#counting-record-text)) (Annex C item 159). |
@@ -627,8 +627,8 @@ The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitReco
 `limitUseCount`, `limitNodeOps`, `limitSlotBytes`, `limitCost` and `limitBooleanDepth` in step 4, and of `limitString` on a
 string read from a slot value and on a material.
 The [intake vectors](#intake-vectors) hold the cases of the intake limits.
-No boundary vectors exist yet for `limitListLength`, which no v1.0 construct reaches; its cases come with
-the 1.2 builtins.
+The `flatten` cases of `limitListLength` are of its load part. No boundary vectors exist yet for its
+evaluation part, which no construct before 1.2 reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:
 
@@ -669,7 +669,7 @@ The `*-at-instance-limit` and `*-past-instance-limit` cases hold one instance at
 and one past it by the least a charge can add. In every case past the limit but that of
 `shared-lookup`, which has one instance, the instance after it evaluates. They are:
 
-* `list-bytes`, `records`, `vertices` and `bytes`: `limitListBytes`, `limitRecords` and the two
+* `list-bytes`, `flatten-bytes`, `records`, `vertices` and `bytes`: `limitListBytes`, in the second by lists that `flatten` gives too, `limitRecords` and the two
   numbers of `limitOutput`. The least is a list of one element (8 bytes), a record, a vertex and a
   byte;
 * `values-string`, `values-material` and `values-slot`: `limitValueBytes` over 2,048 placements of a shared

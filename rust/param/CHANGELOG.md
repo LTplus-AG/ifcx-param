@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+The first constructs of v1.1. A definition that uses one declares `"language": "ifcx-param/1.1"`; a 1.0 document
+evaluates to the same bytes as before.
+
+* The builtins `switch`, `len`, `at`, `sum` and `flatten`
+  ([builtin catalogue](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/builtins.md)), with the error codes
+  `switchMiss` and `listIndex`, and `limitListLength` at load. New in the API: `ErrorCode::ListLengthLimit`,
+  `EvalErrorCode::SwitchMiss` and `EvalErrorCode::ListIndex`.
+
 ## 0.6.0 (2026-12-23)
 
 Rules that were provisional in 0.5.0 are decided, and several are stricter. Stored files need their derived records

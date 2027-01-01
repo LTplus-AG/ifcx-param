@@ -50,6 +50,8 @@ const floorDiv = (a, b) => { const q = BigInt(a) / BigInt(b); return Number(BigI
 // A value read from a node or a context, with every -0 in it read as +0 (open item types-numerics.md T3).
 const normDeep = (v) => (Array.isArray(v) ? v.map(normDeep)
   : isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normDeep(x)])) : norm(v));
+// The values of a switch: what follows each key, then the default if there is one.
+const switchValues = (args) => args.filter((_, i) => i && (i % 2 === 0 || i === args.length - 1));
 const STRING_CAP = 4096;
 // A value whose string, if it is one, is within the cap, counted in code points: a result of concat or
 // format, and what an expression reads from an input or a lookup (spec/limits.md, limitString).
@@ -123,6 +125,9 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === '/') return combine(-1);
     if (n.op === 'div' || n.op === 'mod') return {};
     if (n.op === 'if') return dim(a[1]);
+    if (n.op === 'switch') return dim(a[2]);
+    if (n.op === 'len') return {};
+    if (n.op === 'at' || n.op === 'sum') return dim(elements(a[0])[0]);
     if (n.op === 'atan2') return { rad: 1 };
     if (['sin', 'cos', 'tan'].includes(n.op)) return {};
     if (n.op === 'lookup') return own(DECLARED_DIM, own(own(own(tables, a[0].args[0]), 'columns'), a[2].args[0])?.type) || null;
@@ -133,9 +138,17 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'roundTo') return dim(a[0]);
     return ['+', '-', 'neg', 'min', 'max', 'abs', 'floor', 'ceil', 'round'].includes(n.op) ? dim(a[0]) : null;
   };
+  // The elements of a list expression, and the values a switch can take: what its type unifies.
+  const elements = (n) => {
+    const a = n.args;
+    if (n.op === 'list') return a;
+    if (n.op === 'if') return [...elements(a[1]), ...elements(a[2])];
+    if (n.op === 'switch') return switchValues(a).flatMap(elements);
+    return n.op === 'at' || n.op === 'flatten' ? elements(a[0]).flatMap(elements) : [];
+  };
   // Statically an integer (Typing): an integer literal, an integer-typed input or derived value,
   // a lookup of an integer column, div, mod; + - * unary minus, min, max, abs and roundTo of
-  // integers; an if whose branches are both integers; floor, ceil and round of a dimensionless
+  // integers; an if or switch whose values are all integers; at and sum of a list of them; floor, ceil and round of a dimensionless
   // value. Their results are range-checked.
   const isInt = (n) => {
     const a = n.args;
@@ -145,12 +158,16 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'lookup') return own(own(own(tables, a[0].args[0]), 'columns'), a[2].args[0])?.type === 'integer';
     if (n.op === 'div' || n.op === 'mod') return true;
     if (n.op === 'if') return isInt(a[1]) && isInt(a[2]);
+    if (n.op === 'switch') return switchValues(a).every(isInt);
+    if (n.op === 'len') return true;
+    if (n.op === 'at' || n.op === 'sum') return elements(a[0]).every(isInt);
     if (['floor', 'ceil', 'round'].includes(n.op)) { const d = dim(a[0]); return !!d && !Object.keys(d).length; }
     return ['+', '-', '*', 'neg', 'min', 'max', 'abs', 'roundTo'].includes(n.op) && a.every(isInt);
   };
   const int = (n, v) => { if (isInt(n) && !Number.isSafeInteger(v)) fail('integer overflow', 'integerOverflow'); return finite(v); };
   // Ordering takes numbers only: enum members, strings and booleans are unordered.
   const order = (f, x, y) => { if (typeof x !== 'number' || typeof y !== 'number') throw new Error('ordering takes numbers'); return f(x, y); };
+  const list = (n, v) => { if (!Array.isArray(v)) throw new Error(`${n.op} takes a list`); return v; };
   const ev = (n) => {
     checkAst(n);
     const a = n.args;
@@ -169,6 +186,20 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       case '||': return ev(a[0]) || ev(a[1]);
       case '!': return !ev(a[0]);
       case 'if': return int(n, ev(a[0]) ? ev(a[1]) : ev(a[2]));
+      case 'switch': {
+        const on = ev(a[0]);
+        for (let i = 1; i + 1 < a.length; i += 2) if (on === ev(a[i])) return int(n, ev(a[i + 1]));
+        if (a.length % 2) fail('a switch with no key equal to its value and no default', 'switchMiss');
+        return int(n, ev(a.at(-1)));
+      }
+      case 'len': return list(n, ev(a[0])).length;
+      case 'at': {
+        const [items, i] = a.map(ev);
+        if (!(i >= 0 && i < list(n, items).length)) fail(`index ${i} in a list of ${items.length}`, 'listIndex');
+        return items[i];
+      }
+      case 'sum': return list(n, ev(a[0])).reduce((x, y) => int(n, x + y));
+      case 'flatten': return list(n, ev(a[0])).flatMap((x) => list(n, x));
       case 'max': case 'min': {
         if (a.length < 2) throw new Error(`${n.op} takes at least two arguments`);
         return int(n, Math[n.op](...a.map(ev)));

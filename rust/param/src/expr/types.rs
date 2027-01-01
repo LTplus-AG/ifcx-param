@@ -10,11 +10,14 @@
 //! needs from that tree, such as the unified type of an `if` whose branches are an integer and a
 //! dimensionless quantity, where the taken branch's value is promoted.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
+use std::ops::Deref;
 use std::sync::Arc;
 
 use super::ast::{dimension_json, members, Lit, Node, NodeKind};
+use super::builtins::switch_keys;
 use super::units::{
     add_exponent, bounded, dimension, dimension_text, literal_units, named, si_unit, Dimension,
     ANGLE, AREA, CURRENT, DIMENSIONLESS, LENGTH, MASS, POWER, PRESSURE, TEMPERATURE, TIME, VOLTAGE,
@@ -42,6 +45,9 @@ const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 13] = [
 
 /// The length past which [`Type::name`] stops listing a list's elements.
 const MAX_NAME_LEN: usize = 120;
+
+/// `limitListLength` (`spec/limits.md`), which the `flatten` calls of one expression share at load.
+const MAX_LIST_LENGTH: usize = 10_000;
 
 /// Two list allocations, the key of the memos in [`Type::unify`] and `==`.
 type ListPair = (*const [Type], *const [Type]);
@@ -475,8 +481,8 @@ pub struct Typed<'n> {
 /// `Ok(None)` when the node reads something typing does not type yet: a call to a builtin whose
 /// signature is pending, a field path or context, `get`, a lambda, or an input of a 1.2 type.
 /// Lowering rule 10 says such an expression is not typechecked further. Every failure is a load
-/// error with [`ErrorCode::Type`], [`ErrorCode::Lookup`] or [`ErrorCode::ExponentLimit`], in
-/// untaken branches too, except
+/// error with [`ErrorCode::Type`], [`ErrorCode::Lookup`], [`ErrorCode::ExponentLimit`] or
+/// [`ErrorCode::ListLengthLimit`], in untaken branches too, except
 /// [`ErrorCode::UndeclaredName`] for a name `env` lacks, which means `env` does not match the
 /// scope the node was lowered in. A material or slot input is typed only as the whole node or as
 /// the argument of `isSet`.
@@ -492,7 +498,44 @@ pub fn typecheck<'n>(node: &'n Node, env: &TypeEnv) -> Result<Option<Typed<'n>>,
     if pending(node, env)? {
         return Ok(None);
     }
-    check(node, env).map(Some)
+    let checker = Checker {
+        env,
+        flattened: Cell::new(0),
+    };
+    check(node, &checker).map(Some)
+}
+
+/// The environment one expression is checked in, and the elements its `flatten` calls have given.
+/// Each call copies the types of its elements, so without a bound a short expression of nested
+/// calls would hold many times its own size.
+struct Checker<'e> {
+    env: &'e TypeEnv,
+    flattened: Cell<usize>,
+}
+
+impl Deref for Checker<'_> {
+    type Target = TypeEnv;
+
+    fn deref(&self) -> &TypeEnv {
+        self.env
+    }
+}
+
+impl Checker<'_> {
+    /// Counts the `n` elements a `flatten` gives, before they are copied.
+    fn flatten(&self, n: usize) -> Result<(), Error> {
+        let total = self.flattened.get().saturating_add(n);
+        self.flattened.set(total);
+        if total > MAX_LIST_LENGTH {
+            return Err(Error::new(
+                ErrorCode::ListLengthLimit,
+                format!(
+                    "the flatten calls of one expression give more than {MAX_LIST_LENGTH} elements"
+                ),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Whether the node reads something typing does not type yet.
@@ -542,11 +585,11 @@ fn lookup_error(message: impl Into<String>) -> Error {
 }
 
 /// The typed node, or the error of the innermost node that has a span, at that span.
-fn check<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
+fn check<'n>(node: &'n Node, env: &Checker<'_>) -> Result<Typed<'n>, Error> {
     check_kind(node, env).map_err(|e| e.within(node.span))
 }
 
-fn check_kind<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
+fn check_kind<'n>(node: &'n Node, env: &Checker<'_>) -> Result<Typed<'n>, Error> {
     let leaf = |ty| Typed {
         node,
         ty,
@@ -586,7 +629,7 @@ fn check_kind<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
 }
 
 /// `node` typed as a value read, an error at its span.
-fn value_at<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
+fn value_at<'n>(node: &'n Node, env: &Checker<'_>) -> Result<Typed<'n>, Error> {
     value(check(node, env)?).map_err(|e| e.within(node.span))
 }
 
@@ -642,7 +685,12 @@ fn combine(mut a: Dimension, b: &Dimension, sign: i32) -> Result<Dimension, Erro
     Ok(a)
 }
 
-fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'n>, Error> {
+fn call<'n>(
+    node: &'n Node,
+    op: &str,
+    args: &'n [Node],
+    env: &Checker<'_>,
+) -> Result<Typed<'n>, Error> {
     // The name arguments of `isSet` and `isBound`, and `lookup`'s table, column and mode, are
     // not values; each is checked by its rule below.
     match op {
@@ -718,6 +766,16 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
         ("concat", _) if tys.iter().all(|t| **t == Type::String) => Ok(Type::String),
         ("format", [Type::Integer, _]) => Ok(Type::String),
         ("format", [Type::Quantity(d), _]) if d.is_empty() => Ok(Type::String),
+        ("switch", [on, ..]) => switch(args, on, &tys),
+        ("len", [Type::List(_)]) => Ok(Type::Integer),
+        ("at", [Type::List(items), Type::Integer]) => element(op, items),
+        ("sum", [Type::List(items)]) => match element(op, items)? {
+            t if t.is_number() => Ok(t),
+            _ => Err(wrong(op, signature(op), &tys)),
+        },
+        ("flatten", [Type::List(items)]) => {
+            flatten(items, env)?.ok_or_else(|| wrong(op, signature(op), &tys))
+        }
         _ => Err(wrong(op, signature(op), &tys)),
     }?;
     Ok(Typed {
@@ -725,6 +783,96 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
         ty,
         args: typed,
     })
+}
+
+/// `switch(on, key, value, ..., default)` over its arguments and their types
+/// (`spec/builtins.md`, `switch`): each key is comparable with `on` and equal to no other, and the
+/// values unify.
+fn switch(args: &[Node], on: &Type, tys: &[&Type]) -> Result<Type, Error> {
+    let mut seen: BTreeSet<SwitchKey> = BTreeSet::new();
+    for (key, ty) in switch_keys(args).zip(tys[1..].iter().step_by(2)) {
+        if matches!(on, Type::List(_)) || on.unify(ty).is_none() {
+            return Err(type_error(format!(
+                "a switch key of type {} is not comparable with {}",
+                ty.name(),
+                on.name()
+            ))
+            .within(key.span));
+        }
+        let NodeKind::Lit(lit) = &key.kind else {
+            unreachable!("lowering checks the keys of switch are literals")
+        };
+        if !seen.insert(SwitchKey::of(lit)) {
+            return Err(type_error("two equal keys in one switch").within(key.span));
+        }
+    }
+    let n = tys.len();
+    let default = (n % 2 == 0).then(|| tys[n - 1]);
+    let mut values = tys[1..].chunks_exact(2).map(|c| c[1]).chain(default);
+    let first = values.next().expect("switch takes a key and a value");
+    values.try_fold(first.clone(), |acc, t| {
+        acc.unify(t).ok_or_else(|| {
+            type_error(format!(
+                "the values of switch do not unify: {} and {}",
+                acc.name(),
+                t.name()
+            ))
+        })
+    })
+}
+
+/// A `switch` key as `==` compares it with the other keys, all of types that unify with one type.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum SwitchKey<'n> {
+    Boolean(bool),
+    /// A number by the bits of its double: no literal is `-0` or NaN, and an integer's is exact.
+    Number(u64),
+    /// A string, or the id of a member.
+    Text(&'n str),
+}
+
+impl<'n> SwitchKey<'n> {
+    fn of(lit: &'n Lit) -> Self {
+        match lit {
+            Lit::Integer(n) => Self::Number((*n as f64).to_bits()),
+            Lit::Quantity { value, .. } => Self::Number(value.to_bits()),
+            Lit::Bool(b) => Self::Boolean(*b),
+            Lit::String(s) => Self::Text(s),
+            Lit::Enum { member, .. } => Self::Text(member),
+        }
+    }
+}
+
+/// The one type the elements of a list unify to, left to right. A list literal alone has no
+/// element type (open item T2), so an empty list is an error.
+fn element(op: &str, items: &[Type]) -> Result<Type, Error> {
+    let (first, rest) = items
+        .split_first()
+        .ok_or_else(|| type_error(format!("{op} of an empty list, which has no element type")))?;
+    rest.iter().try_fold(first.clone(), |acc, t| {
+        acc.unify(t).ok_or_else(|| {
+            type_error(format!(
+                "{op} takes a list whose elements unify, got {} and {}",
+                acc.name(),
+                t.name()
+            ))
+        })
+    })
+}
+
+/// The type of `flatten` of a list of these types: the elements of each list in turn. `None` when
+/// one is no list.
+fn flatten(items: &[Type], env: &Checker<'_>) -> Result<Option<Type>, Error> {
+    let mut lists = Vec::with_capacity(items.len());
+    for item in items {
+        let Type::List(inner) = item else {
+            return Ok(None);
+        };
+        env.flatten(inner.len())?;
+        lists.push(inner);
+    }
+    let all = lists.into_iter().flat_map(|l| l.iter().cloned()).collect();
+    Ok(Some(Type::List(all)))
 }
 
 /// What an operator or builtin takes, for messages.
@@ -741,12 +889,21 @@ fn signature(op: &str) -> &'static str {
         "sin" | "cos" | "tan" => "one angle",
         "concat" => "strings",
         "format" => "an integer or a dimensionless number, and a pattern",
+        "len" => "a list",
+        "at" => "a list and an integer",
+        "sum" => "a list of numbers",
+        "flatten" => "a list of lists",
         _ => "other types",
     }
 }
 
 /// `isSet(input)` or `isBound(context)`: the name of an input, or of a context.
-fn name_test<'n>(node: &'n Node, op: &str, arg: &Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
+fn name_test<'n>(
+    node: &'n Node,
+    op: &str,
+    arg: &Node,
+    env: &Checker<'_>,
+) -> Result<Typed<'n>, Error> {
     let NodeKind::Ref(path) = &arg.kind else {
         unreachable!("lowering checks the argument is a name")
     };
@@ -773,7 +930,7 @@ fn name_test<'n>(node: &'n Node, op: &str, arg: &Node, env: &TypeEnv) -> Result<
 }
 
 /// `lookup(table, keys, column, mode)` (`spec/builtins.md`, `lookup`, At load).
-fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'n>, Error> {
+fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &Checker<'_>) -> Result<Typed<'n>, Error> {
     let (
         NodeKind::Ref(path),
         Some(keys),

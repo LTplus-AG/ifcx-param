@@ -8,7 +8,7 @@
 //! [`evaluate`] walks a [`Typed`] tree from [`super::typecheck`] against [`Values`], the values of
 //! the names in scope, and gives a [`Val`] or an [`EvalError`] with its registry code. Operands
 //! and arguments evaluate left to right, so of two failing operands the left one's error is the
-//! result; `&&`, `||` and `if` evaluate only what they need. Typing fixed every type at load, so
+//! result; `&&`, `||`, `if` and `switch` evaluate only what they need. Typing fixed every type at load, so
 //! evaluation reads the types it needs (an integer result, a promotion) from the tree.
 
 use std::collections::BTreeMap;
@@ -434,6 +434,10 @@ pub enum EvalErrorCode {
     UnsetInput,
     /// A `lookup` that selects no row: `lookupMiss`.
     LookupMiss,
+    /// A `switch` whose value equals no key and that has no default: `switchMiss`.
+    SwitchMiss,
+    /// `at` with an index outside its list: `listIndex`.
+    ListIndex,
     /// A `lookup` whose row holds a `null` cell in the column it reads: `unsetCell`.
     UnsetCell,
     /// A string result longer than 4,096 code points: `limitString`.
@@ -463,6 +467,8 @@ impl EvalErrorCode {
             Self::RoundToStep => "roundToStep",
             Self::UnsetInput => "unsetInput",
             Self::LookupMiss => "lookupMiss",
+            Self::SwitchMiss => "switchMiss",
+            Self::ListIndex => "listIndex",
             Self::UnsetCell => "unsetCell",
             Self::LimitString => "limitString",
             Self::LimitLookup => "limitLookup",
@@ -673,11 +679,14 @@ fn arg<'t, 'n>(expr: &'t Typed<'n>, i: usize) -> Result<&'t Typed<'n>, EvalError
 
 /// The recursion's own step for a call: it evaluates the arguments an op selects and hands their
 /// values on, with [`lazy_call`] for the lazy ops. Everything else is out of line in [`lazy`],
-/// [`second`], [`special`], [`lookup`] and [`apply`], so that each level of the recursion costs
+/// [`second`], [`special`], [`lookup`], [`list_op`] and [`apply`], so that each level of the recursion costs
 /// little stack in a debug build; the depth-limit test in `tests/eval.rs` guards that.
 fn call(expr: &Typed<'_>, op: &str, args: &[Node], cx: &mut Cx<'_>) -> Result<Val, EvalError> {
     match op {
-        "&&" | "||" | "if" => lazy_call(expr, op, cx),
+        "&&" | "||" | "if" | "switch" => lazy_call(expr, op, cx),
+        "len" | "at" | "sum" | "flatten" => {
+            evaluate_all(expr, cx).and_then(|vals| list_op(expr, op, vals, cx))
+        }
         "isSet" | "isBound" => special(op, args, cx.values),
         "lookup" => {
             // Typing flattens the list of keys into the call's arguments.
@@ -688,7 +697,7 @@ fn call(expr: &Typed<'_>, op: &str, args: &[Node], cx: &mut Cx<'_>) -> Result<Va
     }
 }
 
-/// `&&`, `||` and `if`, which evaluate only the arguments they select.
+/// `&&`, `||`, `if` and `switch`, which evaluate only the arguments they select.
 fn lazy_call(expr: &Typed<'_>, op: &str, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
     // `match` rather than `?`, whose temporaries make this frame twice as large in a debug build.
     let first = match arg(expr, 0) {
@@ -703,7 +712,7 @@ fn lazy_call(expr: &Typed<'_>, op: &str, cx: &mut Cx<'_>) -> Result<Val, EvalErr
     }
 }
 
-/// For `&&`, `||` and `if` with the first argument's value, the argument to evaluate next, or
+/// For a lazy op with the first argument's value, the argument to evaluate next, or
 /// `None` when the first value decides.
 #[inline(never)]
 fn lazy<'t, 'n>(
@@ -711,6 +720,9 @@ fn lazy<'t, 'n>(
     op: &str,
     first: &Val,
 ) -> Result<Option<&'t Typed<'n>>, EvalError> {
+    if op == "switch" {
+        return selected(expr, first).map(Some);
+    }
     let c = first.boolean()?;
     let i = match op {
         "&&" if !c => return Ok(None),
@@ -721,10 +733,31 @@ fn lazy<'t, 'n>(
     arg(expr, i).map(Some)
 }
 
+/// The value of a `switch` after the key that equals `on`, or its default. The keys are literals,
+/// so comparing them evaluates nothing.
+fn selected<'t, 'n>(expr: &'t Typed<'n>, on: &Val) -> Result<&'t Typed<'n>, EvalError> {
+    let cases = expr.args.get(1..).unwrap_or(&[]).chunks_exact(2);
+    let default = cases.remainder().first();
+    for case in cases {
+        let NodeKind::Lit(key) = &case[0].node.kind else {
+            return Err(unsupported("switch with a key that is no literal"));
+        };
+        if equal(on, &Val::from_lit(key))? {
+            return Ok(&case[1]);
+        }
+    }
+    default.ok_or_else(|| {
+        EvalError::new(
+            EvalErrorCode::SwitchMiss,
+            "a switch with no key equal to its value and no default",
+        )
+    })
+}
+
 /// The selected argument's value as the result: of `&&` and `||` it must be a boolean.
 #[inline(never)]
 fn second(op: &str, v: Val) -> Result<Val, EvalError> {
-    if op != "if" {
+    if matches!(op, "&&" | "||") {
         v.boolean()?;
     }
     Ok(v)
@@ -772,6 +805,58 @@ fn join(parts: &[Val], cx: &mut Cx<'_>) -> Result<Val, EvalError> {
     }
     (cx.charge)(Charge::Text(points as u64))?;
     capped(nfc(&joined))
+}
+
+/// `len`, `at`, `sum` and `flatten` (`spec/builtins.md`, Lists), which take the values they are
+/// given: a list may hold long strings, so none is copied.
+#[inline(never)]
+fn list_op(expr: &Typed<'_>, op: &str, vals: Vec<Val>, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
+    let mut vals = vals.into_iter();
+    let (items, index) = match (vals.next(), vals.next()) {
+        (Some(Val::List(items)), index) => (items, index),
+        _ => return Err(unsupported(format!("{op} of something other than a list"))),
+    };
+    match (op, index) {
+        ("len", None) => integer(items.len() as i128),
+        ("at", Some(index)) => {
+            let (i, n) = (index.int()?, items.len());
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| items.into_iter().nth(i))
+                .ok_or_else(|| {
+                    EvalError::new(
+                        EvalErrorCode::ListIndex,
+                        format!("index {i} in a list of {n}, whose first index is 0"),
+                    )
+                })
+        }
+        ("sum", None) if expr.ty == Type::Integer => {
+            let mut sum = 0;
+            for v in &items {
+                sum = checked_int(i128::from(sum) + i128::from(v.int()?))?;
+            }
+            Ok(Val::Integer(sum))
+        }
+        ("sum", None) => {
+            let mut sum = 0.0;
+            for v in &items {
+                sum = checked_f64(sum + v.num()?)?;
+            }
+            Ok(Val::Number(sum))
+        }
+        ("flatten", None) => {
+            let mut lists = Vec::with_capacity(items.len());
+            for v in items {
+                match v {
+                    Val::List(inner) => lists.push(inner),
+                    other => return Err(mismatch(&other, "a list")),
+                }
+            }
+            (cx.charge)(Charge::List(lists.iter().map(Vec::len).sum::<usize>() * 8))?;
+            Ok(Val::List(lists.into_iter().flatten().collect()))
+        }
+        _ => Err(unsupported(format!("{op} with other arguments"))),
+    }
 }
 
 /// A strict op on its arguments' values.
