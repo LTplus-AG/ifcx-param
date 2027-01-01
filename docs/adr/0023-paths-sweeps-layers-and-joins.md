@@ -79,7 +79,7 @@ needed because 1.2 otherwise has no way to compute a path, which a stair handrai
   `max` is an integer literal up to 10,000 (`limitListLength`). A list longer than its `max` is the evaluation error
   `listMax`, and a negative `n` is `rangeCount`.
 * A list built this way has an element type and a `max`, not a fixed length. `len`, `at`, `sum` and
-  `flatten` take it. The `sum` of an empty one is the zero of its body type, known at load. The layered wall needs
+  `flatten` take it, and `at` also takes a point, with an index from 0 to 2. The `sum` of an empty one is the zero of its body type, known at load. The layered wall needs
   this when its core is the first layer.
 * Maps nest. A lambda as the body of a lambda stays a load error.
 * Cost at load: `max × N(body)` plus the cost of the list. A `polygon` whose points come from `map` is checked against
@@ -107,11 +107,12 @@ left direction all along, so a profile never rolls.
 | `pathJoint` | an arc meets its neighbour with tangents more than 1e-3 apart | no mitre is defined on an arc |
 | `pathTwist` | with n = t0 + t1 and s′ = s0 − 2 n (s0·n) / (n·n), the length of s′ − s1 is over 1e-3 | a path that turns while it climbs; 11.4 deg of twist at slope 0.1 |
 | `pathVertical` | the horizontal part of a unit tangent is under 1e-3 | left and up are not defined; use `extrude` |
-| `sweepFold` | for two rings next to each other with centres P, P′ and any outline point with positions R, R′: (R′ − R)·(P′ − P) ≤ 0, before rounding and after the ends moved | a short segment between two mitres |
+| `sweepFold` | for two rings next to each other, with path points P, P′ and any outline point at R, R′: (R′ − R)·(P′ − P) ≤ 0, before rounding. R and R′ are taken after the ends moved, P and P′ before: they stay on the path | a short segment between two mitres, or an end moved back past the other one |
 
 `sweepFold` is needed. With a 0.2 m profile and two turns of 45 deg the mesh folds when the middle
 segment is under 0.0829 m. The folded mesh is still closed and its volume looks right, so no other
-check finds it.
+check finds it. A 4 m wall whose end plane lies 1 m behind its start is turned inside out; the test finds that
+only because P stays on the path.
 
 ### `sweepLayers`
 
@@ -149,7 +150,8 @@ placements as `viewCut` is. An absolute elevation is wrong here. In the draft
 
 ### `joins`
 
-A `joins` context gives at most two records `{end: "start" | "end", plane: {point, normal}, mode}`. `sweep` and
+A `joins` context gives at most two records `{end: "start" | "end", plane: {point, normal}, mode}`, the one for `start` before the
+one for `end`, since the list enters `sourceHash`. `sweep` and
 `sweepLayers` take it. The ring at that end slides along the tangent there onto the plane. This trims or extends, and the
 mesh stays closed. An end that is an arc is extended straight; trimmed further than its last division it is `sweepFold`.
 
@@ -160,14 +162,15 @@ mesh stays closed. An end that is an arc is extended straight; trimmed further t
 through wall stores nothing.
 
 **Unbound.** An unbound `joins` reads as the empty list, so a wall on its own needs no test. This is an exception to
-[0008](0008-context-through-declared-inputs.md), where reading an unbound context is an error. `isBound(joins)` still tells.
+[0008](0008-context-through-declared-inputs.md), where reading an unbound context is an error. `isBound(joins)` still
+tells.
 
 **`interface.run`.** Each wall publishes `{path, right, left}`. `right` and `left` are signed positions of its faces across the
 path, left positive, with right < left. A layered wall has `right = −offset` and `left = thickness − offset`.
 
 **Cycles.** Two walls that name each other form a cycle of `bind::` keys, which Part 2 makes a validation error. The
-exception: a `joins` binding depends on the neighbour's `run`, not on the neighbour. `run` may not read `joins`, directly or through a
-derived value (a load error), and is a node of its own in the cycle test, with the contexts it does read.
+exception: a `joins` binding depends on the neighbour's `run`, not on the neighbour. `run` may not read `joins`, directly, through a
+derived value or by `isBound(joins)` (a load error), and is a node of its own in the cycle test, with the contexts it does read.
 A cycle through those is still an error.
 
 **The plane.** Seen in plan. For each of two walls A and B: p the end point of its path, a or b the unit horizontal tangent there pointing out of the wall, and
@@ -181,6 +184,11 @@ its two face lines as seen when walking out.
 3. `butt`. The neighbour's face that this wall reaches first: its right face when a points to the neighbour's left, else its left face.
 4. `through`. The other face of the neighbour.
 
+For `butt` and `through` the face is a straight line beside one segment of the neighbour: its first or last segment for `at` `"start"` or
+`"end"`. For `"side"` it is the segment nearest in plan to p, among those whose horizontal unit normal has `|n·a| ≥ 0.25`; within 1e-9 m the lower
+index wins. Nearest, not first along a: a cross wall of a U-shaped neighbour would else meet the wrong leg. An arc as that segment is
+`joinArc`. When no segment qualifies, or `|n·a|` is under 0.25, the error is `joinPlane`.
+
 Two walls in one line get a straight cut by rule 2. Unequal walls in rule 2 keep a step between their faces. Path ends of a `miter` further apart than both
 thicknesses together are `joinGap` (a proposed bound, not tried).
 
@@ -188,11 +196,13 @@ thicknesses together are `joinGap` (a proposed bound, not tried).
 
 1. A `miter` plane is computed once, in the object frame of the wall whose node path sorts first, and taken from there into the other
    wall's frame. `butt` and `through` are computed in the wall's own object frame. Frames are carried through the nearest common
-   parent as [Composed frames](../../spec/transforms-identity.md#frames) says. Walls whose z axes differ are `joinFrame`.
+   parent as [Composed frames](../../spec/transforms-identity.md#frames) says. The z axis of the one wall, in the
+   frame of the other, must have x and y of at most 2^-44 in magnitude, the bound frames already use, and z above 0; else `joinFrame`.
 2. `normal` is the unit normal that points out of the wall, `n·a > 0`, with z 0.
 3. `point` is where the line through p along a meets the plane, with z 0.
 4. Last, each number becomes `floor(v × 1e9 + 0.5) / 1e9`, and −0 becomes 0. The normal is not made unit again.
 5. The sweep tests `|t·n| ≥ 0.25` with these rounded numbers, and its slide divides by `t·n`, so the length of n does not matter.
+   A failed test is `joinPlane` in every mode.
 
 The plane is vertical and in the object frame, so the frames of the op and its groups may only move along z (`joinFrame`). Other errors: `joinClosed`, and
 `joinEnd` for two records at one end.
@@ -291,8 +301,8 @@ Sources:
    two sweeps. Recommended: (a).
 7. **IFC4.3 export.** (a) Write the plain sets and keep the Reference View header; (b) also write usages and path connections, under
    another view. Recommended: (a) for 1.2, and report what is left out.
-8. **IFC4 export.** (a) `IfcMaterialConstituentSet`, one constituent per layer or profile, as [0015](0015-materials-and-layer-sets.md) already does for
-   parts; thickness and order are reported as not written; (b) the plain sets against the named view; (c) another view.
+8. **IFC4 export.** (a) `IfcMaterialConstituentSet`, one constituent per layer or profile that has a material, as [0015](0015-materials-and-layer-sets.md) already does for
+   parts; thickness, order and air layers are left out and reported; (b) the plain sets against the named view; (c) another view.
    Recommended: (a). It is the only one that keeps the header true.
 9. **Two exceptions for `joins`.** (a) Unbound reads as an empty list, and the cycle test takes `run` apart; (b) every wall writes
    `if(isBound(joins), …)`, and a wall pair names its neighbour on one side only. Recommended: (a).
@@ -311,7 +321,7 @@ reference implementations and limits in one pull request, and 1.0 and 1.1 docume
 | 3 | `sweep`, its record, `polyline3`, `Axis` | 2 | corners, closed path, slopes, folds just above and below the bound, three targets | L |
 | 4 | `layerSet`, `profileSet`, `sweepLayers`, parts | 3 | offsets, shared faces, cavity, membrane, duplicate names | M |
 | 5 | `level` | 1.1 contexts | raised storey, unbound top | S |
-| 6 | `joins`, `interface.run`, rounding of planes | 3, 1.1 contexts | L in each mode, unequal thickness, in one line, shallow angle, end to end, T from both sides, unbound, common move, `joinPair`, cycle through `run` | L |
+| 6 | `joins`, `interface.run`, rounding of planes | 3, 1.1 contexts | L in each mode, unequal thickness, in one line, shallow angle, end to end, T from both sides and against a bent wall, an end moved past the other, unbound, common move, `joinPair`, cycle through `run` | L |
 | 7a | Examples | 4, 5, 6 | wall and railing as fixtures, hosted opening in a layered wall | M |
 | 7b | Export to IFC4.3 | 7a | plain sets, air and membrane | S |
 | 7c | Export to IFC4 | 7a | constituents, what is reported | S |
