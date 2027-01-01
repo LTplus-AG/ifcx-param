@@ -344,6 +344,19 @@ const cases = [
   ['casement: changed wall width leaves the window context stale', 'caught', (f) => {
     plainHost(f).attributes['bsi::ifc::prop::Width'] = 0.45;
   }, /stale context/],
+  ['casement: an added opening is absent from the stamp', 'caught', (f) => {
+    plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', children: { Void: windowOcc(f).children.Void }, attributes: {} });
+  }, /cut pending/],
+  ['casement: first opening on an unstamped wall', 'caught', (f) => {
+    delete plainHost(f).attributes[P + 'derived'];
+  }, /cut pending/],
+  ['casement: an opening without a placement uses identity', 'ignored', (f) => {
+    const r = plainHost(f).attributes[P + 'derived'];
+    delete windowOcc(f).attributes['usd::xformop'];
+    r.cuts[0].transform = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    r.sourceHash = digestOf({ v: 'ifcx-param-source/1', base: { BodyBase: r.outputDigest.BodyBase }, cuts: r.cuts });
+  }],
   ['casement: a plain host cut that names no opening, sourceHash refreshed', 'caught', (f) => {
     const r = plainHost(f).attributes[P + 'derived']; r.cuts.push({ child: 'missing', void: 'Void' });
     r.sourceHash = digestOf({ v: 'ifcx-param-source/1', base: { BodyBase: r.outputDigest.BodyBase }, cuts: r.cuts }); }, /resolves to an opening/],

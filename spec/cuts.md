@@ -4,8 +4,20 @@ Normative for v1.1. How a host keeps the cut of its openings, and how a reader s
 contract behind [Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting) and
 [ADR 0009](../docs/adr/0009-object-interface-anchors-ports-voids.md). Cases are in [vectors/cuts.json](vectors/cuts.json).
 
-A **host** is a node with a derived record that has `cuts`. An **opening** of it is a child with a stored `Void`. Different parties may write the
+An **opening** is a child with a stored `Void`. Its parent is a **host**, as is a node with a derived record that has `cuts`. Different parties may write the
 two, so neither can rely on the other having been written in the same step.
+
+## The first opening
+
+A reader finds openings from the composed child edges, even on a wall with no record or with a record without `cuts`.
+For comparison a missing stamp has no entries. The first opening is therefore **added** and the host is **cut pending**.
+This does not establish that the stored body was never cut. The first writer with authority to recut uses the same
+rule for `baseKnown` as for any recut.
+
+A reader that recognises the opening or stamp but does not implement 1.1 cutting reports the cut as **unverified**
+([ADR 0006](../docs/adr/0006-always-baked-geometry.md)). It must warn that the stored body may lack the opening.
+It cannot claim the wall is current or export it as current. A reader that can compare and finds the first opening
+reports **cut pending**. In either case it keeps the stored body visible with the warning until it can verify the cut.
 
 ## The stamp
 
