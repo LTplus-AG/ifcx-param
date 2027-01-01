@@ -8,8 +8,9 @@ Trackers:
 [#34](https://github.com/LTplus-AG/ifcx-param/issues/34) and the ifc-lite pull requests
 [below](#m1a-pull-requests).
 
-**M1a is open** on two points: the final watchdog values and the [demo video in the released
-viewer](#demo-video).
+**M1a is open** on one point: the [demo video in the released viewer](#demo-video). The other, a number for the
+memory watchdog, was decided by the maintainer on 1 January 2027: each program sets its own memory limit, and the
+format prescribes none ([Limits](../../spec/limits.md#watchdogs-and-per-file-limits)).
 
 The [open M1a items](#open-m1a-items) name the owners. What M1b and M1d still need is in the [M1b](m1b-exit.md) and
 [M1d](m1d-exit.md) records. On 2026-12-22 the maintainer decided most of the rules that were provisional, among
@@ -128,7 +129,6 @@ warning and ends with exit code 0.
 
 | Item | Owner |
 |---|---|
-| Settle the watchdog values (Annex C item 16). Kernel steps are decided. ifc-lite stops an occurrence after 30 s and a file after [120 s](https://github.com/LTplus-AG/ifc-lite/blob/5015ecc04499/packages/param-runtime/src/evaluator/evaluator-client.ts), the number in [Limits](../../spec/limits.md#watchdogs-and-per-file-limits). For memory it lets a load or an evaluation [add 384 MiB](https://github.com/LTplus-AG/ifc-lite/blob/5015ecc04499/rust/wasm-bindings/src/ifcx_param_file.rs) and starts nothing past 3 GiB, and it has no limit for baking. Limits has 1 GiB for the whole geometry job, a placeholder that nobody measured. | the maintainer: a number, or the rule that each host sets its own |
 | Record the [demo video](#demo-video) and watch it | the maintainer |
 
 The [M1b record](m1b-exit.md#catalog-products-evaluated) covers the baked-only port check (Annex C items 10 and 146).

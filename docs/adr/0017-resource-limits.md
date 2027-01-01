@@ -71,8 +71,9 @@ Amended 2026-12-22 (maintainer): v1.0 is released with the numbers as they are. 
 limit, a per-file one included, or lower a price in Cost, and never does the reverse. The numbers are chosen
 and not calibrated on real content; the op weights are measured. `difference` and `union` weigh 1, for the
 evaluator's own part; no weight counts the kernel's work, which the kernel-steps watchdog and `limitOutput`
-bound. The values of the three [watchdogs](../../spec/limits.md#watchdogs-and-per-file-limits) are placeholders
-and can change at any time.
+bound. The values of the [watchdogs](../../spec/limits.md#watchdogs-and-per-file-limits) for kernel steps and wall
+time are placeholders and can change at any time. Decided 2027-01-01 (maintainer): the format prescribes no number
+for memory, and each program sets its own.
 M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
 names in one unit string, the magnitude of a dimension exponent, and a `repeat`'s `max`
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114). Amended 2026-12-07
