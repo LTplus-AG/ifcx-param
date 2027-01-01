@@ -1222,13 +1222,15 @@ re-cutting, gross quantities and export; it and `Void` are invisible and not cla
 
 **Overshoot.** A void overshoots its host by at least 1 mm at each face that would otherwise be
 coplanar with a host face. A loader lints it where it can see it, and a void that falls short when
-evaluated is an evaluation error ([Annex C](#annex-c-open-items) item 62).
+the host is cut is the evaluation error `voidOvershoot` ([Overshoot](../spec/cuts.md#overshoot), [Annex C](#annex-c-open-items) items 62 and 208).
 
 **Placement.** Hosted placements are restricted to upright hosts and openings (rotation
 about Z only). IFC export writes the uncut `BodyBase` with `IfcOpeningElement`,
 `IfcRelVoidsElement` and `IfcRelFillsElement`, except for a host exported baked-only
 ([export mapping](export-ifc4.md#hosted-openings-v11-direction)) and a cut pending host, which is
 refused ([ADR 0012](adr/0012-ifc4-export.md)).
+
+[The cut](../spec/cuts.md#the-cut) specifies the operands, their order and what is refused before a kernel is called.
 
 Additions to Part 1: cutting is step 8 of [Evaluation](#evaluation-and-errors).
 
@@ -1726,3 +1728,8 @@ Each item names the section it belongs to.
 204. **Provisional since 2027-01-01 (M2).** The child of a void is `Void` in a definition that declares one and `Void.<id>` in one that declares several, whatever they draw. An op of a void has no `material` or `part` and is no `mesh`, `use` or `element`; each can be allowed later ([Voids](../spec/cuts.md#voids)).
 205. **Provisional since 2027-01-01 (M2).** The solids of a void are united by one kernel call when it is baked, so that its stored mesh is one operand for every writer that cuts with it ([Voids](../spec/cuts.md#voids)).
 206. **Provisional since 2027-01-01 (M2).** Item 68 is a load error only for a `cutOut` beside a void. A 1.1 definition with a `cutOut` and no void still loads, since 0.6.0 takes it; read to the letter, item 68 refuses it. Recommended: as written here, with advice from the authoring tools ([Voids](../spec/cuts.md#voids)).
+207. **Provisional since 2027-01-01 (M2).** The cut reads the stored meshes of the parts and voids. Each connected solid of a part is cut by one `difference` with the voids whose boxes reach it; a part that none reaches keeps its mesh ([The cut](../spec/cuts.md#the-cut)).
+208. **Provisional since 2027-01-01 (M2).** A void falls short, `voidOvershoot`, when one of its triangles lies along and over a triangle of the host within 1 mm, on either side of it and whatever part it belongs to. The bounds are 0.000999 m for the rounding of stored points, 60 degrees and 10^-6 m of overlap ([Overshoot](../spec/cuts.md#overshoot)).
+209. **Provisional since 2027-01-01 (M2).** `limitCutPairs` is 20,000,000 pairs of triangles, a placeholder like the numbers of the other limits until it is measured ([Limits](../spec/limits.md#the-table)).
+210. **Provisional since 2027-01-01 (M2).** An opening that is tilted, scaled, sheared or placed by a reflection is `voidPlacement`, with 10^-6 for the length of its axes and the angle between them ([The cut](../spec/cuts.md#the-cut)).
+211. **Open (M2).** An `element` in a host is a node of its own and is not cut. Whether the openings of a host should cut the elements in it, such as the studs of a wall, waits for a case. Recommended: no, such a host makes room for its openings by itself.

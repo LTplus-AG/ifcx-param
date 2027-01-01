@@ -120,7 +120,8 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitFrames` | evaluation | frames on a record or placed shared child, and per instance |
 | `limitRecordText` | evaluation | bytes of the paths, materials and parts of records |
 | `limitValueBytes` | evaluation | bytes of the values of shared children, and of use sites |
-| `limitOutput` | evaluation | baked output per instance |
+| `limitOutput` | evaluation | baked output per instance; the points and bytes of one cut (1.1) |
+| `limitCutPairs` | evaluation | pairs of a triangle of a host and one of its voids in one cut (1.1) |
 
 ### Value resolution
 
@@ -200,6 +201,8 @@ Provisional 2027-01-01 (Annex C item 203). A writer gives it, before it writes a
 
 | Code | Kind | Condition | Defined at |
 |---|---|---|---|
+| `voidPlacement` | evaluation | the cut of a host by an opening that does not stand upright in it (1.1) | [The cut](cuts.md#the-cut) |
+| `voidOvershoot` | evaluation | the cut of a host by a void with a face on a face of the host, or less than 1 mm from one it lies along (1.1) | [Overshoot](cuts.md#overshoot) |
 | `baseUnknown` | validation | a recut of a host with `baseKnown: false` after a void of its `cuts` was changed or removed (1.1) | [Recutting](cuts.md#recutting) |
 
 ### Resolution

@@ -4,13 +4,19 @@
 
 //! The cut contract between a host and its openings (`spec/cuts.md`, 1.1): what differs between the cuts a
 //! host is stamped with and its openings as composed, whether the host is current, and what a recut cuts
-//! from what. It reads stamps only and cuts nothing.
+//! from what. [`cut_host`] and [`cut_parts`] then make the cut.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::definition::{cuts_value, utf16_cmp, Cut};
 use crate::hash::value_digest;
 use crate::jcs::Value;
+
+mod solids;
+
+#[cfg(feature = "conformance")]
+pub(crate) use solids::pairs_fit;
+pub use solids::{cut_host, cut_parts, CutError, CutHost, HostVoid};
 
 /// How a void differs from the one a host is stamped with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

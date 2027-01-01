@@ -33,13 +33,16 @@ evaluates to the same bytes as before.
   `..Context::default()`, and `Given` has the new variant `NodeWithin`, so a `match` on it needs an arm.
 * The contract between a cut host and its openings
   ([cut hosts](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md)): what the stamp of a host names, when it is cut pending, when a reader may show it as
-  current, and what a recut cuts from what. New: the module `cut`, `conformance::Kind::Cuts` and the code `baseUnknown`. Nothing is cut yet.
+  current, and what a recut cuts from what. New: the module `cut`, `conformance::Kind::Cuts` and the code `baseUnknown`.
   **Breaking:** `definition::Context::base` maps the name of each `BodyBase` child to its digest, where it was one digest. The `sourceHash` of a cut
   host, which is 1.1, changes with it.
 
 * `interface.voids` ([voids](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#voids)): what a product takes away from its
   host, baked as the invisible child `Void`, or `Void.<id>` where a definition declares several, whatever the bake profile. Several solids of a
   void are one kernel `union`. A `cutOut` envelope beside a void is a load error.
+* The cut of a host by its openings ([the cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#the-cut)). New in the API:
+  `cut::cut_host`, `cut::cut_parts`, `cut::HostVoid`, `cut::CutHost`, `cut::CutError` and `Evaluation::derived_cut`, with the error codes `voidOvershoot` and
+  `voidPlacement` and the limit `limitCutPairs`. The layer writer does not cut yet.
 
 ## 0.6.0 (2026-12-23)
 

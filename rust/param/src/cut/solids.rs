@@ -1,0 +1,517 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The cut itself (`spec/cuts.md`, The cut): the stored meshes of a host's parts minus the stored voids of its
+//! openings. Everything that can be refused without a kernel is refused before the first call.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use super::sorted;
+use crate::definition::{
+    append, baked, checked_mesh, stored_bytes, utf16_cmp, Bake, BakeError, BakedChild, Budget, Cut,
+};
+use crate::kernel::{Kernel, KernelFailure, Mesh};
+
+/// `limitCutPairs` (`spec/limits.md`): a triangle of a part with one of a void, over all parts and voids of a host.
+const MAX_PAIRS: u64 = 20_000_000;
+/// How near the plane of a face of the host a face of a void falls short, in metres: 1 mm less the 10^-6 that a stored
+/// point can be off by.
+const NEAR: f64 = 0.000_999;
+/// How far two faces must overlap to be one over the other.
+const OVERLAP: f64 = 1e-6;
+/// How far the axes of a placement may be from unit length and from a right angle.
+const UPRIGHT: f64 = 1e-6;
+
+/// A void of an opening, as a host is cut with it.
+#[derive(Debug, Clone)]
+pub struct HostVoid<'a> {
+    /// What the stamp says of it: the opening, the name of the void, its digest and its place in the host.
+    pub cut: Cut,
+    /// The stored mesh of the void, in the frame of the opening.
+    pub mesh: &'a Mesh,
+}
+
+/// A host that is cut ([`cut_host`]).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct CutHost {
+    /// Every baked child of the host by name: for each `Body` its uncut `BodyBase`, invisible, and the cut `Body`, which
+    /// is missing where nothing is left of it, and the others as they were.
+    pub children: BTreeMap<String, BakedChild>,
+    /// The `base` of the stamp: each `BodyBase` child to its digest.
+    pub base: BTreeMap<String, String>,
+    /// The `cuts` of the stamp, in order.
+    pub cuts: Vec<Cut>,
+}
+
+/// Why a host is not cut. Nothing is written then (`spec/cuts.md`, Recutting).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CutError {
+    /// `voidPlacement`: the opening does not stand upright in its host.
+    Placement {
+        /// The node path of the opening.
+        child: String,
+    },
+    /// `voidOvershoot`: a face of the void lies on a face of the host, or less than 1 mm from it.
+    Overshoot {
+        /// The node path of the opening.
+        child: String,
+        /// The name of its void child.
+        void: String,
+        /// The part of the host, as the cut was given it.
+        part: String,
+    },
+    /// `limitCutPairs`: more than 20,000,000 pairs of triangles.
+    LimitPairs,
+    /// `limitOutput`, over the points the cut reads and makes and the bytes it stores.
+    LimitOutput,
+    /// `nonFinite`: a point of the void or of the cut part is not finite once it is placed or rounded.
+    NonFinite,
+    /// `kernelBoolean`: the kernel rejected the cut of a part, or gave a mesh that is none.
+    Rejected {
+        /// The part of the host.
+        part: String,
+        /// The kernel's reason.
+        reason: String,
+    },
+    /// The work budget of the kernel ended the cut of a part: the host is pending.
+    Pending {
+        /// The part of the host.
+        part: String,
+    },
+    /// A mesh given is none: an index past its points, or a point that is not finite.
+    Input(String),
+}
+
+impl CutError {
+    /// The registry code (`spec/error-codes.md`); none for a host that is pending or a mesh that is none.
+    pub fn code(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::Placement { .. } => "voidPlacement",
+            Self::Overshoot { .. } => "voidOvershoot",
+            Self::LimitPairs => "limitCutPairs",
+            Self::LimitOutput => "limitOutput",
+            Self::NonFinite => "nonFinite",
+            Self::Rejected { .. } => "kernelBoolean",
+            Self::Pending { .. } | Self::Input(_) => return None,
+        })
+    }
+}
+
+impl fmt::Display for CutError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Placement { child } => {
+                write!(
+                    f,
+                    "voidPlacement: {child} does not stand upright in its host"
+                )
+            }
+            Self::Overshoot { child, void, part } => write!(
+                f,
+                "voidOvershoot: {void} of {child} has a face less than 1 mm from one of {part}"
+            ),
+            Self::Rejected { part, reason } => write!(f, "kernelBoolean at {part}: {reason}"),
+            Self::Pending { part } => write!(f, "pending at {part}"),
+            Self::Input(what) => write!(f, "a mesh that is none: {what}"),
+            _ => f.write_str(self.code().unwrap_or_default()),
+        }
+    }
+}
+
+impl std::error::Error for CutError {}
+
+impl From<BakeError> for CutError {
+    /// Those a budget and an [`append`] give, which name no part.
+    fn from(e: BakeError) -> Self {
+        match e {
+            BakeError::LimitOutput => Self::LimitOutput,
+            BakeError::Evaluation { .. } => Self::NonFinite,
+            other => Self::Input(other.to_string()),
+        }
+    }
+}
+
+/// Cuts a host that is baked as `bake`, whose `Body` is therefore uncut, with `voids`.
+///
+/// # Errors
+///
+/// As [`cut_parts`]; a part is named as its `BodyBase` child.
+pub fn cut_host(
+    bake: &Bake,
+    voids: &[HostVoid<'_>],
+    kernel: &mut dyn Kernel,
+) -> Result<CutHost, CutError> {
+    let base_of = |name: &str| {
+        let suffix = name.strip_prefix("Body")?;
+        (suffix.is_empty() || suffix.starts_with(['.', '@'])).then(|| format!("BodyBase{suffix}"))
+    };
+    let own = bake.children().iter();
+    let bodies: BTreeMap<String, (&String, &BakedChild)> = own
+        .filter_map(|(name, child)| Some((base_of(name)?, (name, child))))
+        .collect();
+    let parts = bodies.iter();
+    let parts = parts.map(|(base, (_, child))| (base.clone(), &child.mesh));
+    let mut left = cut_parts(&parts.collect(), voids, kernel)?;
+    let mut children = bake.children().clone();
+    let mut base = BTreeMap::new();
+    for (name, (body, child)) in bodies {
+        children.remove(body);
+        if let Some(mesh) = left.remove(&name) {
+            let cut = baked(mesh, false, child.inherits.clone(), body)?;
+            children.insert(body.clone(), cut);
+        }
+        let uncut = baked(child.mesh.clone(), true, child.inherits.clone(), &name)?;
+        base.insert(name.clone(), uncut.output_digest.clone());
+        children.insert(name, uncut);
+    }
+    let cuts: Vec<Cut> = voids.iter().map(|v| v.cut.clone()).collect();
+    Ok(CutHost {
+        children,
+        base,
+        cuts: sorted(&cuts),
+    })
+}
+
+/// Each of `parts`, the stored meshes of a host by name, minus every one of `voids`. A part without a triangle left is
+/// not in the result, and one that no void reaches is as it was. `kernel` gets one `difference` for each connected
+/// solid of a part that a void reaches, with the voids that reach it in the order of `cuts`.
+///
+/// # Errors
+///
+/// In this order: an opening that is not upright, the limits, a void that falls short, all of them before the first
+/// call; then what a call gives.
+pub fn cut_parts(
+    parts: &BTreeMap<String, &Mesh>,
+    voids: &[HostVoid<'_>],
+    kernel: &mut dyn Kernel,
+) -> Result<BTreeMap<String, Mesh>, CutError> {
+    let mut order: Vec<&HostVoid<'_>> = voids.iter().collect();
+    order.sort_by(|a, b| {
+        let (a, b) = (&a.cut, &b.cut);
+        utf16_cmp(&a.child, &b.child).then_with(|| utf16_cmp(&a.void, &b.void))
+    });
+    if let Some(v) = order.iter().find(|v| !upright(&v.cut.transform)) {
+        let child = v.cut.child.clone();
+        return Err(CutError::Placement { child });
+    }
+    let triangles = |mesh: &Mesh| mesh.triangles.len() as u64;
+    let of_parts = parts.values().map(|mesh| triangles(mesh));
+    if !pairs_fit(of_parts, order.iter().map(|v| triangles(v.mesh))) {
+        return Err(CutError::LimitPairs);
+    }
+    // What is read, once; the operands of the calls follow.
+    let mut budget = Budget::default();
+    let given = parts.values().copied().chain(order.iter().map(|v| v.mesh));
+    for mesh in given {
+        budget.vertices(mesh.points.len(), "")?;
+        sound(mesh)?;
+    }
+    let placed = order.iter().map(|v| place(v.mesh, &v.cut.transform));
+    let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;
+    for (v, mesh) in order.iter().zip(&placed) {
+        for (part, host) in parts {
+            if falls_short(mesh, host) {
+                let Cut { child, void, .. } = v.cut.clone();
+                let part = part.clone();
+                return Err(CutError::Overshoot { child, void, part });
+            }
+        }
+    }
+    let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
+    // For each part its solids, each with the voids that reach it.
+    let mut plan: Vec<(&String, &Mesh, Vec<(Mesh, Vec<usize>)>)> = Vec::new();
+    for (name, mesh) in parts {
+        let solids = solids(mesh).into_iter().map(|solid| {
+            let own = Box3::of(&solid);
+            let reach = (0..boxes.len()).filter(|&i| own.meets(&boxes[i]));
+            let reach: Vec<usize> = reach.collect();
+            (solid, reach)
+        });
+        plan.push((name, *mesh, solids.collect()));
+    }
+    for (solid, reach) in plan.iter().flat_map(|(_, _, solids)| solids) {
+        if !reach.is_empty() {
+            let voids = reach.iter().map(|&i| placed[i].points.len());
+            budget.vertices(solid.points.len() + voids.sum::<usize>(), "")?;
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (name, mesh, solids) in plan {
+        if solids.iter().all(|(_, reach)| reach.is_empty()) {
+            if !mesh.triangles.is_empty() {
+                budget.bytes(stored_bytes(mesh)?)?;
+                out.insert(name.clone(), mesh.clone());
+            }
+            continue;
+        }
+        let mut left = Mesh::default();
+        for (solid, reach) in solids {
+            let solid = match reach.is_empty() {
+                true => solid,
+                false => {
+                    let voids: Vec<Mesh> = reach.iter().map(|&i| placed[i].clone()).collect();
+                    let result = kernel.difference(&solid, &voids).and_then(checked_mesh);
+                    let result = result.map_err(|e| match e {
+                        KernelFailure::Rejected(reason) => CutError::Rejected {
+                            part: name.clone(),
+                            reason,
+                        },
+                        KernelFailure::Pending => CutError::Pending { part: name.clone() },
+                    })?;
+                    budget.returned(&result, "")?;
+                    result
+                }
+            };
+            if !solid.triangles.is_empty() {
+                append(&solid, (&[], false), "", &mut left, &mut budget)?;
+            }
+        }
+        if !left.triangles.is_empty() {
+            out.insert(name.clone(), left);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the triangles of the parts, each with each of the voids, are within `limitCutPairs`.
+pub(crate) fn pairs_fit(
+    parts: impl Iterator<Item = u64>,
+    voids: impl Iterator<Item = u64>,
+) -> bool {
+    let sum = |n: u64, more: u64| n.saturating_add(more);
+    parts.fold(0, sum).saturating_mul(voids.fold(0, sum)) <= MAX_PAIRS
+}
+
+/// Whether the matrix, its rows the axes and the origin of the opening, turns about z and moves, and nothing else.
+fn upright(m: &[[f64; 4]; 4]) -> bool {
+    let fixed = [(0, 2), (1, 2), (2, 0), (2, 1), (0, 3), (1, 3), (2, 3)];
+    let [[a, b, ..], [c, d, ..], ..] = *m;
+    fixed.iter().all(|&(row, column)| m[row][column] == 0.0)
+        && m[2][2] == 1.0
+        && m[3][3] == 1.0
+        && m[3].iter().all(|v| v.is_finite())
+        && (a * a + b * b - 1.0).abs() <= UPRIGHT
+        && (c * c + d * d - 1.0).abs() <= UPRIGHT
+        && (a * c + b * d).abs() <= UPRIGHT
+        && a * d - b * c > 0.0
+}
+
+/// Fails for a mesh with an index past its points or a point that is not finite.
+fn sound(mesh: &Mesh) -> Result<(), CutError> {
+    let points = mesh.points.len();
+    let mut indices = mesh.triangles.iter().flatten();
+    if indices.any(|&i| i as usize >= points) {
+        return Err(CutError::Input("an index past its points".into()));
+    }
+    if !mesh.points.iter().flatten().all(|v| v.is_finite()) {
+        return Err(CutError::Input("a point that is not finite".into()));
+    }
+    Ok(())
+}
+
+/// The void in the frame of the host, not rounded: p′i = ((oi + p0 × x̂i) + p1 × ŷi) + p2 × ẑi.
+fn place(mesh: &Mesh, [x, y, z, o]: &[[f64; 4]; 4]) -> Result<Mesh, CutError> {
+    let at = |p: &[f64; 3]| [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i]);
+    let points: Vec<[f64; 3]> = mesh.points.iter().map(at).collect();
+    if !points.iter().flatten().all(|v| v.is_finite()) {
+        return Err(CutError::NonFinite);
+    }
+    Ok(Mesh {
+        points,
+        triangles: mesh.triangles.clone(),
+    })
+}
+
+/// An axis-parallel box, empty for no points.
+struct Box3 {
+    low: [f64; 3],
+    high: [f64; 3],
+}
+
+impl Box3 {
+    fn of(mesh: &Mesh) -> Self {
+        let corners = mesh.triangles.iter().flatten();
+        Self::around(corners.map(|&i| mesh.points[i as usize]))
+    }
+
+    fn around(points: impl Iterator<Item = [f64; 3]>) -> Self {
+        let empty = Self {
+            low: [f64::INFINITY; 3],
+            high: [f64::NEG_INFINITY; 3],
+        };
+        points.fold(empty, |b, p| Self {
+            low: [0, 1, 2].map(|i| b.low[i].min(p[i])),
+            high: [0, 1, 2].map(|i| b.high[i].max(p[i])),
+        })
+    }
+
+    /// Whether the two share more than a face.
+    fn meets(&self, other: &Self) -> bool {
+        (0..3).all(|i| self.low[i] < other.high[i] && other.low[i] < self.high[i])
+    }
+
+    /// Whether they are at most `by` apart on every axis.
+    fn within(&self, other: &Self, by: f64) -> bool {
+        (0..3).all(|i| self.low[i] - by <= other.high[i] && other.low[i] - by <= self.high[i])
+    }
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// A triangle with its normal, whose length is twice its area.
+struct Face {
+    corners: [[f64; 3]; 3],
+    normal: [f64; 3],
+    length: f64,
+}
+
+/// The triangles of `mesh` that have an area.
+fn faces(mesh: &Mesh) -> impl Iterator<Item = Face> + '_ {
+    mesh.triangles.iter().filter_map(|t| {
+        let corners = t.map(|i| mesh.points[i as usize]);
+        let normal = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]));
+        let length = dot(normal, normal).sqrt();
+        (length > 0.0 && length.is_finite()).then_some(Face {
+            corners,
+            normal,
+            length,
+        })
+    })
+}
+
+/// Whether a face of `void` lies on one of `host` or less than 1 mm from it (`spec/cuts.md`, Overshoot).
+fn falls_short(void: &Mesh, host: &Mesh) -> bool {
+    let around = Box3::of(host);
+    let near: Vec<(Box3, Face)> = (faces(void))
+        .map(|face| (Box3::around(face.corners.into_iter()), face))
+        .filter(|(own, _)| own.within(&around, NEAR))
+        .collect();
+    if near.is_empty() {
+        return false;
+    }
+    faces(host).any(|h| {
+        let around = Box3::around(h.corners.into_iter());
+        let mut near = near.iter();
+        near.any(|(own, v)| own.within(&around, NEAR) && on(v, &h))
+    })
+}
+
+/// Whether `v` lies along `h`: its corners less than 1 mm from the plane of `h`, turned from it by 60 degrees at most,
+/// and over it.
+fn on(v: &Face, h: &Face) -> bool {
+    let off = |p: &[f64; 3]| dot(h.normal, sub(*p, h.corners[0])).abs();
+    if v.corners.iter().any(|p| off(p) > NEAR * h.length) {
+        return false;
+    }
+    if dot(h.normal, v.normal).abs() < 0.5 * (h.length * v.length) {
+        return false;
+    }
+    // Seen along the axis that the normal of `h` is nearest to.
+    let size = h.normal.map(f64::abs);
+    let along = match size {
+        [x, y, z] if x >= y && x >= z => 0,
+        [_, y, z] if y >= z => 1,
+        _ => 2,
+    };
+    let (i, j) = [(1, 2), (2, 0), (0, 1)][along];
+    let flat = |f: &Face| f.corners.map(|p| [p[i], p[j]]);
+    let (a, b) = (flat(v), flat(h));
+    // Two triangles are apart when a line along an edge of one parts them.
+    let parted = |p: [f64; 2], q: [f64; 2]| {
+        let (x, y) = (p[1] - q[1], q[0] - p[0]);
+        let length = (x * x + y * y).sqrt();
+        if length <= 0.0 {
+            return false;
+        }
+        let span = |t: &[[f64; 2]; 3]| {
+            let along = t.map(|c| (c[0] * x + c[1] * y) / length);
+            let low = along[0].min(along[1]).min(along[2]);
+            (low, along[0].max(along[1]).max(along[2]))
+        };
+        let ((a0, a1), (b0, b1)) = (span(&a), span(&b));
+        a1.min(b1) - a0.max(b0) <= OVERLAP
+    };
+    ![a, b]
+        .iter()
+        .any(|t| (0..3).any(|k| parted(t[k], t[(k + 1) % 3])))
+}
+
+/// The connected solids of a part, in the order of their first triangles and each with the points it uses in the order of
+/// the part; or the whole part where one of them is not a closed solid by itself, such as the inner shell of a hollow.
+fn solids(mesh: &Mesh) -> Vec<Mesh> {
+    // Each point to one it is connected with, the first of them to itself.
+    let mut of: Vec<usize> = (0..mesh.points.len()).collect();
+    fn root(of: &mut [usize], mut i: usize) -> usize {
+        while of[i] != i {
+            of[i] = of[of[i]];
+            i = of[i];
+        }
+        i
+    }
+    for t in &mesh.triangles {
+        let [a, b, c] = t.map(|i| root(&mut of, i as usize));
+        let first = a.min(b).min(c);
+        for i in [a, b, c] {
+            of[i] = first;
+        }
+    }
+    let mut at: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut out: Vec<Mesh> = Vec::new();
+    for t in &mesh.triangles {
+        let root = root(&mut of, t[0] as usize);
+        let n = *at.entry(root).or_insert(out.len());
+        if n == out.len() {
+            out.push(Mesh::default());
+        }
+        out[n].triangles.push(*t);
+    }
+    if out.len() < 2 {
+        return vec![mesh.clone()];
+    }
+    let mut new = vec![0u32; mesh.points.len()];
+    for solid in &mut out {
+        let used: BTreeSet<u32> = solid.triangles.iter().flatten().copied().collect();
+        for i in used {
+            new[i as usize] = solid.points.len() as u32;
+            solid.points.push(mesh.points[i as usize]);
+        }
+        for t in &mut solid.triangles {
+            *t = t.map(|i| new[i as usize]);
+        }
+    }
+    match out.iter().all(is_solid) {
+        true => out,
+        false => vec![mesh.clone()],
+    }
+}
+
+/// Whether `mesh` is closed, each edge once in each direction, with its inside behind its faces.
+fn is_solid(mesh: &Mesh) -> bool {
+    let edges = |t: &[u32; 3]| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]];
+    let all: BTreeSet<[u32; 2]> = mesh.triangles.iter().flat_map(edges).collect();
+    let volume = |t: &[u32; 3]| {
+        let [a, b, c] = t.map(|i| sub(mesh.points[i as usize], mesh.points[0]));
+        dot(a, cross(b, c))
+    };
+    all.len() == mesh.triangles.len() * 3
+        && all.iter().all(|&[a, b]| all.contains(&[b, a]))
+        && mesh.triangles.iter().map(volume).sum::<f64>() > 0.0
+}

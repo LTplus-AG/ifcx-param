@@ -91,9 +91,51 @@ Only a writer with authority over the host recuts it.
 A writer with authority over both writes the opening and the recut host in one step. A writer without authority over the host writes only the
 opening. Moving or removing an opening of a host with `baseKnown` false is refused with the same code by a writer that has both, before it writes anything.
 
+## The cut
+
+The cut takes the **stored** meshes: the `BodyBase` of each part, or its `Body` while `baseKnown` is false, and the void of each opening. Nothing is
+evaluated again, so a writer that has only the file cuts as the one that made the host does. With no opening, `Body` is the mesh of `BodyBase` byte
+for byte, and no kernel is needed.
+
+The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
+
+1. **Placement.** The opening stands upright in its host. Its `transform` turns about z and moves, and nothing else: the third row is
+   `[0, 0, 1, 0]`, the third column is 0 elsewhere, the fourth column is `0, 0, 0, 1`, all exactly; the first two rows have unit length and are at a right
+   angle, each within 10^-6, and do not reflect. Any other is `voidPlacement`, at the first such opening in the order of `cuts`. A mirrored opening needs no reflection here:
+   its stored void is mirrored already.
+2. **Limits.** The pairs of triangles, those of the parts times those of the voids, are at most 20,000,000, else `limitCutPairs`. The points of every part
+   and void count once towards the vertices of `limitOutput` ([Limits](limits.md#the-table)).
+3. **Overshoot.** Every void is placed, with the [point formula of a frame](transforms-identity.md#frames) and no rounding, and tested as below.
+4. **Operands.** Each part is taken apart into its connected solids, since the records of a part are stored side by side: triangles that share a point of
+   the list are connected. When each has every edge once in each direction and a positive volume, each is cut by itself, in the order of their first
+   triangles. Otherwise the part is one operand as a whole. A void reaches a solid when their axis-parallel boxes share more than a face. The points
+   of every operand of every call then count towards `limitOutput`, a void as often as it is an operand.
+5. **Calls.** A solid that a void reaches is the first operand of one `difference`, and the voids that reach it are the others, in the order of `cuts`. A solid that none
+   reaches stays as it is. What the kernel gives is checked and counted as the [result of a boolean](limits.md#counting-a-mesh) and then rounded. The solids of a part are
+   joined in their order. A part that no void reaches keeps its mesh byte for byte.
+
+A kernel that rejects a call is `kernelBoolean` at the host. One whose work budget ends leaves the host as it was, pending. An `element` of a host is a node of its own and is not cut.
+
+### Overshoot
+
+A void has to reach past the host at a face it opens. A face of the void that lies on a face of the host leaves it to rounding whether a skin of the host
+stays, and a kernel need not take such operands. So a face of a void is at least 1 mm from every face of the host that it lies along and over, on either
+side of it. Otherwise the cut is refused with `voidOvershoot`, at the first void in the order of `cuts` and then the first part by name.
+
+The test is made for each triangle `v` of a placed void and each triangle `h` of a part, those without an area left out. `v` falls short at `h` when all of these hold:
+
+* each corner of `v` is at most 0.000999 m from the plane of `h`. That is 1 mm less the 10^-6 by which a stored point is rounded, so a void drawn with exactly 1 mm passes;
+* the planes of the two are at most 60 degrees apart, either way round, so that a tiny face across a surface is not taken for one along it;
+* the two overlap by more than 10^-6 m, seen along the axis that the normal of `h` is nearest to: no line along an edge of one parts them or leaves less.
+
+It holds at every face: at the foot of a wall for a door, and where two parts of a host meet for a niche that ends there. It says nothing of a void that
+ends well inside its host. That is a niche, or a hole made for a thinner wall, and the opening is then stale.
+
+An authoring tool tests the same when it can see the host, and says so before the cut.
+
 ## Decisions
 
-Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 206:
+Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 211:
 
 * **C1.** `base` maps names to digests. One digest cannot say what was cut when a host has parts, as a wall of brick and plaster has already in 1.1, and
   layers add more in 1.2. A single digest now would change every stored hash then.
@@ -105,3 +147,10 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
 * **C5.** The solids of a void are united when it is baked. A reader that recuts with stored voids has only their meshes, and overlapping shells in
   one mesh are no operand a kernel has to take.
 * **C6.** `cutOut` is refused only beside a void. Refusing it in every 1.1 definition would refuse files that released readers take.
+* **C7.** The cut reads the stored, rounded meshes and not those before rounding, so every writer starts from the same numbers.
+* **C8.** Overshoot is measured between triangles and not by the depth of a void, which a void of any shape does not have. It is refused on both sides of a face: a
+  hole that stops 0.5 mm before the far side of a wall is as wrong as one that stops on it.
+* **C9.** The comparison of triangles is bounded by `limitCutPairs`, of its own, since two meshes within `limitOutput` can have 10^12 pairs.
+* **C10.** Each connected solid of a part is cut by itself. Side by side they are no operand, and uniting them first would change the mesh of a wall
+  without an opening.
+* **C11.** A reflection in the placement of an opening is refused. A mirrored instance has its handedness in its mesh.

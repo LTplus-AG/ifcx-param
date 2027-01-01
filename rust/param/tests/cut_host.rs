@@ -1,0 +1,218 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The cut of a host (`spec/cuts.md`, The cut) from two definitions to the record: the children, the stamp, what is
+//! refused before a kernel is called, and the limits. `spec/vectors/cuts.json` holds the worked volumes.
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use common::{canon, closed, get, text, volume, Boxes, NoKernel, Scripted};
+use ifcx_param::cut::{cut_host, cut_parts, CutError, HostVoid};
+use ifcx_param::definition::{check_record, Bake, BakedChild, Cut, Evaluation, Stamp};
+use ifcx_param::jcs::Value;
+use ifcx_param::kernel::{KernelFailure, Mesh};
+
+/// A wall of a core and a plaster, and a block as an envelope beside it.
+const WALL: &str = r#"{"form": "source", "kind": "definition", "id": "example.org/test/wall", "version": "1.0.0",
+    "language": "ifcx-param/1.1", "class": "IfcWall",
+    "inputs": {
+        "core": {"type": "material", "default": {"uri": "https://example.org/brick"}},
+        "plaster": {"type": "material", "default": {"uri": "https://example.org/plaster"}}},
+    "representations": [{"identifier": "Body", "ops": [
+        {"id": "a", "op": "block", "x": ["= 0 m", "= 4 m"], "y": ["= 0 m", "= 0.28 m"], "z": ["= 0 m", "= 3 m"], "material": "= core"},
+        {"id": "b", "op": "block", "x": ["= 0 m", "= 4 m"], "y": ["= 0.28 m", "= 0.3 m"], "z": ["= 0 m", "= 3 m"], "material": "= plaster"}]}],
+    "interface": {"envelopes": {"room": {"kind": "installation", "op": "block",
+        "x": ["= 0 m", "= 4 m"], "y": ["= -1 m", "= 0 m"], "z": ["= 0 m", "= 3 m"]}}}}"#;
+
+/// A window 1 m wide and high whose void reaches from `from` to 0.31 m.
+fn window(from: &str) -> String {
+    format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/window", "version": "1.0.0",
+        "language": "ifcx-param/1.1", "class": "IfcWindow",
+        "interface": {{"voids": {{"hole": {{"id": "h", "op": "block", "x": ["= 0 m", "= 1 m"], "y": ["= {from}", "= 0.31 m"], "z": ["= 0 m", "= 1 m"]}}}}}}}}"#
+    )
+}
+
+fn baked(definition: &str, profile: &[&str]) -> (Evaluation, Bake) {
+    let doc = common::load(definition, &[]).expect("loads");
+    let profile: Vec<String> = profile.iter().map(ToString::to_string).collect();
+    let values = match definition == WALL {
+        true => common::object(r#"{"core": {"ref": "brick"}, "plaster": {"ref": "plaster"}}"#),
+        false => BTreeMap::new(),
+    };
+    let e = doc.definition().evaluate(&values, &profile);
+    let e = e.expect("evaluates");
+    let bake = e.bake(&mut NoKernel).expect("bakes");
+    (e, bake)
+}
+
+fn at(x: f64, z: f64) -> [[f64; 4]; 4] {
+    [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [x, 0.0, z, 1.0],
+    ]
+}
+
+fn void<'a>(child: &str, baked: &'a BakedChild, transform: [[f64; 4]; 4]) -> HostVoid<'a> {
+    HostVoid {
+        cut: Cut {
+            child: child.into(),
+            void: "Void".into(),
+            digest: baked.output_digest.clone(),
+            transform,
+        },
+        mesh: &baked.mesh,
+    }
+}
+
+const STAMP: Stamp<'_> = Stamp {
+    inputs_hash: common::ZEROS,
+    evaluator: "ifcx-param@0.0.0",
+};
+
+/// Each part has its uncut base and its cut body, one call each; the record states the stamp and no digest that is not there.
+#[test]
+fn a_host_keeps_its_base_and_gets_a_body() {
+    let (wall, uncut) = baked(WALL, &["Body", "Clearance"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let hole = &opening.children()["Void"];
+    let mut kernel = Boxes::default();
+    let voids = [void("b", hole, at(2.5, 1.0)), void("a", hole, at(1.0, 1.0))];
+    let host = cut_host(&uncut, &voids, &mut kernel).expect("cuts");
+    let names: Vec<&str> = host.children.keys().map(String::as_str).collect();
+    let want = [
+        "Body.core",
+        "Body.plaster",
+        "BodyBase.core",
+        "BodyBase.plaster",
+        "Clearance.room",
+    ];
+    assert_eq!(names, want);
+    assert_eq!(kernel.calls.len(), 2);
+    for (name, thick) in [("core", 0.28), ("plaster", 0.02)] {
+        let body = &host.children[&format!("Body.{name}")];
+        let base = &host.children[&format!("BodyBase.{name}")];
+        assert!(closed(&body.mesh) && !body.envelope && base.envelope);
+        let got = volume(&body.mesh) / 6.0;
+        assert!((got - thick * (4.0 * 3.0 - 2.0)).abs() < 1e-9, "{got}");
+        assert_eq!(base.mesh, uncut.children()[&format!("Body.{name}")].mesh);
+        assert_eq!(host.base[&format!("BodyBase.{name}")], base.output_digest);
+    }
+    let order: Vec<&str> = host.cuts.iter().map(|c| c.child.as_str()).collect();
+    assert_eq!(order, ["a", "b"]);
+
+    let record = wall.derived_cut(&uncut, &host, STAMP);
+    assert_eq!(
+        get(&record, "baseKnown").map(canon).as_deref(),
+        Some("true")
+    );
+    let Value::Object(digests) = get(&record, "outputDigest").expect("digests") else {
+        panic!("an object");
+    };
+    let digests: BTreeMap<&str, &str> = (digests.iter())
+        .map(|(name, d)| (name.as_str(), text(d)))
+        .collect();
+    let children = host.children.iter();
+    let want: BTreeMap<&str, &str> = children
+        .map(|(name, c)| (name.as_str(), c.output_digest.as_str()))
+        .collect();
+    assert_eq!(digests, want);
+    let plain = wall.derived(&uncut, STAMP);
+    assert_ne!(get(&record, "sourceHash"), get(&plain, "sourceHash"));
+    assert_eq!(check_record(&record), Ok(()), "{}", canon(&record));
+}
+
+/// Without an opening there is no call, and `Body` is the uncut one to the digest.
+#[test]
+fn a_host_without_openings_is_the_uncut_one() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let host = cut_host(&uncut, &[], &mut NoKernel).expect("cuts");
+    for (name, child) in uncut.children() {
+        assert_eq!(&host.children[name], child, "{name}");
+    }
+    assert!(host.cuts.is_empty() && host.base.len() == 2);
+}
+
+/// What can be refused without a kernel is, before a call for any part.
+#[test]
+fn a_refused_cut_makes_no_call() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let code = |from: &str, transform| {
+        let (_, opening) = baked(&window(from), &["Body"]);
+        let voids = [void("a", &opening.children()["Void"], transform)];
+        let e = cut_host(&uncut, &voids, &mut NoKernel).expect_err("refused");
+        (e.code(), e.to_string())
+    };
+    let (found, message) = code("0 m", at(1.0, 1.0));
+    assert_eq!(found, Some("voidOvershoot"));
+    assert!(message.contains("BodyBase.core"), "{message}");
+    // A niche whose back is where the layers meet.
+    assert_eq!(code("0.28 m", at(1.0, 1.0)).0, Some("voidOvershoot"));
+    let mut leaning = at(1.0, 1.0);
+    (leaning[1], leaning[2]) = ([0.0, 0.8, 0.6, 0.0], [0.0, -0.6, 0.8, 0.0]);
+    assert_eq!(code("-0.01 m", leaning).0, Some("voidPlacement"));
+}
+
+/// A kernel that gives up leaves nothing to write; one that rejects is an error at the part.
+#[test]
+fn a_kernel_that_fails_gives_no_host() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let voids = [void("a", &opening.children()["Void"], at(1.0, 1.0))];
+    let part = || "BodyBase.core".to_string();
+    for (failure, want) in [
+        (KernelFailure::Pending, CutError::Pending { part: part() }),
+        (
+            KernelFailure::Rejected("no".into()),
+            CutError::Rejected {
+                part: part(),
+                reason: "no".into(),
+            },
+        ),
+    ] {
+        let mut kernel = Scripted::new([Err(failure)]);
+        assert_eq!(cut_host(&uncut, &voids, &mut kernel), Err(want));
+    }
+}
+
+/// A mesh of `points` points and `triangles` triangles, none of them with an area, 10 m off.
+fn dust(points: usize, triangles: usize) -> Mesh {
+    Mesh {
+        points: vec![[10.0; 3]; points],
+        triangles: vec![[0, 0, 0]; triangles],
+    }
+}
+
+/// `limitCutPairs` and the points of `limitOutput`, each at the limit and one past it, before a call.
+#[test]
+fn the_limits_of_a_cut_are_counted_first() {
+    let cut = |host: &Mesh, hole: &Mesh| {
+        let voids = [HostVoid {
+            cut: Cut {
+                child: "a".into(),
+                void: "Void".into(),
+                digest: common::ZEROS.into(),
+                transform: at(0.0, 0.0),
+            },
+            mesh: hole,
+        }];
+        let parts = BTreeMap::from([("BodyBase".to_string(), host)]);
+        cut_parts(&parts, &voids, &mut NoKernel).map(|left| left.len())
+    };
+    assert_eq!(cut(&dust(1, 20), &dust(1, 1_000_000)), Ok(1));
+    // 20,000,001 is 21 × 952,381.
+    assert_eq!(
+        cut(&dust(1, 21), &dust(1, 952_381)),
+        Err(CutError::LimitPairs)
+    );
+    assert_eq!(cut(&dust(400_000, 1), &dust(600_000, 1)), Ok(1));
+    assert_eq!(
+        cut(&dust(400_001, 1), &dust(600_000, 1)),
+        Err(CutError::LimitOutput)
+    );
+}

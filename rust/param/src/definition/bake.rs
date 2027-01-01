@@ -12,6 +12,7 @@ use super::eval::Evaluation;
 use super::file::{self, FileLimit, FileMeter};
 use super::record::Record;
 use super::{utf16_order, Member};
+use crate::cut::CutHost;
 use crate::hash::{bake_profile_digest, baked_node_path, output_digest_of, ports_digest};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::polygon::Cap;
@@ -470,9 +471,39 @@ impl Evaluation {
     }
 }
 
+impl Evaluation {
+    /// The derived record of a host baked as `bake` and then cut as `host` ([`crate::cut::cut_host`]): that of
+    /// [`Evaluation::derived`] with the digests of the cut children, `cuts`, `baseKnown: true`, and the `sourceHash` over
+    /// `base` and `cuts` (`spec/cuts.md`, The stamp).
+    pub fn derived_cut(&self, bake: &Bake, host: &CutHost, stamp: Stamp<'_>) -> Value {
+        let cuts = super::cuts_value(&host.cuts).expect("the placements of a cut are finite");
+        let base = crate::cut::base_value(&host.base);
+        let mut preimage = self.source_preimage().clone();
+        let mut record = self.derived(bake, stamp);
+        if let (Value::Object(preimage), Value::Object(record)) = (&mut preimage, &mut record) {
+            preimage.insert("base".into(), base);
+            preimage.insert("cuts".into(), cuts.clone());
+            if let Some(Value::Object(output)) = record.get_mut("outputDigest") {
+                output.retain(|name, _| !bake.children.contains_key(name));
+                let children = host.children.iter();
+                output.extend(children.map(|(name, child)| {
+                    (name.clone(), Value::String(child.output_digest.clone()))
+                }));
+            }
+            record.insert("cuts".into(), cuts);
+            record.insert("baseKnown".into(), Value::Bool(true));
+        }
+        let hash = crate::hash::value_digest(&preimage).expect("a source preimage is finite");
+        if let Value::Object(record) = &mut record {
+            record.insert("sourceHash".into(), Value::String(hash));
+        }
+        record
+    }
+}
+
 /// What one instance has baked so far, against `limitOutput`, and the file it belongs to.
 #[derive(Default)]
-struct Budget<'f> {
+pub(crate) struct Budget<'f> {
     file: Option<&'f FileMeter>,
     bytes: u64,
     vertices: usize,
@@ -483,7 +514,7 @@ struct Budget<'f> {
 impl Budget<'_> {
     /// Counts the points of the mesh of the record at `path`: against the per-file vertices,
     /// which come first where both are exceeded, then against `limitOutput`.
-    fn vertices(&mut self, points: usize, path: &str) -> Result<(), BakeError> {
+    pub(crate) fn vertices(&mut self, points: usize, path: &str) -> Result<(), BakeError> {
         if !file::charge(self.file, FileLimit::Vertices, points as u64) {
             return Err(BakeError::Pending { path: path.into() });
         }
@@ -492,13 +523,13 @@ impl Budget<'_> {
     }
 
     /// Counts the bytes a mesh adds to its baked node.
-    fn bytes(&mut self, bytes: u64) -> Result<(), BakeError> {
+    pub(crate) fn bytes(&mut self, bytes: u64) -> Result<(), BakeError> {
         self.bytes = self.bytes.saturating_add(bytes);
         within(self.bytes <= LIMIT_BYTES)
     }
 
     /// Counts a mesh the kernel returned for the boolean at `path`: its points, then its triangles.
-    fn returned(&mut self, mesh: &Mesh, path: &str) -> Result<(), BakeError> {
+    pub(crate) fn returned(&mut self, mesh: &Mesh, path: &str) -> Result<(), BakeError> {
         self.vertices(mesh.points.len(), path)?;
         self.triangles = self.triangles.saturating_add(mesh.triangles.len());
         within((self.triangles as u64).saturating_mul(TRIANGLE_BYTES) <= LIMIT_BYTES)
@@ -715,7 +746,7 @@ impl<'a> Solids<'a, '_, '_> {
 
 /// A mesh from the kernel, which is untrusted: rejected when an index is past its points or a point
 /// is not finite. Without triangles it is empty, and its points are dropped.
-fn checked(mesh: Mesh) -> Result<Mesh, KernelFailure> {
+pub(crate) fn checked(mesh: Mesh) -> Result<Mesh, KernelFailure> {
     if mesh.triangles.is_empty() {
         return Ok(Mesh::default());
     }
@@ -796,7 +827,7 @@ fn place(
 /// rounded, `nonFinite` at `path` when it is not finite, the triangles in order with their indices
 /// offset by the points before them, and where the frames are mirrored each (a, b, c) as (a, c, b). The bytes are counted once every point is placed and before
 /// the triangles are appended, as `spec/limits.md` orders them.
-fn append(
+pub(crate) fn append(
     local: &Mesh,
     (frames, mirrored): (&[&Placement], bool),
     path: &str,
@@ -826,7 +857,7 @@ fn append(
 }
 
 /// The baked child of a finished mesh: its digest and path.
-fn baked(
+pub(crate) fn baked(
     mesh: Mesh,
     envelope: bool,
     inherits: BTreeMap<String, String>,
@@ -979,6 +1010,16 @@ fn added_bytes(
         }
     }
     Ok(bytes)
+}
+
+/// The RFC 8785 bytes of a mesh as its baked node stores it.
+pub(crate) fn stored_bytes(mesh: &Mesh) -> Result<u64, BakeError> {
+    let points = Mesh {
+        points: mesh.points.clone(),
+        triangles: Vec::new(),
+    };
+    added_bytes(&points, 0, mesh.triangles.iter().copied())
+        .map_err(|e| BakeError::Internal(e.to_string()))
 }
 
 /// How a record sweeps its outline: along local z between two levels, or about local y by an

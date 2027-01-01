@@ -98,6 +98,9 @@ as current only when it is not cut pending and none of its openings is stale.
 Amended 2027-01-01 (provisional, M2; Annex C items 204 to 206): [Voids](../../spec/cuts.md#voids) specifies `interface.voids`: the names of the
 children, what an op of a void may be, and that a `cutOut` is refused only beside a void.
 
+Amended 2027-01-01 (provisional, M2; Annex C items 207 to 211): [The cut](../../spec/cuts.md#the-cut) specifies stage 3: it reads stored meshes only, refuses an
+opening that is not upright or falls short of 1 mm before it calls a kernel, and has a limit of its own.
+
 ### Consequences
 
 * Hosting, connection and clash become data other tools read without
