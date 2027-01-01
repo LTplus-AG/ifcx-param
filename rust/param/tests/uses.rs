@@ -445,6 +445,22 @@ fn a_nested_definition_past_a_limit_fails_the_root_at_hash() {
         root(&[repeat(0, &using("big"))]),
         ["limitCost #/representations/0/ops/0/body/ref"]
     );
+    // #170. A group named only by a placement counts at the placement,
+    // even when the group itself stands outside the repeat.
+    for (child, code) in [("big", "limitCost"), ("many", "limitUseCount")] {
+        let group = format!(r#"{{"op":"group","id":"g","ops":[{}]}}"#, using(child));
+        let placed = |max| {
+            let place = repeat(max, r#"{"op":"place","of":["g"]}"#);
+            let doc = definition("root", &format!("[{group},{place}]"))
+                .replace("ifcx-param/1.0", "ifcx-param/1.1");
+            load(&doc, &bundle).unwrap_err()
+        };
+        assert_eq!(
+            placed(0),
+            [format!("{code} #/representations/0/ops/0/ops/0/ref")]
+        );
+        assert_eq!(placed(1), [format!("{code} #")]);
+    }
     // That use keeps its error when the root passes the limit through another.
     let ops = [
         repeat(0, &using("many")),
