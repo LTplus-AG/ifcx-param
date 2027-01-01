@@ -6,7 +6,7 @@
 //! `recut` case the recut or the refusal, a `plainSource` case its preimage and digest. A `protocol` case is a host with
 //! its openings and a list of steps of the parties that write them: after each the host must be pending and current as
 //! `expect` says, and at the end have the stamp of `record`. A `cut` case is a host and its voids as meshes: the cut must
-//! leave the volumes worked out by hand, or fail with the error, in so many kernel calls. A `pairs` case is the arithmetic
+//! leave the volumes and first moments worked out by hand, each part closed and without a face inside it, or fail with the error, in so many kernel calls. A `pairs` case is the arithmetic
 //! of `limitCutPairs`.
 
 use super::hashes::{parse_base, parse_cuts};
@@ -41,6 +41,7 @@ const CASE: Shape = Shape::Object(
         ("same", Shape::List(&Shape::Str)),
         ("worked", Shape::Any),
         ("volumes", Shape::Any),
+        ("moments", Shape::Any),
         ("error", Shape::Str),
         ("child", Shape::Str),
         ("void", Shape::Str),
@@ -298,12 +299,21 @@ fn cut(case: &Value) -> Result<(), String> {
     if !left.keys().eq(want.keys()) {
         return Err(format!("{:?} are left", left.keys()));
     }
+    let moments = member(case, "moments")?;
     for (name, want) in want {
-        let got = volume(&left[name]);
-        // Each point is rounded to 10^-6 m, over faces of some square metres.
-        if !matches!(want, Value::Number(want) if (got - want).abs() < 1e-5) {
-            return Err(format!("{name} has the volume {got}"));
+        let mesh = &left[name];
+        let mut want = numbers(Some(&Value::Array(vec![want.clone()])))?;
+        want.extend(numbers(get(moments, name))?);
+        // Each point is rounded to 10^-6 m, over faces of some square metres and some metres from the origin.
+        for (k, (got, want)) in measures(mesh).into_iter().zip(&want).enumerate() {
+            let off = if k == 0 { 1e-5 } else { 4e-5 };
+            if (got - want).abs() >= off {
+                return Err(format!(
+                    "{name}: {got} of {k}, volume and moments, not {want}"
+                ));
+            }
         }
+        boundary(mesh).map_err(|what| format!("{name}: {what}"))?;
     }
     for name in items(get(case, "same")) {
         let name = string(Some(name)).unwrap_or_default();
@@ -321,16 +331,17 @@ fn pairs(case: &Value) -> Result<(), String> {
     same(case, "fits", &Value::Bool(fits))
 }
 
-/// A kernel for the cut cases: a convex solid minus convex solids. It splits the first into tetrahedra and takes from each the
-/// part behind every face of an operand. What it gives is a mesh of tetrahedra side by side, with the right volume and
-/// inner faces: it decides the volume of a case and is no kernel for a host.
+/// A kernel for the cut cases: a convex solid minus convex solids. It cuts the faces of each down to what bounds the result: those of
+/// the first outside all others, and those of the others inside the first, turned round. It decides the volume of a case and is no kernel
+/// for a host: corners may lie along the edges of other triangles.
 #[derive(Default)]
 struct Convex {
     calls: usize,
 }
 
 type Point = [f64; 3];
-type Tet = [Point; 4];
+/// A convex polygon.
+type Ring = Vec<Point>;
 
 fn minus(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -348,9 +359,8 @@ fn cross(a: Point, b: Point) -> Point {
     ]
 }
 
-/// Six times the signed volume of a tetrahedron.
-fn six([a, b, c, d]: &Tet) -> f64 {
-    dot(minus(*b, *a), cross(minus(*c, *a), minus(*d, *a)))
+fn length(a: Point) -> f64 {
+    dot(a, a).sqrt()
 }
 
 fn corners(mesh: &Mesh) -> impl Iterator<Item = [Point; 3]> + '_ {
@@ -358,10 +368,98 @@ fn corners(mesh: &Mesh) -> impl Iterator<Item = [Point; 3]> + '_ {
     triangles.map(|t| t.map(|i| mesh.points[i as usize]))
 }
 
-fn volume(mesh: &Mesh) -> f64 {
-    corners(mesh)
-        .map(|[a, b, c]| dot(a, cross(b, c)) / 6.0)
-        .sum()
+/// The volume and the three first moments of what `mesh` bounds: the sums over the tetrahedra between its triangles and the origin.
+fn measures(mesh: &Mesh) -> [f64; 4] {
+    corners(mesh).fold([0.0; 4], |sum, [a, b, c]| {
+        let volume = dot(a, cross(b, c)) / 6.0;
+        let moment = |k: usize| volume * (a[k] + b[k] + c[k]) / 4.0;
+        [
+            sum[0] + volume,
+            sum[1] + moment(0),
+            sum[2] + moment(1),
+            sum[3] + moment(2),
+        ]
+    })
+}
+
+/// How far a stored point may be off where points are compared, in metres, and the least length and breadth looked at.
+const OFF: f64 = 3e-6;
+const SMALL: f64 = 1e-4;
+
+/// Fails for a mesh that does not bound a solid: where the triangles along a line do not cancel each other's edges, or
+/// two triangles lie on each other face to face.
+fn boundary(mesh: &Mesh) -> Result<(), String> {
+    let triangles: Vec<[Point; 3]> = corners(mesh).collect();
+    let edges: Vec<[Point; 2]> = triangles
+        .iter()
+        .flat_map(|[a, b, c]| [[*a, *b], [*b, *c], [*c, *a]])
+        .collect();
+    for [a, b] in &edges {
+        let long = length(minus(*b, *a));
+        if long < SMALL {
+            continue;
+        }
+        let along = minus(*b, *a).map(|v| v / long);
+        // Each edge on this line as where it starts and ends along it. The longer of two tells where the line runs.
+        let spans: Vec<[f64; 2]> = edges
+            .iter()
+            .filter(|[p, q]| match length(minus(*q, *p)) > long {
+                true => near(p, q, a) && near(p, q, b),
+                false => near(a, b, p) && near(a, b, q),
+            })
+            .map(|edge| edge.map(|p| dot(minus(p, *a), along)))
+            .collect();
+        let mut stops: Vec<f64> = spans.iter().flatten().copied().collect();
+        stops.sort_by(f64::total_cmp);
+        for pair in stops.windows(2) {
+            let middle = (pair[0] + pair[1]) / 2.0;
+            if pair[1] - pair[0] < SMALL || middle < 0.0 || middle > long {
+                continue;
+            }
+            let over = spans.iter().map(|&[from, to]| {
+                i32::from(from < middle && middle < to) - i32::from(to < middle && middle < from)
+            });
+            if over.sum::<i32>() != 0 {
+                return Err(format!("it is open between {a:?} and {b:?}"));
+            }
+        }
+    }
+    for (i, s) in triangles.iter().enumerate() {
+        let Some(normal) = normal(s) else { continue };
+        for t in &triangles[i + 1..] {
+            let faces = self::normal(t).is_some_and(|other| dot(normal, other) < -0.999_999);
+            if !faces || t.iter().any(|p| dot(normal, minus(*p, s[0])).abs() > OFF) {
+                continue;
+            }
+            // What of `t` is inside all three edges of `s`, by more than a rounding.
+            let mut shared = t.to_vec();
+            for k in 0..3 {
+                let (a, b) = (s[k], s[(k + 1) % 3]);
+                let out = cross(minus(b, a), normal);
+                let out = out.map(|v| v / length(out));
+                shared = split(&shared, &(out, dot(out, a) - SMALL)).1;
+            }
+            if !shared.is_empty() {
+                return Err(format!("it has a face inside it, at {:?}", shared[0]));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether `p` is on the line from `a` to `b`.
+fn near(a: &Point, b: &Point, p: &Point) -> bool {
+    let along = minus(*b, *a);
+    length(cross(minus(*p, *a), along)) < OFF * length(along)
+}
+
+/// The unit normal of a triangle that is not too thin to have one.
+fn normal([a, b, c]: &[Point; 3]) -> Option<Point> {
+    let (u, v) = (minus(*b, *a), minus(*c, *a));
+    let n = cross(u, v);
+    let size = length(n);
+    let longest = length(u).max(length(v)).max(length(minus(*c, *b)));
+    (size > SMALL * longest).then(|| n.map(|v| v / size))
 }
 
 /// The plane of a face: its unit normal and how far it lies along it.
@@ -371,97 +469,126 @@ type Plane = (Point, f64);
 fn planes(mesh: &Mesh) -> Result<Vec<Plane>, KernelFailure> {
     let plane = |[a, b, c]: [Point; 3]| {
         let normal = cross(minus(b, a), minus(c, a));
-        let length = dot(normal, normal).sqrt();
-        let normal = normal.map(|v| v / length);
+        let size = length(normal);
+        let normal = normal.map(|v| v / size);
         (normal, dot(normal, a))
     };
     let planes: Vec<Plane> = corners(mesh).map(plane).collect();
-    let behind = |p: &Point| planes.iter().all(|plane| side(plane, p) < 1e-9);
+    // The points of a wall that stands at an angle are rounded, so a face of two triangles is bent by that.
+    let behind = |p: &Point| planes.iter().all(|plane| side(plane, p) < ON);
     match mesh.points.iter().all(behind) {
         true => Ok(planes),
         false => Err(KernelFailure::Rejected("a solid that is not convex".into())),
     }
 }
 
+/// How near a point is on a plane, in metres.
+const ON: f64 = 2e-6;
+
 fn side((normal, at): &Plane, p: &Point) -> f64 {
     dot(*normal, *p) - at
 }
 
-/// The prism between the triangles `a` and `b`, as tetrahedra.
-fn wedge(a: [Point; 3], b: [Point; 3]) -> Vec<Tet> {
-    vec![
-        [a[0], a[1], a[2], b[0]],
-        [a[1], a[2], b[0], b[1]],
-        [a[2], b[0], b[1], b[2]],
-    ]
+/// What of `ring` lies in front of `plane` and what behind it, each empty without an area there. One on the plane is behind it.
+fn split(ring: &[Point], plane: &Plane) -> (Ring, Ring) {
+    let sides: Vec<f64> = ring.iter().map(|p| side(plane, p)).collect();
+    if sides.iter().all(|&s| s <= ON) {
+        return (Vec::new(), ring.to_vec());
+    }
+    if sides.iter().all(|&s| s >= -ON) {
+        return (ring.to_vec(), Vec::new());
+    }
+    let (mut front, mut back) = (Vec::new(), Vec::new());
+    for (i, (&p, &s)) in ring.iter().zip(&sides).enumerate() {
+        let next = (i + 1) % ring.len();
+        if s >= 0.0 {
+            front.push(p);
+        }
+        if s <= 0.0 {
+            back.push(p);
+        }
+        if (s > 0.0 && sides[next] < 0.0) || (s < 0.0 && sides[next] > 0.0) {
+            let at = [0, 1, 2].map(|k| p[k] + (ring[next][k] - p[k]) * (s / (s - sides[next])));
+            front.push(at);
+            back.push(at);
+        }
+    }
+    (front, back)
 }
 
-/// What of `tet` lies in front of `plane` and what behind it.
-fn split(tet: Tet, plane: &Plane) -> (Vec<Tet>, Vec<Tet>) {
-    let (front, back): (Vec<Point>, Vec<Point>) = tet.iter().partition(|p| side(plane, p) > 1e-12);
-    let at = |p: Point, q: Point| {
-        let (a, b) = (side(plane, &p), side(plane, &q));
-        [0, 1, 2].map(|i| p[i] + (q[i] - p[i]) * (a / (a - b)))
-    };
-    // The corner `p`, alone on its side, and the other three.
-    let corner = |p: Point, rest: [Point; 3]| {
-        let cut = rest.map(|q| at(p, q));
-        (vec![[p, cut[0], cut[1], cut[2]]], wedge(rest, cut))
-    };
-    match (&front[..], &back[..]) {
-        ([], _) => (Vec::new(), vec![tet]),
-        (_, back) if back.iter().all(|p| side(plane, p) > -1e-12) => (vec![tet], Vec::new()),
-        (&[p], &[q, r, s]) => corner(p, [q, r, s]),
-        (&[q, r, s], &[p]) => {
-            let (back, front) = corner(p, [q, r, s]);
-            (front, back)
+/// What of `ring`, a face with the normal `normal`, is outside the convex solid of `planes`. Where it lies on a face of the solid,
+/// it is outside when the two face each other, and when they face the same way if `same`.
+fn outside(ring: Ring, normal: Point, planes: &[Plane], [facing, same]: [bool; 2]) -> Vec<Ring> {
+    let mut out = Vec::new();
+    let mut inside = ring;
+    for plane in planes {
+        if inside.iter().all(|p| side(plane, p).abs() <= ON) {
+            let keep = if dot(normal, plane.0) < 0.0 {
+                facing
+            } else {
+                same
+            };
+            if keep {
+                out.push(inside);
+                return out;
+            }
+            continue;
         }
-        (&[p, q], &[r, s]) => {
-            let [pr, ps, qr, qs] = [at(p, r), at(p, s), at(q, r), at(q, s)];
-            (
-                wedge([p, pr, ps], [q, qr, qs]),
-                wedge([r, pr, qr], [s, ps, qs]),
-            )
+        let (front, back) = split(&inside, plane);
+        if !front.is_empty() {
+            out.push(front);
         }
-        _ => unreachable!("four corners"),
+        inside = back;
+        if inside.is_empty() {
+            break;
+        }
     }
+    out
 }
 
 impl Kernel for Convex {
     fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
         self.calls += 1;
-        planes(first)?;
-        let n = first.points.len() as f64;
-        let sum = first.points.iter().fold([0.0; 3], |sum, p| {
-            [sum[0] + p[0], sum[1] + p[1], sum[2] + p[2]]
-        });
-        let middle = sum.map(|v| v / n);
-        let mut tets: Vec<Tet> = corners(first).map(|[a, b, c]| [middle, a, b, c]).collect();
-        for other in others {
-            let planes = planes(other)?;
-            let mut kept = Vec::new();
-            for tet in tets {
-                let mut inside = vec![tet];
-                for plane in &planes {
-                    let halves: Vec<_> = inside.into_iter().map(|t| split(t, plane)).collect();
-                    inside = Vec::new();
-                    for (front, back) in halves {
-                        kept.extend(front);
-                        inside.extend(back);
-                    }
-                }
+        let host = planes(first)?;
+        let cutters: Vec<Vec<Plane>> = others.iter().map(planes).collect::<Result<_, _>>()?;
+        let mut faces: Vec<Ring> = Vec::new();
+        for (t, plane) in corners(first).zip(&host) {
+            let mut left = vec![t.to_vec()];
+            for cutter in &cutters {
+                let cut = |ring| outside(ring, plane.0, cutter, [true, false]);
+                left = left.into_iter().flat_map(cut).collect();
             }
-            tets = kept;
+            faces.extend(left);
+        }
+        for (i, (other, planes)) in others.iter().zip(&cutters).enumerate() {
+            for (t, plane) in corners(other).zip(planes) {
+                // What of it is inside the first and not on a face of it.
+                let mut ring = t.to_vec();
+                for of in &host {
+                    let on = ring.iter().all(|p| side(of, p).abs() <= ON);
+                    ring = if on { Vec::new() } else { split(&ring, of).1 };
+                }
+                if ring.is_empty() {
+                    continue;
+                }
+                let mut left = vec![ring];
+                for (j, cutter) in cutters.iter().enumerate().filter(|(j, _)| *j != i) {
+                    // Of two faces that lie on each other, one stays when they face the same way and none when not.
+                    let cut = |ring| outside(ring, plane.0, cutter, [false, i < j]);
+                    left = left.into_iter().flat_map(cut).collect();
+                }
+                faces.extend(
+                    left.into_iter()
+                        .map(|ring| ring.into_iter().rev().collect()),
+                );
+            }
         }
         let mut out = Mesh::default();
-        for mut tet in tets.into_iter().filter(|tet| six(tet).abs() > 1e-15) {
-            if six(&tet) < 0.0 {
-                tet.swap(2, 3);
-            }
+        for ring in faces {
             let at = out.points.len() as u32;
-            out.points.extend(tet);
-            let faces = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
-            out.triangles.extend(faces.map(|t| t.map(|i| i + at)));
+            let n = ring.len() as u32;
+            out.points.extend(ring);
+            (out.triangles).extend((1..n.saturating_sub(1)).map(|k| [at, at + k, at + k + 1]));
         }
         Ok(out)
     }

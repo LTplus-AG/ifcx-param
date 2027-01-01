@@ -28,9 +28,12 @@
 //! An occurrence whose definition declares a host (1.1) is a child of it: of the node or the
 //! occurrence that lists it in its `children`. Its host is evaluated before it.
 //!
-//! An occurrence with a child whose definition declares a void (1.1) is written once all are evaluated, cut by the voids of
-//! its children (`spec/cuts.md`, The cut). One that is not cut is written without a result, with the marker of what failed.
-//! A plain node has no mesh here and is not cut.
+//! An opening is a child whose definition declares a void (1.1), an occurrence or one that its host generates. Once all are
+//! evaluated, an occurrence with openings is written cut by their voids (`spec/cuts.md`, The cut), after the openings in
+//! it, which can be hosts themselves: its stamp names the voids that are in the file. One that cannot be cut is written without a
+//! result, with the marker of what failed; its own void is then in no file and cuts nothing. Where nothing cuts there is an
+//! issue: at a plain node, at a host whose definition is of 1.0 or that draws no `Body`, and at a child that a cut host
+//! draws as a node of its own.
 //!
 //! The file is written in one piece, in RFC 8785 form. It embeds every document and supplied mesh the
 //! evaluation read, and imports nothing.
@@ -41,7 +44,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use crate::carrier::{composed, Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
-use crate::cut::{cut_host, CutError, CutHost, HostVoid};
+use crate::cut::{CutError, CutHost, HostVoid};
 use crate::definition::{
     input_key, write_geometry, Bake, BakeError, BakedChild, Catalogs, Cut, ElementChild,
     Evaluation, Failure, FileLimits, FileRun, Given, HostNode, Instance, InstanceFailure, Member,
@@ -244,7 +247,7 @@ pub fn write(
     let mut outputs: BTreeMap<&str, (&crate::definition::Definition, Option<Value>)> =
         BTreeMap::new();
     let evaluated: BTreeSet<&str> = order.iter().map(|o| o.path).collect();
-    let mut hosts = Hosts::new(&input, &order, &documents);
+    let mut hosts = Hosts::new(&input, &order, &documents).map_err(one)?;
     for occurrence in order {
         let path = occurrence.path;
         let node = &nodes[path];
@@ -312,29 +315,37 @@ pub fn write(
         let (_, result) = result.expect("one instance gives one result");
         match result {
             Ok((evaluation, bake)) => {
-                outputs.insert(path, (definition, evaluation.outputs().cloned()));
                 (writer.issues).extend(evaluation.other_row().map(|other| {
                     let (table, row) = (&other.table, &other.row);
                     let message = format!("the values are those of row {row} of table {table}");
                     Issue::plain(path, message)
                 }));
-                found.extend(hosts.gather(&nodes, path, &bake).err());
-                let hold = hosts.voids.contains_key(path).then(|| node.clone());
-                if hold.is_none() {
+                let waits = hosts.openings.contains_key(path);
+                if !waits {
                     let written = Written {
                         occurrence,
                         node,
                         composition: &composition,
                         document,
                     };
-                    let result = writer.occurrence(&written, &evaluation, &bake, None);
-                    found.extend(result.err());
+                    let baked = (&evaluation, &bake);
+                    match writer.settle(&written, baked, &[], &mut run, kernel) {
+                        Ok(true) => {}
+                        Ok(false) => continue,
+                        Err(issue) => found.push(issue),
+                    }
                 }
+                outputs.insert(path, (definition, evaluation.outputs().cloned()));
+                let before = waits.then(|| node.clone());
                 // Later hosted occurrences compose the properties just written.
                 let own = &mut nodes.get_mut(path).expect("occurrence node").attributes;
                 own.extend(evaluation.properties().clone());
-                if let Some(node) = hold {
-                    hosts.held.push((occurrence, node, evaluation, bake));
+                match before {
+                    Some(node) => {
+                        let held = (occurrence, node, evaluation, bake);
+                        hosts.held.insert(path, held);
+                    }
+                    None => found.extend(hosts.keep(&nodes, path, bake).err()),
                 }
             }
             Err(failure) => {
@@ -344,46 +355,33 @@ pub fn write(
             }
         }
     }
-    for (occurrence, node, evaluation, bake) in &hosts.held {
-        let path = occurrence.path;
+    for path in std::mem::take(&mut hosts.order) {
+        let Some((occurrence, node, evaluation, bake)) = hosts.held.remove(path) else {
+            continue;
+        };
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
         let written = Written {
             occurrence,
-            node,
+            node: &node,
             composition: &composition,
             document: &documents[&input.pin(occurrence)].document,
         };
-        let voids = hosts.voids[path].iter().map(|(cut, mesh)| HostVoid {
-            cut: cut.clone(),
-            mesh,
-        });
-        let voids: Vec<_> = voids.collect();
-        let language = evaluation.source_preimage().get_member("language");
-        let host = if voids.is_empty() {
-            None
-        } else if language == Some(&text("ifcx-param/1.0")) {
-            // A record of 1.0 has no `cuts`.
-            let message = "its definition is of 1.0, whose objects are not cut: what the openings in it take away is still there";
-            writer.issues.push(Issue::plain(path, message.to_string()));
-            None
-        } else {
-            let result = if source.exhausted() {
-                let part = "#".to_string();
-                Err(CutError::Pending { part })
-            } else {
-                cut_host(bake, &voids, kernel)
-            };
-            match result {
-                Ok(host) => Some(host),
-                Err(e) => {
-                    writer.uncut(&written, &e).map_err(one)?;
-                    continue;
-                }
-            }
+        let result = {
+            let voids = hosts.voids_in(path);
+            writer.settle(&written, (&evaluation, &bake), &voids, &mut run, kernel)
         };
-        let result = writer.occurrence(&written, evaluation, bake, host.as_ref());
-        found.extend(result.err());
+        match result {
+            Ok(true) => found.extend(hosts.keep(&nodes, path, bake).err()),
+            Ok(false) => {}
+            Err(issue) => found.push(issue),
+        }
+    }
+    for (host, openings) in &hosts.plain {
+        if openings.iter().any(|o| hosts.known.contains_key(o)) {
+            let message = "it is no occurrence, so it is not cut here: what the openings in it take away is still there";
+            (writer.issues).push(Issue::plain(host, message.to_string()));
+        }
     }
     if !found.is_empty() {
         return Err(found);
@@ -393,69 +391,150 @@ pub fn write(
     Ok(Layer { json, issues })
 }
 
-/// The occurrences that openings are in.
+type Held<'i> = (&'i InputOccurrence<'i>, Node, Evaluation, Bake);
+/// The placement of an opening and its voids by name.
+type Placed = ([[f64; 4]; 4], BTreeMap<String, BakedChild>);
+
+/// The nodes that openings are in, and what the openings take away.
 struct Hosts<'i> {
-    /// Each host and each opening in it, once however many names it has there.
-    edges: BTreeSet<(&'i str, &'i str)>,
-    /// Each host and the voids of its openings so far.
-    voids: BTreeMap<&'i str, Vec<(Cut, Mesh)>>,
-    /// The hosts evaluated so far, each with its node as it was before.
-    held: Vec<(&'i InputOccurrence<'i>, Node, Evaluation, Bake)>,
+    /// Each occurrence with openings and its openings, each once however many names it has there.
+    openings: BTreeMap<&'i str, BTreeSet<&'i str>>,
+    /// The same of each plain node.
+    plain: BTreeMap<&'i str, BTreeSet<&'i str>>,
+    /// The occurrences of `openings`, each after those of its openings that are in it too.
+    order: Vec<&'i str>,
+    /// Those evaluated and not yet written, each with its node as it was before.
+    held: BTreeMap<&'i str, Held<'i>>,
+    /// The place and the voids of each opening that is written with its result. Every host reads the one mesh.
+    known: BTreeMap<&'i str, Placed>,
 }
 
 impl<'i> Hosts<'i> {
+    /// Fails for an opening that is in itself, through others.
     fn new(
         input: &'i Input<'i>,
         order: &[&'i InputOccurrence<'i>],
         documents: &BTreeMap<Pin<'_>, Loaded>,
-    ) -> Self {
-        let mut occurrences = BTreeSet::new();
-        let mut openings = BTreeSet::new();
-        for occurrence in order {
-            occurrences.insert(occurrence.path);
-            let document = &documents[&input.pin(occurrence)].document;
-            if document.definition().declares_voids() {
-                openings.insert(occurrence.path);
+    ) -> Result<Self, Issue> {
+        let all: BTreeSet<&str> = order.iter().map(|o| o.path).collect();
+        let declares = |o: &&&InputOccurrence<'_>| {
+            let document = &documents[&input.pin(o)].document;
+            document.definition().declares_voids()
+        };
+        let declaring: BTreeSet<&str> = order.iter().filter(declares).map(|o| o.path).collect();
+        let mut hosts = Self {
+            openings: BTreeMap::new(),
+            plain: BTreeMap::new(),
+            order: Vec::new(),
+            held: BTreeMap::new(),
+            known: BTreeMap::new(),
+        };
+        for (host, child) in Parents::edges(input).filter(|(_, c)| declaring.contains(c)) {
+            let of = match all.contains(host) {
+                true => &mut hosts.openings,
+                false => &mut hosts.plain,
+            };
+            of.entry(host).or_default().insert(child);
+        }
+        // Whether each host is done; one entered and not done is around the one looked at.
+        let mut done: BTreeMap<&str, bool> = BTreeMap::new();
+        for first in order {
+            let mut next = vec![(first.path, false)];
+            while let Some((path, leave)) = next.pop() {
+                let Some(own) = hosts.openings.get(path) else {
+                    continue;
+                };
+                if leave {
+                    done.insert(path, true);
+                    hosts.order.push(path);
+                    continue;
+                }
+                match done.insert(path, false) {
+                    None => {}
+                    Some(true) => {
+                        done.insert(path, true);
+                        continue;
+                    }
+                    Some(false) => {
+                        let message = "it is an opening in itself, through the openings in it";
+                        return Err(Issue::plain(path, message.to_string()));
+                    }
+                }
+                next.push((path, true));
+                next.extend(own.iter().rev().map(|opening| (*opening, false)));
             }
         }
-        let edges: BTreeSet<_> = Parents::edges(input)
-            .filter(|(host, child)| occurrences.contains(host) && openings.contains(child))
-            .collect();
-        Self {
-            voids: edges.iter().map(|(host, _)| (*host, Vec::new())).collect(),
-            edges,
-            held: Vec::new(),
-        }
+        Ok(hosts)
     }
 
-    /// Keeps the voids that the occurrence at `path` is baked with for each of its hosts.
-    fn gather(
+    /// Keeps the voids of the occurrence at `path`, which is written with the result `bake`, when it is an opening.
+    fn keep(
         &mut self,
         nodes: &BTreeMap<String, Node>,
-        path: &str,
-        bake: &Bake,
+        path: &'i str,
+        bake: Bake,
     ) -> Result<(), Issue> {
-        for (host, _) in self.edges.iter().filter(|(_, child)| *child == path) {
-            let node = composed(nodes, path);
-            let placement = node.as_ref().and_then(|node| node.attrs.get(XFORM));
-            let transform = matrix(placement.copied()).ok_or_else(|| {
-                Issue::plain(path, "its usd::xformop holds no matrix".to_string())
-            })?;
-            let of = self.voids.get_mut(host).expect("a host of an edge");
-            for (name, child) in bake.children() {
-                if name == "Void" || name.starts_with("Void.") {
-                    let cut = Cut {
-                        child: path.to_string(),
-                        void: name.clone(),
-                        digest: child.output_digest.clone(),
-                        transform,
-                    };
-                    of.push((cut, child.mesh.clone()));
-                }
-            }
+        let voids = bake.into_voids();
+        if voids.is_empty() {
+            return Ok(());
         }
+        let node = composed(nodes, path);
+        let placement = node.as_ref().and_then(|node| node.attrs.get(XFORM));
+        let transform = matrix(placement.copied())
+            .ok_or_else(|| Issue::plain(path, "its usd::xformop holds no matrix".to_string()))?;
+        self.known.insert(path, (transform, voids));
         Ok(())
     }
+
+    /// The voids that the openings in the occurrence at `host` are written with.
+    fn voids_in(&self, host: &str) -> Vec<HostVoid<'_>> {
+        let openings = self.openings.get(host).into_iter().flatten();
+        let known = openings.filter_map(|path| Some((*path, self.known.get(path)?)));
+        known
+            .flat_map(|(path, (transform, voids))| {
+                let voids = voids.iter();
+                voids.map(|(name, void)| host_void(path, name, void, *transform))
+            })
+            .collect()
+    }
+}
+
+fn host_void<'b>(
+    child: &str,
+    name: &str,
+    void: &'b BakedChild,
+    transform: [[f64; 4]; 4],
+) -> HostVoid<'b> {
+    HostVoid {
+        cut: Cut {
+            child: child.to_string(),
+            void: name.to_string(),
+            digest: void.output_digest.clone(),
+            transform,
+        },
+        mesh: &void.mesh,
+    }
+}
+
+/// Whether `bake` holds a generated child with a void, at any depth.
+fn generates_voids(bake: &Bake) -> bool {
+    let mut children = bake.shared_children().values();
+    children.any(|child| child.voids().next().is_some() || generates_voids(child))
+}
+
+/// Whether a generated child draws something that is seen, itself or through its own.
+fn draws(bake: &Bake) -> bool {
+    bake.children().values().any(|child| !child.envelope)
+        || bake.shared_children().values().any(draws)
+}
+
+/// What an instance and the generated children in it were cut to.
+#[derive(Default)]
+struct Cuts {
+    /// The instance cut, `None` for one without openings or that is not cut.
+    host: Option<CutHost>,
+    /// Those of its generated children by use site.
+    children: BTreeMap<String, Cuts>,
 }
 
 /// The `transform` of a `usd::xformop`, the identity for a node without one.
@@ -1473,13 +1552,106 @@ impl<'w> Writer<'w> {
         Ok(())
     }
 
+    /// Cuts an occurrence by the voids `hosted` of the openings in it and by those of its generated children, and writes it. Writes it
+    /// without a result, and gives false, when it or a child that it generates cannot be cut.
+    fn settle(
+        &mut self,
+        written: &Written<'_, '_>,
+        (evaluation, bake): (&Evaluation, &Bake),
+        hosted: &[HostVoid<'_>],
+        run: &mut FileRun,
+        kernel: &mut dyn Kernel,
+    ) -> Result<bool, Issue> {
+        let path = written.occurrence.path;
+        match self.cuts(path, (evaluation, bake), hosted, run, kernel) {
+            Ok(cuts) => self
+                .occurrence(written, evaluation, bake, &cuts)
+                .map(|()| true),
+            Err(e) => {
+                let why = match e.code() {
+                    Some(code) => Diagnostic::new(Some("evaluation"), Some(code), e.to_string()),
+                    None if run.stopped().is_some() => {
+                        pending(InstanceFailure::Stopped.to_string())
+                    }
+                    None => pending(e.to_string()),
+                };
+                self.issues.push(Issue::on(path)(why));
+                let marker = |code| object([("status", text("failed")), ("reason", text(code))]);
+                let marker = e.code().map(marker);
+                self.unwritten(written.occurrence, written.node, marker)
+                    .map(|()| false)
+            }
+        }
+    }
+
+    /// The cuts of the instance at `path` and of the generated children in it, those first.
+    fn cuts(
+        &mut self,
+        path: &str,
+        (evaluation, bake): (&Evaluation, &Bake),
+        hosted: &[HostVoid<'_>],
+        run: &mut FileRun,
+        kernel: &mut dyn Kernel,
+    ) -> Result<Cuts, CutError> {
+        let mut cuts = Cuts::default();
+        if hosted.is_empty() && !generates_voids(bake) {
+            return Ok(cuts);
+        }
+        let mut voids: Vec<HostVoid<'_>> = hosted.to_vec();
+        let mut beside = Vec::new();
+        let generated = evaluation.generated_children(path);
+        for (site, (_, child)) in evaluation.shared_children() {
+            let (at, drawn) = (&generated[site].path, &bake.shared_children()[site]);
+            let inner = self.cuts(at, (child, drawn), &[], run, kernel)?;
+            cuts.children.insert(site.clone(), inner);
+            // A placement that is not finite is refused where the child is written.
+            let placement = evaluation.shared_transform(site);
+            let transform = placement.and_then(|placement| matrix(Some(&placement)));
+            if drawn.voids().next().is_none() {
+                beside.extend(draws(drawn).then_some(at));
+            } else if let Some(transform) = transform {
+                let own = drawn.voids();
+                voids.extend(own.map(|(name, void)| host_void(at, name, void, transform)));
+            }
+        }
+        if voids.is_empty() {
+            return Ok(cuts);
+        }
+        let language = evaluation.source_preimage().get_member("language");
+        let is_body = |name: &String| name.split(['.', '@']).next() == Some("Body");
+        let not_cut = if evaluation.element().is_some() {
+            Some("it is an element, which is not cut: what the openings in it take away is still there")
+        } else if language == Some(&text("ifcx-param/1.0")) {
+            // A record of 1.0 has no `cuts`.
+            Some("its definition is of 1.0, whose objects are not cut: what the openings in it take away is still there")
+        } else if !bake.children().keys().any(is_body) {
+            Some("it draws no Body of its own, so the openings in it cut nothing")
+        } else {
+            None
+        };
+        for at in beside {
+            let message = "it is a node of its own in a host with openings, which do not cut it";
+            self.issues.push(Issue::plain(at, message.to_string()));
+        }
+        if let Some(message) = not_cut {
+            self.issues.push(Issue::plain(path, message.to_string()));
+            return Ok(cuts);
+        }
+        if self.source.exhausted() {
+            let part = "#".to_string();
+            return Err(CutError::Pending { part });
+        }
+        cuts.host = Some(run.cut(path, bake, &voids, kernel)?);
+        Ok(cuts)
+    }
+
     /// Writes an occurrence, its baked nodes and its generated children.
     fn occurrence(
         &mut self,
         written: &Written<'_, '_>,
         evaluation: &Evaluation,
         bake: &Bake,
-        cut: Option<&CutHost>,
+        cuts: &Cuts,
     ) -> Result<(), Issue> {
         let Written {
             occurrence,
@@ -1509,10 +1681,10 @@ impl<'w> Writer<'w> {
             .filter(|(key, _)| key.starts_with("ifcxparam::"))
             .map(|(key, v)| (key.to_string(), (*v).clone()))
             .collect();
-        let derived = record(path, &json, &composed, evaluation, (bake, cut))?;
+        let derived = record(path, &json, &composed, evaluation, (bake, cuts))?;
         attributes.insert(DERIVED.to_string(), derived);
 
-        let mut children = self.outputs(path, evaluation, (bake, cut))?;
+        let mut children = self.outputs(path, evaluation, (bake, cuts))?;
         for (name, child) in &occurrence.children {
             if children.insert(name.clone(), child.clone()).is_some() {
                 let message = format!("the writer writes the child {name}");
@@ -1538,17 +1710,6 @@ impl<'w> Writer<'w> {
         self.unwritten(occurrence, node, marker).map_err(one)
     }
 
-    /// Writes a host that was evaluated and could not be cut as one without a result.
-    fn uncut(&mut self, written: &Written<'_, '_>, e: &CutError) -> Result<(), Issue> {
-        let why = match e.code() {
-            Some(code) => Diagnostic::new(Some("evaluation"), Some(code), e.to_string()),
-            None => pending(e.to_string()),
-        };
-        self.issues.push(Issue::on(written.occurrence.path)(why));
-        let marker = |code| object([("status", text("failed")), ("reason", text(code))]);
-        self.unwritten(written.occurrence, written.node, e.code().map(marker))
-    }
-
     /// Writes an occurrence with no outputs.
     fn unwritten(
         &mut self,
@@ -1571,11 +1732,11 @@ impl<'w> Writer<'w> {
         &mut self,
         path: &str,
         evaluation: &Evaluation,
-        (bake, cut): (&Bake, Option<&CutHost>),
+        (bake, cuts): (&Bake, &Cuts),
     ) -> Result<BTreeMap<String, String>, Issue> {
         let mut children = BTreeMap::new();
         let defaults = evaluation.default_materials();
-        for (name, child) in cut.map_or(bake.children(), |host| &host.children) {
+        for (name, child) in (cuts.host.as_ref()).map_or(bake.children(), |host| &host.children) {
             if let Some(uri) = defaults.get(name) {
                 let message = format!(
                     "{name} has the default material {uri}: its baked node names no material"
@@ -1596,7 +1757,9 @@ impl<'w> Writer<'w> {
                 let message = "its placement in its parent is not finite".to_string();
                 return Err(Issue::plain(&at.path, message));
             };
-            self.generated(at, placement, child, &bake.shared_children()[site])?;
+            let none = Cuts::default();
+            let cuts = cuts.children.get(site).unwrap_or(&none);
+            self.generated(at, placement, child, (&bake.shared_children()[site], cuts))?;
             children.insert(at.child_name.clone(), at.path.clone());
         }
         Ok(children)
@@ -1609,7 +1772,7 @@ impl<'w> Writer<'w> {
         at: &GeneratedChild,
         placement: Value,
         (evaluation, element): (&Evaluation, &ElementChild),
-        bake: &Bake,
+        baked: (&Bake, &Cuts),
     ) -> Result<(), Issue> {
         let mut attributes = evaluation.properties().clone();
         attributes.insert(CLASS.to_string(), class_of(&element.class));
@@ -1626,7 +1789,7 @@ impl<'w> Writer<'w> {
                 self.issues.push(Issue::plain(&at.path, message));
             }
         }
-        let children = self.outputs(&at.path, evaluation, (bake, None))?;
+        let children = self.outputs(&at.path, evaluation, baked)?;
         self.node(&at.path, &attributes, &inherits, children)
     }
 
@@ -1637,10 +1800,10 @@ impl<'w> Writer<'w> {
         at: &GeneratedChild,
         placement: Value,
         evaluation: &Evaluation,
-        bake: &Bake,
+        baked: (&Bake, &Cuts),
     ) -> Result<(), Issue> {
         if let Some(element) = evaluation.element() {
-            return self.element(at, placement, (evaluation, element), bake);
+            return self.element(at, placement, (evaluation, element), baked);
         }
         let pinned = evaluation.document_digest();
         let json = self.document(pinned);
@@ -1656,9 +1819,9 @@ impl<'w> Writer<'w> {
             attributes.insert(input_key(&key, &id, slot), v);
         }
         attributes.extend(evaluation.ifc().map(|ifc| (IFC.to_string(), ifc)));
-        let derived = record(&at.path, &json, &attributes, evaluation, (bake, None))?;
+        let derived = record(&at.path, &json, &attributes, evaluation, baked)?;
         attributes.insert(DERIVED.to_string(), derived);
-        let children = self.outputs(&at.path, evaluation, (bake, None))?;
+        let children = self.outputs(&at.path, evaluation, baked)?;
         self.node(&at.path, &attributes, &BTreeMap::new(), children)
     }
 
@@ -1801,7 +1964,7 @@ fn record(
     document: &Value,
     composed: &Attributes,
     evaluation: &Evaluation,
-    (bake, cut): (&Bake, Option<&CutHost>),
+    (bake, cuts): (&Bake, &Cuts),
 ) -> Result<Value, Issue> {
     let inputs = inputs_hash(document, composed);
     let inputs = inputs.map_err(|e| Issue::plain(path, e.to_string()))?;
@@ -1809,7 +1972,7 @@ fn record(
         inputs_hash: &inputs,
         evaluator: EVALUATOR,
     };
-    Ok(match cut {
+    Ok(match &cuts.host {
         Some(host) => evaluation.derived_cut(bake, host, stamp),
         None => evaluation.derived(bake, stamp),
     })
