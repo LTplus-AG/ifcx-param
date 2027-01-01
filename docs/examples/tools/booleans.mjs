@@ -35,7 +35,7 @@ export function everyEntry(doc) {
 /** Those and each void of `interface.voids` (1.1), as {entry, path, list}: an entry of identifier `Void`, whose one op
  * stands at `path` and the ops of a list below it. */
 export const everyTree = (doc) => [...everyEntry(doc), ...Object.entries(doc?.interface?.voids ?? {})
-  .map(([id, v]) => ({ entry: { identifier: 'Void', targetView: id, ops: listed(v) }, path: `/interface/voids/${token(id)}`, list: Array.isArray(v) }))];
+  .map(([id, v]) => ({ entry: { identifier: 'Void', targetView: id, ops: Array.isArray(v) ? v : [v] }, path: `/interface/voids/${token(id)}`, list: Array.isArray(v) }))];
 /** The pointer of the `op` of each `element` of `doc` in an entry other than `Body`. */
 export const misplacedElements = (doc) => everyTree(doc).filter(({ entry }) => entry?.identifier !== 'Body')
   .flatMap((at) => elementsIn(opsAt(at)).map(([, path]) => `${path}/op`));
