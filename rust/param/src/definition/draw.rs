@@ -26,6 +26,15 @@ pub(super) fn add(a: Sum, b: Sum) -> Sum {
     std::array::from_fn(|i| a[i].saturating_add(b[i]))
 }
 
+type Pair = Arc<[Slots; 2]>;
+
+/// At each split remember the last two subtrees merged there. The
+/// interval, independent of its contents, bounds this table to one entry
+/// per possible split of the graph slots. Keep both allocations alive so
+/// their addresses cannot be reused while the entry is present.
+#[derive(Default)]
+pub(super) struct Unions(BTreeMap<(usize, usize), ([Pair; 2], Slots)>);
+
 impl Slots {
     pub(super) fn one(slot: usize) -> Self {
         Self {
@@ -51,7 +60,7 @@ impl Slots {
         }
     }
 
-    pub(super) fn union(&self, other: &Self) -> Self {
+    pub(super) fn union(&self, other: &Self, cache: &mut Unions) -> Self {
         let diff = self.first ^ other.first;
         if diff > 0 {
             let split = 1 << (usize::BITS - 1 - diff.leading_zeros());
@@ -64,7 +73,7 @@ impl Slots {
             }
         }
         if self.bit < other.bit {
-            return other.union(self);
+            return other.union(self, cache);
         }
         let Some(pair) = &self.pair else {
             return self.clone();
@@ -75,11 +84,29 @@ impl Slots {
             if Arc::ptr_eq(pair, right) {
                 return self.clone();
             }
-            Self::join(a.union(&right[0]), b.union(&right[1]), self.bit)
+            // Interleaved sets meet at every split, even when only one
+            // path changed since the last union. Reuse all other paths.
+            let key = (self.first & !(self.bit | (self.bit - 1)), self.bit);
+            if let Some(([x, y], merged)) = cache.0.get(&key) {
+                if (Arc::ptr_eq(x, pair) && Arc::ptr_eq(y, right))
+                    || (Arc::ptr_eq(y, pair) && Arc::ptr_eq(x, right))
+                {
+                    return merged.clone();
+                }
+            }
+            let merged = Self::join(
+                a.union(&right[0], cache),
+                b.union(&right[1], cache),
+                self.bit,
+            );
+            cache
+                .0
+                .insert(key, ([Arc::clone(pair), Arc::clone(right)], merged.clone()));
+            merged
         } else if other.first & self.bit == 0 {
-            Self::join(a.union(other), b.clone(), self.bit)
+            Self::join(a.union(other, cache), b.clone(), self.bit)
         } else {
-            Self::join(a.clone(), b.union(other), self.bit)
+            Self::join(a.clone(), b.union(other, cache), self.bit)
         }
     }
 
@@ -146,13 +173,15 @@ mod tests {
         let values: Vec<_> = (0..64).collect();
         for step in 1..16 {
             let set = |start| {
+                let mut cache = Unions::default();
                 (start..64)
                     .step_by(step)
                     .map(Slots::one)
-                    .reduce(|a, b| a.union(&b))
+                    .reduce(|a, b| a.union(&b, &mut cache))
                     .unwrap()
             };
-            let selected = set(0).union(&set(3)).union(&set(0));
+            let mut cache = Unions::default();
+            let selected = set(0).union(&set(3), &mut cache).union(&set(0), &mut cache);
             let want: Vec<_> = (0..64)
                 .rev()
                 .filter(|&n| n % step == 0 || (n >= 3 && (n - 3) % step == 0))
