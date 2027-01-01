@@ -1323,6 +1323,30 @@ fn load_rules_round_six() {
         ),
     ));
     assert!(Definition::load(&ui_pending).is_ok());
+    // Each is unsupported where it calls `flatten`, whose elements only typing counts: no definition
+    // loads with a `flatten` that `limitListLength` and Cost leave out.
+    let nested = r#"{"op":"list","args":[{"op":"list","args":[{"op":"lit","args":[1]}]}]}"#;
+    let flat = format!(r#"{{"op":"length","args":[{{"op":"flatten","args":[{nested}]}}]}}"#);
+    let flat_point = format!(
+        r#"{{"op":"list","args":[{{"op":"*","args":[{flat},{0}]}},{0},{0}]}}"#,
+        m(0.0)
+    );
+    let anchor_flat = to_12(with(&format!(
+        r#""interface": {{"anchors": {{"a": {{"point": {flat_point}}}}}}}"#
+    )));
+    assert_eq!(unsupported(&anchor_flat), "/interface/anchors/a/point");
+    let type_flat = to_12(with(&format!(
+        r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {flat}}}}}"#
+    )));
+    assert_eq!(unsupported(&type_flat), "/ifc/type/NominalLength");
+    let ui_flat = to_12(definition(&body(&unit_block(""))).replace(
+        r#""type":"length"}"#,
+        &format!(
+            r#""type":"length","ui":{{"visible":{}}}}}"#,
+            canonical_string(&parse(&positive.replace(&len, &flat)).unwrap()).unwrap()
+        ),
+    ));
+    assert_eq!(unsupported(&ui_flat), "/inputs/w/ui/visible");
     // A pending `ifc.type` value still may not read an instance input.
     let handed_len = format!(
         r#"{{"op": "length", "args": [{{"op": "list", "args": [{}]}}]}}"#,

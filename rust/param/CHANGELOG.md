@@ -7,7 +7,8 @@ evaluates to the same bytes as before.
 
 * The builtins `switch`, `len`, `at`, `sum` and `flatten`
   ([builtin catalogue](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/builtins.md)), with the error codes
-  `switchMiss` and `listIndex`, and `limitListLength` at load. Cost counts each element that a `flatten` gives. New in the API: `ErrorCode::ListLengthLimit`,
+  `switchMiss` and `listIndex`, and `limitListLength` at load. Cost counts each element that a `flatten` gives. In a definition of 1.2, whose builtins the crate does not type yet, an
+  anchor, an `ifc.type` attribute or a `ui` flag that calls one of them and `flatten` is `unsupported`. New in the API: `ErrorCode::ListLengthLimit`,
   `EvalErrorCode::SwitchMiss` and `EvalErrorCode::ListIndex`.
 * The ops `place` and `mirror`
   ([placed ops](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/ops.md#placed-ops),

@@ -783,6 +783,11 @@ const MAX_AST_NODES: usize = 100_000;
 /// Why an expression that typing leaves pending ([`typecheck`]) is unsupported.
 const UNTYPED: &str = "an expression typing does not cover yet";
 
+/// Why an expression that typing leaves pending and that calls `flatten` is unsupported in a member that
+/// nothing evaluates too: its elements count towards `limitListLength` and Cost (`spec/limits.md`), and
+/// only typing counts them.
+const UNCOUNTED: &str = "flatten in an expression typing does not cover yet";
+
 /// `limitRepeat`: the largest `max` of a `repeat`.
 const MAX_REPEAT: i64 = 10_000;
 
@@ -794,6 +799,20 @@ fn count(node: &Node) -> usize {
         NodeKind::Get(inner, _) | NodeKind::Lambda(_, inner) => count(inner),
         NodeKind::Call { args, .. } | NodeKind::List(args) => args.iter().map(count).sum(),
     }
+}
+
+/// Whether `node` calls `flatten`, in any branch.
+fn calls_flatten(node: &Node) -> bool {
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        match &n.kind {
+            NodeKind::Lit(_) | NodeKind::Ref(_) => {}
+            NodeKind::Get(inner, _) | NodeKind::Lambda(_, inner) => stack.push(inner),
+            NodeKind::Call { op, .. } if op.name == "flatten" => return true,
+            NodeKind::Call { args, .. } | NodeKind::List(args) => stack.extend(args),
+        }
+    }
+    false
 }
 
 /// The release a `language` such as `ifcx-param/1.0` names.
@@ -2372,7 +2391,8 @@ impl Loader<'_> {
 
     /// Lowers and types one expression member, which must fit `want` when given. Typing that
     /// stays pending (a 1.2 builtin, a field path) is unsupported for a member the slice
-    /// evaluates, and no obstacle for one it only types (`evaluated` false). An expression that
+    /// evaluates, and for one it only types (`evaluated` false) where it calls `flatten`, whose
+    /// elements would go uncounted; no obstacle there otherwise. An expression that
     /// reads a broken name is lowered and counted, then gives None with nothing more reported.
     fn typed(
         &mut self,
@@ -2478,6 +2498,10 @@ impl Loader<'_> {
         match (typed, want) {
             (Some(t), Some(want)) if t.ty.fits(want) => {}
             (Some(_), None) => {}
+            (None, _) if calls_flatten(&node) => {
+                self.report(unsupported(path, UNCOUNTED));
+                return None;
+            }
             (None, _) if !evaluated => {}
             (None, _) => {
                 self.report(unsupported(path, UNTYPED));
