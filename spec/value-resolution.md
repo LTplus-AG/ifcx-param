@@ -45,7 +45,7 @@ supplies a value. The pinned definition is the one the composed `ifcxparam::ref`
 
 A key is a source when the node holds it, whatever its value; a key whose value is invalid makes the
 instance [not evaluable](#stored-values), it never falls through to the next source. A slot input
-resolves the same way, through its slot key. A material input always has a value key
+resolves the same way, through its slot key. Even an optional material input needs a value key on the carrier
 ([Materials](../docs/spec-sketch.md#inputs)): its `default` is a dictionary URI, which is not a
 value, so a material input that no key in its occurrence's [resolution table](#resolution-table)
 row supplies, or a type-scoped one no key of its type node's composed node supplies, is
@@ -258,9 +258,8 @@ Annex C items 153 to 155 and 157.
    diagnostic on the type node, or `inheritsConflict` on the occurrence. It does not check the occurrence
    when such a key has another diagnostic on either, or when an own value it compares fails its
    [value test](#range-step-and-allowed), which step 4 reports. No table checks either after `rowUnknown`,
-   `rowAmbiguous` or `rowMismatch`. One mistake then gives one message, and one on the occurrence does not
-   hide one on the type node. A `rowNoMatch` of the type node does not keep the table from checking the
-   occurrence: each node has its own.
+   `rowAmbiguous` or `rowMismatch`. A `rowNoMatch` on the type node does not prevent the same table
+   from checking the occurrence.
 6. **Another row** (Annex C item 155). The order number of an object comes from the row its type node names, so
    a node whose values are those of other rows of that table is `rowMismatch`. The table checks the type node
    and the occurrence under the conditions of rules 3 and 5, before any other table does. Each compared

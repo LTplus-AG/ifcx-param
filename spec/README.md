@@ -56,7 +56,7 @@ the reference computation of the mesh, frame and identity rules, gives; with `--
 regenerates them. It also checks that the example elbow, basin bowl and tail, and handle `Body` meshes
 follow the mesh rules, that a `block` keeps its bounds, and that every profile kind, extruded and
 revolved, gives a closed, outward mesh. Its `sin` and `cos` are `tools/trig.mjs`, a port of the
-pinned functions that it checks against `rust/param/tests/vectors/math.txt`. It runs a tenth of
+pinned functions that it checks against [vectors/math.txt](vectors/math.txt). It runs a tenth of
 `tools/frame-axes.mjs`, the search for the worst frame axes that rounding makes; run that file alone
 for the whole search. It needs no dependencies:
 
@@ -64,6 +64,24 @@ for the whole search. It needs no dependencies:
 node tools/vectors.mjs           # checks
 node tools/vectors.mjs --write   # regenerates spec/vectors/
 ```
+
+The `error` strings in these vectors correspond to the following [registry codes](error-codes.md).
+The descriptions below group cases by the rule they break.
+
+| File | Failure | Code |
+|---|---|---|
+| `identity.json` | Invalid key | `malformedKey` |
+| `transforms.json` | Only one direction supplied | `load` |
+| `transforms.json` | Axis length or orthogonality | `frameAxis` |
+| `meshes.json` | Bounds out of order | `interval` |
+| `meshes.json` | Non-positive depth or profile size | `nonPositiveSize` |
+| `meshes.json` | Wall thickness | `hollowWall` |
+| `meshes.json` | Sweep angle (`segmentErrors`) | `revolveAngle` |
+| `meshes.json` | Profile on or across the axis | `revolveProfile` |
+| `meshes.json` | Profile frame outside its plane | `profileFrame` |
+| `meshes.json` | Non-finite point, extent or signed area | `nonFinite` |
+| `meshes.json` | Placed cap has no ear | `capTriangulation` |
+| `meshes.json` | Too few or repeated points, zero area, self-intersection or no ear in the input polygon | `polygon` |
 
 `tools/settable-attributes.mjs` regenerates `settable-attributes.json` from the two pinned EXPRESS
 files, which are not committed, so CI does not run it ([Regenerating](settable-attributes.md#regenerating)).

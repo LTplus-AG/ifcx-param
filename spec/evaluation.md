@@ -50,8 +50,10 @@ in parallel. Three rules fix what it observes:
    effect.
 2. **Operand order.** The operands of an operator, the arguments of a call and the elements of a `list`
    evaluate in AST order, so of two that fail the left one raises its error
-   ([Operators](types-numerics.md#operators), [Calls](builtins.md#calls)).
-3. **Reported failure.** The instance's failure is the first one in the canonical order below. A
+   ([Operators](types-numerics.md#operators), [Calls](builtins.md#calls)). A `list` node charges
+   [`limitListBytes`](limits.md#the-table) for all its elements before evaluating the first.
+3. **Reported failure.** Report the first failure in canonical order. Within an op, a limit metered
+   per instance takes effect at the point of its charge. A
    derived value is evaluated on demand: an error in one takes effect at the first vertex in the
    canonical order that reads it, and only there. An error in a derived value nothing reads has no
    effect. Charge a derived value's lookups and lists on its first actual read only. An unread
@@ -276,8 +278,9 @@ has: a quantity (`q`, `u`), an enum member (`enum`, `member`), a material (`uri`
 `digest`, `values`), of those that may stand there. The error is at the member that is missing, unknown or
 malformed: `{"enum": "Hand"}` lacks `/member`. A missing member comes before the others, and each group is in name order. An
 object that has a member of none of these literals, or of several, is an error at the object itself. So is any
-other value that is no literal. A cell that the [`cell` schema](schemas/common-1.schema.json) takes, but its input does not, is an
-error at the cell: `{"uri": "http://example.org/oak"}` is a localised text to that schema.
+other value that is no literal. If the [cell schema](schemas/common-1.schema.json#/$defs/cell) accepts a
+cell but its input type rejects it, report the cell itself. For example, `{"uri": "http://example.org/oak"}`
+passes as localised text but fails as a material.
 
 #### What stops a load
 
@@ -399,8 +402,8 @@ named here:
   The composed `ifcxparam::ref` names the definition.
 * **Flex subject**: `definition`, a key of `definitions`, and `flex`, `{values}` as a flex case's
   `values`. A value that is no typed literal of its input's type is a validation error, `valueType`
-  or `enumMember`. No node holds a value, so a diagnostic on one has the input id as `attribute`
-  and no `node`.
+  or `enumMember`. An explicit `null` in `flex.values` gives `valueType`. A diagnostic on a value
+  has the input id as `attribute` and no `node`.
 * **Row subject**: `definition`, a key of `definitions`, and `row`, `{id, package?, digest?, values?}`: the
   row a writer writes a type node from ([Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node),
   steps 1 to 5), the data package it pins, whose pin has both members or neither, and the values it
@@ -468,11 +471,14 @@ line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins`
 `bundle` of canonical definitions and data packages keyed by `id@version`, and `expect`, the document's
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
 field path of the document, cut as the [load report](#load-report) says. `total` is the number
-of errors in all, present when that is more than the 1,000 listed. A runner loads the document from its canonical bytes and
-compares the list and the total. A pin of a definition whose digest is all zeros is found in
-`bundle` by its `id@version` alone; every other pin is compared with the digest of its document. A case whose document declares
-a release after 1.0 is for a loader of that release, and one of 1.0 runs it as if it knew the release. A data package loads [by itself](#data-packages); `definition`, which only such a
-case has, names the definition of `bundle` it is then checked against. Each document passes the wire schemas, or fails them only in these
+of errors in all, present when that is more than the 1,000 listed. Compare the list and total for the
+document's canonical bytes with a loader that supports its declared [release](../docs/spec-sketch.md#definition-documents).
+
+In these cases the runner looks up definitions in `bundle` by `id@version`. A definition digest of
+`sha256-` and 64 zeros is a placeholder only in the vectors. A pinned data package must match
+its digest.
+A data package loads [by itself](#data-packages). Only a package case can name a `definition` in
+`bundle` to check the package against. Each document passes the wire schemas, or fails them only in these
 ways, so a schema validator's choice of failures does not enter a case:
 
 - it lacks a required member, which the case expects at that member;

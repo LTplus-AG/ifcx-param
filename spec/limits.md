@@ -409,7 +409,9 @@ at load and in step 4 a document with the slot candidates in effect, since one d
 differently at two use sites. First a cycle check: a chain of uses that reaches a definition already
 on it is a cycle, whatever candidates are in effect at each. A cycle of `ref` uses alone is a load
 error; in step 4 one with a slot use is `slotCycle` ([Acyclic](evaluation.md#the-graph),
-[registry](error-codes.md)). The check expands each node once, a finished node keeping the
+[registry](error-codes.md)). For example, if A uses B through a slot and B uses A through a slot,
+the second A closes the cycle even if its slots differ from the first A's.
+The check expands each node once, a finished node keeping the
 definitions it reaches, which are tested against any chain that reaches the node again. Then Depth,
 Uses, SlotBytes, Cost and Booleans, each stored per node and stopping once it passes its limit; an
 implementation may fuse the walks if it reports in this order. So the work is bounded by the nodes and
@@ -496,13 +498,13 @@ where both do (Annex C item 141):
 The instance then fails ahead of `slotCycle` and the charges, and of the validation errors of the slot
 values, which it leaves unfinished. The diagnostic names no slot key. An instance of a definition that has no slot
 input and reaches none by `ref`, at any depth, has no nodes to count, since no slot value changes what its load counted.
-In any other instance a nested definition without slots is a node like the rest.
+In any other instance, nested definitions without slots also count as nodes.
 
 Two uses reach one node when these are the same:
 
 * the definition, by its `<id>@<version>` and its digest, whichever definitions use it;
-* the instance's slot input whose value holds the slot value that selects it, if one does: a value the instance
-  gives, not a `default` of the root definition;
+* the instance's slot input whose supplied value contains the slot value that selects it, if any.
+  A root definition's `default` does not count as supplied;
 * for each slot input set from above, by a slot value's `values` or by the bindings of a `use` with
   `ref`, the slot value in effect and its holder. A binding to an unset slot input sets it too, to no slot
   value, which differs from no binding. The holder is the place in the instance's values, or
@@ -688,6 +690,7 @@ and one past it by the least a charge can add. In every case past the limit but 
 * `values-at-limit` and `values-past-limit`: the per-file limit on those bytes, lowered.
   `values-instance-limit-alone` and `values-both-limits`: an instance far past `limitValueBytes`, which
   charges the file one byte more than it had left;
+* `list-before-element`: the last list passes `limitListBytes` before its element can divide by zero;
 * `held-records`: `limitRecords` on records that booleans hold as operands and none draws;
 * `frames-record`, `frames-use`, `frames-child` and `frames-group`: the first number of `limitFrames`, passed
   by a block, a block in a `use` that is not shared, a shared child, and a `group` without ops. Each

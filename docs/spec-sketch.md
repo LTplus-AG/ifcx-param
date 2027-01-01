@@ -972,10 +972,10 @@ the result.
    as its member id; a `null` cell gives none. The writer adds the keys of the other type-scoped
    inputs it sets, the key of every material input ([Materials](#inputs)) and the value of each
    slot input it resolves (the window writes its slot default). Inputs without a key read their
-   defaults. A value it sets for a type-scoped input that the row gives too goes over the cell, and the type node
-   must still pass the checks of [Rows](../spec/value-resolution.md#rows). One for an instance-scoped input is an
-   occurrence's: it is not written on the type node, and the tables are checked with it as they check an
-   occurrence. The `values` of a slot cell are literals
+   defaults. A type-scoped value given beside the row overrides its cell and must still pass
+   [Rows](../spec/value-resolution.md#rows). An instance-scoped value given beside the row leaves the
+   cell on the type node. The writer checks it against the tables as the occurrence's own value.
+   The `values` of a slot cell are literals
    of the inputs of its candidate: the writer checks each against its input, in the units that input's own literals
    take, before it stores it, as the [carrier checks](../spec/value-resolution.md#slots-and-nested-values) of a slot
    `default` do (Annex C item 169).

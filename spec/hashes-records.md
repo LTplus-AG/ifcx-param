@@ -151,6 +151,9 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
 | `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
 
+An expression in a definition reached by a non-shared `use` with `ref` also counts when deciding
+whether `handedness` enters the instance's `context`.
+
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
 except where [V5](value-resolution.md#decisions) writes the default URI string; a slot's
@@ -442,8 +445,8 @@ part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47
 
 Only solids that are drawn count here: an operand and a solid that `emit: false` hides, itself or
 through an op around it, join no part and mix no key (ruled 2026-12-22, Annex C item 129). A drawn
-boolean is tested for `partMaterial` where it stands, also when it turns out empty (the same item). The records
-decide whether a key is mixed: an empty boolean has none, so it mixes no key.
+boolean is tested for `partMaterial` where it stands, even if it turns out empty (the same item).
+At evaluation only records count for `mixedPartition`. An empty boolean contributes none.
 
 ## Worked examples
 
@@ -502,7 +505,13 @@ that of a new bake.
 
 ## Vectors
 
-[vectors/hashes.json](vectors/hashes.json) holds, by section:
+Resolve a `definition` in [vectors/hashes.json](vectors/hashes.json) by `id@version` among the canonical
+`text` entries in `documents`, the `document` objects in `evaluation` and the `ifcxparam::definition`
+strings in [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) and
+[casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx). When a pin names different documents,
+`documentDigest` selects one.
+
+The file holds these sections.
 
 | Section | Cases |
 |---|---|
