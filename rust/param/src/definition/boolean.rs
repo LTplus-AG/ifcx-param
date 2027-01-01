@@ -460,7 +460,11 @@ impl Loader<'_> {
                 string(op.value, "op") == Some("repeat") && op.value.get_member("key").is_some();
             let depth = keys[n] + usize::from(keyed);
             for &child in &holds[n] {
-                keys[child] = depth;
+                keys[child] = if self.places[base + child].entry == self.places[op.slot].entry {
+                    depth
+                } else {
+                    0
+                };
             }
         }
         // What each op named is drawn with, or none when an operand stands elsewhere.

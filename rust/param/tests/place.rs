@@ -619,3 +619,45 @@ fn a_placed_repeat_leaves_the_next_siblings_keys_and_index_intact() {
         "[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]"
     );
 }
+
+/// #173: the inner repeat belongs to the element, outside the repeat
+/// that places it. Only the second outer iteration draws it.
+#[test]
+fn an_element_restores_a_shadowed_placement_index() {
+    let ops = format!(
+        r#"[{{"op":"element","id":"flight","class":"IfcStairFlight",
+            "representations":[{{"identifier":"Body","ops":[
+            {{"op":"repeat","index":"i","max":3,"count":3,"body":{}}}]}}]}},
+            {{"op":"repeat","index":"i","max":2,"count":2,"key":"= format(i, \"0\")",
+            "body":{{"op":"group","when":"= i == 1","ops":[{},{}]}}}}]"#,
+        block("tread", &at("i * 1 m")),
+        place("draw", r#""flight""#, ""),
+        block("after", &at("i * 1 m"))
+    );
+    let result = evaluate(&ops);
+    let child = &result.shared_children()["flight"].1;
+    assert_eq!(records(child).len(), 3);
+    let outer = records(&result);
+    assert_eq!(outer.len(), 1);
+    assert!(outer[0].contains(r#""origin":[1,0,0]"#), "{outer:?}");
+}
+
+/// #173: a failure aborts the walk. The next target of the same place
+/// must not replace the error of an element being drawn.
+#[test]
+fn a_placed_element_fails_in_draw_order() {
+    let ops = format!(
+        r#"[{{"op":"element","id":"flight","class":"IfcStairFlight",
+            "representations":[{{"identifier":"Body","ops":[{},{}]}}]}},
+            {},{},{}]"#,
+        block("tread", ""),
+        block("bad", r#", "when":"= w / (n - 2) > w""#),
+        block("before", ""),
+        block("later", r#", "when":"= w / (n - 2) < w""#),
+        place("draw", r#""before","flight","later""#, "")
+    );
+    assert_eq!(fails(&ops), "divisionByZero 0/representations/0/ops/1/when");
+    let next = try_values(&ops, r#"{"n":3}"#).expect("a fresh walk");
+    assert_eq!(records(&next).len(), 1);
+    assert_eq!(records(&next.shared_children()["flight"].1).len(), 1);
+}
