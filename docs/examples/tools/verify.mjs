@@ -362,6 +362,8 @@ export function verify(file) {
     parents.get(path).add(parent);
   }
   // Visit each ancestor once for all openings, since several routes can reach the same storey.
+  // A node whose parents give different heights keeps that, so every opening under it says so.
+  const AMBIGUOUS = Symbol('ambiguous');
   const heights = new Map();
   function openingHeight(n) {
     const stack = [[n]];
@@ -371,10 +373,9 @@ export function verify(file) {
         const values = new Set();
         for (const p of parents.get(at.path) ?? []) {
           const h = heights.get(p);
-          values.add(h === undefined ? undefined : h + rise);
+          values.add(typeof h === 'number' ? h + rise : h);
         }
-        ok(values.size <= 1, `ambiguous view cut of ${n.path}`);
-        heights.set(at, values.values().next().value);
+        heights.set(at, values.size > 1 || values.has(AMBIGUOUS) ? AMBIGUOUS : values.values().next().value);
         continue;
       }
       if (heights.has(at)) continue;
@@ -394,7 +395,9 @@ export function verify(file) {
       stack.push([at, place?.transform[3][2] ?? 0]);
       for (const p of parents.get(at.path) ?? []) stack.push([p]);
     }
-    return heights.get(n);
+    const z = heights.get(n);
+    ok(z !== AMBIGUOUS, `ambiguous view cut of ${n.path}`);
+    return z === AMBIGUOUS ? undefined : z;
   }
   const memberships = new Map();
   const includes = (list, value) => {
