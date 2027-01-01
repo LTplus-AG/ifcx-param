@@ -283,7 +283,7 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `language` | the pinned definition's `language`; [Release](../docs/spec-sketch.md#definition-documents) gives the rule for later members and keys |
 | `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; `domain`, `flow` and `system` in their [closed sets](../docs/spec-sketch.md#closed-sets-of-a-port), `voltageType` one of `AC`, `DC` and `ACDC`, `size` and `height` above zero; a record with a port value outside these is invalid; an optional field the definition omits, or whose own `when` is false, is absent |
 | `portsDigest` | the digest of `ports` ([Port digest](#port-digest)) |
-| `context` | the `sourceHash` `context` object, present exactly when it is not empty |
+| `context` | the `sourceHash` `context` object, present exactly when it is not empty. The flag `$mirrorX: true` requires `handedness`, even when a 1.1 parent generates a 1.0 child. An object under that key remains an ordinary context value as in 1.0 |
 | `outputs` (1.1), `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
 
 ### Record shape

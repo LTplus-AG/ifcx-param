@@ -884,6 +884,8 @@ const derivedRecord = [
   recordFault('an evaluator with a space in its name', '/evaluator', recordEdit({ evaluator: 'my tool@1.0.0' })),
   recordFault('a language without a minor release', '/language', recordEdit({ language: 'ifcx-param/1' })),
   recordFault('a language of a release before 1.0', '/language', recordEdit({ language: 'ifcx-param/0.9' })),
+  recordFault('a reflection without handedness', '/context', recordEdit({ context: { $mirrorX: true } })),
+  recordCase('an object under an unknown context key in 1.0', recordEdit({ context: { $mirrorX: {} } })),
   recordFault('an empty context', '/context', recordEdit({ context: {} })),
   recordFault('a handedness outside its set', '/context', recordEdit({ context: { handedness: 'left' } })),
   recordFault('a missing member comes before a port fault', '/sourceHash', { ...without(instanceRecord, 'sourceHash'), ...badPort }),
