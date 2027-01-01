@@ -348,6 +348,20 @@ const cases = [
     restamp(f, { source: true }); }, /resolves to an opening/],
   ['casement: a window occurrence with baseKnown true and no BodyBase edge, restamped', 'caught', (f) => {
     const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = true; r.cuts = []; restamp(f, { source: true }); }, /BodyBase/],
+  ...[false, true].map((wrong) => [`casement: flight tag and baked child, wrong digest: ${wrong}`, wrong ? 'caught' : 'ignored', (f) => {
+    const w = windowOcc(f); const path = uuidv5(ID_NS, w.path + '/flight');
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const ops = d.representations[0].ops;
+      const block = ops.find((o) => o.op === 'block');
+      ops.push({ id: 'flight', op: 'element', class: 'IfcStairFlight', ifc: { Tag: { op: 'lit', args: ['F'] } },
+        representations: [{ identifier: 'Body', ops: [{ ...block, id: 'step' }] }] });
+    });
+    const body = node(f, w.children['handle:sash1']).children.Body;
+    f.data.push({ path, children: { Body: body }, attributes: { 'bsi::ifc::class': { code: 'IfcStairFlight', uri: 'x' },
+      [P + 'ifc']: { occurrence: { Tag: 'F' } } } });
+    w.children.flight = path;
+    w.attributes[P + 'derived'].outputDigest['flight/Body'] = wrong ? 'sha256-' + '0'.repeat(64) : node(f, body).attributes[P + 'baked'].outputDigest;
+    restamp(f, { source: true }); }, wrong ? /outputDigest.flight/ : undefined]),
   ['casement: an unconditional element child, which has no pin, repinned and restamped', 'ignored', (f) => {
     const w = windowOcc(f); const p = uuidv5(ID_NS, [w.path, 'e'].join('/'));
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.push({ id: 'e', op: 'element', class: 'IfcMember' }); });
