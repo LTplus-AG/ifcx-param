@@ -232,6 +232,10 @@ export function verify(file) {
           ok(false, `cannot resolve nested child name ${name} of ${n.path}`);
         } else if (group.deep.includes(id) || (site?.guards.length && typeNodes.has(n.path))) {
           ok(false, `cannot check generated child ${name} of ${n.path} under a nested repeat or a conditional ancestor`);
+        } else if (site && !root.attributes?.['ifcxparam::derived']) {
+          // Only the owning instance's record can account for a generated edge.
+          // Never register a subtree whose owner will skip checkInstance.
+          ok(false, `generated child ${name} of ${n.path} without a derived record on ${root.path}`);
         } else if (site) {
           const edge = [n, name, p]; generated.push(edge); have.push(edge);
           if (generatedPaths.has(p)) continue;
@@ -386,8 +390,8 @@ export function verify(file) {
       attempt(`derived record ${n.path}`, () => checkRecord(n, rec, edges));
       continue;
     }
-    // A pinned node other than a type node has a record. A failed first evaluation writes none
-    // and stores no body, so a pinned node without a record has no baked children.
+    // A failed first evaluation stores neither generated edges (checked above)
+    // nor baked children. A type node itself needs no occurrence record.
     if (typeNodes.has(n.path) || !composed(n)['ifcxparam::ref']) continue;
     const bakedChildren = Object.values(n.children || {}).filter((p) => baked.has(p));
     if (ok(!bakedChildren.length, `pinned node ${n.path} has baked children but no derived record`)) {
