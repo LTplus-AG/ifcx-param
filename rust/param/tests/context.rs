@@ -122,7 +122,7 @@ fn the_surroundings_bind_the_contexts() {
             cut_height,
             elevation,
         };
-        let context = definition.context_from(&around);
+        let context = definition.context_from(&around).expect("within budget");
         let found = definition.evaluate_in(
             &BTreeMap::new(),
             &["Body".to_string()],
@@ -160,7 +160,7 @@ fn the_surroundings_bind_the_contexts() {
             cut_height,
             elevation,
         };
-        let Context { bound, .. } = definition.context_from(&around);
+        let Context { bound, .. } = definition.context_from(&around).expect("within budget");
         bound.get("cut").map(|cut| cut["height"].clone())
     };
     assert_eq!(bound(Some(1.5), Some(0.5)), Some(Value::Number(1.0)));

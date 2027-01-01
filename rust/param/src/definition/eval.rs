@@ -941,7 +941,8 @@ impl Definition {
             "handedness",
             Val::String(context.handedness.as_str().into()),
         );
-        let bound = self.bindings(&context.bound);
+        let mut meter = Meter::new(trace.file, Some(host));
+        let bound = self.bindings(context, &mut meter)?;
         self.read_contexts(&mut resolved, &bound);
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
@@ -1015,7 +1016,7 @@ impl Definition {
             },
             made: Size::default(),
             steps: Steps::new(STEPS),
-            meter: Meter::new(trace.file, Some(host)),
+            meter,
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: String::new(),

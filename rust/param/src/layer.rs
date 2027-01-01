@@ -265,7 +265,7 @@ pub fn write(
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
         let host = parent.and_then(|host| composed(&nodes, host));
-        let host = host.as_ref().map(|node| HostNode {
+        let host = host.map(|node| HostNode {
             class: match node.attrs.get(CLASS).and_then(|c| c.get_member("code")) {
                 Some(Value::String(code)) => Some(code),
                 _ => None,
@@ -274,15 +274,26 @@ pub fn write(
             definition: parent
                 .and_then(|host| outputs.get(host))
                 .map(|(def, _)| *def),
-            attributes: node.attrs.clone(),
+            attributes: node.attrs,
         });
-        let context = definition.context_from(&Surroundings {
-            host,
-            cut_height: input.cut_height,
-            elevation: (definition.reads_view_cut())
-                .then(|| parents.elevation(&nodes, path))
-                .flatten(),
-        });
+        let context = run.bind_host(
+            path,
+            definition,
+            &Surroundings {
+                host,
+                cut_height: input.cut_height,
+                elevation: (definition.reads_view_cut())
+                    .then(|| parents.elevation(&nodes, path))
+                    .flatten(),
+            },
+        );
+        let context = match context {
+            Ok(context) => context,
+            Err(failure) => {
+                writer.unevaluated(occurrence, node, &failure)?;
+                continue;
+            }
+        };
         let instance = Instance {
             path,
             definition,

@@ -193,6 +193,28 @@ pub struct FileRun {
 }
 
 impl FileRun {
+    /// Preflight the context against both limits before copying fields from the host.
+    /// The evaluation charges it to its own meter, so only a failed reservation stays charged.
+    #[cfg(feature = "layer")]
+    pub(crate) fn bind_host(
+        &mut self,
+        path: &str,
+        def: &Definition,
+        around: &super::Surroundings<'_>,
+    ) -> Result<Context, InstanceFailure> {
+        let left = &self.meter.left[FileLimit::ValueBytes as usize];
+        let before = left.get();
+        let mut meter = super::eval::Meter::new(Some(&self.meter), None);
+        let result = def.bind_host(around, &mut meter);
+        if result.is_ok() {
+            left.set(before);
+        }
+        if !self.settle(Some(path)) {
+            return Err(InstanceFailure::Stopped);
+        }
+        result.map_err(|e| InstanceFailure::Evaluation(NodeFailure::Evaluation(e)))
+    }
+
     /// A run with nothing charged yet.
     pub fn new(limits: FileLimits) -> Self {
         let FileLimits {
