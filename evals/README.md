@@ -34,10 +34,11 @@ tar -xzf "$(npm pack ifcx-param@0.5.0 --silent)" -C npm --strip-components=1
 ```
 
 A run needs Linux, [bubblewrap](https://github.com/containers/bubblewrap) and a Claude Code CLI that
-is signed in. It uses that sign-in and refuses a session with an API key. `--raw <directory>` keeps
-the events of each session. A run that leaves an attempt without a verdict saves what it has and exits
-with 1. The file names the kind of an error only. Its text is on the console, since it may name local
-paths or the account.
+is signed in. On any other system it stops at once, writes nothing and exits with 2. The tests of the
+scorer run there too; the one that starts the sandbox is skipped. A run uses that sign-in and refuses a
+session with an API key. `--raw <directory>` keeps the events of each session. A run that leaves an
+attempt without a verdict saves what it has and exits with 1. The file names the kind of an error only.
+Its text is on the console, since it may name local paths or the account.
 
 ## What the agent sees
 

@@ -255,10 +255,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
 
     /// The carrier checks, then the resolution table.
     fn resolve(mut self, host: &Host<'_>) -> Result<Resolved, NodeFailure> {
-        let conflicts: Vec<(&str, &str)> = (self.occurrence.conflicts.iter())
-            .filter(|(_, k)| self.resolved(k))
-            .copied()
-            .collect();
+        let conflicts = self.occurrence.conflicts.among(|k| self.resolved(k));
         for (node, key) in &conflicts {
             self.report("inheritsConflict", node, key);
         }
@@ -274,7 +271,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
         // Keys a conflict removed from the type node's composed node.
         let removed: BTreeSet<&str> = self
             .type_node
-            .map(|(_, t)| t.conflicts.iter().map(|(_, k)| *k).collect())
+            .map(|(_, t)| t.conflicts.keys())
             .unwrap_or_default();
         let def = self.def;
         let package;

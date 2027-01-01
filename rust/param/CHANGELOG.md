@@ -37,6 +37,13 @@ evaluates to the same bytes as before.
   **Breaking:** `definition::Context::base` maps the name of each `BodyBase` child to its digest, where it was one digest. The `sourceHash` of a cut
   host, which is 1.1, changes with it.
 
+## 0.6.1 (2027-01-01)
+
+A patch release without a breaking change. Nothing has to be written anew, and the API is that of 0.6.0.
+
+- Composing an occurrence takes less time and memory where many nodes inherit the same attributes: they share them.
+  Results, errors and limits are the same.
+
 ## 0.6.0 (2026-12-23)
 
 Rules that were provisional in 0.5.0 are decided, and several are stricter. Stored files need their derived records
