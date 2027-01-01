@@ -17,8 +17,8 @@ them the measured op weights (item 22) and the bound of the frame axis test (ite
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| A definition without tables renders as instances via `loadFile` at `models.size` 1 and N | Met | `useIfcFederation.paramSlice.test.tsx` in ifc-lite ([#13285](https://github.com/LTplus-AG/ifc-lite/pull/13285)): the sample loads its stored bake at size 1, and a stale file added after another model is evaluated again at size 2. N is tested as 2. It uses the real loader, worker client and wasm, with the worker body run in process, and skips when the wasm is not built. Taken from the test and the pull request, not run again for this record. |
-| Stale detection by `inputsHash` without an evaluator | Met | `evaluator.test.ts`, "compares the stamp when reading baked-only", and `inputs-hash.test.ts` in ifc-lite ([#13188](https://github.com/LTplus-AG/ifc-lite/pull/13188)). Not run again for this record. |
+| A definition without tables renders as instances via `loadFile` at `models.size` 1 and N | Met | `useIfcFederation.paramSlice.test.tsx` in ifc-lite ([#13285](https://github.com/LTplus-AG/ifc-lite/pull/13285)): the sample loads its stored bake at size 1, and a stale file added after another model is evaluated again at size 2. N is tested as 2. It uses the real loader, worker client and wasm, with the worker body run in process, and skips when the wasm is not built. Run on 2027-01-01, none skipped ([runs](#runs-of-2027-01-01)). |
+| Stale detection by `inputsHash` without an evaluator | Met | `evaluator.test.ts`, "compares the stamp when reading baked-only", and `inputs-hash.test.ts` in ifc-lite ([#13188](https://github.com/LTplus-AG/ifc-lite/pull/13188)). Run on 2027-01-01 ([runs](#runs-of-2027-01-01)). |
 | Rust passes the record suite for M1a scope | Met | [Conformance counts](#conformance-counts). |
 | Every M1a semantic limit has a case | Met | Every limit of [the table](../../spec/limits.md#the-table) but `limitListLength`, which belongs to 1.2, has cases at its number and one past it: load and evaluation limits in [limits.json](../../spec/vectors/limits.json) or [file-limits.json](../../spec/vectors/file-limits.json), and the limits before parsing in [intake.json](../../spec/vectors/intake.json). ifc-lite's reader runs the intake cases ([below](#runs-of-2027-01-01)); the crate reads no IFCX file. |
 | `catalog-products.ifcx` read baked-only: `DefinesByType` for its MEP types, verifier passes, zero reference validator errors | Met | [Below](#catalog-products-read-baked-only). |
@@ -26,13 +26,13 @@ them the measured op weights (item 22) and the bound of the frame axis test (ite
 
 ## Conformance counts
 
-`cargo test -p ifcx-param --locked --test conformance -- --nocapture` on the
-files of `main` as they are without the text of the exit records.
+`cargo test -p ifcx-param --locked --test conformance -- --nocapture` on
+`main`, after the release of 0.6.0.
 
 | | |
 |---|---|
-| Commit | `758a2d92`, a test commit on #118 with those files |
-| CI run | [51048875517](https://github.com/LTplus-AG/ifcx-param/actions/runs/51048875517), all jobs passed |
+| Commit | `784e17da` |
+| CI run | [53137348276](https://github.com/LTplus-AG/ifcx-param/actions/runs/53137348276), all jobs passed |
 
 These are the files that hold the suite. The job "Rust native (ubuntu-latest)" of the run prints the
 counts, and prints `intake.json` a second time with its medium files. "Not yet" there counts the files
@@ -42,17 +42,17 @@ that the run does not build because of their size.
 |---|---|---|---|---|
 | `builtins.json` | 108 | 108 | 0 | 0 |
 | `file-limits.json` | 112 | 112 | 0 | 0 |
-| `hashes.json` | 203 | 203 | 0 | 0 |
+| `hashes.json` | 261 | 261 | 0 | 0 |
 | `identity.json` | 23 | 23 | 0 | 0 |
-| `intake.json` | 99 | 99 | 0 | 14 |
-| `intake.json`, medium files too | 109 | 109 | 0 | 4 |
-| `limits.json` | 123 | 123 | 0 | 0 |
-| `load.json` | 125 | 125 | 0 | 0 |
+| `intake.json` | 114 | 114 | 0 | 14 |
+| `intake.json`, medium files too | 124 | 124 | 0 | 4 |
+| `limits.json` | 125 | 125 | 0 | 0 |
+| `load.json` | 138 | 138 | 0 | 0 |
 | `lowering.json` | 257 | 257 | 0 | 0 |
 | `meshes.json` | 135 | 135 | 0 | 0 |
 | `numerics.json` | 185 | 185 | 0 | 0 |
 | `records.json` | 21 | 21 | 0 | 0 |
-| `resolution.json` | 458 | 458 | 0 | 0 |
+| `resolution.json` | 501 | 501 | 0 | 0 |
 | `transforms.json` | 39 | 39 | 0 | 0 |
 
 ## catalog-products read baked-only
@@ -79,6 +79,7 @@ In ifc-lite at `5015ecc04499`, built from source on Linux and run on macOS with 
 |---|---|
 | `packages/ifcx`: `intake.test.ts` with the four large cases, every test of `src/param` and its writer | 612 of 612 pass, one of the files after a missing sample was put in its place. All 128 cases of our `intake.json` are in the first, duplicate member names among them |
 | `packages/param-runtime`: worker, deadlines, time of a file | 19 of 19 pass |
+| Viewer: slice (`useIfcFederation.paramSlice.test.tsx`), parameter panel, private drafts | 105 of 105 pass |
 
 A record that lacks a member is not a fault in ifc-lite: the reader marks the occurrence `unverified`, and can evaluate it
 again. A member that is unknown, or has the wrong kind of value, is one
@@ -158,7 +159,11 @@ In this repository, in groups:
 | Members of later releases in a record, the node that holds a property | #134 |
 | Measured weights of round profiles and booleans | #135 |
 | Arguments of the npm package | #136 |
-| Joined text, ears of a polygon, diagnostics of checks, basins baked again by the mesh rules, the exit records | the pull request of this record |
+| Joined text, ears of a polygon, diagnostics of checks, basins baked again by the mesh rules, the exit records | #138 |
+| Generated children, file encoding, shape of records, the rules decided on 2026-12-22, `displayUnit`, missing materials | #144, #145, #148, #149, #151, #153 |
+| Findings deferred in reviews, decided rules, licences, accepted ADRs | #140, #147, #150, #154 |
+| Release 0.6.0 | #155 |
+| The exit records brought up to date | #157, #168 |
 
 The pull requests after #99 for catalogue data are in the [M1b record](m1b-exit.md#m1b-pull-requests),
 those for the IFC export in the [M1d record](m1d-exit.md#m1d-pull-requests).

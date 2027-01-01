@@ -99,6 +99,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The same tests, maths vectors included, on wasm32-wasip1 under a pinned wasmtime.
+      # 47.0.3 has the br_table bug GHSA-mghf-wjfp-p5xm, which is on aarch64 only. This job runs on x86_64, and
+      # series 47 has no patched release.
       - name: Install wasmtime
         env:
           VERSION: v47.0.3

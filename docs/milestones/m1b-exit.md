@@ -30,7 +30,7 @@ These run in the job "Docs and examples" of the same run:
 |---|---|
 | `node tools/check-reference.mjs ../../reference` in `docs/examples` | 637 checks, 0 failures |
 | `node tools/verify.mjs catalog-products.ifcx` in `docs/examples` | 0 failures |
-| `node tools/hashes.mjs` in `spec` | 190 hash cases, 17 record examples, 0 failures |
+| `node tools/hashes.mjs` in `spec` | 247 hash cases, 17 record examples, 0 failures |
 
 ## catalog-products evaluated
 
@@ -117,6 +117,7 @@ basin and the new bake of the basins are in the [M1a record](m1a-exit.md#m1a-pul
 | Ports: closed sets, cable fields, alternating or direct current, digest | #109, #122 |
 | Three reference definitions | #113 |
 | Authoring tasks for whole products, rules on materials and swept solids in an export | #137 |
+| Results of the authoring evals | #143, #166 |
 
 In ifc-lite, [#15534](https://github.com/LTplus-AG/ifc-lite/pull/15534) (`6e6843bccb`) added file
 evaluation and stored record checks. [#15522](https://github.com/LTplus-AG/ifc-lite/pull/15522)

@@ -37,8 +37,9 @@ service asks for exactly one view it knows, and in IFC4 it refuses the Design Tr
 The export also holds entities that the Reference View leaves out: `IfcLibraryReference`,
 `IfcRelAssociatesLibrary` and `IfcExternalReferenceRelationship` in both schemas, and
 `IfcShapeAspect` in IFC4.3. They carry the pin of the definition, the dictionary entry of a material and
-the kind of an envelope, which have no other place. The service reports them as warnings in IFC4.3 (rule
-IFC430) and not at all in IFC4. A reader that knows the Reference View alone can ignore them.
+the kind of an envelope, which have no other place. The service reports them as warnings, by rule
+IFC430 in IFC4.3 and IFC400 in IFC4. The pinned local run gives no warning in IFC4
+([limitation](milestones/m1d-exit.md#known-limitations)). A reader that knows the Reference View alone can ignore them.
 
 IFC4.3 ADD2 gives `IfcDerivedUnit` and `IfcCartesianPointList3D` one more optional attribute than IFC4,
 written `$`.

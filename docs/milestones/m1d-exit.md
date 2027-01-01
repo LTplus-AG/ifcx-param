@@ -26,7 +26,7 @@ ifc-lite. The catalog example, `catalog-products.ifcx`, holds the basin and the 
 | IFC4 and IFC4.3 exports from baked data exist | Met: [expected files](../examples/expected), which `check-export.mjs` writes again and compares in CI, and ifc-lite's | Met: the baked files of 30 products and their exports are published and compared in CI ([#165](https://github.com/LTplus-AG/ifcx-param/pull/165)), and ifc-lite's |
 | The same with an evaluator | Met: ifc-lite, `convert --ifcx-geometry solids` | Met, in the same way |
 | The checks of the validation service, at the [pinned versions](../export-acceptance.md#validation-pin), give no error | Met, run locally: 106 rules on each file, no error, all warnings on the list | Met, in the same way. One property set was [not checked](#known-limitations) |
-| The files pass in the validation service itself | Met for ifc-lite's four files, 2026-12-30: STEP syntax, schema and normative rules valid, [warnings](#known-limitations) on industry practice ([ifc-lite's record](https://github.com/LTplus-AG/ifc-lite/blob/main/docs/guide/parametric-products.md#download-reference-files)). The two of the reference exporter were not uploaded | Met for ifc-lite's twelve files, in the same way. Those of the reference exporter were not uploaded |
+| The files pass in the validation service itself | Met for ifc-lite's four files, 2026-12-30: STEP syntax, schema and normative rules valid, [warnings](#known-limitations) on industry practice ([ifc-lite's record](https://github.com/LTplus-AG/ifc-lite/blob/main/docs/guide/parametric-products.md#download-reference-files)). The released 0.60.0 writes the same four files, byte for byte. The two of the reference exporter were not uploaded | Met for twelve files of ifc-lite, in the same way, but [not of the files published here](#known-limitations) |
 | The IDS | Met: [catalog-products.ids](../examples/expected/catalog-products.ids). ifctester 0.9.0 passes the exports of both programs, not in CI | Met: published with the exports ([#165](https://github.com/LTplus-AG/ifcx-param/pull/165)), passed in the same way |
 | The scripted checks | Met: `check-ifc.mjs` finds no fault in the exports of both programs; in CI for ours | Met, in the same way |
 | Two exports of one model give identical GlobalIds, in ifc-lite | Met | Met |
@@ -47,12 +47,12 @@ checked with `check-ifc.mjs`, `validate-ifc.py` and ifctester, and the GlobalIds
 | Viewer: parameter panel, private drafts, slice | 105 of 105 pass |
 | MCP server: parametric drafts and documents | 50 of 50 pass |
 
-On 2026-12-22, in `docs/examples`:
+With 0.6.0, in `docs/examples`:
 
 | Command | Result |
 |---|---|
-| `node tools/check-export.mjs .` | 425 checks, 0 failures |
-| `node tools/check-acceptance.mjs .` | 3948 checks, 0 failures |
+| `node tools/check-export.mjs .` | 663 checks, 0 failures |
+| `node tools/check-acceptance.mjs .` | 4020 checks, 0 failures |
 
 Both are from the CI job "Docs and examples" of the run with the
 [counts of M1a](m1a-exit.md#conformance-counts).
@@ -70,7 +70,7 @@ Both are from the CI job "Docs and examples" of the run with the
 | Placement tools through draft layers | Met | The MCP server of ifc-lite opens a private draft and places, moves, resizes and deletes parametric objects in it, never publishing ([#15904](https://github.com/LTplus-AG/ifc-lite/pull/15904), [#15905](https://github.com/LTplus-AG/ifc-lite/pull/15905), [#15912](https://github.com/LTplus-AG/ifc-lite/pull/15912)). `param-draft.test.ts` and `draft-ops.test.ts`, run on 2027-01-01. |
 | Python wheel with a writer of baked layers | Met in the repository, not released | The [wheel](../../python/README.md) over the crate has `bake` and `write_layer`, and its tests run in CI on Linux, macOS and Windows. The verifier of the examples, which shares no code with the crate, reads the layers that the tests of the crate write. |
 | Conformance suite in the wheel and in the npm package | Met; released on npm with 0.6.0, the wheel not released | `python -m ifcx_param.conformance` and `ifcx-param conformance` run the vector files against their own evaluator or another program ([wheel](../../python/README.md#conformance-suite)). Cases that need the two IFCX example files count as not yet run there. |
-| `Kernel` and the wheel, checked again at this exit ([ADR 0022](../adr/implementation/0022-python-exposure.md)) | **Pending** | `Kernel` has `difference` and `union` only. The wheel has no kernel: an instance that needs one is pending and has no mesh. The first release ships so and says it in its [README](../../python/README.md) (the maintainer, 2026-12-22). How a later one gets a kernel is open. |
+| `Kernel` and the wheel, checked again at this exit ([ADR 0022](../adr/implementation/0022-python-exposure.md)) | Met: checked | `Kernel` has `difference` and `union` only. The wheel has no kernel: an instance that needs one is pending and has no mesh. The first release ships so and says it in its [README](../../python/README.md) (the maintainer, 2026-12-22). How a later one gets a kernel is follow-up work and does not hold up v1.0. |
 
 ## Known limitations
 
@@ -79,6 +79,10 @@ Both are from the CI job "Docs and examples" of the run with the
   ifc-lite's export is another program that agrees with them.
 - **The service warns of more than our list has.** For the IFC4 files it also gave IFC400, entities outside the declared
   Reference View, which the [local run](../export-acceptance.md#validation-pin) does not report. We have not looked into why.
+- **The service did not see the exports of the three published ETIM MC files.** The twelve files it passed came from a build of
+  ifc-lite before 0.60.0, which baked them straight from our catalogue packages. The files published in
+  [reference/expected](../../reference/README.md) went through the ETIM importer first, and their exports differ, those of the charger
+  by a property set too. They pass the same rules in the local run, and were not uploaded.
 - **One property set of IFC4 is not checked.** A rule of the service cannot read its own table for
   `Pset_ElectricalDeviceCommon` ([gap in the pin](../export-acceptance.md#validation-pin)). The vehicle charger
   uses that set.
@@ -89,8 +93,9 @@ Both are from the CI job "Docs and examples" of the run with the
 | Item | Owner |
 |---|---|
 | First release of the wheel on PyPI, with 0.6.0 | the maintainer |
-| A kernel for the booleans in the wheel, after its first release | this repository and ifc-lite |
 | Announcement of v1.0, after M1a and M1b | the maintainer |
+
+After v1.0: a kernel for the booleans in the wheel, by this repository and ifc-lite.
 
 ## M1d pull requests
 
@@ -102,6 +107,8 @@ In this repository. The rules on materials and swept solids in an export came wi
 | Export mapping confirmed | #131 |
 | Validation pin and EN 17549-2 subset | #132 |
 | Reference exporter, expected files, IDS and scripts | #133 |
+| First storey and building, a node in two places | #139, #141, #142 |
+| Baked files of the three reference products, their exports and IDS | #165 |
 | Layer writer, hashes of generated children by their use site | #118 |
 | Python wheel, suite in both packages, workflow for PyPI | #121 |
 
