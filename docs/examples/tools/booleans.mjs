@@ -313,7 +313,8 @@ export function booleanDepth(doc, nested = () => undefined, done = new Map()) {
       if (known.has(op)) return known.get(op);
       let n = most(held(op, '').flatMap((h) => h.ops), ([o]) => of(o));
       if (isBoolean(op)) n = 1 + most(names.get(op), (o) => of(o) + (['group', 'switch', 'repeat', 'place', 'mirror', 'use'].includes(o.op) ? 1 : 0));
-      if (isPlacing(op)) n = most(names.get(op), of);
+      // In 1.0 the placement itself is a release error and draws nothing.
+      if (isPlacing(op)) n = most(names.get(op) ?? [], of);
       const d = op.op === 'use' && op.ref ? nested(op.ref.definition) : undefined;
       if (d) n = booleanDepth(d, nested, done);
       known.set(op, n);
