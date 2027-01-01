@@ -638,6 +638,8 @@ impl Mixes {
 pub(crate) struct Trace<'f> {
     pub(crate) file: Option<&'f FileMeter>,
     pub(crate) catalogs: Option<&'f Catalogs>,
+    /// Flex exposes all derived values and datums, including unreferenced literals.
+    pub(crate) keep_derived: bool,
     pub(crate) derived: BTreeMap<String, Value>,
     pub(crate) datums: BTreeMap<String, Value>,
     pub(crate) checks: BTreeMap<String, bool>,
@@ -893,6 +895,7 @@ impl Definition {
         }
         let host = Host::new(resolver);
         let given = Some(&flex);
+        trace.keep_derived = true;
         let evaluation = self.with_run(
             &values,
             given,
@@ -1303,7 +1306,7 @@ impl Definition {
             .filter(|(k, _)| !self.inputs.contains_key(*k))
             .map(|(k, _)| error("undeclaredKey", k))
             .collect();
-        // Every input is set below; the defaults carry the tables `lookup` reads.
+        // Every input is set below. Defaults also supply tables and derived literals.
         let mut values = Values::over(&self.defaults);
         let mut source = BTreeMap::new();
         let mut slots = BTreeMap::new();
@@ -1740,49 +1743,65 @@ impl Run<'_> {
             }
         }
     }
-    /// Computes every derived value and datum in the order load fixed, each after those it reads,
-    /// and keeps those that evaluated in `trace`. A value whose expression fails is stored as failed, with
-    /// its field path, and raises only where an evaluated expression reads it.
+
+    /// Flex needs the complete trace, even on a later failure. Ordinary
+    /// evaluation already has every literal in the definition's shared scope.
     pub(super) fn derive(&mut self, trace: &mut Trace<'_>) -> Result<(), Failure> {
-        for name in &self.def.derived_order {
-            let datum = self.def.datums.get(name);
-            let path = || match datum {
-                Some(d) => format!("#/datums/{}/{}", token(name), d.member),
-                None => format!("#/derived/{}/expr", token(name)),
-            };
-            self.meter.exhausted(path)?;
-            let typed = typecheck(&self.def.derived[name], &self.def.env)
-                .ok()
-                .flatten()
-                .expect("typed at load");
-            let mut events = Vec::new();
-            let value = evaluate_tracking(&typed, &self.values, &mut |event| {
-                self.meter.scan(&event)?;
-                events.push(event);
-                Ok(())
-            });
-            if self.meter.scans.tripped() {
-                return Err(Failure::Pending { path: path() });
+        let def = self.def;
+        let order = &def.derived_order;
+        if trace.keep_derived {
+            for name in order {
+                self.derive_one(name, Some(trace))?;
             }
-            if !events.is_empty() {
-                self.deferred.insert(name.clone(), events);
+        } else {
+            for &i in &def.dynamic_derived {
+                self.derive_one(&order[i], None)?;
             }
-            match value {
-                Ok(v) => {
+        }
+        Ok(())
+    }
+
+    /// Keep an error at its own path until an evaluated expression reads it.
+    fn derive_one(&mut self, name: &str, trace: Option<&mut Trace<'_>>) -> Result<(), Failure> {
+        let datum = self.def.datums.get(name);
+        let path = || match datum {
+            Some(d) => format!("#/datums/{}/{}", token(name), d.member),
+            None => format!("#/derived/{}/expr", token(name)),
+        };
+        self.meter.exhausted(path)?;
+        let typed = typecheck(&self.def.derived[name], &self.def.env)
+            .ok()
+            .flatten()
+            .expect("typed at load");
+        let mut events = Vec::new();
+        let value = evaluate_tracking(&typed, &self.values, &mut |event| {
+            self.meter.scan(&event)?;
+            events.push(event);
+            Ok(())
+        });
+        if self.meter.scans.tripped() {
+            return Err(Failure::Pending { path: path() });
+        }
+        if !events.is_empty() {
+            self.deferred.insert(name.to_string(), events);
+        }
+        match value {
+            Ok(v) => {
+                if let Some(trace) = trace {
                     let out = match datum {
                         Some(_) => &mut trace.datums,
                         None => &mut trace.derived,
                     };
-                    out.insert(name.clone(), json(&v));
-                    self.values.value(name, v);
+                    out.insert(name.to_string(), json(&v));
                 }
-                Err(e) => {
-                    let e = match e.path {
-                        Some(_) => e,
-                        None => e.with_path(path()),
-                    };
-                    self.values.failed(name, e);
-                }
+                self.values.value(name, v);
+            }
+            Err(e) => {
+                let e = match e.path {
+                    Some(_) => e,
+                    None => e.with_path(path()),
+                };
+                self.values.failed(name, e);
             }
         }
         Ok(())
@@ -2565,6 +2584,42 @@ mod meter_tests {
 
     thread_local! {
         pub(super) static ENUM_MEMBERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn occurrences_share_literal_derived_values_but_flex_reports_them_all() {
+        for size in [16, 32] {
+            let constants = (0..size)
+                .map(|i| format!(r#""a{i}":{{"type":"integer","expr":"= {i}"}}"#))
+                .collect::<Vec<_>>()
+                .join(",");
+            let text = format!(
+                r#"{{"form":"source","kind":"definition","id":"example.org/shared",
+                "version":"1.0.0","language":"ifcx-param/1.0","class":"IfcBuildingElementProxy",
+                "inputs":{{"n":{{"type":"integer","default":0}}}},
+                "derived":{{{constants},"next":{{"type":"integer","expr":"= n + a1"}}}},
+                "properties":{{"org.example::prop::Index":"= next + a2"}}}}"#
+            );
+            let doc = crate::document::Document::load(&text).unwrap();
+            let given = |n| BTreeMap::from([("n".to_string(), Value::Number(n as f64))]);
+            Values::take_integer_writes();
+            for n in 0..size {
+                let evaluation = doc.definition().evaluate(&given(n), &[]).unwrap();
+                assert_eq!(
+                    evaluation.properties()["org.example::prop::Index"],
+                    Value::Number((n + 3) as f64)
+                );
+            }
+            // One changing integer per occurrence, independent of the
+            // number of constants, even when some of them are read.
+            assert_eq!(Values::take_integer_writes(), size);
+            let flex = doc.flex(&given(2), &[]);
+            assert_eq!(flex.derived().len(), size + 1);
+            assert_eq!(flex.derived()["a15"], Value::Number(15.0));
+            assert_eq!(flex.derived()["next"], Value::Number(3.0));
+            let ordinary = doc.definition().evaluate(&given(2), &[]).unwrap();
+            assert_eq!(flex.evaluation(), Some(&ordinary));
+        }
     }
 
     #[cfg(feature = "layer")]
