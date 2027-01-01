@@ -154,7 +154,9 @@ fn preimage_for(
         ("values".to_string(), pick("values", &seen)),
         (
             "context".to_string(),
-            pick("context", &|k| seen(k) || (mirrored && k == "handedness")),
+            pick("context", &|k| {
+                seen(k) || (mirrored && matches!(k, "handedness" | "$mirrorX"))
+            }),
         ),
         ("cuts".to_string(), member("cuts")),
     ]);

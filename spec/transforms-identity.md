@@ -130,7 +130,7 @@ Under an even number the planes give a turn or a move, and nothing in the last c
 | Record kind | Winding and handedness in v1.0 | Under a reflection (1.1) |
 |---|---|---|
 | Baked mesh of procedural records | counter-clockwise seen from outside ([Assembly](ops.md#assembly)) | each point reflected before rounding; each triangle (a, b, c) written (a, c, b) |
-| Generated child of a mirrored `use` | placed by its composed frame, a rigid one | `handedness` is `mirrored`. The child is placed at the reflected frame with local x negated, so its placement stays rigid. Its mesh from procedural records is baked mirrored: in its own object frame each point's x is negated before rounding, and each triangle (a, b, c) is written (a, c, b). So is a supplied mesh in it. |
+| Generated child of a mirrored `use` | placed by its composed frame, a rigid one | `handedness` switches sides. The child is placed at the reflected frame with local x negated, so its placement stays rigid. Its mesh from procedural records is baked mirrored: in its own object frame each point's x is negated before rounding, and each triangle (a, b, c) is written (a, c, b). So is a supplied mesh in it. |
 | Supplied mesh | as published, kept | as a baked mesh: each placed point reflected before rounding, each triangle (a, b, c) written (a, c, b) (provisional, Annex C item 51) |
 | Procedural record (profile, solid, boolean) | right-handed frames; outline order normalised | unchanged, with the plane as an entry of `frames`. A kernel gets the operands reflected and facing outward |
 | Port frame in the derived record | as evaluated, in the object frame | of a mirrored child: `origin`, `axis` and `refDirection` each with x negated, in its own object frame |
@@ -160,7 +160,9 @@ the reverse, for each plane. So a `use` in a mirrored child that is itself mirro
 * An `element` is placed as a shared `use` is, its records, and the children in it, included. Its expressions are those of the definition around it, so they read the `handedness`
   that one reads, and only a `use` in it reads the other.
 * A `handedness` that a flex case or an instance binds is a value that expressions read. It reflects
-  nothing.
+  nothing. The generated record stores `context.$mirrorX: true` exactly when its own geometry is reflected.
+  A reader applies that plane only for this flag, including when a 1.1 parent places a 1.0 child.
+  It binds the stored `handedness` independently. A 1.0 placement never adds the flag.
 
 **Example.** A `mirror` with the plane `{"x": "= 1 m"}` of a shared `use` with the origin [0.25, 0, 0]: the composed frame has the origin
 [1.75, 0, 0] and the x axis [−1, 0, 0], and the child is placed at [1.75, 0, 0] with the x axis [1, 0, 0]. A point at x = 0.5 of its

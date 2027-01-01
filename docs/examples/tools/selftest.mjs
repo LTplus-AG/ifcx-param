@@ -1511,6 +1511,15 @@ const direct = [
   ['a unit holds at most 64 unit names; a string of other names is no unit', () => {
     const code = (u) => { try { exprOf({ q: '1', u }); return null; } catch (e) { return e.code; } }; const names = (n, x = 'm') => Array(n).fill(x).join('.');
     return code(names(64)) === null && code(names(65)) === 'limitUnitNames' && code(`m/(${names(64)})`) === 'limitUnitNames' && code(names(65, 'furlong')) === undefined; }],
+  ['a datum is a length and a mirror checks its product before reading the other plane', () => {
+    const plane = (at) => ({ plane: 'x', at });
+    const code = (datums, expr) => {
+      try { evaluator({ inputs: {}, datums }, {}).ev(parseExpression(expr)); return null; } catch (e) { return e.code; }
+    };
+    const a = plane(parseExpression('= 1 m / 0'));
+    const b = plane({ op: 'lit', args: [1e308, { m: 1 }] });
+    return code({ c: plane(parseExpression('= 1 m')) }, '= floor(c / 0.0000000000000001 m)') === 'integerOverflow'
+      && code({ a, b, c: { mirror: 'a', about: 'b' } }, '= c') === 'nonFinite'; }],
   ['a rounded lookup, sine, cosine or tangent is a range-checked integer', () => {
     const table = { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' }, v: { role: 'lookup', type: 'dimensionless' } }, rows: { a: { k: 1, v: { q: '1' + '0'.repeat(20), u: '1' } } } };
     const big = '100000000000000000000.0'; const value = 'lookup(t, [1], "v", "exact")';
