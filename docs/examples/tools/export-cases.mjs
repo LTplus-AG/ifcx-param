@@ -69,6 +69,7 @@ export function applyCase(original, { edit }) {
         o.children[name] = baked.path; digests[name] = baked.outputDigest;
       }
       if (record(o)) record(o).outputDigest = digests;
+      return digests;
     },
     /** Leaves the stamp of `o` as it is, so that it no longer fits. */
     keepStamp: (o) => stale.push(o),
@@ -450,12 +451,15 @@ export const CASES = [
   // A post and a baluster that railing.json makes with `element` ops in repeats: aggregated by the railing, not contained in the storey.
   { name: 'elements that a definition makes', losses: ['steel: a material with no node', 'path: a path has no IFC type'], has: [/=IFCRELAGGREGATES\('[^']+',\$,\$,\$,#\d+,\(#\d+,#\d+\)\)/, /=IFCRELCONTAINEDINSPATIALSTRUCTURE\('[^']+',\$,\$,\$,\(#\d+,#\d+,#\d+,#\d+\),#\d+\)/], edit({ occurrence, reclass, define, typeOf, record, bake, add, place, at }) {
     const railing = occurrence('Elbow_1'); const { attributes } = typeOf(railing); reclass(railing, 'IfcRailing', { PredefinedType: 'GUARDRAIL' });
-    define(railing, () => lower(JSON.parse(readFileSync(new URL('../railing.json', import.meta.url), 'utf8'))).doc);
+    const doc = lower(JSON.parse(readFileSync(new URL('../railing.json', import.meta.url), 'utf8'))).doc;
+    define(railing, () => doc);
+    record(railing).language = doc.language;
     for (const key of Object.keys(attributes)) if (/copper-elbow|NominalDiameter|row$|catalog$/.test(key)) delete attributes[key];
     const elbow = { children: { ...railing.children } }; delete record(railing).ports; delete record(railing).portsDigest; bake(railing, {});
     for (const [name, uuid, PredefinedType] of [['post:P1', 'd', 'POST'], ['baluster:B1:1', 'e', 'MEMBER']]) {
       const child = add(railing, name, `0f0f0f0f-0000-5000-8000-00000000000${uuid}`, { ...place('IfcMember'), 'usd::xformop': at(0, 0, 1), [`${PARAM}ifc`]: { occurrence: { PredefinedType } } });
-      bake(child, { Body: { of: elbow, from: 'Body' } });
+      const baked = bake(child, { Body: { of: elbow, from: 'Body' } });
+      record(railing).outputDigest[`${name}/Body`] = baked.Body;
     }
   } },
 ];

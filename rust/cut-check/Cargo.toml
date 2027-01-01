@@ -1,0 +1,26 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# Seeded random hosts and openings, cut with the kernel of ifc-lite and compared with an answer that shares no code with
+# either (spec/cuts.md). A workspace of its own, so neither the published crate nor its lockfile knows the kernel.
+# README.md says how to run it.
+[workspace]
+
+[package]
+name = "ifcx-param-cut-check"
+version = "0.0.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+ifcx-param = { path = "../param", features = ["layer"] }
+# The kernel, and the release of this crate whose `Kernel` it implements.
+ifc-lite-ifcx-kernel = "=41.0.0"
+released = { package = "ifcx-param", version = "=0.6.0" }
+serde_json = "1"
+
+[profile.dev]
+opt-level = 3
+debug = "line-tables-only"

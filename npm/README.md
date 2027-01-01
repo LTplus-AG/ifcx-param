@@ -158,6 +158,11 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   unbounded, so an origin beside a face but in its plane passes. After a `difference` there is a
   warning only when the origin lies outside the bounds on every axis, because the cut solid may have
   a boundary plane inside them.
+- `param_check` warns of what a 1.1 definition takes away from its host. A `cutOut` envelope in a definition without `interface.voids`
+  cuts nothing, at the envelope. A void that may not reach through its host is at the void: it is measured in the first 8 flex cases that
+  give the lengths of the host, and at the defaults in a host of 300 mm, along each axis on which it grows with such a length. It should be
+  2 mm deeper than that, and end neither at 0 nor at that length, where a host at the origin has its faces. Where the
+  host really stands is not known here, so the cut itself decides.
 - `param_check` and `param_preview` warn of a supplied mesh that is not closed: an edge that does not lie
   between two triangles which face the same way. That is allowed, and the mesh is placed as it is.
   `param_check` looks at each mesh of the bundle whose digest the document or data package itself holds,
