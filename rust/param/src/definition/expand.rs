@@ -1279,6 +1279,7 @@ mod tests {
     /// A void takes the same walk: each has the keys of its own repeats alone, and what it places shares them.
     #[test]
     fn voids_share_the_keys_of_the_repeats_around_a_placement() {
+        use crate::definition::Member;
         const VOIDS: usize = 3;
         const DEPTH: usize = 4;
         const PLACED: usize = 8;
