@@ -160,7 +160,9 @@
     "context": {
       "type": "object",
       "minProperties": 1,
-      "properties": { "handedness": { "enum": ["normal", "mirrored"] }, "$mirrorX": { "const": true } },
+      "properties": { "handedness": { "enum": ["normal", "mirrored"] }, "$mirrorX": { "oneOf": [{ "const": true }, { "type": "object" }] } },
+      "if": { "required": ["$mirrorX"], "properties": { "$mirrorX": { "const": true } } },
+      "then": { "required": ["handedness"] },
       "additionalProperties": { "type": "object" }
     },
     "cuts": {
