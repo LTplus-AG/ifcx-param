@@ -605,8 +605,7 @@ impl<'d> Run<'d> {
         });
         walk.open(Some(drawn.op));
         walk.steps.push(Step::Close);
-        walk.steps
-            .extend(drawn.with.iter().rev().map(|&i| Step::Op(i)));
+        drawn.with.reverse(&mut |i| walk.steps.push(Step::Op(i)));
     }
 
     /// Iteration `index` of a `repeat`: binds the index, evaluates the key, which must be well
