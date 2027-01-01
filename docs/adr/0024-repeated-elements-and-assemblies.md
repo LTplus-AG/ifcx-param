@@ -43,7 +43,7 @@ Proposed: keep the author's key, and allow lists of scalars as inputs.
   other keys stay.
 * A nested `repeat` multiplies its `max`. This bites early. The first version of the railing
   allowed 50 legs, 100 bays and 30 balusters, costs 109.9 million units and would not load against
-  `limitCost` of 10 million. With 20, 20 and 12 it costs 3.5 million.
+  `limitCost` of 10 million. With 20, 20 and 12 it costs 3.5 million. These figures use assumed weights for the new ops.
 
 What a changed count does to the eight parts that were there, by kind of key:
 
