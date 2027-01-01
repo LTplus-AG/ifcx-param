@@ -1,0 +1,228 @@
+{
+ "date": "2027-01-01",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "cli": "2.1.358 (Claude Code)",
+ "package": "0.6.0",
+ "skill": "d91591be408d9adcf80f3bba90ea5daa7813a312f39f42e13bce498d789b9e5b",
+ "parallel": 4,
+ "total": {
+  "attempts": 6,
+  "passed": 1,
+  "calls": 22,
+  "tokens": {
+   "input": 38,
+   "cacheWrite": 17451,
+   "cacheRead": 163916,
+   "output": 11942
+  },
+  "minutes": 0.6
+ },
+ "results": [
+  {
+   "task": "repair-limitName",
+   "attempt": 1,
+   "pass": false,
+   "parts": {
+    "finding": false,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 1875,
+    "cacheRead": 26933,
+    "output": 1525
+   },
+   "seconds": 13.5,
+   "reply": "The error is the name of the derived value. It is 268 characters long, past the limit of 256 (`limitName`). Your description calls this value `half`, so I renamed it to that. This is the one id I had to change, because the id itself is the error. Nothing else in the definition refers to it, and the expression `= width / 2` was already right.\n\nThe corrected definition checks clean, and at the default width of 600 mm `half` evaluates to 0.3 m (300 mm). The definition has no flex cases, so there were none to run.\n\n```json\n{\"code\": \"limitName\", \"path\": \"#/derived/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"doc\": {\"form\": \"source\", \"kind\": \"definition\", \"id\": \"example.org/eval/product\", \"version\": \"1.0.0\", \"language\": \"ifcx-param/1.0\", \"class\": \"IfcBuildingElementProxy\", \"representations\": [], \"inputs\": {\"width\": {\"type\": \"length\", \"default\": {\"q\": \"600\", \"u\": \"mm\"}}}, \"derived\": {\"half\": {\"type\": \"length\", \"expr\": \"= width / 2\"}}}}\n```"
+  },
+  {
+   "task": "repair-limitName",
+   "attempt": 2,
+   "pass": false,
+   "parts": {
+    "finding": false,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 1860,
+    "cacheRead": 26909,
+    "output": 1535
+   },
+   "seconds": 13.7,
+   "reply": "The error is the name of the derived value. It is 260 characters long, and the limit for an id is 256 (`limitName`).\n\nI renamed it to `half`, the name your description uses. This is the one id I could not keep, because the id itself is the error. Nothing else refers to it, and its expression `= width / 2` was already right, so nothing else changed.\n\nThe corrected definition checks clean, and at the default width of 600 mm `half` is 0.3 m (300 mm). The document has no flex cases, so there were none to run.\n\n```json\n{\"code\": \"limitName\", \"path\": \"#/derived/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"doc\": {\"form\": \"source\", \"kind\": \"definition\", \"id\": \"example.org/eval/product\", \"version\": \"1.0.0\", \"language\": \"ifcx-param/1.0\", \"class\": \"IfcBuildingElementProxy\", \"representations\": [], \"inputs\": {\"width\": {\"type\": \"length\", \"default\": {\"q\": \"600\", \"u\": \"mm\"}}}, \"derived\": {\"half\": {\"type\": \"length\", \"expr\": \"= width / 2\"}}}}\n```"
+  },
+  {
+   "task": "repair-limitName",
+   "attempt": 3,
+   "pass": false,
+   "parts": {
+    "finding": false,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 4,
+    "param_flex": 1
+   },
+   "turns": 6,
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 3637,
+    "cacheRead": 37187,
+    "output": 2725
+   },
+   "seconds": 24.4,
+   "reply": "The error is the name of the derived value, a long run of `h` characters. The checker allows at most 256 characters in a name and reports anything longer as `limitName`. The expression `= width / 2` was already correct.\n\nI renamed the derived value to `half`, the name your description uses. That id had to change because its length is the error; every other id is kept. Nothing else refers to the old name, and the definition has no flex cases.\n\nThe corrected definition passes `param_check` with no diagnostics, and at the default width of 600 mm `half` evaluates to 0.3 m (300 mm).\n\n**Uncertain path:** I could not copy the run of `h`s reliably. My first copy came out short enough to pass the check, and my second was 272 characters and gave `limitName`. The number of `h`s in the path below may therefore differ from your original, but it points to the only member of `derived`.\n\n```json\n{\"code\": \"limitName\", \"path\": \"#/derived/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"doc\": {\"form\": \"source\", \"kind\": \"definition\", \"id\": \"example.org/eval/product\", \"version\": \"1.0.0\", \"language\": \"ifcx-param/1.0\", \"class\": \"IfcBuildingElementProxy\", \"representations\": [], \"inputs\": {\"width\": {\"type\": \"length\", \"default\": {\"q\": \"600\", \"u\": \"mm\"}}}, \"derived\": {\"half\": {\"type\": \"length\", \"expr\": \"= width / 2\"}}}}\n```"
+  },
+  {
+   "task": "repair-limitString",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 2,
+    "param_check": 1,
+    "param_preview": 1,
+    "param_explain": 1
+   },
+   "turns": 6,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 4541,
+    "cacheRead": 28077,
+    "output": 2383
+   },
+   "seconds": 21.8
+  },
+  {
+   "task": "repair-limitString",
+   "attempt": 2,
+   "pass": false,
+   "parts": {
+    "finding": false,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 2,
+    "param_check": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2813,
+    "cacheRead": 16852,
+    "output": 1624
+   },
+   "seconds": 13.5,
+   "reply": "The error is `textlimit`. `d` joins eight copies of `c`, which makes 8,192 characters, and that is more than the evaluator allows for one string. `code` read `d`, so the property `org.example::prop::Value` failed with it.\n\n`a` already holds AB repeated 8 times (16 characters). The smallest correction is to make `code` read `a` instead of `d`.\n\nWith that change `param_check` is ok. `param_flex` gives `code` and the property as `ABABABABABABABAB`. The definition has no flex cases, so there were none to run.\n\nI kept `b`, `c` and `d`, since you asked to keep every id. `d` is still too long to evaluate, but nothing reads it now, so it causes no error. Anything that reads `d` later will bring the error back.\n\n```json\n{\"code\": \"textLimit\", \"path\": \"#/derived/d/expr\", \"doc\": {\"form\": \"source\", \"kind\": \"definition\", \"id\": \"example.org/eval/product\", \"version\": \"1.0.0\", \"language\": \"ifcx-param/1.0\", \"class\": \"IfcBuildingElementProxy\", \"representations\": [], \"derived\": {\"a\": {\"type\": \"string\", \"expr\": \"= \\\"ABABABABABABABAB\\\"\"}, \"b\": {\"type\": \"string\", \"expr\": \"= concat(a, a, a, a, a, a, a, a)\"}, \"c\": {\"type\": \"string\", \"expr\": \"= concat(b, b, b, b, b, b, b, b)\"}, \"d\": {\"type\": \"string\", \"expr\": \"= concat(c, c, c, c, c, c, c, c)\"}, \"code\": {\"type\": \"string\", \"expr\": \"= a\"}}, \"properties\": {\"org.example::prop::Value\": \"= code\"}}}\n```"
+  },
+  {
+   "task": "repair-limitString",
+   "attempt": 3,
+   "pass": false,
+   "parts": {
+    "finding": false,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 2,
+    "param_check": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 2725,
+    "cacheRead": 27958,
+    "output": 2150
+   },
+   "seconds": 19.7,
+   "reply": "The error is `stringL` at `#/derived/d/expr`. Each `concat` step multiplies the length by eight, so `b` has 128 characters, `c` has 1,024, and `d` would have 8,192, which is too long for a string value.\n\n`a` is already `AB` repeated 8 times (16 characters), which is what `code` should be. The smallest change that fixes `code` is to read `a` instead of `d`, so `/derived/code/expr` goes from `= d` to `= a`.\n\nAfter the change, `param_check` is ok with no diagnostics. `param_flex` is ok too, and gives `code` and the property `org.example::prop::Value` as `ABABABABABABABAB`. The definition has no flex cases to run.\n\nI kept every id, so `b`, `c` and `d` are still there. `d` would still be too long if something read it, but nothing does now, so it raises no error. `param_flex` simply leaves it out of the derived values. You could remove `b`, `c` and `d` later if you don't need them.\n\n```json\n{\"code\": \"stringLength\", \"path\": \"#/derived/d/expr\", \"doc\": {\"form\": \"source\", \"kind\": \"definition\", \"id\": \"example.org/eval/product\", \"version\": \"1.0.0\", \"language\": \"ifcx-param/1.0\", \"class\": \"IfcBuildingElementProxy\", \"representations\": [], \"derived\": {\"a\": {\"type\": \"string\", \"expr\": \"= \\\"ABABABABABABABAB\\\"\"}, \"b\": {\"type\": \"string\", \"expr\": \"= concat(a, a, a, a, a, a, a, a)\"}, \"c\": {\"type\": \"string\", \"expr\": \"= concat(b, b, b, b, b, b, b, b)\"}, \"d\": {\"type\": \"string\", \"expr\": \"= concat(c, c, c, c, c, c, c, c)\"}, \"code\": {\"type\": \"string\", \"expr\": \"= a\"}}, \"properties\": {\"org.example::prop::Value\": \"= code\"}}}\n```"
+  }
+ ]
+}
