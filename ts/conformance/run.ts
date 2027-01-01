@@ -7,13 +7,28 @@
 // sees a regression; `--write` stores the new counts, `--verbose` prints every case that is no pass.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { runFileLimits, runMeshes, runRecords, runResolution } from "./evaluating.ts";
+import { runExpressions } from "./expressions.ts";
 import { runIdentity, runTransforms } from "./geometry.ts";
 import { runHashes } from "./hashes.ts";
+import { runIntake } from "./intake.ts";
+import { runLimits, runLoad } from "./loading.ts";
+import { runLowering } from "./lowering.ts";
 import { Collector, notYet, ROOT, vectors } from "./suite.ts";
 
 const RUNNERS: Record<string, (out: Collector) => void> = {
+  "builtins.json": runExpressions("builtins.json"),
+  "file-limits.json": runFileLimits,
   "hashes.json": runHashes,
   "identity.json": runIdentity,
+  "intake.json": runIntake,
+  "limits.json": runLimits,
+  "load.json": runLoad,
+  "lowering.json": runLowering,
+  "meshes.json": runMeshes,
+  "numerics.json": runExpressions("numerics.json"),
+  "records.json": runRecords,
+  "resolution.json": runResolution,
   "transforms.json": runTransforms,
 };
 
@@ -59,11 +74,15 @@ if (args.includes("--write")) {
   const before = existsSync(baseline) ? JSON.parse(readFileSync(baseline, "utf8")) : {};
   writeFileSync(baseline, JSON.stringify({ ...before, ...counts }, null, 2) + "\n");
 } else {
-  const expected: Record<string, Count> = JSON.parse(readFileSync(baseline, "utf8"));
+  const expected: Record<string, Count> = existsSync(baseline) ? JSON.parse(readFileSync(baseline, "utf8")) : {};
   let changed = false;
   for (const file of new Set([...Object.keys(counts), ...(only.length > 0 ? [] : Object.keys(expected))])) {
     if (JSON.stringify(expected[file]) === JSON.stringify(counts[file])) continue;
     changed = true;
+    if (!expected[file]) {
+      console.log(`${file}: no counts in conformance/expected.json`);
+      continue;
+    }
     console.log(`${file}: the counts are ${JSON.stringify(counts[file])}, conformance/expected.json has ${JSON.stringify(expected[file])}`);
   }
   if (changed || failures > 0) process.exit(1);

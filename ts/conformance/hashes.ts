@@ -5,13 +5,20 @@
 // spec/vectors/hashes.json
 
 import { derivedRecordFault, portsFault } from "../src/derived-record.ts";
+import type { Body } from "../src/evaluate.ts";
+import type { Mesh } from "../src/geometry.ts";
 import { digest, digestText } from "../src/hash.ts";
-import { identityPath } from "../src/identity.ts";
-import { canonical, isObject, parseJson, type Json, type JsonObject } from "../src/json.ts";
+import { identityPath, useSite } from "../src/identity.ts";
+import { evaluateInstance } from "../src/instance.ts";
+import { canonical, isObject, object, parseJson, type Json, type JsonObject } from "../src/json.ts";
 import {
   bakedPath, bakeProfilePreimage, effectiveProfile, evaluationProjection, inputsPreimage, outputPreimage, overlay,
   packageProjection, portsPreimage,
 } from "../src/projection.ts";
+import { Library } from "../src/load.ts";
+import { resolveStored } from "../src/resolve.ts";
+import { bodyPreimage, dependencies, sourcePreimage } from "../src/stamp.ts";
+import { suppliedMesh } from "../src/supplied.ts";
 import { all, Collector, fail, notYet, pass, readJson, same, vectors, type Outcome } from "./suite.ts";
 
 /** A computed preimage against the case's preimage, its bytes and its digest. */
@@ -112,8 +119,74 @@ export function runHashes(out: Collector): void {
   for (const c of file.derivedRecord) {
     out.add("derivedRecord", c.name, () => same(derivedRecordFault(c.record) as Json | undefined, c.expect));
   }
-  for (const section of ["sourceHash", "bodyKey", "dependencies"] as const) {
-    for (const c of file[section]) out.add(section, c.name, () => notYet("needs value resolution"));
+  const meshes = new Map<string, Mesh>();
+  for (const c of file.meshes) {
+    const text: string = c.text ?? canonical(c.preimage);
+    const mesh = suppliedMesh(text, digestText(text));
+    if (mesh) meshes.set(digestText(text), mesh);
+  }
+  const library = (c: any): Library => {
+    const known = new Map(definitions);
+    if (c.documentDigest !== undefined) {
+      const chosen = file.documents.find((one: any) => one.digest === c.documentDigest);
+      known.set(c.definition, parseJson(chosen.text) as JsonObject);
+    }
+    return new Library({
+      definitions: known, packages: new Map([...known].filter(([, document]) => document.kind === "package")),
+      meshPins: new Set(meshes.keys()), definitionDigest: (given, document) => digest(document) === given,
+    });
+  };
+  /** The body a case is about: the top-level instance, or the generated child at its use site. */
+  const evaluated = (c: any): { body: Body; from: Library } => {
+    const from = library(c);
+    const root = c.root ?? c;
+    const document = from.options.definitions!.get(root.definition)!;
+    const found = from.definition(root.definition, digest(document));
+    if (!("definition" in found)) throw new Error(`${root.definition}: ${JSON.stringify(found)}`);
+    const profile = (c.bakeProfile ?? c.preimage?.bakeProfile ?? { representations: [c.representation] }).representations;
+    const outcome = evaluateInstance(from, resolveStored(from, found.definition, root.given), { profile, meshes });
+    const result = outcome.status === "current" || outcome.status === "pending" ? outcome.evaluated : undefined;
+    if (!result) throw new Error(JSON.stringify(outcome));
+    if (!c.root) return { body: result.body, from };
+    const child = at(result.body, c.useSite);
+    if (!child) throw new Error(`no generated child at ${c.useSite}`);
+    return { body: child, from };
+  };
+  const at = (body: Body, site: string): Body | undefined => {
+    for (const child of body.children) {
+      const own = useSite(child.steps);
+      if (own === site) return child;
+      const below = site.startsWith(own + "/") ? at(child, site.slice(own.length + 1)) : undefined;
+      if (below) return below;
+    }
+    return undefined;
+  };
+  for (const c of file.sourceHash) {
+    out.add("sourceHash", c.name, () => {
+      const more = object();
+      for (const member of ["cuts", "base"]) if (c[member] !== undefined) more[member] = c[member];
+      // A case without its root gives the context that the parent would.
+      if (c.context && !c.root) more.context = c.context;
+      const computed = sourcePreimage(evaluated(c).body, more);
+      keep("sourceHash", c.name, computed);
+      return preimage(computed, c);
+    });
+  }
+  for (const c of file.bodyKey) {
+    out.add("bodyKey", c.name, () => {
+      const { body, from } = evaluated(c);
+      const computed = bodyPreimage(from, body, c.representation);
+      keep("bodyKey", c.name, computed);
+      return preimage(computed, c);
+    });
+  }
+  for (const c of file.dependencies) {
+    out.add("dependencies", c.name, () => {
+      const source = file.sourceHash.find((one: any) => one.name === c.source);
+      const computed = dependencies(evaluated(source).body);
+      keep("dependencies", c.name, computed);
+      return same(computed, c.dependencies);
+    });
   }
   for (const c of file.scenarios) {
     out.add("scenarios", c.name, () => {

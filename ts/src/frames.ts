@@ -21,8 +21,8 @@ export interface Columns {
   z: Vec3;
 }
 
-const SMALLEST_NORMAL = 2 ** -1022;
-const ORTHOGONAL = 2 ** -44;
+const SMALLEST_NORMAL = 2.2250738585072014e-308;
+const ORTHOGONAL = 5.684341886080802e-14; // 2^-44
 
 function dot(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
