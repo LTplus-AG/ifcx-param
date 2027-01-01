@@ -570,6 +570,8 @@ const direct = [
     const result = exportIfc(f, 'IFC4');
     if (result.errors.length || !result.text.includes(id) || !exportFacts(f, 'IFC4').has(id)) return false;
     const rec = w.attributes[P + 'derived'];
+    delete rec.outputDigest['flight/tread/Body'];
+    if (!exportIfc(f, 'IFC4').errors.some((e) => e.at === tread.children.Body && e.message.includes('digest'))) return false;
     rec.outputDigest['flight/tread/Body'] = rec.outputDigest['Body.glazingMaterial'];
     const left = []; exportFacts(f, 'IFC4', left);
     return exportIfc(f, 'IFC4').errors.some((e) => e.at === tread.children.Body && e.message.includes('digest'))
