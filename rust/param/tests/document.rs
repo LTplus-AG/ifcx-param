@@ -242,6 +242,19 @@ fn a_typing_error_points_at_the_item_of_an_array() {
     assert_eq!((s.span.start, s.span.end), (1, 6));
 }
 
+/// A material alone types as an input, but an array reads it as a value.
+/// Preserve the 1.0 diagnostic at the array, with offsets in the item.
+#[test]
+fn a_bare_material_in_an_array_keeps_its_source_position() {
+    for items in [r#"["= mat"]"#, r#"["=w", "= mat"]"#] {
+        let d = errors(&source(&block(items)));
+        assert_eq!(d.len(), 1, "{d:?}");
+        let s = d[0].source.as_ref().expect("a span");
+        assert_eq!(s.pointer, "/representations/0/ops/0/x");
+        assert_eq!((s.span.start, s.span.end), (2, 5));
+    }
+}
+
 /// The items of an array are one expression, whose `flatten` calls may pass `limitListLength` only
 /// together: no item holds the error then, so it has a path and no span.
 #[test]
@@ -253,7 +266,11 @@ fn an_error_of_a_whole_array_has_no_span() {
         errors(&text.replace("ifcx-param/1.0", "ifcx-param/1.1"))
     };
     // Nor does a later one that passes the limit by itself.
-    for lengths in [&[6_000, 6_000][..], &[6_000, 6_000, 10_001]] {
+    for lengths in [
+        &[6_000, 6_000][..],
+        &[5_000, 5_000, 1],
+        &[6_000, 6_000, 10_001],
+    ] {
         let d = of(lengths);
         assert_eq!(d.len(), 1, "{d:?}");
         assert_eq!(d[0].code, Some("limitListLength"));
@@ -263,6 +280,7 @@ fn an_error_of_a_whole_array_has_no_span() {
     let d = of(&[1, 10_001]);
     let s = d[0].source.as_ref().expect("a span");
     assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
+    assert!(s.span.end > s.span.start);
 }
 
 /// A call to a builtin of a later release is that error, whatever arguments it has.
