@@ -227,7 +227,7 @@ pub(super) fn bounds(
     let mut cost = vec![0u64; graph.len()];
     let mut uses = vec![0u64; graph.len()];
     let mut placed = vec![0u64; graph.len()];
-    let all = |of: &[u64], ops: &[usize]| ops.iter().fold(0u64, |s, &i| s.saturating_add(of[i]));
+    let mut sums = super::draw::Sums::default();
     // An op that only a `place` or `mirror` names is not evaluated where it stands.
     let sum = |of: &[u64], ops: &[usize]| {
         let stands = |&&i: &&usize| graph[i].op().is_none_or(|op| op.fate != Fate::Placed);
@@ -258,12 +258,11 @@ pub(super) fn bounds(
             Some(OpKind::Solid { .. }) => (n, 0, 0, 0),
             // Each op it draws, and a name in an `of` as a node.
             Some(OpKind::Place { of, .. }) => {
-                let drawn = |costs: &[u64]| {
-                    let each = of.iter().map(|drawn| all(costs, &drawn.with));
-                    each.fold(0, u64::saturating_add)
-                };
-                let inner = drawn(&cost).saturating_add(of.len() as u64);
-                (n, inner, drawn(&uses), drawn(&placed))
+                let each = of
+                    .iter()
+                    .map(|d| d.with.totals([&cost, &uses, &placed], &mut sums));
+                let [inner, reached, below] = each.fold([0; 3], super::draw::add);
+                (n, inner.saturating_add(of.len() as u64), reached, below)
             }
             Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops), sum(&placed, ops)),
             Some(OpKind::Switch { cases, .. }) => {

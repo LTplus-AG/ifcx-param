@@ -62,8 +62,7 @@ function* standing(ops, around = [], keys = 0) {
     for (const h of held(op, path)) yield* standing(h.ops, lists, keys + (op.op === 'repeat' && op.key !== undefined ? 1 : 0));
   }
 }
-// The ops in `op`, itself among them.
-const inside = (op) => new Set([...standing([[op, '']])].map((s) => s.op));
+
 
 /** What each `place` and `mirror` in `ops`, a list of [op, path], draws, by that op: for each name in its
  * `of`, in that order, {id, op, with, keys}. `op` is the op of that name in a list that encloses the `place`,
@@ -71,8 +70,20 @@ const inside = (op) => new Set([...standing([[op, '']])].map((s) => s.op));
  * name, as [op, path] in document order, and is undefined when one of them stands elsewhere. `keys` is
  * how many keyed `repeat`s enclose the op where it stands. */
 export function placements(ops) {
+  return placementIndex(ops).draws;
+}
+
+function placementIndex(ops) {
   const all = [...standing(ops)]; const ids = new Map(all.filter((s) => s.op?.id !== undefined).map((s) => [s.op.id, s]));
-  const cached = new Map(); const byList = new Map();
+  const byList = new Map();
+  const positions = new Map(all.map((s, i) => [s.op, i]));
+  const targets = new Map();
+  let local = true;
+  for (const { op, lists: [list] } of all) if (isBoolean(op)) {
+    const operands = listed(op.of).map((id) => ids.get(id)).filter(Boolean);
+    if (operands.some((s) => s.lists[0] !== list)) local = false;
+    targets.set(op, operands);
+  }
   const find = (list, id) => {
     if (!byList.has(list)) {
       const index = new Map();
@@ -81,24 +92,38 @@ export function placements(ops) {
     }
     return byList.get(list).get(id);
   };
+  // Only consumers that need the actual draw expand its siblings.
+  // Do not retain every prefix of a chain in the placement index.
   const drawnWith = ({ op, lists: [list] }) => {
-    const drawn = new Set([op]);
-    for (;;) {
-      const within = new Set([...drawn].flatMap((o) => [...inside(o)])); const before = drawn.size;
-      const wanted = [...within].filter(isBoolean).flatMap((b) => listed(b.of)).map((id) => ids.get(id)?.op).filter((o) => o && !within.has(o));
-      for (const o of wanted) if (list.some(([x]) => x === o)) drawn.add(o);
-      if (drawn.size === before) return wanted.length ? undefined : list.filter(([x]) => drawn.has(x));
+    const drawn = new Set([op]); const within = new Set(); const wanted = new Set();
+    const stack = [op];
+    while (stack.length) {
+      const next = stack.pop();
+      if (within.has(next)) continue;
+      within.add(next);
+      if (!local) for (const h of held(next, '')) for (const [child] of h.ops) stack.push(child);
+      for (const s of targets.get(next) ?? []) {
+        if (s.lists[0] === list) {
+          drawn.add(s.op);
+          stack.push(s.op);
+        } else wanted.add(s.op);
+      }
     }
+    for (const target of wanted) if (!within.has(target)) return undefined;
+    return [...drawn].sort((a, b) => positions.get(a) - positions.get(b))
+      .map((o) => [o, all[positions.get(o)].path]);
   };
-  return new Map(all.filter((s) => isPlacing(s.op)).map(({ op, lists }) => [op, listed(op.of).map((id) => {
+  const draws = new Map(all.filter((s) => isPlacing(s.op)).map(({ op, lists }) => [op, listed(op.of).map((id) => {
     let found;
     for (const list of lists) {
       found = find(list, id);
       if (found) break;
     }
-    if (found && !cached.has(id)) cached.set(id, drawnWith(ids.get(id)));
-    return { id, op: found?.[0], ...(found && { with: cached.get(id), keys: ids.get(id).keys }) };
+    if (!found) return { id, op: undefined };
+    const s = ids.get(id);
+    return { id, op: found[0], get with() { return drawnWith(s); }, keys: s.keys };
   })]));
+  return { draws, local };
 }
 
 /** The ids that every `of` of a `place` or `mirror` in `x` names and no `of` of a boolean does: the ops
@@ -180,7 +205,7 @@ export function ofErrors(doc, nested = () => undefined) {
         paths.set(op, path);
       }
     }
-    const placed = placements(top); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
+    const { draws: placed, local } = placementIndex(top); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
     for (const [op, draws] of placed) {
       const path = where.get(op); const of = listed(op.of);
       if (!of.length) add(path, 'an empty of');
@@ -203,7 +228,7 @@ export function ofErrors(doc, nested = () => undefined) {
     };
     top.forEach(([op]) => visit(op));
     if (placed.size && errors.size === known) {
-      for (const [op, draws] of placed) if (draws.some((d) => d.op && !d.with)) add(where.get(op), 'a boolean it draws names an operand that stands elsewhere than the op named');
+      if (!local) for (const [op, draws] of placed) if (draws.some((d) => d.op && !d.with)) add(where.get(op), 'a boolean it draws names an operand that stands elsewhere than the op named');
       const only = placedIds(entry); const ranges = new Map();
       const mark = ([op], holder) => {
         const range = { first: ranges.size, holder };
