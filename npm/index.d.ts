@@ -144,6 +144,8 @@ export type FlexGeometry = Omit<Flex, 'derived' | 'checks' | 'ui' | 'properties'
 export type SharedGeometry = Omit<SharedChild, 'properties' | 'ports' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
 
 export interface SharedChild {
+  /** The frames that place it, innermost first. One can be a mirror plane, `{mirror: {x}}`, and those of a mirrored
+   * child start with the plane x = 0 of its own, so that composed in order they give its rigid placement. */
   frames: unknown[];
   records: Record<string, unknown>;
   partition: Record<string, unknown>;

@@ -213,6 +213,12 @@
       "digest": "sha256-7bff2b24a7e5fc0ee011210270e98cdb98a3653b352ceaffb0e60173c2bca6f3"
     },
     {
+      "name": "a handle that only a mirror draws",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mirrored-latch\",\"inputs\":{\"finish\":{\"default\":{\"uri\":\"https://example.org/material/brass\"},\"type\":\"material\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"handle\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle@1.0.0\",\"digest\":\"sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b\"},\"shared\":true,\"values\":{\"material\":{\"args\":[\"finish\"],\"op\":\"ref\"}}},{\"id\":\"other\",\"of\":[\"handle\"],\"op\":\"mirror\",\"plane\":{\"x\":{\"args\":[0.45,{\"m\":1}],\"op\":\"lit\"}}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-dda82fad41ed3b601cfa4b7c2b08802c54b1b3a5bd2b15a3bc60e68b86d629f2"
+    },
+    {
       "name": "a nested enum input",
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"enums\":{\"Hand\":[{\"id\":\"left\"},{\"id\":\"right\"},{\"id\":\"both\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/flap\",\"inputs\":{\"hand\":{\"default\":{\"enum\":\"Hand\",\"member\":\"both\"},\"type\":{\"enum\":\"Hand\"}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"cases\":{\"both\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"left\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"right\":{\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}},\"on\":{\"args\":[\"hand\"],\"op\":\"ref\"},\"op\":\"switch\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -7890,6 +7896,51 @@
       "digest": "sha256-2ab23013ea1b1fdc8e1de4005a14f37c780b169a2b4cd8831fd7c136ce624afc"
     },
     {
+      "name": "generated child of a mirrored use",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "useSite": "handle",
+      "root": {
+        "definition": "example.org/test/mirrored-latch@1.0.0",
+        "given": {
+          "finish": {
+            "ref": "material-brass"
+          }
+        }
+      },
+      "context": {
+        "handedness": "mirrored",
+        "$mirrorX": true
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "mirrored",
+          "$mirrorX": true
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"$mirrorX\":true,\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-de774c75119c6b3ccd4e1f2741ed23dfb366eaa7a2c39b44da7fdc8429127f01"
+    },
+    {
       "name": "generated child whose use binds a material that is at its own default",
       "definition": "example.org/hardware/lever-handle@1.0.0",
       "useSite": "latch/bound",
@@ -9600,6 +9651,58 @@
         "bakeProfileDigest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
+      }
+    },
+    {
+      "name": "a generated child reflected by its parent",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0",
+        "context": {
+          "handedness": "normal",
+          "$mirrorX": true
+        }
       }
     },
     {
@@ -11490,6 +11593,112 @@
       }
     },
     {
+      "name": "a reflection without handedness",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0",
+        "context": {
+          "$mirrorX": true
+        }
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/context"
+      }
+    },
+    {
+      "name": "an object under an unknown context key in 1.0",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0",
+        "context": {
+          "$mirrorX": {}
+        }
+      }
+    },
+    {
       "name": "an empty context",
       "record": {
         "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
@@ -12119,6 +12328,74 @@
       "digest": "sha256-bfb007c213efc6dd5d489b1b526d182b52e86477d963b7d5825da3f5fa6d7265"
     },
     {
+      "name": "normal generated child, whose body does not read handedness",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "representation": "Body",
+      "useSite": "handle",
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-a652fe521801998834a4750feb21d0b9eed3e1da49648eedea52037c5aa485d2"
+    },
+    {
+      "name": "mirrored generated child, whose body does not read handedness",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "representation": "Body",
+      "useSite": "handle",
+      "context": {
+        "handedness": "mirrored",
+        "$mirrorX": true
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "mirrored",
+          "$mirrorX": true
+        },
+        "cuts": []
+      },
+      "bytes": "{\"context\":{\"$mirrorX\":true,\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-2efa80fb32c56e6b854ad8e44c0b48ac41b4a13313fc80afa87106cd221c5840"
+    },
+    {
       "name": "booleans Body, values only an operand reads",
       "definition": "example.org/test/booleans@1.0.0",
       "representation": "Body",
@@ -12331,6 +12608,10 @@
     {
       "name": "a bake profile digest follows the effective profile",
       "compare": [["bakeProfileDigest","basin, Body and Clearance (catalog-products.ifcx)","basin, Body only","differ"], ["bakeProfileDigest","basin, Body and Clearance (catalog-products.ifcx)","basin, another order and one name twice","same"], ["bakeProfileDigest","elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)","elbow, Body only","same"]]
+    },
+    {
+      "name": "a generated child and its mirror image (1.1)",
+      "compare": [["sourceHash","generated child whose material the use binds","generated child of a mirrored use","differ"], ["bodyKey","normal generated child, whose body does not read handedness","mirrored generated child, whose body does not read handedness","differ"]]
     },
     {
       "name": "body key against sourceHash",

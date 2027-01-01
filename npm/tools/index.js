@@ -11,7 +11,7 @@ import { bounded, size } from './bounded.js';
 import { bounds } from './bounds.js';
 import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObject, own, parse, problem, refuse, reported, short, stringify, token, tokens, withDocument, withParsed } from './document.js';
 import { fragmentsFor, hintFor } from './hints.js';
-import { digestsIn, frameWarnings, meshWarnings, nameWarnings } from './lint.js';
+import { digestsIn, frameWarnings, keyWarnings, meshWarnings, nameWarnings } from './lint.js';
 import { MAX_OPS, patch } from './patch.js';
 import { bareExpected, bareNumbers, rejectedValues } from './values.js';
 
@@ -69,16 +69,18 @@ function checkLoaded(env, loaded, json) {
   const canonical = JSON.parse(loaded.canonical);
   const names = nameWarnings(canonical, each(own(canonical, 'tables')).flatMap(([name, t]) => (own(t, 'columns') ? [[`#/tables/${token(name)}`, t.columns]] : [])));
   const meshes = meshWarnings(digestsIn(json), (digest) => meshOf(env, digest));
+  const keys = keyWarnings(canonical);
   const warnings = [
     ...(left === undefined ? [] : [{ path: `#/flex/${left}`, message }]),
     ...names.warnings,
     ...meshes.warnings,
+    ...keys.warnings,
     ...frameWarnings(json, atDefaults, (digest) => env.bundle().entries.get(digest).json),
   ];
   return {
     ok: !total, diagnostics,
     ...(warnings.length && { warnings }),
-    ...cutLists({ '/diagnostics': [diagnostics, total], '/warnings': [warnings, warnings.length + [names, meshes].reduce((n, l) => n + l.total - l.warnings.length, 0)] }),
+    ...cutLists({ '/diagnostics': [diagnostics, total], '/warnings': [warnings, warnings.length + [names, meshes, keys].reduce((n, l) => n + l.total - l.warnings.length, 0)] }),
   };
 }
 

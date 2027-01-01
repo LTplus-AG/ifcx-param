@@ -69,12 +69,13 @@ impl Paths {
     }
 }
 
-/// Computes `(preimage, digest)` for each entry of `effective_profile` declared in `def`.
+/// Computes `(preimage, digest)` for each entry of `effective_profile` declared in `def`. The body
+/// of a `mirrored` generated child depends on `handedness`, whether or not it reads it.
 pub(super) fn compute(
     def: &Definition,
     source_preimage: &Value,
     effective_profile: &[String],
-    root_node: Option<(&Nodes<'_>, usize)>,
+    (root_node, mirrored): (Option<(&Nodes<'_>, usize)>, bool),
     meter: &Meter<'_>,
 ) -> Result<BTreeMap<String, (Value, String)>, Failure> {
     let mut out = BTreeMap::new();
@@ -84,7 +85,7 @@ pub(super) fn compute(
         if !has_entries && !has_envelopes {
             continue;
         }
-        let pre = preimage_for(def, source_preimage, rep, root_node, meter)?;
+        let pre = preimage_for(def, source_preimage, rep, (root_node, mirrored), meter)?;
         let digest = value_digest(&pre).map_err(|_| Run::fail("#/inputs", "nonFinite"))?;
         out.insert(rep.clone(), (pre, digest));
     }
@@ -95,7 +96,7 @@ fn preimage_for(
     def: &Definition,
     source_preimage: &Value,
     rep: &str,
-    root_node: Option<(&Nodes<'_>, usize)>,
+    (root_node, mirrored): (Option<(&Nodes<'_>, usize)>, bool),
     meter: &Meter<'_>,
 ) -> Result<Value, Failure> {
     meter.exhausted(|| "#".into())?;
@@ -151,7 +152,12 @@ fn preimage_for(
         ),
         ("representation".to_string(), Value::String(rep.to_string())),
         ("values".to_string(), pick("values", &seen)),
-        ("context".to_string(), pick("context", &seen)),
+        (
+            "context".to_string(),
+            pick("context", &|k| {
+                seen(k) || (mirrored && matches!(k, "handedness" | "$mirrorX"))
+            }),
+        ),
         ("cuts".to_string(), member("cuts")),
     ]);
     if !slots.is_empty() {
@@ -359,6 +365,12 @@ impl Reads {
                     collect_solid(solid, names);
                 }
                 OpKind::Group(children) => ops.extend(children.iter().copied()),
+                // What it draws is read where that stands, in the same entry.
+                OpKind::Place { mirror, .. } => {
+                    if let Some((_, at)) = mirror {
+                        at.collect_reads(names);
+                    }
+                }
                 OpKind::Switch { on, cases } => {
                     on.collect_reads(names);
                     ops.extend(cases.values().flatten().copied());

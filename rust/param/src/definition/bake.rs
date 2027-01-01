@@ -543,7 +543,7 @@ impl<'a> Solids<'a, '_, '_> {
                 if !result.triangles.is_empty() {
                     // It is in the object's frame, and its points are counted.
                     let path = text(from.get_member("path"));
-                    append(&result, &[], path, mesh, self.budget)?;
+                    append(&result, (&[], false), path, mesh, self.budget)?;
                 }
                 // Its memory is free before the supplied meshes grow `mesh`.
                 drop(result);
@@ -614,6 +614,9 @@ impl<'a> Solids<'a, '_, '_> {
             if !p.iter().all(|v| v.is_finite()) {
                 return Err(non_finite(path));
             }
+        }
+        if record.frames.mirrored() {
+            mesh.triangles.iter_mut().for_each(|t| t.swap(1, 2));
         }
         Ok(mesh)
     }
@@ -716,16 +719,17 @@ fn place(
     budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
     let frames: Vec<_> = record.frames.placements().collect();
-    append(local, &frames, path, mesh, budget)
+    let mirrored = record.frames.mirrored();
+    append(local, (&frames, mirrored), path, mesh, budget)
 }
 
 /// Appends `local`, whose points are counted, to `mesh`: each point placed through `frames` and
 /// rounded, `nonFinite` at `path` when it is not finite, the triangles in order with their indices
-/// offset by the points before them. The bytes are counted once every point is placed and before
+/// offset by the points before them, and where the frames are mirrored each (a, b, c) as (a, c, b). The bytes are counted once every point is placed and before
 /// the triangles are appended, as `spec/limits.md` orders them.
 fn append(
     local: &Mesh,
-    frames: &[&Placement],
+    (frames, mirrored): (&[&Placement], bool),
     path: &str,
     mesh: &mut Mesh,
     budget: &mut Budget<'_>,
@@ -741,7 +745,10 @@ fn append(
         }
         mesh.points.push(point);
     }
-    let triangles = local.triangles.iter().map(|t| t.map(|i| i + offset));
+    let triangles = local.triangles.iter().map(|&[a, b, c]| {
+        let t = if mirrored { [a, c, b] } else { [a, b, c] };
+        t.map(|i| i + offset)
+    });
     let bytes = added_bytes(mesh, start, triangles.clone())
         .map_err(|e| BakeError::Internal(format!("{path}: {e}")))?;
     budget.bytes(bytes)?;
@@ -1032,6 +1039,18 @@ impl Placement {
     };
 
     pub(crate) fn of(frame: &Value) -> Self {
+        // The plane of a `mirror`, as a record holds it.
+        let plane = |axis: usize, name: &str| {
+            let plane = frame.get_member("mirror")?;
+            match plane.get_member(name)? {
+                Value::Number(at) => Some(Self::mirror(axis, *at)),
+                _ => None,
+            }
+        };
+        let mut planes = ["x", "y", "z"].iter().enumerate();
+        if let Some(plane) = planes.find_map(|(axis, name)| plane(axis, name)) {
+            return plane;
+        }
         let origin = triple(frame.get_member("origin")).unwrap_or([0.0; 3]);
         let unit = |v: [f64; 3]| {
             let n = ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).sqrt();
@@ -1053,6 +1072,17 @@ impl Placement {
             _ => Self::OBJECT.axes,
         };
         Placement { origin, axes }
+    }
+
+    /// The reflection through the plane normal to `axis` at `at`, as a frame with a left-handed
+    /// triad: that axis negated and the origin at 2 × `at` on it, so that [`Self::apply`] gives
+    /// 2 × `at` − p there and keeps the other two coordinates (`spec/transforms-identity.md`,
+    /// Mirror planes).
+    pub(super) fn mirror(axis: usize, at: f64) -> Self {
+        let mut frame = Self::OBJECT;
+        frame.origin[axis] = 2.0 * at;
+        frame.axes[axis][axis] = -1.0;
+        frame
     }
 
     /// p′i = ((oi + p0 × x̂i) + p1 × ŷi) + p2 × ẑi, coordinate by coordinate.

@@ -701,19 +701,22 @@ impl<'d> Nodes<'d> {
 /// each with what a slot requires.
 fn size(def: &Definition) -> u64 {
     let ops = def.graph.iter().map(|op| match &op.kind {
-        OpKind::Switch { cases, .. } => 1 + cases.len(),
-        OpKind::Use { values, .. } => 1 + values.len(),
+        OpKind::Switch { cases, .. } => 1 + cases.len() as u64,
+        OpKind::Use { values, .. } => 1 + values.len() as u64,
         OpKind::Solid {
             solid: Solid::Boolean(boolean),
             ..
-        } => 1 + boolean.of.len(),
+        } => 1 + boolean.of.len() as u64,
+        OpKind::Place { of, .. } => of
+            .iter()
+            .fold(1u64, |n, drawn| n.saturating_add(drawn.with.len() as u64)),
         _ => 1,
     });
     let inputs = def.inputs.values().map(|input| {
         let requires = input.slot.as_ref();
-        1 + requires.map_or(0, |slot| slot.inputs.len() + slot.ports.len())
+        1 + requires.map_or(0, |slot| slot.inputs.len() + slot.ports.len()) as u64
     });
-    ops.chain(inputs).sum::<usize>() as u64
+    ops.chain(inputs).fold(0, u64::saturating_add)
 }
 
 /// A set of the definitions the nodes have, a bit for each.
@@ -860,7 +863,7 @@ impl Nodes<'_> {
             &r.own,
             &BTreeMap::new(),
             r.weight,
-            (&r.envelopes, &r.entries),
+            (&r.envelopes, &r.entries, &node.def.ranked),
             |slot, target| {
                 let Some(c) = reached(slot) else {
                     return Bounds::default();

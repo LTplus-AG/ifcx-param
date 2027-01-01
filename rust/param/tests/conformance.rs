@@ -42,18 +42,18 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 179, 179),
-    ("file-limits.json", FileLimits, 115, 115),
-    ("hashes.json", Hashes, 268, 268),
+    ("file-limits.json", FileLimits, 117, 117),
+    ("hashes.json", Hashes, 276, 276),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
-    ("limits.json", Limits, 133, 133),
-    ("load.json", Load, 138, 138),
+    ("limits.json", Limits, 147, 147),
+    ("load.json", Load, 145, 145),
     ("lowering.json", Lowering, 257, 257),
-    ("meshes.json", Meshes, 135, 135),
+    ("meshes.json", Meshes, 139, 139),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 21, 21),
-    ("resolution.json", Resolution, 502, 502),
-    ("transforms.json", Transforms, 39, 39),
+    ("resolution.json", Resolution, 512, 512),
+    ("transforms.json", Transforms, 46, 46),
 ];
 
 /// The example carriers, read at compile time like the vectors.
@@ -1148,7 +1148,10 @@ fn meshes_and_frames_are_computed_not_read() {
         let Value::Object(frame) = &mut frames[0] else {
             panic!("a frame")
         };
-        nudge(frame.get_mut("origin").expect("an origin"));
+        match frame.get_mut("mirror") {
+            Some(Value::Object(plane)) => nudge(plane.values_mut().next().expect("a plane")),
+            _ => nudge(frame.get_mut("origin").expect("an origin")),
+        }
     };
     let valid = |text: &'static str| move |v: &mut Value| *v = parse(text).unwrap();
     let (turn, tenth) = (valid(r#""7""#), valid(r#""0.1""#));
@@ -1294,14 +1297,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`268/268`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`276/276`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 268);
+    assert_eq!(base_report.cases.len(), 276);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",
@@ -1503,6 +1506,45 @@ fn every_hash_vector_bytes_member_is_checked() {
         digests > 50,
         "hashes.json looks truncated: {digests} digests"
     );
+}
+
+// #170. The runner looks for a matching code anywhere in the report.
+// These vectors must isolate one failure, including the last walk that
+// would otherwise find a misplaced operand.
+#[test]
+fn drawn_vectors_have_no_other_load_errors() {
+    let vectors = VECTORS.iter().find(|v| v.file == "limits.json").unwrap();
+    let Value::Object(file) = parse(vectors.source).unwrap() else {
+        panic!()
+    };
+    let Value::Array(cases) = &file["cases"] else {
+        panic!()
+    };
+    let mut checked = 0;
+    for case in cases {
+        let Value::Object(case) = case else { panic!() };
+        if case["code"] != Value::String("limitDrawn".into()) {
+            continue;
+        }
+        let text = canonical_string(&case["document"]).unwrap();
+        let result = Document::load(&text);
+        if case["outcome"] == Value::String("ok".into()) {
+            result.unwrap();
+        } else {
+            let errors = result.unwrap_err();
+            assert_eq!(errors.total(), 1, "{:?}: {errors:?}", case["id"]);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            let (code, path) = if case["id"] == Value::String("drawn-elsewhere-at".into()) {
+                ("load", "#/representations/1/ops/62/of")
+            } else {
+                ("limitDrawn", "#")
+            };
+            assert_eq!(errors[0].code, Some(code), "{errors:?}");
+            assert_eq!(errors[0].path.as_deref(), Some(path));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 6);
 }
 
 #[test]

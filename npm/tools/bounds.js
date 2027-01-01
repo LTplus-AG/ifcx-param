@@ -12,11 +12,20 @@ const unit = (v) => scale(v, 1 / Math.hypot(...v));
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const turn = ([x, y, z], v) => add3(add3(scale(x, v[0]), scale(y, v[1])), scale(z, v[2]));
 
-/** The frames composed, innermost first (spec/transforms-identity.md, Composed frames). */
+/** The frames composed, innermost first (spec/transforms-identity.md, Composed frames). One may be the plane of
+ * a `mirror`, which negates a coordinate (Mirror planes there). */
 function compose(frames) {
   let axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   let origin = [0, 0, 0];
   for (const f of frames) {
+    if (f.mirror) {
+      const [[name, c]] = Object.entries(f.mirror);
+      const at = 'xyz'.indexOf(name);
+      const reflect = (v, by) => v.map((x, i) => (i === at ? by - x : x));
+      origin = reflect(origin, 2 * c);
+      axes = axes.map((a) => reflect(a, 0));
+      continue;
+    }
     const z = unit(f.axis ?? [0, 0, 1]);
     const x = unit(f.refDirection ?? [1, 0, 0]);
     const own = [x, cross(z, x), z];

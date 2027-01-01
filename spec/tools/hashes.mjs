@@ -519,8 +519,8 @@ const latch = lower({
 const FINISH = { finish: { ref: 'material-brass' } };
 const leverKey = (values) => ({ ...FINISH, lever: { ...ref(handle), values } });
 const latchCase = (name, given) => sourceCase(name, latch, { values: given, profile: { representations: ['Body'] }, uses: { handle: evalOf(handle), bound: evalOf(handle) } });
-const latchChild = (name, useSite, values, given = FINISH, doc = latch) => sourceCase(name, handle,
-  { values, profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite, root: { doc, given } });
+const latchChild = (name, useSite, values, given = FINISH, doc = latch, handedness = 'normal') => sourceCase(name, handle,
+  { values, profile: { representations: ['Body'] }, context: { handedness, ...(handedness === 'mirrored' && { $mirrorX: true }) }, useSite, root: { doc, given } });
 // A definition that places the latch and sets nothing, so the latch passes its own default URI on to the handle it binds.
 const rack = lower({
   form: 'source', kind: 'definition', id: 'example.org/test/rack', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
@@ -551,6 +551,40 @@ const meshPlacer = lowerMeshes('mesh-placer', {}, placed.map(([id, , x]) => mesh
 const [spareMesh, plugMesh, extraMesh] = [tetra, placed[1][1], { ...tetra, points: [[0, 0, 0], [0.25, 0, 0], [0, 0.25, 0], [0, 0, 0.25]] }];
 const flag = (value) => ({ type: 'boolean', default: value });
 const fitting = lowerMeshes('mesh-fitting', { capped: flag(true) }, [meshOp('plug'), meshOp('cap', { when: '= capped' })], { plug: plugMesh, cap: extraMesh });
+// Placed ops (1.1). `ghost`, `pane` and what `flip` draws are hidden or named only by a `place` or
+// `mirror`; `post` is drawn by two and nowhere else. `flip` brings the operands of `cut` along, and
+// `twice` reflects that again. `rows` draws `rail` in each iteration in the plane of that one, and then
+// `knob`, whose own index has the same name. `seal` is a supplied mesh.
+const placedOps = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/placed-ops', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: { ...MAT, w: { type: 'length', default: { q: '2', u: 'm' } }, n: { type: 'integer', default: 2 }, both: { type: 'boolean', default: true } },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'hand', op: 'group', at: { origin: at(0, 1, 0) }, ops: [
+      { id: 'set', op: 'place', of: ['pane', 'post'], at: { origin: at(5, 0, 0) } },
+      { id: 'other', op: 'mirror', of: ['post'], plane: { x: '= w / 2' }, when: '= both' },
+    ] },
+    box('post', 0, { at: { origin: at(0, 0, 2), axis: [0, 1, 0], refDirection: [1, 0, 0] } }),
+    box('pane', 1, { emit: false }),
+    { id: 'flip', op: 'mirror', of: ['cut'], plane: { y: '= 0 m' }, at: { origin: at(0, 0, 4) } },
+    box('blank', 2), box('hole', 3, { at: { origin: at(0, 0.5, 0) } }),
+    { id: 'cut', op: 'difference', of: ['blank', 'hole'], material: '= mat' },
+    { id: 'twice', op: 'mirror', of: ['flip'], plane: { z: '= w' } },
+    { id: 'rows', op: 'repeat', index: 'i', count: '= n', max: 3, body: [
+      { id: 'pair', op: 'mirror', of: ['rail', 'knobs'], plane: { x: '= i * 1 m' } },
+      box('end', 7, { at: { origin: ['= i * 10 m', '= 0 m', '= 0 m'] } }),
+    ] },
+    box('rail', 4), { id: 'knobs', op: 'repeat', index: 'i', count: 2, max: 2, body: box('knob', 5, { at: { origin: ['= i * 1 m', '= 0 m', '= 0 m'] } }) },
+    { id: 'seals', op: 'mirror', of: ['seal'], plane: { x: '= 0 m' } },
+    { id: 'seal', op: 'mesh', digest: digestOf(tetra), material: '= mat' },
+  ] }],
+}).doc;
+// A leaf of a door that stands at its left, and mirrored: a shared `use` that only a `mirror` names.
+const mirroredLatch = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/mirrored-latch', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: { finish: { type: 'material', default: { uri: 'https://example.org/material/brass' } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'handle', op: 'use', shared: true, ref: ref(handle), values: { material: '= finish' } },
+    { id: 'other', op: 'mirror', of: ['handle'], plane: { x: '= 0.45 m' } }] }],
+}).doc;
 const meshHider = lowerMeshes('mesh-hider', { extended: flag(false) }, [
   { id: 'stand', op: 'block', x: unit, y: unit, z: unit },
   meshOp('spare', { emit: false }), meshOp('extra', { when: '= extended' }),
@@ -590,6 +624,7 @@ documents.push(
   docCase('nested elbow', jcs(bend)),
   docCase('a handle through a slot and by ref', jcs(latch)),
   docCase('a use of that definition, which sets nothing', jcs(rack)),
+  docCase('a handle that only a mirror draws', jcs(mirroredLatch)),
   docCase('a nested enum input', jcs(flap)),
   docCase('a nested enum input bound to an enum of the parent', jcs(wicket)),
   docCase('repinned elbow', jcs(elbowDims101)),
@@ -663,6 +698,7 @@ const source = [
   latchChild('generated child at its default material, the length from a slot default', 'handle', { leverLength: 0.11 }),
   latchChild('generated child whose slot value names a material node', 'handle', { leverLength: 0.11, material: { ref: 'material-steel' } }, leverKey({ leverLength: 0.11, material: { ref: 'material-steel' } })),
   latchChild('generated child whose material the use binds', 'bound', { material: { ref: 'material-brass' } }),
+  latchChild('generated child of a mirrored use', 'handle', { material: { ref: 'material-brass' } }, FINISH, mirroredLatch, 'mirrored'),
   latchChild('generated child whose use binds a material that is at its own default', 'latch/bound', { material: latch.inputs.finish.default }, {}, rack),
 ];
 
@@ -792,6 +828,7 @@ const badPort = { ports: { a: pipePort({ size: 0 }) } };
 const derivedRecord = [
   recordCase('basin B600 (catalog-products.ifcx)', instanceRecord),
   recordCase('generated child handle:sash1, with a context (casement-in-wall.ifcx)', record(casement, P.sash1)),
+  recordCase('a generated child reflected by its parent', recordEdit({ context: { handedness: 'normal', $mirrorX: true } })),
   recordCase('a plain host of 1.1 (casement-in-wall.ifcx)', record(casement, P.wall)),
   recordCase('no output, no use and no package', recordEdit({ outputDigest: {}, dependencies: { definition: instanceRecord.dependencies.definition, uses: {}, packages: {} } })),
   recordCase('a cut host of 1.1 with outputs', later({ outputs: {}, cuts: [cut], baseKnown: true })),
@@ -826,6 +863,8 @@ const derivedRecord = [
   recordFault('an evaluator with a space in its name', '/evaluator', recordEdit({ evaluator: 'my tool@1.0.0' })),
   recordFault('a language without a minor release', '/language', recordEdit({ language: 'ifcx-param/1' })),
   recordFault('a language of a release before 1.0', '/language', recordEdit({ language: 'ifcx-param/0.9' })),
+  recordFault('a reflection without handedness', '/context', recordEdit({ context: { $mirrorX: true } })),
+  recordCase('an object under an unknown context key in 1.0', recordEdit({ context: { $mirrorX: {} } })),
   recordFault('an empty context', '/context', recordEdit({ context: {} })),
   recordFault('a handedness outside its set', '/context', recordEdit({ context: { handedness: 'left' } })),
   recordFault('a missing member comes before a port fault', '/sourceHash', { ...without(instanceRecord, 'sourceHash'), ...badPort }),
@@ -838,6 +877,7 @@ const bodyCase = (name, doc, opts, rep) => ({
   name,
   definition: pin(doc),
   representation: rep,
+  ...(opts.useSite ? { useSite: opts.useSite } : {}),
   ...(opts.context ? { context: opts.context } : {}),
   ...(opts.cuts ? { cuts: opts.cuts } : {}),
   given: opts.values,
@@ -851,6 +891,8 @@ const bodyKey = [
   ...BRACKETS.map(([tag, b]) => bodyCase(`holder Body, nested bracket ${tag}`, holder, holderOpts(b), 'Body')),
   bodyCase('holder Body, braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true), 'Body'),
   bodyCase('placed profiles Body, values only a profile frame reads', placedProfiles, { values: {}, profile }, 'Body'),
+  ...['normal', 'mirrored'].map((handedness) => bodyCase(`${handedness} generated child, whose body does not read handedness`, handle,
+    { values: { material: { ref: 'material-brass' } }, profile: { representations: ['Body'] }, context: { handedness, ...(handedness === 'mirrored' && { $mirrorX: true }) }, useSite: 'handle' }, 'Body')),
   bodyCase('booleans Body, values only an operand reads', booleans, { values: STEEL, profile }, 'Body'),
 ];
 
@@ -930,6 +972,10 @@ const scenarios = [
     ['bakeProfileDigest', 'basin, Body and Clearance (catalog-products.ifcx)', 'basin, another order and one name twice', 'same'],
     ['bakeProfileDigest', 'elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)', 'elbow, Body only', 'same'],
   ] },
+  { name: 'a generated child and its mirror image (1.1)', compare: [
+    ['sourceHash', 'generated child whose material the use binds', 'generated child of a mirrored use', 'differ'],
+    ['bodyKey', 'normal generated child, whose body does not read handedness', 'mirrored generated child, whose body does not read handedness', 'differ'],
+  ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 as a cut host with one opening', 'differ'],
@@ -988,6 +1034,8 @@ try {
     recordExample('composed operands, two or more records each', booleanComposed, STEEL, profile),
     recordExample('composed operands, one record each', booleanComposed, { ...STEEL, n: 1, end: 'plain' }, profile),
     recordExample('composed operands, no records', booleanComposed, { ...STEEL, n: 0, end: 'bare' }, profile),
+    recordExample('placed and mirrored ops', placedOps, STEEL, profile),
+    recordExample('placed and mirrored ops, one switched off and none repeated', placedOps, { ...STEEL, both: false, n: 0 }, profile),
     recordExample('cutOut envelopes', downlight, {}, profile),
     recordExample('supplied meshes, one placed twice', meshPlacer, {}, profile),
   ];
@@ -998,7 +1046,7 @@ const records = {
   documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
     docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
     docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight)),
-    docCase('mesh placer', jcs(meshPlacer))],
+    docCase('placed ops', jcs(placedOps)), docCase('mesh placer', jcs(meshPlacer))],
   // The supplied meshes the examples place, which are their pin list too.
   meshes: placed.slice(0, 2).map(([id, mesh]) => { const { bytes, digest } = vec(mesh); return { name: `mesh ${id}`, bytes, digest }; }),
   trig: [...trigUsed.values()],

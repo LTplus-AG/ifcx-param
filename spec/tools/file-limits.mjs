@@ -11,8 +11,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
 import { WEIGHTS, members as valuesOf, placed as entriesOf } from './weights.mjs';
-import { bake as place, block as blockMesh, extrude, frame, revolve } from './geometry.mjs';
+import { bake as place, block as blockMesh, extrude, frame, mirrorPlane, revolve } from './geometry.mjs';
 import * as trig from './trig.mjs';
+import { placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
 import { comparedInputs, consumedIds, EvaluationError, evaluator, isAstNode, jcs, lower, matchingRows } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The numbers of limits.md ----
@@ -59,13 +60,23 @@ const definitions = {};
 const docs = {};
 const packages = {};
 // Adds a definition and returns its canonical form. `entries` follow the one that holds `ops`.
+// What each place and mirror draws, and the ops that only they name, which no walk counts where they are written.
+const drawnBy = new Map(); const onlyPlaced = new Set();
+const noting = (ops) => {
+  for (const [op, draws] of placements(ops.map((op, i) => [op, `${i}`]))) drawnBy.set(op, draws.flatMap((named) => named.with.map(([o]) => o)));
+  const ids = placedIds(ops);
+  const mark = (o) => { if (ids.has(o.id)) onlyPlaced.add(o); [].concat(o.ops ?? [], o.body ?? []).forEach(mark); };
+  ops.forEach(mark);
+};
 const define = (name, ops, { entries = [], ...members } = {}) => {
   const d = definitions[pin(name)] = {
     form: 'source', kind: 'definition', id: `example.org/file-limits/${name}`, version: '1.0.0',
     language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs: {}, ...members,
     representations: [{ identifier: 'Body', ops }, ...entries],
   };
-  return docs[pin(name)] = lower(d).doc;
+  const { doc } = lower(d);
+  doc.representations.forEach((r) => noting(r.ops));
+  return docs[pin(name)] = doc;
 };
 const block = (id) => ({ op: 'block', id, x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' });
 const ref = (name) => ({ definition: pin(name), digest: ZERO });
@@ -282,6 +293,8 @@ define('deep-record', inFrames(CHAIN, [block('a'), { ...block('b'), ...asked }])
 define('deep-child', inFrames(CHAIN, [shared('a', 'one-placed'), shared('b', 'one-placed', asked)]), { inputs: count });
 define('deep-use', inFrames(CHAIN - 1, [unshared('a', 'one-placed'), { ...unshared('b', 'one-placed'), ...asked }]), { inputs: count });
 define('deep-group', inFrames(CHAIN, [block('a'), { op: 'group', id: 'b', ops: [], ...asked }]), { inputs: count });
+// A mirror with the most frames a record can have, its plane the innermost of them, and with `n` one with an `at` as well.
+define('deep-mirror', inFrames(CHAIN - 1, [block('a'), ...[{}, asked].map((rest, i) => ({ op: 'mirror', id: `m${i}`, of: ['a'], plane: { x: '= 1 m' }, ...rest }))]), { inputs: count, language: 'ifcx-param/1.1' });
 // A revolve whose angle reads the string `s` and whose `at` is one frame more than a record can have.
 define('deep-turn', inFrames(CHAIN, [{ op: 'revolve', id: 'a', angle: '= lookup(turns, [s], "v", "exact")', at: HERE, profile: triangle('ap') }]), {
   inputs: { s: { type: 'string', scope: 'instance', default: 'k' } },
@@ -538,6 +551,7 @@ metered('chain', 1, 'frames-record', 'deep-record', undefined, { n: 2 }, 8);
 metered('chain', 1, 'frames-use', 'deep-use', undefined, { n: 2 }, 8);
 metered('chain', 1, 'frames-child', 'deep-child', undefined, { n: 2 }, 8);
 metered('chain', 1, 'frames-group', 'deep-group', undefined, { n: 2 }, 8);
+metered('chain', 1, 'frames-mirror', 'deep-mirror', undefined, { n: 2 }, 8);
 add('angle-before-frames', null, [at('a', 'deep-turn', { s: 'k'.repeat(LIMIT_STRING + 1) }), at('b', 'one')], [failed('a', 'limitString'), ok('b', 8)]);
 metered('frames', 1, 'frames', 'framed', { n: 5 }, { n: 5, m: 1 }, 40_000);
 metered('frames', 1, 'shared-frames', 'framed-twice', undefined, { m: 1 }, 199_920);
@@ -690,29 +704,33 @@ function nodes(x) {
   if (x.op === 'lit') return 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0);
   return 1 + nodes(x.args);
 }
+// The ops below one that a walk counts: those it holds and those it draws.
+function isStanding(o) { return !onlyPlaced.has(o); }
+function below(op) { return [...[].concat(op.ops ?? [], op.body ?? []).filter(isStanding), ...(drawnBy.get(op) ?? [])]; }
 // Cost(o) and Cost(d) of the static recurrence; `slots` maps a slot input to its candidate, and a
 // slot without one counts as at load. An iteration, an entry and a port count at least 1.
 function costOf(op, slots) {
   const { ops, body, profile, key, of, ...own } = op;
   const [leaf, swept] = [() => 0, () => costOf(profile, slots)];
   const inner = { block: leaf, polygon: leaf, circle: leaf, rectangleHollow: leaf, difference: () => of.length, union: () => of.length, extrude: swept, revolve: swept,
-    group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * Math.max(1, nodes(key ?? null) + [].concat(body).reduce((s, o) => s + costOf(o, slots), 0)),
+    mirror: () => of.length + below(op).reduce((s, o) => s + costOf(o, slots), 0),
+    group: () => below(op).reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * Math.max(1, nodes(key ?? null) + [].concat(body).reduce((s, o) => s + costOf(o, slots), 0)),
     use: () => { const d = reached(op, slots); return d ? entriesOf(d) + valuesOf(slots[op.slot]?.values) + costOfDefinition(d, {}) : 0; } }[op.op] ?? unknown(op.op);
   return WEIGHTS.get(op.op) + nodes(own) + inner();
 }
 function costOfDefinition({ representations, interface: { envelopes = {}, ports = {}, ...face } = {}, ...rest }, slots) {
   const sum = (list, cost) => Object.values(list).reduce((s, x) => s + cost(x), 0); const each = (o) => costOf(o, slots);
   return nodes(rest) + nodes(face) + sum(ports, (p) => Math.max(1, nodes(p))) + sum(envelopes, each)
-    + sum(representations, ({ ops, ...entry }) => Math.max(1, nodes(entry) + sum(ops, each)));
+    + sum(representations, ({ ops, ...entry }) => Math.max(1, nodes(entry) + sum(ops.filter(isStanding), each)));
 }
 // The definition a use reaches, if any.
 function reached(op, slots) { return docs[op.ref?.definition ?? slots[op.slot]?.definition]; }
 // Uses(d) and Depth(d) over the same ops.
 const usesOf = (op, slots) => {
   if (op.op === 'use') { const d = reached(op, slots); return d ? 1 + usesOfDefinition(d, {}) : 0; }
-  return (op.max ?? 1) * [...(op.ops ?? []), ...[].concat(op.body ?? [])].reduce((s, o) => s + usesOf(o, slots), 0);
+  return (op.max ?? 1) * below(op).reduce((s, o) => s + usesOf(o, slots), 0);
 };
-const usesOfDefinition = (d, slots) => d.representations[0].ops.reduce((s, o) => s + usesOf(o, slots), 0);
+const usesOfDefinition = (d, slots) => d.representations[0].ops.filter(isStanding).reduce((s, o) => s + usesOf(o, slots), 0);
 const depthOf = (op, slots) => {
   if (op.op === 'use') { const d = reached(op, slots); return d ? 1 + depthOfDefinition(d, {}) : 0; }
   return Math.max(0, ...[...(op.ops ?? []), ...[].concat(op.body ?? [])].map((o) => depthOf(o, slots)));
@@ -725,7 +743,8 @@ const booleansOfDefinition = (d, slots) => {
   const known = new Map();
   const most = (list, f) => list.reduce((m, o) => Math.max(m, f(o)), 0);
   const count = (o) => {
-    if (o.of) return 1 + most(o.of.map((id) => byId.get(id)), (x) => booleans(x) + (['group', 'switch', 'repeat', 'use'].includes(x.op) ? 1 : 0));
+    if (o.op === 'mirror') return most(o.of.map((id) => byId.get(id)), booleans);
+    if (o.of) return 1 + most(o.of.map((id) => byId.get(id)), (x) => booleans(x) + (['group', 'switch', 'repeat', 'mirror', 'use'].includes(x.op) ? 1 : 0));
     if (o.op === 'use') { const inner = reached(o, slots); return inner ? booleansOfDefinition(inner, {}) : 0; }
     return most([].concat(o.ops ?? [], o.body ?? []), booleans);
   };
@@ -768,9 +787,9 @@ const reaches = (d) => Object.values(d.inputs ?? {}).some((i) => i.type.slot)
   || opsOf(d.representations[0].ops).some((o) => o.ref && reaches(docs[o.ref.definition]));
 const size = (o) => Object.keys(o ?? {}).length;
 // What `limitNodeOps` counts of a definition whatever its slot values (limits.md, Nodes in step 4): its
-// ops, a profile being part of its solid, each with its cases, its operands and the `values` a `use`
+// ops, a profile being part of its solid, each with its cases, its operands, what it draws and the `values` a `use`
 // sets, and its inputs, each with what a slot requires.
-const sizeOf = (d) => sum([...opsOf(d.representations.flatMap((r) => r.ops)), ...Object.values(d.interface?.envelopes ?? {})], (o) => 1 + size(o.cases) + size(o.of) + size(o.values))
+const sizeOf = (d) => sum([...opsOf(d.representations.flatMap((r) => r.ops)), ...Object.values(d.interface?.envelopes ?? {})], (o) => 1 + size(o.cases) + size(drawnBy.get(o) ?? o.of) + size(o.values))
   + sum(Object.values(d.inputs ?? {}), (i) => 1 + size(i.type.slot?.requires.inputs) + size(i.type.slot?.requires.ports));
 // The nodes step 4 reaches below the root, and what `limitNodeOps` counts on them and on the root.
 const nodesOf = (d, values) => {
@@ -936,7 +955,11 @@ function* expand(d, values, out, placed, enclosing = [], site = '') {
     for (const [op, own] of placedAt(ops, path)) yield* run(op, nodes, null, frames, own);
     if ([...nodes.values()].some(({ op }) => op.of)) yield* assemble(nodes, [].concat(ops));
   };
-  const run = function* (op, nodes, around, outer, path) {
+  const paths = new Map();
+  const note = (ops, path) => { for (const [o, own] of placedAt(ops, path)) { paths.set(o, own); if (o.ops) note(o.ops, `${own}/ops`); } };
+  note(d.representations[0].ops, '#/representations/0/ops');
+  const run = function* (op, nodes, around, outer, path, drawn = false) {
+    if (!drawn && !isStanding(op)) return;
     if (op.when !== undefined && !(yield* read(op.when))) return;
     // Members evaluate in name order, and `angle` is the one that comes before `at`.
     const { angle, ...others } = op;
@@ -963,6 +986,12 @@ function* expand(d, values, out, placed, enclosing = [], site = '') {
       yield ['frames', frames.length];
       yield ['text', node.own];
       if (!node.held) out.solids.push({ ...solid, frames });
+    } else if (op.op === 'mirror') {
+      if (node.held) unknown('a mirror in an operand');
+      const [axis, at] = Object.entries(op.plane)[0];
+      const c = yield* read(at);
+      yield ['chain', frames.length + 1];
+      for (const o of drawnBy.get(op)) { if (o.op !== 'block') unknown(`${o.op} in a mirror`); yield* run(o, new Map(), null, [mirrorPlane(axis, c), ...frames], paths.get(o), true); }
     } else if (op.of) { if (op.material) unknown('a material on a boolean'); }
     else if (op.op === 'group') for (const [o, own] of placedAt(op.ops, `${path}/ops`)) yield* run(o, nodes, node, frames, own);
     else if (node.held) unknown(`${op.op} in an operand`);

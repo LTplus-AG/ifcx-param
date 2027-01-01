@@ -194,29 +194,22 @@
       ]
     },
     "mirrorPlane": {
-      "description": "An object with exactly one of x, y, z, or an expression.",
-      "anyOf": [
-        {
-          "type": "object",
-          "minProperties": 1,
-          "maxProperties": 1,
-          "additionalProperties": false,
-          "properties": {
-            "x": {
-              "$ref": "#/$defs/expr"
-            },
-            "y": {
-              "$ref": "#/$defs/expr"
-            },
-            "z": {
-              "$ref": "#/$defs/expr"
-            }
-          }
+      "description": "An object with exactly one of x, y, z, each a length. No expression gives a plane.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/expr"
         },
-        {
+        "y": {
+          "$ref": "#/$defs/expr"
+        },
+        "z": {
           "$ref": "#/$defs/expr"
         }
-      ]
+      }
     },
     "inputType": {
       "anyOf": [
@@ -2177,6 +2170,9 @@
           "$ref": "#/$defs/opCommon"
         }
       ],
+      "required": [
+        "of"
+      ],
       "properties": {
         "of": {
           "$ref": "#/$defs/opIds"
@@ -2189,6 +2185,10 @@
         {
           "$ref": "#/$defs/opCommon"
         }
+      ],
+      "required": [
+        "of",
+        "plane"
       ],
       "properties": {
         "of": {

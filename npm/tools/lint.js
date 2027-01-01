@@ -185,6 +185,38 @@ function perInstance(doc) {
   return (property) => [...reads(property)].some((name) => found.has(name));
 }
 
+/** The warnings for the keys of `repeat`s in `doc`, a definition in canonical form, that are built from the index alone and not
+ * marked `ordinal`: such a key names a place in the count, so a part keeps the identity of the one that stood there before
+ * (docs/spec-sketch.md, `repeat`; Annex C item 26). `warnings` holds the first, and `total` counts all. */
+export function keyWarnings(doc) {
+  const derived = own(doc, 'derived') ?? {};
+  const closed = (expr) => {
+    const names = reads(expr);
+    // A set also visits what is added on the way.
+    for (const name of names) for (const read of reads(own(own(derived, name), 'expr'))) names.add(read);
+    return [...names].filter((name) => own(derived, name) === undefined);
+  };
+  const warnings = [];
+  let total = 0;
+  const left = [['#/representations', own(doc, 'representations')]];
+  while (left.length) {
+    const [path, v] = left.pop();
+    if (Array.isArray(v)) for (let i = v.length - 1; i >= 0; i--) left.push([`${path}/${i}`, v[i]]);
+    else if (isObject(v)) {
+      if (own(v, 'op') === 'repeat' && own(v, 'key') !== undefined && own(v, 'keyKind') !== 'ordinal') {
+        const names = closed(v.key);
+        if (names.every((name) => name === v.index)) {
+          total += 1;
+          if (total <= MAX_NAMES) warnings.push({ path: `${path}/key`, message: `this key is built from the index ${v.index} alone, so a part keeps its identity by its place in the count, and not by what it is. Build the key from what tells the parts apart, or say "keyKind": "ordinal" where the place is what counts, as for the steps of a stair` });
+        }
+      }
+      for (const member of ['ops', 'body', 'cases'].reverse()) if (own(v, member) !== undefined) left.push([`${path}/${member}`, v[member]]);
+      if (own(v, 'op') === undefined) for (const [key, held] of Object.entries(v).reverse()) if (!['ops', 'body', 'cases'].includes(key)) left.push([`${path}/${token(key)}`, held]);
+    }
+  }
+  return { warnings, total };
+}
+
 /** The input that `value`, a property, only repeats: a bare reference to one of `inputs`. */
 function repeats(value, inputs) {
   const expr = own(value, 'expr') ?? value;

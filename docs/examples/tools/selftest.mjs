@@ -17,6 +17,92 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
+import { booleanDepth, drawnCount, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import assert from 'node:assert/strict';
+
+// Repeated placements reuse the target and the shared-use check.
+{
+  let reads = 0;
+  const contents = [{ op: 'use', shared: true }];
+  const target = { op: 'group', id: 'g', get ops() { reads++; return contents; } };
+  const copies = Array.from({ length: 16 }, () => ({ op: 'group', emit: false, ops: [{ op: 'place', of: ['g'] }] }));
+  const doc = { representations: [{ identifier: 'Body', ops: [target, ...copies] }] };
+  assert.equal(hiddenSharedUses(doc).length, copies.length);
+  assert.deepEqual(ofErrors(doc), []);
+  assert.ok(reads < copies.length, reads);
+}
+
+// The two roots share operands. Each root counts them once, even when
+// the same root is named again, and each written boolean name counts.
+{
+  const group = { op: 'group', id: 'g', ops: [] };
+  const a = { op: 'union', id: 'a', of: ['g'] };
+  const b = { op: 'union', id: 'b', of: ['g', 'a'] };
+  const place = { op: 'place', of: ['a', 'b'] };
+  const mirror = { op: 'mirror', of: ['b'] };
+  const ops = [group, a, b, place, mirror];
+  assert.equal(drawnCount({ representations: [{ ops }] }), 3 + 6);
+  const lists = placements(ops.map((op) => [op, op.id]));
+  assert.equal(lists.get(place)[1].with, lists.get(mirror)[0].with);
+}
+
+// #170. A placement is itself a release error in 1.0. Its targets
+// do not count, even when they would be over the limit in 1.1.
+{
+  const limits = new URL('../../../spec/vectors/limits.json', import.meta.url);
+  const { document } = JSON.parse(readFileSync(limits, 'utf8')).cases.find((c) => c.id === 'drawn-1000001');
+  const older = { ...document, language: 'ifcx-param/1.0' };
+  assert.throws(() => lowerChecked(older), /op place needs ifcx-param\/1\.1/);
+  assert.equal(drawnCount(older), 0);
+  assert.deepEqual(hiddenSharedUses(older), []);
+  // Both the place and the mirror are unavailable. Only the three
+  // levels of unions and their group operands contribute to depth.
+  assert.equal(booleanDepth(older), 4);
+  const cycle = { identifier: 'Body', ops: [{ op: 'place', id: 'p', of: ['p'] }] };
+  assert.throws(() => lowerChecked({ ...older, representations: [cycle] }), /op place needs ifcx-param\/1\.1/);
+  assert.throws(() => lowerChecked({ ...document, representations: [cycle] }), /op cycle/);
+}
+
+// A malformed list does not supply operands or children. An operand
+// in an array counts as written, but only string ids can resolve.
+{
+  const count = (target, of = ['g']) => drawnCount({ representations: [{ ops: [target, { op: 'place', of }] }] });
+  const group = { op: 'group', id: 'g', ops: [] };
+  assert.equal(count(group, 'g'), 0);
+  assert.equal(count({ op: 'union', id: 'g', of: 'x' }), 1);
+  assert.equal(count({ ...group, id: 7 }, [7]), 0);
+  assert.equal(count({ ...group, ops: { op: 'group', ops: [] } }), 1);
+  assert.equal(count({ op: 'union', id: 'g', of: [7] }), 2);
+}
+
+// A repeat body and a switch case accept one op or a list. In both
+// forms, count the holder and its child, even in a zero repeat.
+for (const body of [(op) => op, (op) => [op]]) {
+  const leaf = () => body({ op: 'group', ops: [] });
+  const ops = [
+    { op: 'repeat', id: 'r', index: 'i', count: 0, max: 0, body: leaf() },
+    { op: 'switch', id: 's', on: '= E.a', cases: { a: leaf() } },
+    { op: 'place', of: ['r', 's'] },
+  ];
+  const doc = { representations: [{ identifier: 'Body', ops }] };
+  assert.equal(drawnCount(doc), 4);
+  assert.deepEqual(ofErrors(doc), []);
+}
+
+// Reading singleton draws need not scan unrelated siblings.
+for (const size of [16, 32]) {
+  let reads = 0;
+  const names = Array.from({ length: size }, (_, i) => 'g' + i);
+  const place = { op: 'place', of: names };
+  const pairs = [...names.map((id) => [{ op: 'group', id, ops: [] }, id]), [place, 'p']];
+  const list = new Proxy(pairs, { get(target, key) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+    return target[key];
+  } });
+  for (const d of placements(list).get(place)) assert.deepEqual(d.with, [[d.op, d.id]]);
+  assert.ok(reads <= 4 * pairs.length, reads);
+}
+
 const EX = process.argv[2] || '.';
 // The fixtures name undeclared inputs freely, so the cases here lower without the declared-name
 // check; the lowering vectors (check-lowering.mjs) cover that check.
@@ -629,7 +715,7 @@ const direct = [
     const d = lowered({ ...block({ at: { origin: [0, 0, '= 1 m'], rotate: { axis: [1, 0, 0], angle: '= 1 rad' } } }),
       datums: { f: { frame: { origin: [0, 0, 0], rotate: { axis: [1, 0, 0], angle: '= 1 rad' } } } },
       interface: { ports: { p: { domain: 'PIPE', flow: 'SINK', size: '= 1 m', frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] } } } } });
-    const m = lowered({ representations: [{ identifier: 'Body', ops: [{ op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 1 m' } }] }] });
+    const m = lowered({ representations: [{ identifier: 'Body', ops: [{ op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 1 m' } }, { op: 'block', id: 'b' }] }] });
     const b = d.representations[0].ops[0];
     return b.at.origin.op === 'list' && isLit(b.at.rotate.angle, true) && d.datums.f.frame.rotate.axis.op === 'list'
       && d.interface.ports.p.frame.axis.op === 'list' && isLit(m.representations[0].ops[0].plane.x, true)
@@ -1085,6 +1171,12 @@ const direct = [
     const thousand = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`r${i}`, {}]));
     return at({ a: full, b: { ...full, n: null } }) === '' && at({ a: { ...full, w: null }, b: {} }) === '/rows/a/w,/rows/b/m,/rows/b/w'
       && at(thousand, wide) === '' && at({ ...thousand, r7: { w: null } }, wide) === ',/rows/r7/w'; }],
+  ['a placed repeat shadows only its own index and restores it even on failure', () => {
+    const e = evaluator({ inputs: {} }, {});
+    return e.withIndex('i', 4, () => e.withIndex('j', 3, () =>
+      e.withIndex('i', 7, () => e.ev(ref('i')) === 7 && e.ev(ref('j')) === 3)
+      && throws(() => e.withIndex('i', 8, () => e.ev(ref('missing'))))
+      && e.ev(ref('i')) === 4)) && throws(() => e.ev(ref('i'))); }],
   ['a derived value read inside a repeat does not see the repeat index', () => {
     const e = evaluator(lowered({ derived: { d: { type: 'length', expr: '= i * 1 m' } } }), {});
     return throws(() => e.evWith({ i: 2 }, ref('d'))) && throws(() => e.ev(ref('d'))); }],
@@ -1130,12 +1222,14 @@ const direct = [
     return shared.every((b) => !loads('1.0', rep(b)) && loads('1.1', rep(b)))
       && element.every((b) => ['1.1', '1.2'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...rep(b) }, /form elementInRepeat needs ifcx-param\/1\.3/)) && loads('1.3', rep(b)))
       && loads('1.0', rep({ op: 'use', id: 'u', slot: 's' })); }],
-  ['emit false on a shared use, or on an op that holds one, needs v1.1, unless an of names that op', () => {
+  ['emit false on a shared use, or on an op that holds one, is a load error in every release, unless a place or mirror draws it', () => {
     const use = (more = {}) => ({ op: 'use', id: 'u', slot: 's', shared: true, ...more });
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const group = (...ops) => ({ op: 'group', id: 'g', emit: false, ops });
     const hidden = [use({ emit: false }), use({ emit: false, when: false }), group(use()), group({ op: 'group', id: 'h', ops: [use()] })];
-    return hidden.every((o) => rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body(o) }, /form hiddenSharedUse needs ifcx-param\/1\.1/) && loads('1.1', body(o)))
+    const drawn = (o) => [{ op: 'place', id: 'p', of: [o.id] }, { op: 'mirror', id: 'p', of: [o.id], plane: { x: '= 0 m' } }];
+    return hidden.every((o) => ['1.0', '1.1'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...body(o) }, /emit false hides a shared use, which no place or mirror draws/))
+        && drawn(o).every((p) => loads('1.1', body(o, p))))
       && [use({ emit: true }), use({ when: false }), use({ emit: false, shared: false }), group(use({ shared: false }))].every((o) => loads('1.0', body(o)))
       && rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body({ op: 'union', id: 'j', of: ['g'] }, group(use())) }, /a shared use in an operand/); }],
   ['each construct loads from its release and is a load error one release earlier', () => {

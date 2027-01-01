@@ -27,6 +27,7 @@ const MAX_STRING: usize = 4096;
 // Count work rather than wall time. Parallel unit tests each have their own counter.
 #[cfg(test)]
 std::thread_local! {
+    static INTEGER_WRITES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static RETYPED_ELEMENTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -310,9 +311,26 @@ impl Values {
             .insert(name.to_string(), Slot::Input(value.map(Val::normalised)));
     }
 
+    #[cfg(test)]
+    pub(crate) fn take_integer_writes() -> usize {
+        INTEGER_WRITES.with(|n| n.replace(0))
+    }
+
+    /// The integer binding to restore after a placed repeat shadows it.
+    pub(crate) fn repeat_index(&self, name: &str) -> Option<i64> {
+        match self.names.get(name) {
+            Some(Slot::Computed(Val::Integer(index))) => Some(*index),
+            _ => None,
+        }
+    }
+
     /// The value of a name that is not an input: a derived value, `handedness`, a repeat index.
     /// Reading it does not apply `limitString`.
     pub fn value(&mut self, name: &str, value: Val) {
+        #[cfg(test)]
+        if matches!(value, Val::Integer(_)) {
+            INTEGER_WRITES.with(|n| n.set(n.get() + 1));
+        }
         let slot = Slot::Computed(value.normalised());
         // A repeat index is set once per iteration: overwrite rather than allocate its name.
         match self.names.get_mut(name) {

@@ -73,6 +73,7 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | `difference`, `union`, `mesh`, `group`, `switch` | `of`; `of`; `digest`; `ops`; `on` and `cases` |
 | `repeat` | `count`, `max`, `index`, `body` |
 | `use` | `id` and exactly one of `ref` and `slot` |
+| `place`, `mirror` (1.1) | `of`; `of`, `plane` |
 | `element` (1.1) | `id` |
 | Port | `frame`, `domain`, `flow`; `size` unless `domain` is `CABLE`, and on any port with a `height` (Annex C item 78) |
 | Anchor | `point` |
@@ -83,9 +84,9 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | Flex case | `values`, `expect` |
 | Context declaration (1.1) | exactly one of `from` and `kind` |
 
-The ops of later releases (`place`, `mirror`, the 2D ops, `sweep`, `sweepLayers`, `polyline3`)
+The ops of later releases (the 2D ops, `sweep`, `sweepLayers`, `polyline3`)
 require nothing beyond `op`, since their members' meaning is specified with the milestone that
-adds them: M2 for `place`, `mirror` and the 2D ops, M3 for the sweeps and `polyline3` (Annex C
+adds them: M2 for the 2D ops, M3 for the sweeps and `polyline3` (Annex C
 items 4, 37, 39).
 
 ### Closed sets
@@ -170,7 +171,7 @@ definition's members, `interface`'s included, are those of the layer table in
 | `use` op `values` (an id map) | 1.0 | each value | the keys | |
 | `element` op `representations` | 1.1 | a list of representation entries, each as its row | | |
 | Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression (1.2; a load error before, Annex C item 149) | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle`, or an expression | | |
-| `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, or an expression | 1.1 | that member | | |
+| `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, each a length. An expression in its place is a load error, as no builtin gives a plane | 1.1 | that member | | |
 | Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `voltageType`, `phases`, `crossSection`, `when`; the `expr` and `when` of an optional one of them written `{expr, when}` | `domain`, `flow`, `system` | |
 | Envelope ([Envelopes](../docs/spec-sketch.md#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
 | Anchor | 1.0 | `point` | | |

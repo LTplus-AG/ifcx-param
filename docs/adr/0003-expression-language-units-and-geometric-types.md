@@ -101,7 +101,8 @@ length. `derived` expressions form a DAG; cycles are a load error.
   Decided 2026-12-22 (maintainer): the bound is 2^-44 of the product of their lengths (Annex C item 35,
   [note 12](../research/12-frame-axis-bound.md)).
   `mirror` is an op; its output keeps outward normals and placements keep determinant +1. Mirroring
-  a `use` passes the reserved context `handedness: mirrored`.
+  a `use` passes the reserved context `handedness: mirrored`, and a second plane around it `normal` again. Its plane is an object with one of `x`, `y` and
+  `z`, and no expression of v1.1 gives one ([mirror planes](../../spec/transforms-identity.md#mirror-planes), provisional, Annex C item 4).
 * **Cost.** The static cost bound and runtime counters are in
   [0017](0017-resource-limits.md).
 

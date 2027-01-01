@@ -280,6 +280,11 @@ const cases = [
     .map(([k, v]) => [`a port ${k} of ${v}`, basin, (d) => { d.interface.ports.waste[k] = v; }, true]),
   ['a keyKind other than ordinal', basin, (d) => { d.representations[0].ops.push({ op: 'repeat', index: 'i', count: 2, max: 2, keyKind: 'index', body: op0(d) }); }],
   ['a keyKind of ordinal', basin, (d) => { d.representations[0].ops.push({ op: 'repeat', index: 'i', count: 2, max: 2, keyKind: 'ordinal', body: op0(d) }); }, true],
+  ...[['', { x: '= 1 m' }, true], [' of two axes', { x: '= 1 m', y: '= 1 m' }], [' of none', {}], [' written as an expression', '= 1 m']]
+    .map(([what, plane, valid]) => [`a mirror with a plane${what}`, basin, (d) => { d.representations[0].ops.push({ op: 'mirror', of: ['a'], plane }); }, valid]),
+  ['a mirror without a plane', basin, (d) => { d.representations[0].ops.push({ op: 'mirror', of: ['a'] }); }],
+  ['a place', basin, (d) => { d.representations[0].ops.push({ op: 'place', of: ['a'] }); }, true],
+  ['a place without an of', basin, (d) => { d.representations[0].ops.push({ op: 'place' }); }],
   ['a port without frame', basin, (d) => { delete d.interface.ports.waste.frame; }],
   ['a frame with an unknown member', basin, (d) => { d.interface.ports.waste.frame.normal = [0, 0, 1]; }],
   ['a frame whose rotate is an object of axis and angle', basin, (d) => { d.interface.ports.waste.frame.rotate = { axis: '= [0, 0, 1]', angle: '= 10 deg' }; }, true],
@@ -412,6 +417,9 @@ const recordCases = [
   ['an extrude record with block and a stray profile', basinSet, (s) => { bowl(s).profile = tail(s).profile; }, validateRecordSet],
   ['a record kind outside the four', basinSet, (s) => { bowl(s).record = 'block'; }, validateRecordSet],
   ['a frame with axis and no refDirection', basinSet, (s) => { delete tail(s).frames[0].refDirection; }, validateRecordSet],
+  ...[['', { mirror: { x: 1 } }, true], [' of two axes', { mirror: { x: 1, y: 1 } }], [' of none', { mirror: {} }], [' with an origin', { mirror: { x: 1 }, origin: [0, 0, 0] }]]
+    .map(([what, plane, valid]) => [`a mirror plane${what} among the frames`, basinSet, (s) => { tail(s).frames.push(plane); }, validateRecordSet, valid]),
+  ['a mirror plane as the frame of a profile', basinSet, (s) => { tail(s).profile.frame = { mirror: { x: 1 } }; }, validateRecordSet],
   ['a profile record without its origin', basinSet, (s) => { delete tail(s).profile.origin; }, validateRecordSet],
   ['a profile record with its own frame', basinSet, (s) => { tail(s).profile.frame = { origin: [0.1, 0, 0] }; }, validateRecordSet, true],
   ['a profile frame without an origin', basinSet, (s) => { tail(s).profile.frame = { axis: [0, 0, 1], refDirection: [1, 0, 0] }; }, validateRecordSet],

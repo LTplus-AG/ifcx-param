@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Loading the ops that expand others (`spec/ops.md`, Structure): `group`, `switch`, `repeat`
-//! and `use`. Each loads into the op graph as an [`OpKind`] naming the ops it expands by their
+//! Loading the ops that expand others (`spec/ops.md`, Structure): `group`, `switch`, `repeat`,
+//! `place`, `mirror` and `use`. Each loads into the op graph as an [`OpKind`] naming the ops it expands by their
 //! graph slots, which are queued and load after it, depth first, or for a `use` the nested
 //! definition, loaded before the document.
 
@@ -13,15 +13,16 @@ use std::sync::Arc;
 use super::cost::{Bounds, Past};
 use super::nest::Nested;
 use super::{
-    coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Fate, Input,
-    LoadError, Loader, Op, OpKind, Scoped, SourceSpan, Target, Work, MAX_REPEAT,
+    after, coded, expr_error, invalid, length, obj, present, str_member, token, unsupported,
+    utf16_order, Fate, Input, LoadError, Loader, Op, OpKind, Scoped, SourceSpan, Target, Work,
+    MAX_REPEAT,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Node, Type};
 use crate::jcs::Value;
 use crate::schema::listed;
 
 impl Loader<'_> {
-    /// A `group` or a `switch`: its own members, then those every op takes. The ops it holds
+    /// A `group`, `switch`, `repeat`, `place` or `mirror`: its own members, then those every op takes. The ops it holds
     /// are queued in `work`.
     pub(super) fn structure<'v>(
         &mut self,
@@ -33,6 +34,8 @@ impl Loader<'_> {
         let (kind, members): (_, &[&str]) = match name {
             "group" => (self.group(m, path, work), &["ops"]),
             "switch" => (self.switch(m, path, work), &["on", "cases"]),
+            "place" => (self.placing(m, path, false), &["of"]),
+            "mirror" => (self.placing(m, path, true), &["of", "plane"]),
             _ => (
                 self.repeat(m, path, work),
                 &["count", "max", "index", "key", "keyKind", "body"],
@@ -40,7 +43,7 @@ impl Loader<'_> {
         };
         let (when, at) = self.common(m, path, members, false)?;
         Some(Op {
-            path: format!("#{path}"),
+            path: super::OpPath::default(),
             when,
             at,
             fate: Fate::of(m.get("emit")),
@@ -67,6 +70,43 @@ impl Loader<'_> {
                 None
             }
         }
+    }
+
+    /// A `place`, or with `mirror` a `mirror`: `of`, whose ids [`Loader::booleans`] resolves, and the
+    /// `plane` of a `mirror`, an object with one of `x`, `y` and `z`, a length. No expression of a
+    /// release this crate knows gives a plane.
+    fn placing(&mut self, m: &BTreeMap<String, Value>, path: &str, mirror: bool) -> Option<OpKind> {
+        let named = self.op_ids(m.get("of"), path);
+        let plane = match mirror {
+            true => Some(self.plane(m.get("plane"), &format!("{path}/plane"))),
+            false => None,
+        };
+        let mirror = present(plane)?;
+        named.then(|| OpKind::Place {
+            of: Vec::new(),
+            mirror,
+        })
+    }
+
+    fn plane(&mut self, v: Option<&Value>, path: &str) -> Option<(usize, Node)> {
+        let Some(v) = v else {
+            self.report(invalid(path, "missing"));
+            return None;
+        };
+        if self.expression(v) {
+            self.report(invalid(path, "no expression gives a plane"));
+            return None;
+        }
+        let m = self.keep(obj(v, path))?;
+        self.only(m, &["x", "y", "z"], path);
+        let axes = ["x", "y", "z"].iter().enumerate();
+        let mut given = axes.filter_map(|(axis, name)| Some((axis, *name, m.get(*name)?)));
+        let (Some((axis, name, at)), None) = (given.next(), given.next()) else {
+            self.report(invalid(path, "not exactly one of x, y and z"));
+            return None;
+        };
+        let at = self.expr(Some(at), &format!("{path}/{name}"), &length())?;
+        Some((axis, at))
     }
 
     /// A `switch`: `on` of an enum type, and `cases`, each keyed by a member id of that enum and
@@ -277,12 +317,10 @@ impl Loader<'_> {
             None | Some(Value::Bool(false)) => {}
             // In a repeat's body, at any depth, a shared use is 1.1 (`spec/ops.md`, `repeat`).
             Some(Value::Bool(true)) => {
-                if let Some(r) = self.in_repeat().cloned() {
-                    let e = self.beyond(
-                        "1.1",
-                        &p("shared"),
-                        format!("a shared use in the body of the repeat at {r}"),
-                    );
+                let repeat = self.in_repeat().filter(|_| after("1.1", self.release));
+                if let Some(r) = repeat.cloned() {
+                    let what = format!("a shared use in the body of the repeat at {r}");
+                    let e = self.beyond("1.1", &p("shared"), what);
                     self.report(e);
                 }
             }
@@ -358,7 +396,7 @@ impl Loader<'_> {
         };
         match (common, target, values, id) {
             (Some((when, at)), Some(target), Some(values), Some(id)) => Some(Op {
-                path: format!("#{path}"),
+                path: super::OpPath::default(),
                 when,
                 at,
                 fate: Fate::of(m.get("emit")),

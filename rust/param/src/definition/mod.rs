@@ -467,7 +467,7 @@ struct RowTable<'v> {
 #[derive(Debug, Clone)]
 struct Op {
     /// The field path of the op, `#/representations/0/ops/1`.
-    path: String,
+    path: OpPath,
     when: Option<Node>,
     at: Option<Frame>,
     fate: Fate,
@@ -487,6 +487,9 @@ enum Fate {
     Hidden,
     /// Into the `operands` of the booleans whose `of` names it, whatever its `emit`.
     Consumed,
+    /// Nowhere where it stands, and it is not evaluated there: only a `place` or `mirror` names it,
+    /// and it is evaluated where that draws it, whatever its `emit`.
+    Placed,
 }
 
 impl Fate {
@@ -526,6 +529,12 @@ enum OpKind {
         key_nodes: u64,
         body: Vec<usize>,
     },
+    /// A `place` or `mirror` (1.1): the ops its `of` names, each drawn in its frame.
+    Place {
+        of: Vec<Drawn>,
+        /// Of a `mirror`, the axis its plane is normal to (0 for x) and where the plane lies on it.
+        mirror: Option<(usize, Node)>,
+    },
     /// A `use`: what it inserts, and each binding of `values` by nested input id,
     /// typed as that input.
     Use {
@@ -534,6 +543,18 @@ enum OpKind {
         target: Target,
         values: BTreeMap<String, Node>,
     },
+}
+
+/// An op that a `place` or `mirror` draws.
+#[derive(Debug, Clone)]
+struct Drawn {
+    /// Its graph slot.
+    op: usize,
+    /// It and the operands that booleans in it name beside it, in document order: what is evaluated
+    /// to draw it. Every `place` of the op shares the list.
+    with: Arc<[usize]>,
+    /// How many keyed `repeat`s enclose it where it stands, whose keys its use sites have.
+    keys: usize,
 }
 
 impl OpKind {
@@ -563,7 +584,44 @@ type Envelopes = Vec<(String, usize)>;
 
 /// Ops still to load, depth first: the graph slot each fills, its value, its path and the
 /// [`Loader::scopes`] entry it lowers in.
-type Work<'v> = Vec<(usize, &'v Value, String, usize)>;
+type Work<'v> = Vec<(usize, &'v Value, Position, usize)>;
+
+/// The path of an op in the input. Siblings share their list pointer.
+/// A single op in a case or repeat has no index.
+#[derive(Debug, Clone, Default)]
+struct Position(Arc<str>, Option<usize>);
+
+impl fmt::Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)?;
+        if let Some(i) = self.1 {
+            write!(f, "/{i}")?;
+        }
+        Ok(())
+    }
+}
+
+/// Retain just the position while loading. Records need the full path,
+/// with a leading '#', only if evaluation reaches the op.
+#[derive(Debug, Clone, Default)]
+struct OpPath {
+    position: Position,
+    full: std::sync::OnceLock<String>,
+}
+
+impl std::ops::Deref for OpPath {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        self.full.get_or_init(|| format!("#{}", self.position))
+    }
+}
+
+impl fmt::Display for OpPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self)
+    }
+}
 
 /// The names an op's expressions may read where a `repeat` encloses it, the innermost
 /// enclosing `repeat` without a `key`, if any, where a `use` or `element` is a load error, and
@@ -1190,6 +1248,8 @@ struct Loader<'r> {
     of_scopes: usize,
     /// The slots of the entries with a boolean, each op after those it holds and names.
     ranked: Vec<usize>,
+    /// Work counted by `limitDrawn` across every entry of the definition.
+    drawn: usize,
     /// What the ops of each record-set key hold.
     holds: BTreeMap<String, boolean::Holds>,
     /// The scope of each `repeat` body, entry 0 the document's, created at the first `repeat`.
@@ -1413,7 +1473,7 @@ impl Loader<'_> {
             &self.own_weight,
             &self.past,
             self.weight,
-            (&envelope_ops, &entry_ops),
+            (&envelope_ops, &entry_ops, &self.ranked),
             |_, target| cost::at_load(target),
         );
         // A slot counts 1 until step 4 knows the slot values nested in its own.
@@ -1739,14 +1799,16 @@ impl Loader<'_> {
     /// An op's `id`: the id grammar, and unique among the definition's op ids.
     fn op_id(&mut self, m: &BTreeMap<String, Value>, path: &str) {
         let Some(id) = m.get("id") else { return };
-        let path = format!("{path}/id");
         match id {
             Value::String(s) if is_id(s) => {
                 if !self.op_ids.insert(s.clone()) {
-                    self.report(invalid(&path, format!("a second op with the id {s:?}")));
+                    self.report(invalid(
+                        &format!("{path}/id"),
+                        format!("a second op with the id {s:?}"),
+                    ));
                 }
             }
-            _ => self.report(invalid(&path, "not an op id")),
+            _ => self.report(invalid(&format!("{path}/id"), "not an op id")),
         }
     }
 
@@ -2643,7 +2705,23 @@ impl Loader<'_> {
         // Every op in document order, for the booleans once all have loaded.
         let mut written = Vec::new();
         let mut stopped = false;
-        while let Some((slot, v, path, scope)) = work.pop() {
+        let mut path = String::new();
+        let mut prefix: Option<Arc<str>> = None;
+        while let Some((slot, v, position, scope)) = work.pop() {
+            // The same allocation means the same prefix. An equal
+            // string elsewhere simply starts another run of siblings.
+            if prefix.as_ref().is_some_and(|s| Arc::ptr_eq(s, &position.0)) {
+                path.truncate(position.0.len());
+            } else {
+                #[cfg(test)]
+                boolean::tests::PREFIXES.with(|n| n.set(n.get() + 1));
+                path.clear();
+                path.push_str(&position.0);
+                prefix = Some(Arc::clone(&position.0));
+            }
+            if let Some(i) = position.1 {
+                write!(path, "/{i}").expect("writing to a string");
+            }
             if self.stopped(&path) {
                 stopped = true;
                 break;
@@ -2652,14 +2730,17 @@ impl Loader<'_> {
             written.push(boolean::Written {
                 slot,
                 value: v,
-                path: boolean::keeps_path(v).then(|| path.clone()),
+                path: boolean::keeps_path(v).then(|| position.clone()),
             });
             self.place = boolean::Place {
                 holder: Some(slot),
                 ..self.places[slot]
             };
             let weight = self.weight;
-            self.graph[slot] = self.op(v, &path, inputs, &mut work);
+            self.graph[slot] = self.op(v, &path, inputs, &mut work).map(|mut op| {
+                op.path.position = position;
+                op
+            });
             self.own_weight.insert(slot, self.weight - weight);
             if let Some(past) = self.use_past.take() {
                 self.past.insert(slot, past);
@@ -2734,7 +2815,7 @@ impl Loader<'_> {
             Value::Array(ops) => self.reserve(ops, &path, scope, work),
             op => {
                 let slot = self.slot(None);
-                work.push((slot, op, path, scope));
+                work.push((slot, op, Position(path.into(), None), scope));
                 vec![slot]
             }
         };
@@ -2754,12 +2835,13 @@ impl Loader<'_> {
         let first = self.graph.len();
         self.graph.extend(list.iter().map(|_| None));
         self.places.resize(self.graph.len(), self.place);
+        let prefix: Arc<str> = path.into();
         for (i, v) in list.iter().enumerate().rev() {
             // The watchdog is asked here too, since each path repeats the names above it.
             if self.stopped(path) {
                 break;
             }
-            work.push((first + i, v, format!("{path}/{i}"), scope));
+            work.push((first + i, v, Position(Arc::clone(&prefix), Some(i)), scope));
         }
         (first..self.graph.len()).collect()
     }
@@ -2777,6 +2859,9 @@ impl Loader<'_> {
         let name = self.keep(str_member(m, "op", path))?;
         match name {
             "group" | "switch" | "repeat" => self.structure(name, m, path, work),
+            "place" | "mirror" if !after("1.1", self.release) => {
+                self.structure(name, m, path, work)
+            }
             "use" | "element" => match self.keyless().cloned() {
                 Some(repeat) => {
                     self.op_id(m, path);
@@ -2846,7 +2931,7 @@ impl Loader<'_> {
             }
             "mesh" if !envelope => (self.mesh_digest(m, &p("digest")), &["digest"]),
             "difference" | "union" if !envelope => {
-                let boolean = self.boolean(name, m.get("of"), &p("of"));
+                let boolean = self.boolean(name, m.get("of"), path);
                 (boolean.map(Solid::Boolean), &["of", "clips"])
             }
             _ if !envelope && PROFILES.iter().any(|(n, _)| *n == name) => {
@@ -2912,7 +2997,15 @@ impl Loader<'_> {
         };
         let (when, at) = common?;
         Some(Op {
-            path: format!("#{path}"),
+            // The op tree installs positions for every non-envelope.
+            path: if envelope {
+                OpPath {
+                    position: Position(path.into(), None),
+                    ..Default::default()
+                }
+            } else {
+                OpPath::default()
+            },
             when,
             at,
             // An op that an `of` names is marked consumed once the entry has loaded.
@@ -3420,15 +3513,18 @@ fn instance_read(
 /// document order, through `group`, `switch` and `repeat`; a `use` adds none of them, since a
 /// mix it merges in is the evaluation error `mixedPartition`. Only drawn solids count: an operand,
 /// an op with `emit: false` and what either holds do not (Annex C item 129, ruled 2026-12-22). An op
-/// that failed to load, and what it holds, is skipped.
+/// that failed to load, and what it holds, is skipped. One that only a `place` or `mirror` names counts
+/// where that draws it.
 fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
     let mut split_of: BTreeMap<&str, bool> = BTreeMap::new();
     for entry in entries {
         let mut stack: Vec<usize> = entry.ops.iter().rev().copied().collect();
+        // Those that a `place` or `mirror` draws, each walked once.
+        let mut placed: BTreeSet<usize> = BTreeSet::new();
         while let Some(slot) = stack.pop() {
             let Some(op) = &graph[slot] else { continue };
             let held: &[usize] = match &op.kind {
-                _ if op.fate != Fate::Drawn => &[],
+                _ if op.fate != Fate::Drawn && !placed.contains(&slot) => &[],
                 OpKind::Solid { material, .. } => {
                     let split = material.is_some();
                     if *split_of.entry(&entry.key).or_insert(split) != split {
@@ -3444,6 +3540,11 @@ fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
                 OpKind::Repeat { body, .. } => body,
                 OpKind::Switch { cases, .. } => {
                     stack.extend(cases.values().rev().flat_map(|ops| ops.iter().rev()));
+                    &[]
+                }
+                OpKind::Place { of, .. } => {
+                    let new = of.iter().rev().map(|drawn| drawn.op);
+                    stack.extend(new.filter(|&op| placed.insert(op)));
                     &[]
                 }
                 OpKind::Use { .. } => &[],

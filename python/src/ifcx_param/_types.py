@@ -131,7 +131,11 @@ class Flex(FlexValues):
 
 
 class SharedChild(TypedDict):
-    """A generated instance. ``properties``, ``ports`` and ``ifc`` are not in a geometry result."""
+    """A generated instance. ``properties``, ``ports`` and ``ifc`` are not in a geometry result.
+
+    One of ``frames`` can be a mirror plane, ``{"mirror": {"x": ...}}``. Those of a mirrored child start with the
+    plane x = 0 of its own, so that composed in order they give its rigid placement.
+    """
 
     frames: list[Any]
     records: dict[str, Any]

@@ -51,9 +51,12 @@ in v1.1; `sweep`, `sweepLayers` and `polyline3` in v1.2, without the `clips` onc
 `section` are named but pending: they have no members yet, so no release allows them. The v1.0
 worked examples are a wall-hung basin and a pipe elbow ([examples](../examples/README.md)).
 The member lists there are closed in every release; defaults and the remaining signatures are
-[open items](../spec-sketch.md#annex-c-open-items) for M0; what `place`, `mirror` and `element`
-produce is specified in M2, reusing the reflection and identity rules of
-[Transforms and generated identity](../../spec/transforms-identity.md) (Annex C item 4).
+[open items](../spec-sketch.md#annex-c-open-items) for M0; what `element`
+produces is specified in M2, reusing the identity rules of
+[Transforms and generated identity](../../spec/transforms-identity.md) (Annex C item 4). Provisional since 2027-01-01:
+`place` and `mirror` draw the ops they name again, in their own frame, and emit no record of their own. A mirror plane is an entry of a
+record's `frames`, so the bake reflects and the profile and solid records stay as they are
+([Placed ops](../../spec/ops.md#placed-ops), [Mirror planes](../../spec/transforms-identity.md#mirror-planes)).
 
 **Supplied meshes.** The v1.0 op `mesh` places a mesh the publisher supplies, such as a moulded
 basin, named by its mesh digest in the definition or through an input a catalog row sets. No input

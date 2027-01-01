@@ -517,7 +517,7 @@ const SINCE = {
   inputType: { ...rows('1.0', [...Object.keys(VALUE_TYPES), 'material', '{enum}', '{slot}']), ...rows('1.2', ['path', 'layerSet', 'profileSet']) },
   op: Object.fromEntries(Object.entries(OPS).map(([name, row]) => [name, row.release])),
   builtin: BUILTIN_SINCE,
-  form: { frameExpression: '1.2', fieldPath: '1.1', sharedUseInRepeat: '1.1', hiddenSharedUse: '1.1', elementInRepeat: '1.3' },
+  form: { frameExpression: '1.2', fieldPath: '1.1', sharedUseInRepeat: '1.1', elementInRepeat: '1.3' },
   frame: { ...rows('1.0', ['origin', 'axis', 'refDirection']), rotate: '1.3' },
   datum: { ...rows('1.1', ['plane', 'at', 'offset', 'by', 'midpoint', 'mirror', 'about']), ...rows('1.1', TEXT_MEMBERS), ...rows('1.3', ['frame', 'in']) },
   context: { ...rows('1.1', ['from', 'kind', 'class', 'required', 'provides']), ...rows('1.1', TEXT_MEMBERS), max: '1.2' },
@@ -572,8 +572,6 @@ function uses(d, see) {
     ops(r.ops || [], inRepeat, `${where}[${i}].ops`);
   });
   reps(d.representations || [], false, 'representations');
-  // A `place` or `mirror` (1.1) draws what `emit: false` hides (Annex C item 126).
-  for (const at of hiddenSharedUses(d)) use('form', 'hiddenSharedUse', at);
   for (const [n, e] of Object.entries(d.interface?.envelopes || {})) ops(e.profile, false, `interface.envelopes.${n}.profile`);
   for (const [n, v] of Object.entries(d.interface?.voids || {})) ops(v, false, `interface.voids.${n}`);
   const visit = (n, where) => {
@@ -836,13 +834,18 @@ function loadChecks(d, checkNames) {
   acyclic(derivedReads(d), 'derived');
   // No cycle among datums, alone or through derived values.
   acyclic(nameReads(d), 'datum');
+  // Check the release before resolving op references. A placement in
+  // 1.0 is an error even if its targets are missing or form a cycle.
+  const warnings = releaseCheck(d);
   acyclic(opOf, 'op');
-  // What the `of` of a boolean may name.
+  // What an `of` may name.
   for (const { path, why } of ofErrors(d)) throw new Error(`${path}: ${why}`);
+  // Only a `place` or `mirror` (1.1) draws what `emit: false` hides (Annex C item 126).
+  for (const at of hiddenSharedUses(d)) throw new Error(`${at}: emit false hides a shared use, which no place or mirror draws`);
   // `ifc.type` reads no instance-scoped input and no context, directly or through derived values and datums.
   const instance = instanceRead(d, d.ifc?.type);
   if (instance !== undefined) throw new Error(`ifc.type reads ${instance}, which is instance-scoped or a context`);
-  return releaseCheck(d);
+  return warnings;
 }
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
 // self-test, whose fixtures name undeclared inputs freely, turns it off.

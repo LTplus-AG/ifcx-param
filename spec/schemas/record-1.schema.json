@@ -31,6 +31,21 @@
         "refDirection": { "$ref": "#/$defs/vec3" }
       }
     },
+    "mirror": {
+      "description": "The evaluated plane of a `mirror` (1.1), a length in SI on the one axis it is normal to: p becomes 2 × the length − p there.",
+      "type": "object",
+      "required": ["mirror"],
+      "additionalProperties": false,
+      "properties": {
+        "mirror": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": { "x": { "$ref": "#/$defs/number" }, "y": { "$ref": "#/$defs/number" }, "z": { "$ref": "#/$defs/number" } }
+        }
+      }
+    },
     "material": {
       "description": "A material value: a node path, or a dictionary URI where no node is resolved (spec/value-resolution.md V5).",
       "oneOf": [
@@ -60,7 +75,7 @@
       "properties": {
         "record": { "enum": ["extrude", "revolve", "boolean", "mesh"] },
         "path": { "$ref": "#/$defs/fieldPath" },
-        "frames": { "description": "Innermost first.", "type": "array", "items": { "$ref": "#/$defs/frame" } },
+        "frames": { "description": "Innermost first.", "type": "array", "items": { "if": { "type": "object", "required": ["mirror"] }, "then": { "$ref": "#/$defs/mirror" }, "else": { "$ref": "#/$defs/frame" } } },
         "material": { "$ref": "#/$defs/material" },
         "part": { "type": "string", "minLength": 1 }
       },
@@ -145,7 +160,9 @@
     "context": {
       "type": "object",
       "minProperties": 1,
-      "properties": { "handedness": { "enum": ["normal", "mirrored"] } },
+      "properties": { "handedness": { "enum": ["normal", "mirrored"] }, "$mirrorX": { "oneOf": [{ "const": true }, { "type": "object" }] } },
+      "if": { "required": ["$mirrorX"], "properties": { "$mirrorX": { "const": true } } },
+      "then": { "required": ["handedness"] },
       "additionalProperties": { "type": "object" }
     },
     "cuts": {
