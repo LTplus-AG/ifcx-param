@@ -648,6 +648,11 @@ for (const { worked, vector: { name, hosts, outcome } } of settleCases) {
   const got = Object.fromEntries(Object.keys(hosts).filter((h) => outcome[h].status !== 'failed').map((h) => [h, outcome[h].opening === undefined ? outcome[h].cuts?.join(' ') ?? 'whole' : `waits ${outcome[h].opening}`]));
   check(jcs(got) === jcs(worked), `"${name}": ${JSON.stringify(got)}`);
 }
+{
+  // 120,000 corners are more than a call takes as arguments.
+  const long = { points: [[0, 0, 0], [1, 0, 0], [0, 2, 0], [0, 0, 3]], triangles: Array.from({ length: 40000 }, (_, i) => [0, 1, 2 + (i % 2)]) };
+  check(jcs(boxOf(long)) === jcs([[0, 1], [0, 2], [0, 3]]), 'the box of a mesh of 120,000 corners');
+}
 check(pairCases.map((c) => c.fits).join() === 'true,false,true', 'the pair cases are at the limit and one past it');
 for (const { worked, vector: { name, units } } of [...workCases, ...hostCases]) {
   if (worked && !/^[\d+*^() ]+$/.test(worked)) throw new Error(worked);

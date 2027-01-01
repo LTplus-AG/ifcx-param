@@ -447,16 +447,7 @@ pub fn write(
     if !found.is_empty() {
         return Err(found);
     }
-    let mut issues = std::mem::take(&mut writer.issues);
-    // Every instance pending for a limit of the file says which, and where it was passed.
-    if let Some(stop) = run.stopped() {
-        let without = InstanceFailure::Stopped.to_string();
-        for issue in &mut issues {
-            if issue.diagnostic.message == without {
-                issue.diagnostic.message = format!("pending: {stop}");
-            }
-        }
-    }
+    let issues = std::mem::take(&mut writer.issues);
     let json = writer.finish()?;
     Ok(Layer { json, issues })
 }

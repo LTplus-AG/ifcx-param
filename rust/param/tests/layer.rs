@@ -1786,10 +1786,8 @@ fn a_stopped_file_leaves_no_host_uncut() {
         placed("a_window", ("failing", &failing), [1.0, 0.0, 1.0], &[]),
         hole("z_window", &[]),
     ];
-    let limits = FileLimits {
-        instances: 2,
-        ..FileLimits::default()
-    };
+    let mut limits = FileLimits::default();
+    limits.instances = 2;
     let bundle = Bundle::of(&[&wall, &window, &vent, &failing]);
     let input = with_openings(&all, "");
     let layer = write(&input, &bundle, limits, &mut Deep::default()).expect("written");
