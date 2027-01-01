@@ -1597,6 +1597,14 @@ carrierCheck();
 // The reference emitter throws for what it does not read, and so writes no wrong record.
 const refusesOp = (more) => { try { emitRecords({ ...wicket, inputs: {}, representations: [{ identifier: 'Body', ops: [{ ...flap.representations[0].ops[0].cases.left, ...more }] }] }, {}, profile); return false; } catch (e) { return /does not implement a frame with rotate|frame written as an expression|a part without a material/.test(e.message); } };
 ok(!refusesOp({ at: {} }) && [{ at: { rotate: {} } }, { at: { op: 'ref', args: ['f'] } }, { part: 'p' }].every(refusesOp), 'the emitter refuses a rotated frame, a frame written as an expression and a part without a material');
+// A `repeat` in a void binds its index for what stands there and for what a `place` draws there.
+{
+  const body = { op: 'group', id: 'g', ops: [{ op: 'block', id: 'b', x: ['= 0 m', '= (i + 1) * 1 m'], y: ['= 0 m', '= 1 m'], z: ['= 0 m', '= 1 m'] },
+    { op: 'place', id: 'p', of: ['b'], at: { origin: ['= i * 2 m', '= 0 m', '= 0 m'] } }] };
+  const { doc } = lower({ language: 'ifcx-param/1.1', inputs: {}, interface: { voids: { v: { op: 'repeat', id: 'r', index: 'i', count: 2, max: 2, body } } } });
+  const got = emitRecords(doc, {}, profile).representations.Void?.map((r) => [r.block.x, r.frames[0].origin[0]]);
+  ok(isDeepStrictEqual(got, [[[0, 1], 0], [[0, 2], 2]]), 'a repeat in a void binds its index for what a place draws');
+}
 const caught = mutationCheck(hashes, records);
 for (const p of problems) console.log('FAIL ' + p);
 console.log(`${n} hash cases, ${records.examples.length} record examples, ${caught}/${MUTATIONS.length} mutations caught, ${problems.length} failures`);
