@@ -165,6 +165,8 @@ op around it. So a `place` in a `group`, a `switch` case or a `repeat` body may 
 that names an op twice, one that names an op around the `place` and a cycle are load errors at the `of`. Several ops may name one op,
 and a `place` may name another `place`.
 
+The walks that find the ops drawn together share [`limitDrawn`](limits.md#counting-placed-ops) across the definition.
+
 **What it draws.** Each op named, in `of` order, as though it were written where the `place` stands, in a
 `group` with the `at` of the `place`. Its own `at`, `when` and nested ops count as they do where it is written.
 The frames around the place where it is written do not count, and neither do a `repeat` index and the keys of the `repeat`s there that

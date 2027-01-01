@@ -14,7 +14,10 @@ evaluates to the same bytes as before.
 * The ops `place` and `mirror`
   ([placed ops](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/ops.md#placed-ops),
   [mirror planes](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/transforms-identity.md#mirror-planes)), and a shared `use`
-  in the body of a keyed `repeat`, which gives a generated child for each key. A record's `frames` can hold a plane,
+  in the body of a keyed `repeat`, which gives a generated child for each key.
+  The new load limit [`limitDrawn`](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-placed-ops)
+  allows 1,000,000 visits to ops and boolean operand names per definition across distinct placement targets.
+  A record's `frames` can hold a plane,
   `{"mirror": {"x": ...}}`: a reader of records that takes every entry for a frame with an `origin` has to handle it.
 * `datums` ([datums](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/datums.md)): named planes that ops are placed
   between. New in the API: `Flex::datums`, `datums` in the JSON of a flex and of `Document::describe`, both only for a definition
