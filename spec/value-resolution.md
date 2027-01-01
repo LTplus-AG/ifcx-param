@@ -257,9 +257,9 @@ Annex C items 153 to 155 and 157.
 5. **After the other checks.** A table does not check the type node when a key it compares has another
    diagnostic on the type node, or `inheritsConflict` on the occurrence. It does not check the occurrence
    when such a key has another diagnostic on either, or when an own value it compares fails its
-   [value test](#range-step-and-allowed), which step 4 reports. No table checks either after `rowUnknown`,
-   `rowAmbiguous` or `rowMismatch`. A `rowNoMatch` on the type node does not prevent the same table
-   from checking the occurrence.
+   [value test](#range-step-and-allowed), which step 4 reports. A `rowNoMatch`, of this table or another and
+   whatever key it names, is no such diagnostic: after one on the type node the occurrence is still checked.
+   No table checks either after `rowUnknown`, `rowAmbiguous` or `rowMismatch`.
 6. **Another row** (Annex C item 155). The order number of an object comes from the row its type node names, so
    a node whose values are those of other rows of that table is `rowMismatch`. The table checks the type node
    and the occurrence under the conditions of rules 3 and 5, before any other table does. Each compared
