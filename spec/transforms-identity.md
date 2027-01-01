@@ -193,6 +193,8 @@ it is `flight/tread/bracket` (provisional, Annex C item 4).
 
 **Child name.** The use site with each `/` replaced by `~`, so it never contains `/`:
 `leaf:left~handle:h1`. The child sits under this name in its parent node's `children`.
+If two children need the same name, including a baked child and a generated child, the writer refuses the write
+and reports the parent and the name. This is a check on the actual edges at write time. The definition still loads.
 
 **Path.** The child's path is UUIDv5(identity namespace, N), where N is the UTF-8 encoding of the
 parent node's path followed, for each step, by `/` and its op id and then `/`

@@ -1225,6 +1225,10 @@ impl<'w> Writer<'w> {
         let generated = evaluation.generated_children(path);
         for (site, (_, child)) in evaluation.shared_children() {
             let at = &generated[site];
+            if children.contains_key(&at.child_name) {
+                let message = format!("duplicate child name {}", at.child_name);
+                return Err(Issue::plain(path, message));
+            }
             let Some(placement) = evaluation.shared_transform(site) else {
                 let message = "its placement in its parent is not finite".to_string();
                 return Err(Issue::plain(&at.path, message));
