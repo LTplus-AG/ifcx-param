@@ -150,6 +150,8 @@ made. When that limit ends the cut, the host is pending and so is each host afte
 
 An opening is a child occurrence of its host, or a child that the host itself generates, as a shared `use` does. Both cut it alike, in one stamp: `child` is the node
 path of either, and the `transform` of a generated one is that of its node.
+Only its generating product may host a generated opening. When a supplied `children` edge of an occurrence or plain node
+names such an opening, even one generated several levels down, the writer refuses the file with `generatedOpening` at that host.
 
 A writer of a file settles its hosts **from the inside out**. A host can be an opening itself, as a window with a vent in it is, and only when it is cut is it known
 whether the file holds its void:

@@ -176,7 +176,8 @@ pub fn write(
     let source = Source::new(resolver);
     let documents = load(&input, &source)?;
     let mut found = Vec::new();
-    let mut writer = Writer::new(&input, &source);
+    let parents = Parents::new(&input);
+    let mut writer = Writer::new(&input, &source, &parents);
 
     // The nodes the values are composed over, by path.
     let mut nodes: BTreeMap<String, Node> = BTreeMap::new();
@@ -217,7 +218,6 @@ pub fn write(
     // What is wrong with the edges and the descriptors is known before anything is evaluated. A
     // composition is dropped before the next is made, here and below.
     found.extend(writer.undescribed(&nodes, &documents));
-    let parents = Parents::new(&input);
     let order = (parents.order(&input, &documents)).map_err(one)?;
     for occurrence in &order {
         if source.exhausted() {
@@ -1400,6 +1400,7 @@ struct Written<'w, 'i> {
 
 /// The nodes written so far, and what they need beside them.
 struct Writer<'w> {
+    parents: &'w Parents<'w>,
     input: &'w Input<'w>,
     source: &'w Source<'w>,
     /// The file, up to the last node written.
@@ -1423,7 +1424,7 @@ struct Writer<'w> {
 }
 
 impl<'w> Writer<'w> {
-    fn new(input: &'w Input<'w>, source: &'w Source<'w>) -> Self {
+    fn new(input: &'w Input<'w>, source: &'w Source<'w>, parents: &'w Parents<'w>) -> Self {
         let (mut material_nodes, mut materials) = (BTreeSet::new(), BTreeMap::new());
         for node in &input.nodes {
             let Some(material) = node.attributes.get(MATERIAL) else {
@@ -1435,6 +1436,7 @@ impl<'w> Writer<'w> {
             }
         }
         Self {
+            parents,
             input,
             source,
             json: String::from("{\"data\":["),
@@ -1814,6 +1816,14 @@ impl<'w> Writer<'w> {
         evaluation: &Evaluation,
         baked: (&Bake, &Cuts),
     ) -> Result<(), Issue> {
+        // The generating edge is written here. Any input edge to this
+        // opening would leave another host outside the cut plan.
+        if baked.0.voids().next().is_some() {
+            if let Some(host) = self.parents.of(&at.path) {
+                let why = format!("opening {} belongs to its generating product", at.path);
+                return Err(Issue::node(host, "validation", "generatedOpening", why));
+            }
+        }
         if let Some(element) = evaluation.element() {
             return self.element(at, placement, (evaluation, element), baked);
         }

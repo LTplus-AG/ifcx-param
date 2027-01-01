@@ -1391,6 +1391,25 @@ fn a_generated_opening_cuts_its_host() {
     let stamp = stamped(&file, "wall").expect("cut");
     assert_eq!(stamp.len(), 2);
     assert!(stamp.contains(&"window".to_string()));
+    // #180: another host must never quietly keep its whole body when it
+    // names a generated opening. Check both kinds of input child edge.
+    let generated = stamp.iter().find(|id| *id != "window").unwrap();
+    let other = using("other", &solid(["5 m", "300 mm", "3 m"]), &[]);
+    let more = Bundle::of(&[&vent, &wall, &other]);
+    for plain in [false, true] {
+        let mut placed_hosts = vec![placed("wall", ("wall", &wall), [0.0; 3], &[])];
+        let edge = if plain {
+            format!(r#""Vent":"{generated}""#)
+        } else {
+            placed_hosts.push(placed("other", ("other", &other), [0.0; 3], &[generated]));
+            String::new()
+        };
+        let input = with_openings(&placed_hosts, &edge);
+        let result = write(&input, &more, FileLimits::default(), &mut Boxes::default());
+        let found = result.expect_err("outside edge to generated opening");
+        let host = if plain { "plain" } else { "other" };
+        assert_eq!(codes(&found), format!("{host} generatedOpening"));
+    }
     let left = volume_of(&file, "wall", "Body");
     assert!((left - (4.5 - 0.3 - 0.003)).abs() < 1e-9, "{left}");
 
