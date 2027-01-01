@@ -66,6 +66,8 @@ pub struct Context {
     pub handedness: Handedness,
     /// Whether this evaluation is a generated child (`use`), which always records handedness.
     pub generated: bool,
+    /// A generated child's stored `$mirrorX` flag, independent of expression handedness.
+    pub mirror_x: bool,
     /// Cut host `BodyBase` digest, omitted unless evaluating a cut host with a known base.
     pub base: Option<String>,
     /// Cuts applied to a cut host, sorted canonically by `(child, void)`.

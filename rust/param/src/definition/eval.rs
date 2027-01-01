@@ -903,7 +903,7 @@ impl Definition {
             .collect();
         // A generated child that is mirrored is one on its own too, and no other instance is: what a
         // flex case binds is a value to read.
-        let mirrored = context.generated && context.handedness == super::Handedness::Mirrored;
+        let mirrored = context.generated && context.mirror_x;
         let mut run = Run {
             def: self,
             requested: profile.to_vec(),
@@ -1037,13 +1037,18 @@ impl Definition {
             envelopes,
         };
         let partition = partition(&records);
-        let context_val = match context.generated || self.reads_handedness {
+        let mut context_val = match context.generated || self.reads_handedness {
             true => obj([(
                 "handedness",
                 Value::String(context.handedness.as_str().into()),
             )]),
             false => obj([]),
         };
+        if let Value::Object(fields) = &mut context_val {
+            if run.mirrored {
+                fields.insert("$mirrorX".into(), Value::Bool(true));
+            }
+        }
         let cuts_val = super::context::cuts_value(&context.cuts)?;
         run.finish_packages();
         let mut source_map = BTreeMap::from([

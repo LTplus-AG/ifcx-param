@@ -282,7 +282,7 @@ export function bodyKeyPreimage(doc, opts, representation) {
     if (Object.hasOwn(graph, n)) todo.push(...graph[n]);
   }
   // The body of a mirrored generated child is reflected, whether or not it reads the side it is on.
-  const mirrored = opts.useSite !== undefined && opts.context?.handedness === 'mirrored';
+  const mirrored = opts.useSite !== undefined && opts.context?.$mirrorX === true;
   const slots = {};
   const addSlot = (path, value) => {
     const candidate = opts.documents?.[value.definition];
@@ -308,7 +308,7 @@ export function bodyKeyPreimage(doc, opts, representation) {
   return {
     v: 'ifcx-param-body/1', language: pre.language, definition: pre.definition, uses: pick(pre.uses, underSite),
     packages: pick(pre.packages, (k) => read(k) || (k.includes('/') && underSite(k))), representation,
-    values: pick(pre.values, read), context: pick(pre.context, (k) => read(k) || (k === 'handedness' && mirrored)), cuts: pre.cuts,
+    values: pick(pre.values, read), context: pick(pre.context, (k) => read(k) || ((k === 'handedness' || k === '$mirrorX') && mirrored)), cuts: pre.cuts,
     ...(Object.keys(slots).length && { slots }),
   };
 }

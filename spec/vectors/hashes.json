@@ -8078,7 +8078,8 @@
         }
       },
       "context": {
-        "handedness": "mirrored"
+        "handedness": "mirrored",
+        "$mirrorX": true
       },
       "given": {
         "material": {
@@ -8101,12 +8102,13 @@
           "roseDiameter": 0.052
         },
         "context": {
-          "handedness": "mirrored"
+          "handedness": "mirrored",
+          "$mirrorX": true
         },
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
-      "digest": "sha256-81ca5c35814cf50b24916e7c75f9478118c7cf792db3d896daf50b516d975e87"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"$mirrorX\":true,\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-de774c75119c6b3ccd4e1f2741ed23dfb366eaa7a2c39b44da7fdc8429127f01"
     },
     {
       "name": "generated child whose use binds a material that is at its own default",
@@ -12375,7 +12377,8 @@
       "representation": "Body",
       "useSite": "handle",
       "context": {
-        "handedness": "mirrored"
+        "handedness": "mirrored",
+        "$mirrorX": true
       },
       "given": {
         "material": {
@@ -12396,12 +12399,13 @@
           "roseDiameter": 0.052
         },
         "context": {
-          "handedness": "mirrored"
+          "handedness": "mirrored",
+          "$mirrorX": true
         },
         "cuts": []
       },
-      "bytes": "{\"context\":{\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
-      "digest": "sha256-1cbb09e209013a2a76dc17c383748a1b955ace753d1945e7f062d5bf7fcddb17"
+      "bytes": "{\"context\":{\"$mirrorX\":true,\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-2efa80fb32c56e6b854ad8e44c0b48ac41b4a13313fc80afa87106cd221c5840"
     },
     {
       "name": "booleans Body, values only an operand reads",
