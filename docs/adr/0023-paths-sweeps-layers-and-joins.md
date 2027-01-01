@@ -130,7 +130,7 @@ only because P stays on the path.
 
 * `layerSet`: `{layers: [{name, label?, material?, thickness, function}]}`, one or more. `material` may be left out only where no
   solid arises, as v1.0 refuses a part without one. A name becomes part of a baked child's name, so it follows the grammar of op ids (no `/`, no dot) and is unique
-  within the set; `label` holds free text. Functions: `core`, `finish`, `insulation`, `membrane`
+  within the set. It counts as a name for `limitName`, which reads no `name` of a value today; `label` holds free text. Functions: `core`, `finish`, `insulation`, `membrane`
   and, proposed, `cavity`. An expression reads `name`, `thickness` and `function`, not `material`.
 * `profileSet`: `{profiles: [{name, material, profile}]}`. Each `profile` is a profile op of literals.
   `sweep` and `extrude` take exactly one of `profile` and `profiles`; `profiles` gives one
@@ -145,8 +145,9 @@ uses the same arc divisions as a sweep.
 ### `level`
 
 A bound level gives `z`: the height of the level in the object's own frame, resolved from the
-placements as `viewCut` is. An absolute elevation is wrong here. In the draft
-[wall](../examples/wall.json) it is added to a wall that already stands on a raised storey, and counts twice.
+placements as `viewCut` is. An absolute elevation is wrong here. The draft
+[wall](../examples/wall.json) adds one to its own height. Its examples stand at elevation zero, where that does no harm. Placed on a
+raised storey, the wall would count the elevation twice.
 
 ### `joins`
 
