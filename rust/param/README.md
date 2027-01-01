@@ -88,7 +88,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `LoadError::Unsupported`, which makes no claim about the member it names;
   `LoadError::registry_code` maps both to the registry. A failed load
   gives `LoadErrors`: the first 1,000 load errors sorted by field path, and `total()`. A name of
-  more than 256 characters is `limitName`. `Resolve::exhausted` is the host's watchdog, for
+  more than 256 characters is `limitName`. In 1.1, [`limitDrawn`](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-placed-ops)
+  allows 1,000,000 visits to ops and boolean operand names per definition. The loader counts each
+  distinct target of `place` or `mirror` once across all entries, even in a repeat with zero iterations.
+  `Resolve::exhausted` is the host's watchdog, for
   memory or time: once true, a load is `LoadError::Pending` and an evaluation `Failure::Pending`.
   `Definition::evaluate` resolves stored values, runs the checks and gives an `Evaluation`: the
   procedural records, the material partition and the `sourceHash` preimage and digest, or a
