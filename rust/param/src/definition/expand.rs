@@ -42,6 +42,37 @@ const MAX_INSTANCE_FRAMES: usize = 250_000;
 /// `limitRecordText`: the bytes of the paths, materials and parts of the records of one instance.
 const MAX_RECORD_TEXT: u64 = 33_554_432;
 
+/// Keys visible at a use site form a prefix. A placement changes only
+/// its length. A keyed repeat inside it borrows the next slot and parks
+/// the displaced key at the end until that repeat finishes.
+#[derive(Default)]
+pub(super) struct Keys {
+    slots: Vec<String>,
+    visible: usize,
+}
+
+impl Keys {
+    fn enter(&mut self) {
+        let end = self.slots.len();
+        self.slots.push(String::new());
+        self.slots.swap(self.visible, end);
+        self.visible += 1;
+    }
+
+    fn leave(&mut self) {
+        self.visible -= 1;
+        let end = self.slots.len() - 1;
+        self.slots.swap(self.visible, end);
+        self.slots.pop();
+    }
+
+    pub(super) fn current(&self) -> &[String] {
+        #[cfg(test)]
+        tests::KEYS.with(|n| n.set(n.get() + self.visible));
+        &self.slots[..self.visible]
+    }
+}
+
 /// What the walk does next.
 enum Step {
     /// Evaluate the op in this graph slot.
@@ -54,11 +85,7 @@ enum Step {
     Close,
     /// Draw what the `place` or `mirror` in graph slot `op` names, from the one at `next` in its `of`
     /// on. `keys` are those around it.
-    Draw {
-        op: usize,
-        next: usize,
-        keys: Vec<String>,
-    },
+    Draw { op: usize, next: usize, keys: usize },
     /// Run iteration `index` of the `repeat` in graph slot `op`, of `count`, after the
     /// iterations that gave `keys`.
     Iterate {
@@ -66,6 +93,7 @@ enum Step {
         index: i64,
         count: i64,
         keys: BTreeSet<String>,
+        restore: Option<i64>,
     },
 }
 
@@ -177,15 +205,20 @@ impl<'d> Run<'d> {
                     index,
                     count,
                     keys,
+                    restore,
                 } if index < count => {
-                    self.iterate(op, index, count, keys, &mut walk.steps)?;
+                    self.iterate(op, index, count, keys, restore, &mut walk.steps)?;
                     walk.open(None);
                 }
-                // The last step of a keyed repeat leaves its key.
-                Step::Iterate { op, .. } => {
-                    self.indices.pop();
-                    if let OpKind::Repeat { key: Some(_), .. } = self.def.graph[op].kind {
-                        self.keys.pop();
+                Step::Iterate { op, restore, .. } => {
+                    let OpKind::Repeat { index, key, .. } = &self.def.graph[op].kind else {
+                        unreachable!("only a repeat iterates")
+                    };
+                    if let Some(outer) = restore {
+                        self.values.value(index, Val::Integer(outer));
+                    }
+                    if key.is_some() {
+                        self.keys.leave();
                     }
                 }
             }
@@ -508,10 +541,11 @@ impl<'d> Run<'d> {
                     frames = frames.around_mirror(*axis, at);
                 }
                 self.enter(frames, (slot, own), walk);
+                self.placing += 1;
                 walk.steps.push(Step::Draw {
                     op: slot,
                     next: 0,
-                    keys: self.keys.clone(),
+                    keys: self.keys.visible,
                 });
             }
             OpKind::Repeat {
@@ -529,15 +563,21 @@ impl<'d> Run<'d> {
                     return Err(Self::fail(p("count"), "repeatCount"));
                 }
                 self.enter(frames, (slot, own), walk);
-                self.indices.push((index, 0));
+                // Only a placed repeat can shadow an enclosing index.
+                let restore = if self.placing != 0 && count != 0 {
+                    self.values.repeat_index(index)
+                } else {
+                    None
+                };
                 if key.is_some() {
-                    self.keys.push(String::new());
+                    self.keys.enter();
                 }
                 walk.steps.push(Step::Iterate {
                     op: slot,
                     index: 0,
                     count,
                     keys: BTreeSet::new(),
+                    restore,
                 });
             }
         }
@@ -547,20 +587,17 @@ impl<'d> Run<'d> {
     /// The op at `next` in the `of` of a `place` or `mirror`: queues it, drawn whatever its [`Fate`], with
     /// the operands beside it, in an `of` scope of their own, and then the one after it. Each is
     /// evaluated as where it stands: under the keys of the `repeat`s around it, and with their
-    /// indices, which one placed before it may have bound anew. After the last the keys are again
-    /// those around the op itself.
-    fn draw(&mut self, op: usize, next: usize, keys: Vec<String>, walk: &mut Walk) {
-        for &(name, index) in &self.indices {
-            self.values.value(name, Val::Integer(index));
-        }
+    /// indices. A repeat restores any index it shadowed when it finishes.
+    fn draw(&mut self, op: usize, next: usize, keys: usize, walk: &mut Walk) {
         let OpKind::Place { of, .. } = &self.def.graph[op].kind else {
             unreachable!("only a place draws")
         };
         let Some(drawn) = of.get(next) else {
-            self.keys = keys;
+            self.keys.visible = keys;
+            self.placing -= 1;
             return;
         };
-        self.keys = keys[..drawn.keys].to_vec();
+        self.keys.visible = drawn.keys;
         walk.steps.push(Step::Draw {
             op,
             next: next + 1,
@@ -580,6 +617,7 @@ impl<'d> Run<'d> {
         index: i64,
         count: i64,
         mut keys: BTreeSet<String>,
+        restore: Option<i64>,
         steps: &mut Vec<Step>,
     ) -> Result<(), Failure> {
         let repeat = &self.def.graph[op];
@@ -593,7 +631,6 @@ impl<'d> Run<'d> {
             unreachable!("an iteration of a repeat")
         };
         self.values.value(name, Val::Integer(index));
-        self.indices.last_mut().expect("pushed by the repeat").1 = index;
         if let Some(key) = key {
             let path = At(&repeat.path, "key");
             let Val::String(key) = self.eval(key, &path)? else {
@@ -605,13 +642,16 @@ impl<'d> Run<'d> {
             if !keys.insert(key.clone()) {
                 return Err(Self::fail(path, "duplicateKey"));
             }
-            *self.keys.last_mut().expect("pushed by the repeat") = key;
+            #[cfg(test)]
+            tests::KEYS.with(|n| n.set(n.get() + 1));
+            self.keys.slots[self.keys.visible - 1] = key;
         }
         steps.push(Step::Iterate {
             op,
             index: index + 1,
             count,
             keys,
+            restore,
         });
         steps.push(Step::Close);
         steps.extend(body.iter().rev().map(|&i| Step::Op(i)));
@@ -649,7 +689,7 @@ impl<'d> Run<'d> {
         }
         // Two places of one use, or one and an operand of it, give one address (1.1).
         // `own` is the site in the node around it, `site` that in the instance: the same outside an element.
-        let own = step_site(id, &self.keys);
+        let own = step_site(id, self.keys.current());
         let site = format!("{}{own}", self.within);
         if self.uses.contains_key(&site) {
             return Err(Self::fail(At(&op.path, "id"), "duplicateKey"));
@@ -880,7 +920,7 @@ impl<'d> Run<'d> {
                 handedness,
                 bound: bound_to,
                 mirrored: frames.mirrored(),
-                indices: Vec::new(),
+                placing: 0,
                 child_order: Vec::new(),
                 children: BTreeMap::new(),
                 frames: match frames.mirrored() {
@@ -891,7 +931,7 @@ impl<'d> Run<'d> {
                 steps: self.steps,
                 meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None, None)),
                 deferred: BTreeMap::new(),
-                keys: Vec::new(),
+                keys: Keys::default(),
                 key: String::new(),
                 reads: Reads::new(def, Prefix::default()),
                 prefix: Prefix::default(),
@@ -940,7 +980,7 @@ impl<'d> Run<'d> {
             handedness,
             bound: bound_to,
             mirrored: frames.mirrored(),
-            indices: Vec::new(),
+            placing: 0,
             child_order: Vec::new(),
             children: BTreeMap::new(),
             values,
@@ -950,7 +990,7 @@ impl<'d> Run<'d> {
             steps: self.steps,
             meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None, None)),
             deferred: BTreeMap::new(),
-            keys: Vec::new(),
+            keys: Keys::default(),
             key: std::mem::take(&mut self.key),
             reads: Reads::new(def, prefix),
             prefix,
@@ -1123,4 +1163,116 @@ fn settle(items: Vec<Item>, drawn: &mut BTreeMap<usize, Record>) -> Vec<Record> 
         Item::Boolean(slot) => drawn.remove(&slot),
     };
     items.into_iter().filter_map(record).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::document::Document;
+    use crate::expr::Values;
+    use std::cell::Cell;
+    use std::collections::BTreeMap;
+
+    thread_local! {
+        /// Keys written or read as a prefix by the walk.
+        pub(super) static KEYS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// #173: an element stands outside the repeats that place it. Its
+    /// children start fresh, and a use after both placements sees every key.
+    #[test]
+    fn placed_elements_keep_local_names_and_share_the_outer_repeats() {
+        use crate::definition::Member;
+        const DEPTH: usize = 12;
+        const COUNT: usize = 24;
+        let leaf = r#"{"form":"source","kind":"definition","id":"example.org/test/leaf",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcMember","inputs":{}}"#;
+        let resolve = |_: &str, _: &str| Some(leaf.to_string());
+        let child = |id: &str| {
+            format!(
+                r#"{{"op":"use","id":"{id}","shared":true,
+            "ref":{{"definition":"example.org/test/leaf@1.0.0","digest":"sha256-{}"}}}}"#,
+                "0".repeat(64)
+            )
+        };
+        let elements: String = (0..COUNT)
+            .map(|i| {
+                format!(
+                    r#"{{"op":"element","id":"flight{i}",
+            "class":"IfcStairFlight","representations":[{{"identifier":"Body","ops":[{}]}}]}},"#,
+                    child(&format!("rail{i}"))
+                )
+            })
+            .collect();
+        let names: Vec<_> = (0..COUNT).map(|i| format!(r#""flight{i}""#)).collect();
+        let mut body = format!(
+            r#"{{"op":"group","id":"g","ops":[
+            {{"op":"place","id":"p","of":[{}]}},
+            {{"op":"mirror","id":"m","plane":{{"x":"= 0 m"}},"of":[{}]}},{}]}}"#,
+            names[..COUNT / 2].join(","),
+            names[COUNT / 2..].join(","),
+            child("last")
+        );
+        for i in (0..DEPTH).rev() {
+            body = format!(
+                r#"{{"op":"repeat","id":"r{i}","index":"i{i}","count":1,"max":1,
+                "key":"= \"k{i}\"","body":{body}}}"#
+            );
+        }
+        let source = format!(
+            r#"{{"form":"source","kind":"definition","id":"example.org/test/stair",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcStair","inputs":{{}},
+            "representations":[{{"identifier":"Body","ops":[{elements}{body}]}}]}}"#
+        );
+        let doc = Document::load_with(&source, &resolve).unwrap();
+        Values::take_integer_writes();
+        KEYS.with(|n| n.set(0));
+        let result = doc
+            .definition()
+            .evaluate_with(&BTreeMap::new(), &[], &resolve)
+            .unwrap();
+        assert_eq!(Values::take_integer_writes(), DEPTH);
+        assert_eq!(KEYS.with(Cell::get), 2 * DEPTH);
+        let uses = result.source_preimage().get_member("uses").unwrap();
+        assert_eq!(result.shared_children().len(), COUNT + 1);
+        for i in 0..COUNT {
+            let id = format!("flight{i}");
+            let flight = &result.shared_children()[&id].1;
+            assert_eq!(flight.element().unwrap().site, id);
+            assert!(flight.shared_children().contains_key(&format!("rail{i}")));
+            assert!(uses.get_member(&format!("{id}/rail{i}")).is_some());
+        }
+        let suffix: String = (0..DEPTH).map(|i| format!(":k{i}")).collect();
+        assert!(result
+            .shared_children()
+            .contains_key(&format!("last{suffix}")));
+    }
+
+    /// #170: placing more siblings leaves the surrounding repeats alone.
+    #[test]
+    fn sibling_placements_share_the_enclosing_repeats() {
+        for (op, plane) in [("place", ""), ("mirror", r#", "plane":{"x":"= 0 m"}"#)] {
+            let mut body = format!(
+                r#"{{"op":"group","id":"g","ops":[
+                {{"op":"group","id":"a","ops":[]}}, {{"op":"group","id":"b","ops":[]}},
+                {{"op":"{op}","id":"p","of":["a","b"]{plane}}}]}}"#
+            );
+            for i in 0..4 {
+                body = format!(
+                    r#"{{"op":"repeat","id":"r{i}","index":"i{i}","count":1,"max":1,
+                    "key":"= \"blue\"","body":{body}}}"#
+                );
+            }
+            let text = format!(
+                r#"{{"form":"source","kind":"definition","id":"example.org/placed",
+                "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcBuildingElementProxy",
+                "inputs":{{}},"representations":[{{"identifier":"Body","ops":[{body}]}}]}}"#
+            );
+            let doc = Document::load(&text).unwrap();
+            Values::take_integer_writes();
+            KEYS.with(|n| n.set(0));
+            doc.definition().evaluate(&BTreeMap::new(), &[]).unwrap();
+            assert_eq!(Values::take_integer_writes(), 4, "{op}");
+            assert_eq!(KEYS.with(Cell::get), 4, "{op}");
+        }
+    }
 }
