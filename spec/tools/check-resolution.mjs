@@ -219,13 +219,13 @@ function compose(nodes, name, depth = 0, broken = new Set()) {
   return { own: ownAttrs, holder, conflicts: [...conflicts.values()], attrs: { ...inherited, ...ownAttrs } };
 }
 
-// Step 6 and the outputs, in the canonical order (evaluation.md). ctx: {doc, E, site, locals,
+// Step 6 and the outputs, in the canonical order (evaluation.md). ctx: {doc, E, site, repeatDepth,
 // repeatKeys, values, uses, holders, fate, nodes, meshes}. `meshes` takes the digest of each supplied
 // mesh resolved for the record of the instance, or of the shared child, that lists it.
 const STRUCTURAL = new Set(['id', 'op', 'of', 'emit', 'part', 'kind', 'when', 'label', 'description', 'ref', 'slot', 'shared', 'index', 'keyKind', 'max', 'class', 'style', 'closed']);
 const fp = (ctx, ptr) => `${ctx.site}#${ptr}`;
 function evalAt(ctx, node, ptr) {
-  try { return ctx.E.evWith(Object.fromEntries(ctx.locals), node); } catch (e) {
+  try { return ctx.E.ev(node); } catch (e) {
     if (!(e instanceof EvaluationError)) throw e;
     if (!e.code) unsupported(`evaluation error without a code: ${e.message}`);
     const d = { kind: 'evaluation', code: e.code, path: fp(ctx, e.path ?? ptr) };
@@ -348,7 +348,7 @@ function walkOp(ctx, op, ptr) {
   if (op.op === 'place' || op.op === 'mirror') {
     for (const [axis, at] of Object.entries(op.plane ?? {})) evalAt(ctx, at, `${ptr}/plane/${axis}`);
     for (const drawn of placing(ctx.doc).draws.get(op)) {
-      const sub = { ...ctx, mirrored: op.op === 'mirror' ? !ctx.mirrored : ctx.mirrored, root: drawn.op, scope: new Map(), repeatKeys: ctx.repeatKeys.slice(0, drawn.keys) };
+      const sub = { ...ctx, mirrored: op.op === 'mirror' ? !ctx.mirrored : ctx.mirrored, root: drawn.op, scope: new Map(), repeatDepth: drawn.keys };
       for (const [o, path] of drawn.with) walkOp(sub, o, path);
     }
     return;
@@ -360,15 +360,23 @@ function walkOp(ctx, op, ptr) {
     if (count < 0 || count > op.max) fail(ctx, 'repeatCount', `${ptr}/count`);
     const keys = new Set();
     for (let i = 0; i < count; i++) {
-      const sub = { ...ctx, scope: new Map(), locals: new Map(ctx.locals).set(op.index, i) };
-      if (op.key !== undefined) {
+      ctx.E.withIndex(op.index, i, () => {
+        const sub = { ...ctx, scope: new Map() };
+        if (op.key === undefined) return walkBody(sub, op.body, `${ptr}/body`);
         const k = evalAt(sub, op.key, `${ptr}/key`);
         if (typeof k !== 'string') loadError(ctx, `${ptr}/key`);
         if (!/^[A-Za-z0-9_.-]{1,64}$/u.test(k)) fail(ctx, 'malformedKey', `${ptr}/key`);
         if (keys.has(k)) fail(ctx, 'duplicateKey', `${ptr}/key`);
-        keys.add(k); sub.repeatKeys = [...ctx.repeatKeys, k];
-      }
-      walkBody(sub, op.body, `${ptr}/body`);
+        keys.add(k);
+        // A placement selects a prefix. Restore the first hidden key after
+        // a repeat inside the placement borrows its slot.
+        const at = ctx.repeatDepth; const saved = ctx.repeatKeys[at];
+        ctx.repeatKeys[at] = k; sub.repeatDepth++;
+        try { walkBody(sub, op.body, `${ptr}/body`); } finally {
+          if (saved === undefined) ctx.repeatKeys.pop();
+          else ctx.repeatKeys[at] = saved;
+        }
+      });
     }
     return;
   }
@@ -471,15 +479,22 @@ function geometry(ctx, only, list = ctx.doc.representations, at = '/representati
     if (m?.at && reps.findLastIndex((r) => r.key === key) === i) fail(ctx, 'mixedPartition', m.at);
   });
 }
+// Only a generated address needs the visible keys. Write them straight
+// into the site, leaving any keys hidden by a placement where they are.
+function childSite(ctx, id) {
+  let site = `${ctx.site ? ctx.site + '/' : ''}${ctx.within}${id}`;
+  for (let i = 0; i < ctx.repeatDepth; i++) site += ':' + ctx.repeatKeys[i];
+  return site;
+}
 // An element, after its `at` (walkOp): its `material`, its entries as an instance's own, its properties and
 // its attributes, all in the names of the definition that holds it (ops.md, Child elements).
 function element(ctx, op, ptr) {
   if (ctx.fate !== 'drawn') ctx.undrawnShared();
-  const site = `${ctx.site ? ctx.site + '/' : ''}${ctx.within}${op.id}`;
+  const site = childSite(ctx, op.id);
   if (ctx.placedElements.has(site)) fail(ctx, 'duplicateKey', `${ptr}/id`);
   ctx.placedElements.add(site);
   if (op.material !== undefined) materialOf(ctx, op.material, `${ptr}/material`);
-  const sub = { ...ctx, within: `${ctx.within}${op.id}/`, scope: new Map(), root: undefined, parts: new Map(), mixes: new Map(), baked: { children: [] }, generated: [] };
+  const sub = { ...ctx, within: site.slice(ctx.site ? ctx.site.length + 1 : 0) + '/', repeatDepth: 0, repeatKeys: [], scope: new Map(), root: undefined, parts: new Map(), mixes: new Map(), baked: { children: [] }, generated: [] };
   ctx.baked.children.push(sub.baked);
   // Its children are named from it, and it has no keys of its own to check.
   const name = site.slice(ctx.instanceSite === undefined ? 0 : ctx.instanceSite.length + 1);
@@ -524,7 +539,7 @@ function nodeOutputs(ctx, properties, at, ifc, cls) {
 }
 // A use op, after its `at` (walkOp): the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
 function expandUse(ctx, op, ptr) {
-  const site = `${ctx.site ? ctx.site + '/' : ''}${ctx.within}${op.id}${ctx.repeatKeys.map((k) => ':' + k).join('')}`;
+  const site = childSite(ctx, op.id);
   // Load refuses the ones it sees, so a slot brought this one (Annex C items 126 and 128).
   if (op.shared === true && ctx.fate !== 'drawn') ctx.undrawnShared();
   // Two places of one `use` give one address (transforms-identity.md, What adds to identity).
@@ -562,7 +577,7 @@ function expandUse(ctx, op, ptr) {
   // An odd number of `mirror`s from the root to here passes the other side.
   const mirrored = ctx.mirrored === true;
   const passed = Object.fromEntries((op.context ?? []).filter((n) => own(ctx.context, n) != null).map((n) => [n, ctx.context[n]]));
-  const sub = { doc: nd, mirrored, context: passed, E: evaluator(nd, vals, packagesOf(nd), { ...passed, handedness: mirrored ? 'mirrored' : 'normal' }), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated, within: '', placedElements: ctx.placedElements };
+  const sub = { doc: nd, mirrored, context: passed, E: evaluator(nd, vals, packagesOf(nd), { ...passed, handedness: mirrored ? 'mirrored' : 'normal' }), site, repeatDepth: 0, repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated, within: '', placedElements: ctx.placedElements };
   if (op.shared === true) ctx.baked.children.push(sub.baked);
   // Its node and those of its own children (transforms-identity.md, Generated identity): the use site is the
   // one within the instance that places it.
@@ -583,7 +598,7 @@ function expandUse(ctx, op, ptr) {
 // Steps 5 and 6, the outputs and `meshDifference` of step 7 for resolved root values.
 function evaluateRoot(doc, vals, holders, result, path, context) {
   const generated = [];
-  const ctx = { path, generated, doc, context, E: evaluator(doc, vals, packagesOf(doc), context), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] }, within: '', placedElements: new Set() };
+  const ctx = { path, generated, doc, context, E: evaluator(doc, vals, packagesOf(doc), context), site: '', repeatDepth: 0, repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] }, within: '', placedElements: new Set() };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;
