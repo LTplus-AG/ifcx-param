@@ -193,22 +193,9 @@ impl Surface {
         each.map(of).fold(f64::INFINITY, f64::min)
     }
 
-    /// How far a point of the result at `p` may be from the surface. Where two faces cross, their line moves farther than they, the more the
-    /// smaller the angle.
-    fn allowed(&self, p: Point) -> f64 {
-        let planes = self.planes.iter().flatten();
-        let near: Vec<_> = planes
-            .filter(|plane| plane.height(p).abs() < CLEAR)
-            .collect();
-        let pairs = near.iter().enumerate();
-        let pairs = pairs.flat_map(|(i, a)| near[..i].iter().map(move |b| length(cross(a.n, b.n))));
-        // Planes in one direction have no line.
-        let pairs = pairs.filter(|sine| *sine > 1e-9);
-        pairs.map(|sine| 2.0 * MOVED / sine).fold(CLEAR, f64::max)
-    }
-
     /// Checks that `t` lies on the surface all over, whatever its normal: at its corners, and in the middle of each part that
-    /// the planes of a solid cut off it. Gives the greatest distance.
+    /// the planes of a solid cut off it. Gives the greatest distance. The line of two faces that cross at a small angle can move farther
+    /// than is allowed here. That then fails, and is looked at, and no result gets more room because of it.
     fn holds(&self, t: &[Point; 3]) -> Result<f64, String> {
         let middle = |ring: &Vec<Point>| {
             let count = ring.len() as f64;
@@ -219,7 +206,7 @@ impl Surface {
         let mut most = 0.0;
         for p in t.iter().copied().chain(parts.iter().map(middle)) {
             let off = self.distance(p);
-            if off > CLEAR && off > self.allowed(p) {
+            if off > CLEAR {
                 return Err(format!(
                     "a triangle at {p:?} is {off:.1e} m from the right surface"
                 ));

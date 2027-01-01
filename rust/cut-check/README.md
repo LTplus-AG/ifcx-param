@@ -26,8 +26,8 @@ and in no opening. Compared are:
 The bounds follow from the kernel, which may move a corner by 8 cells of its grid, 7.6 x 10^-6 m, once for a corner and once for the face it goes to, and
 from the rounding of stored points. They are in `src/lib.rs`.
 
-A point of the result may be 3.4 x 10^-5 m from the right surface, twice what a face can have moved, and near a line where two faces cross that
-divided by the sine of their angle, since the line moves as much farther. The normal of a triangle less than 1.4 x 10^-4 m high is not looked at, since the rounding
+A point of the result may be 3.4 x 10^-5 m from the right surface, twice what a face can have moved. The line of two faces that cross at a small angle could
+move farther and would then fail. Of the fixed seed no point of a right result is more than 6 x 10^-6 m away. The normal of a triangle less than 1.4 x 10^-4 m high is not looked at, since the rounding
 of its corners can turn it by any angle. Its place is.
 
 `tests/layer.rs` also compares the whole stamp of every host: its entries in order, each with the transform the opening was given and a digest worked out
