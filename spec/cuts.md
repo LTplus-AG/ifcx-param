@@ -154,7 +154,7 @@ A kernel that rejects a call is `kernelBoolean` at the host. One whose work budg
 of the host is written but the failure, as for any instance that fails.
 
 What a cut reads and makes also counts towards the vertices of the [file](limits.md#watchdogs-and-per-file-limits), each number before its points are
-made. When that limit ends the cut, the host is pending and so is each host after it.
+made. When that limit ends the cut, the host is pending and so is each host after it that an opening still has to cut.
 
 ### Which host is cut, and when
 
