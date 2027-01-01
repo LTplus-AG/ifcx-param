@@ -61,7 +61,7 @@ The code and outputs of these runs are not published, and none is an outside rev
   each [reference catalogue](../reference/README.md#expected-files). Released tools did the rest: `@ifc-lite/cli`
   0.60.0 with `ifcx-param` 0.6.0. `param import-etim` and `param batch` turned all 30 products into baked IFCX, and
   `convert` wrote IFC4 and IFC4.3 from the stored geometry and, with the evaluator, as solids. The same exports were made of the
-  catalog example. This is the first export by a program other than the reference exporter.
+  catalog example.
   - The ETIM files are valid against the schema V2.0 of ETIM International, without its checks of text formats.
   - `verify.mjs` found no fault in the three baked files. Their rows are those of the catalogues, but for the two
     values that the ETIM class of the charging device lacks.
@@ -72,7 +72,7 @@ The code and outputs of these runs are not published, and none is an outside rev
     `Pset_ElectricalDeviceCommon` in the IFC4 files of the charging device.
   - ifctester 0.9.0 passed all 22 files against their IDS.
 
-  Not run: the validation service itself.
+  These files were not uploaded to the validation service itself.
 - **ifc-lite parser.** Beyond the `check-ifclite.mjs` run in
   [examples/README.md](examples/README.md), a further run of ifc-lite's IFCX parser read both
   files with no warnings and gave the same result with the two files loaded in either order.
