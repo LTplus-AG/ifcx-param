@@ -74,11 +74,11 @@ fn several_voids_are_named_by_their_ids() {
     assert!(kernel.calls.is_empty());
 }
 
-/// Two solids of one void that overlap are one closed solid, by one `union` in record order; a third that is switched off
+/// Two solids of one void that overlap are one closed solid, by one `union` in record order; a third that is hidden
 /// is not in the call.
 #[test]
 fn the_solids_of_a_void_are_united() {
-    let off = block("o", SILL, r#", "when": "= false""#);
+    let off = block("o", SILL, r#", "emit": false"#);
     let (hole, sill) = (block("h", HOLE, ""), block("s", SILL, ""));
     let e = evaluate(
         &door(&format!(r#""a": [{hole}, {off}, {sill}]"#)),
