@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Composing an occurrence takes less time and memory: nodes share the attributes they inherit. Results, errors and
+  limits are the same.
+
 ## 0.6.0 (2026-12-23)
 
 Rules that were provisional in 0.5.0 are decided, and several are stricter. Stored files need their derived records

@@ -296,7 +296,61 @@ pub(crate) struct Composed<'n> {
     /// The node that holds each key of `attrs` as an own attribute.
     pub(crate) holder: BTreeMap<&'n str, &'n str>,
     /// Each node of the composition, this one included, and a key two of its edges supply.
-    pub(crate) conflicts: BTreeSet<(&'n str, &'n str)>,
+    pub(crate) conflicts: Conflicts<'n>,
+}
+
+/// A set of keys of a composition, a bit for each in key order.
+type Keys = Vec<u64>;
+
+/// Calls `f` with the place of each key in `set`, in key order.
+fn each_key(set: &[u64], mut f: impl FnMut(usize)) {
+    for (i, word) in set.iter().enumerate() {
+        let mut word = *word;
+        while word != 0 {
+            f(i * 64 + word.trailing_zeros() as usize);
+            word &= word - 1;
+        }
+    }
+}
+
+/// The nodes of a composition and the keys two edges of each supply.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Conflicts<'n> {
+    /// Every key of the composition, sorted.
+    keys: Arc<Vec<&'n str>>,
+    nodes: BTreeMap<&'n str, Arc<Keys>>,
+}
+
+impl<'n> Conflicts<'n> {
+    /// Each node and key where `wanted` holds of the key, sorted.
+    pub(crate) fn among(&self, wanted: impl Fn(&str) -> bool) -> Vec<(&'n str, &'n str)> {
+        let mut out = Vec::new();
+        if self.nodes.is_empty() {
+            return out;
+        }
+        let mut mask = vec![0; self.keys.len().div_ceil(64)];
+        for (i, _) in self.keys.iter().enumerate().filter(|(_, k)| wanted(k)) {
+            mask[i / 64] |= 1 << (i % 64);
+        }
+        for (node, twice) in &self.nodes {
+            let found: Keys = twice.iter().zip(&mask).map(|(t, m)| t & m).collect();
+            each_key(&found, |i| out.push((*node, self.keys[i])));
+        }
+        out
+    }
+
+    /// The keys of all nodes.
+    pub(crate) fn keys(&self) -> BTreeSet<&'n str> {
+        let mut all = vec![0; self.keys.len().div_ceil(64)];
+        for twice in self.nodes.values() {
+            all.iter_mut().zip(&**twice).for_each(|(a, t)| *a |= t);
+        }
+        let mut out = BTreeSet::new();
+        each_key(&all, |i| {
+            out.insert(self.keys[i]);
+        });
+        out
+    }
 }
 
 /// An occurrence's composition, and its type node's.
@@ -317,14 +371,10 @@ impl<'n> Composition<'n> {
         nodes: &'n BTreeMap<String, Node>,
         instance: &'n str,
     ) -> Result<Self, CompositionError> {
-        let mut composer = Composer {
-            nodes,
-            done: BTreeMap::new(),
-            missing: BTreeMap::new(),
-        };
         let Some(node) = nodes.get(instance) else {
             return Err(CompositionError::Outside);
         };
+        let mut composer = Composer::new(nodes, instance);
         if composer.compose(instance, 0).is_err() {
             return Err(match near(nodes, instance) {
                 true => CompositionError::Invalid(vec![EdgeError {
@@ -351,12 +401,10 @@ impl<'n> Composition<'n> {
                 .next()
                 .map(|(e, _)| error("typeAmbiguous", instance, e)),
         );
-        let composed = &composer.done[instance].0;
-        let mut keys = (composed.attrs.keys()).chain(composed.conflicts.iter().map(|(_, k)| k));
         // A missing node may be the one with the `ref`.
         let within = match composer.missing.is_empty() {
-            true => keys.any(|k| *k == REF),
-            false => keys.any(|k| k.starts_with(PREFIX)),
+            true => composer.supplies(instance, |k| k == REF),
+            false => composer.supplies(instance, |k| k.starts_with(PREFIX)),
         };
         if !within {
             return Err(CompositionError::Outside);
@@ -364,21 +412,13 @@ impl<'n> Composition<'n> {
         if !errors.is_empty() {
             return Err(CompositionError::Invalid(errors));
         }
-        let type_name = |node: &str| composer.done[node].0.attrs.get(TYPE_NAME).copied();
+        let type_name = |node: &str| composer.done[node].type_name;
         let other_name = target.and_then(type_name).is_some_and(|name| {
             let mut names = edges.values().filter_map(|n| type_name(n.as_str()));
             names.any(|other| other != name)
         });
-        // Distinct nodes: an edge from the occurrence to itself is a cycle, which goes too deep.
-        let mut take = |name| {
-            composer
-                .done
-                .remove(name)
-                .map(|(c, _)| c)
-                .unwrap_or_default()
-        };
-        let type_node = target.map(|t| (t, take(t)));
-        let occurrence = take(instance);
+        let type_node = target.map(|t| (t, composer.composed(t)));
+        let occurrence = composer.composed(instance);
         Ok(Composition {
             instance,
             occurrence,
@@ -396,12 +436,8 @@ impl<'n> Composition<'n> {
         if let Some(pin) = reference.and_then(pinned) {
             return Ok(pin);
         }
-        let conflicts: Vec<&str> = occ
-            .conflicts
-            .iter()
-            .filter(|(_, k)| *k == REF)
-            .map(|(node, _)| *node)
-            .collect();
+        let conflicts = occ.conflicts.among(|k| k == REF);
+        let conflicts: Vec<&str> = conflicts.into_iter().map(|(node, _)| node).collect();
         let mut errors: Vec<NodeError> = conflicts
             .iter()
             .map(|node| NodeError::validation("inheritsConflict", node, REF))
@@ -448,16 +484,48 @@ pub(crate) fn catalog_pin(v: &Value) -> Result<Option<(&str, &str)>, ()> {
 /// The composition goes more than [`MAX_DEPTH`] edges deep.
 struct TooDeep;
 
+/// A node that is composed: which keys it has, and not yet from where.
+struct Done<'n> {
+    /// The keys of its composed node, shared with the node it inherits them all from.
+    attrs: Arc<Keys>,
+    /// The keys two of its edges supply, when there are any.
+    twice: Option<Arc<Keys>>,
+    /// Its composed `TypeName`.
+    type_name: Option<&'n Value>,
+    /// How many edges deep its composition goes below it.
+    height: usize,
+}
+
 /// Composes each node once, however many edges reach it.
 struct Composer<'n> {
     nodes: &'n BTreeMap<String, Node>,
-    /// Each node composed so far, and how many edges deep its composition goes below it.
-    done: BTreeMap<&'n str, (Composed<'n>, usize)>,
+    /// Every key of the nodes in reach, sorted.
+    keys: Arc<Vec<&'n str>>,
+    /// Each node composed so far.
+    done: BTreeMap<&'n str, Done<'n>>,
+    /// The nodes of `done`, each after those it inherits.
+    order: Vec<&'n str>,
     /// The first edge of each node that names a node not given.
     missing: BTreeMap<&'n str, &'n str>,
 }
 
 impl<'n> Composer<'n> {
+    fn new(nodes: &'n BTreeMap<String, Node>, instance: &'n str) -> Self {
+        let mut keys: Vec<&str> = in_reach(nodes, instance)
+            .flatten()
+            .flat_map(|node| node.attributes.keys().map(String::as_str))
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        Composer {
+            nodes,
+            keys: Arc::new(keys),
+            done: BTreeMap::new(),
+            order: Vec::new(),
+            missing: BTreeMap::new(),
+        }
+    }
+
     /// Composes the node at `name`, reached `depth` edges below the occurrence, into `done`. One that
     /// is not given composes to nothing.
     fn compose(&mut self, name: &'n str, depth: usize) -> Result<(), TooDeep> {
@@ -465,7 +533,7 @@ impl<'n> Composer<'n> {
             return Err(TooDeep);
         }
         let height = match self.done.get(name) {
-            Some((_, height)) => *height,
+            Some(done) => done.height,
             None => self.compose_new(name, depth)?,
         };
         // A node reached again deeper than before: its composition may now go too deep.
@@ -477,55 +545,265 @@ impl<'n> Composer<'n> {
 
     /// Composes the node at `name`, not composed yet, and gives its height.
     fn compose_new(&mut self, name: &'n str, depth: usize) -> Result<usize, TooDeep> {
-        let mut out = Composed::default();
-        let mut height = 0;
+        let words = self.keys.len().div_ceil(64);
+        let mut attrs = Arc::new(Keys::new());
         // Keys two edges supply: read from neither.
-        let mut twice = BTreeSet::new();
+        let mut twice = Keys::new();
+        let (mut height, mut type_name) = (0, None);
         let node = self.nodes.get(name);
-        for (edge, target) in node.iter().flat_map(|node| &node.inherits) {
+        for (i, (edge, target)) in node.iter().flat_map(|n| &n.inherits).enumerate() {
             self.compose(target, depth + 1)?;
             if !self.nodes.contains_key(target) {
                 self.missing.entry(name).or_insert(edge);
             }
-            let (sub, below) = &self.done[target.as_str()];
-            height = height.max(1 + below);
-            out.conflicts.extend(&sub.conflicts);
-            for (&k, &v) in &sub.attrs {
-                if twice.contains(k) || out.attrs.contains_key(k) {
-                    twice.insert(k);
-                    out.attrs.remove(k);
-                    out.holder.remove(k);
-                } else {
+            let sub = &self.done[target.as_str()];
+            height = height.max(1 + sub.height);
+            if i == 0 {
+                (attrs, type_name) = (sub.attrs.clone(), sub.type_name);
+                continue;
+            }
+            if sub.attrs.is_empty() {
+                continue;
+            }
+            let all = Arc::make_mut(&mut attrs);
+            all.resize(words, 0);
+            twice.resize(words, 0);
+            for ((a, t), s) in all.iter_mut().zip(&mut twice).zip(&*sub.attrs) {
+                *t |= *a & s;
+                *a = (*a | s) & !*t;
+            }
+            type_name = type_name.or(sub.type_name);
+        }
+        if node.is_some_and(|node| !node.attributes.is_empty()) {
+            // Both are sorted, and every key is there.
+            let own: Vec<usize> = (node.iter().flat_map(|node| node.attributes.keys()))
+                .filter_map(|k| self.place(k))
+                .collect();
+            let held = |i: &usize| attrs.get(i / 64).is_some_and(|w| w >> (i % 64) & 1 == 1);
+            if !own.iter().all(held) {
+                let all = Arc::make_mut(&mut attrs);
+                all.resize(words, 0);
+                own.iter().for_each(|i| all[i / 64] |= 1 << (i % 64));
+            }
+        }
+        let named = self.place(TYPE_NAME);
+        type_name = type_name.filter(|_| {
+            named.is_some_and(|i| attrs.get(i / 64).is_some_and(|w| w >> (i % 64) & 1 == 1))
+        });
+        if let Some(own) = node.and_then(|node| node.attributes.get(TYPE_NAME)) {
+            type_name = Some(own);
+        }
+        let twice = twice.iter().any(|w| *w != 0).then(|| Arc::new(twice));
+        self.order.push(name);
+        self.done.insert(
+            name,
+            Done {
+                attrs,
+                twice,
+                type_name,
+                height,
+            },
+        );
+        Ok(height)
+    }
+
+    /// The place of `key` among the keys.
+    fn place(&self, key: &str) -> Option<usize> {
+        self.keys.binary_search(&key).ok()
+    }
+
+    /// Whether the node at `name`, whose composition is all of `done`, has a key where `wanted` holds,
+    /// one that two edges supply included.
+    fn supplies(&self, name: &str, wanted: impl Fn(&str) -> bool) -> bool {
+        let mut all = vec![0; self.keys.len().div_ceil(64)];
+        let twice = self.done.values().filter_map(|done| done.twice.as_ref());
+        for set in twice.chain([&self.done[name].attrs]) {
+            all.iter_mut().zip(&**set).for_each(|(a, s)| *a |= s);
+        }
+        let mut found = false;
+        each_key(&all, |i| found = found || wanted(self.keys[i]));
+        found
+    }
+
+    /// The composed node at `name`, one of `done`. Each key it inherits is followed down the one edge that
+    /// supplies it, all keys at once.
+    fn composed(&self, name: &'n str) -> Composed<'n> {
+        let mut out = Composed::default();
+        let node = self.nodes.get(name);
+        out.own = (node.iter().flat_map(|node| &node.attributes))
+            .map(|(k, v)| (k.as_str(), v))
+            .collect();
+        // The keys still to find, by the node to look on next.
+        let mut open = BTreeMap::from([(name, self.done[name].attrs.to_vec())]);
+        for &name in self.order.iter().rev() {
+            let Some(mut wanted) = open.remove(name) else {
+                continue;
+            };
+            out.conflicts
+                .nodes
+                .extend(self.done[name].twice.clone().map(|twice| (name, twice)));
+            let Some(node) = self.nodes.get(name) else {
+                continue;
+            };
+            for (k, v) in &node.attributes {
+                let Some(i) = self.place(k).filter(|i| i / 64 < wanted.len()) else {
+                    continue;
+                };
+                if wanted[i / 64] >> (i % 64) & 1 == 1 {
+                    wanted[i / 64] &= !(1 << (i % 64));
                     out.attrs.insert(k, v);
-                    out.holder.insert(k, sub.holder[k]);
+                    out.holder.insert(k, name);
+                }
+            }
+            for target in node.inherits.values() {
+                let below = open.entry(target).or_default();
+                let held = &self.done[target.as_str()].attrs;
+                if wanted.iter().zip(&**held).any(|(w, h)| w & h != 0) {
+                    below.resize(wanted.len(), 0);
+                    (below.iter_mut().zip(&wanted).zip(&**held))
+                        .for_each(|((b, w), h)| *b |= w & h);
                 }
             }
         }
-        out.conflicts.extend(twice.into_iter().map(|k| (name, k)));
-        for (k, v) in node.iter().flat_map(|node| &node.attributes) {
-            out.own.insert(k, v);
-            out.attrs.insert(k, v);
-            out.holder.insert(k, name);
-        }
-        self.done.insert(name, (out, height));
-        Ok(height)
+        out.conflicts.keys = self.keys.clone();
+        out
     }
 }
 
-/// Whether a node at most [`MAX_DEPTH`] edges below `instance`, itself included, holds a key of ours.
-fn near(nodes: &BTreeMap<String, Node>, instance: &str) -> bool {
+/// The nodes at most [`MAX_DEPTH`] edges below `instance`, itself included, by how far below they are.
+fn in_reach<'n>(
+    nodes: &'n BTreeMap<String, Node>,
+    instance: &'n str,
+) -> impl Iterator<Item = Vec<&'n Node>> {
     let mut seen = BTreeSet::from([instance]);
     let mut level = vec![instance];
-    for _ in 0..=MAX_DEPTH {
+    (0..=MAX_DEPTH).map(move |_| {
         let found: Vec<&Node> = level.iter().filter_map(|name| nodes.get(*name)).collect();
-        let mut keys = found.iter().flat_map(|node| node.attributes.keys());
-        if keys.any(|k| k.starts_with(PREFIX)) {
-            return true;
-        }
         level = (found.iter().flat_map(|node| node.inherits.values()))
             .map(String::as_str)
             .filter(|target| seen.insert(target))
             .collect();
+        found
+    })
+}
+
+/// Whether a node at most [`MAX_DEPTH`] edges below `instance`, itself included, holds a key of ours.
+fn near(nodes: &BTreeMap<String, Node>, instance: &str) -> bool {
+    in_reach(nodes, instance)
+        .flatten()
+        .flat_map(|node| node.attributes.keys())
+        .any(|k| k.starts_with(PREFIX))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A composed node by the words of `spec/value-resolution.md`, Composition: every key of every node
+    /// written out.
+    #[derive(Clone, Default)]
+    struct Plain<'n> {
+        attrs: BTreeMap<&'n str, (&'n str, &'n Value)>,
+        conflicts: BTreeSet<(&'n str, &'n str)>,
     }
-    false
+
+    fn plain<'n>(
+        nodes: &'n BTreeMap<String, Node>,
+        name: &'n str,
+        depth: usize,
+    ) -> Option<Plain<'n>> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        let (mut out, mut twice) = (Plain::default(), BTreeSet::new());
+        let node = nodes.get(name);
+        for target in node.iter().flat_map(|node| node.inherits.values()) {
+            let sub = plain(nodes, target, depth + 1)?;
+            out.conflicts.extend(sub.conflicts);
+            for (k, v) in sub.attrs {
+                if twice.contains(k) || out.attrs.remove(k).is_some() {
+                    twice.insert(k);
+                } else {
+                    out.attrs.insert(k, v);
+                }
+            }
+        }
+        out.conflicts.extend(twice.into_iter().map(|k| (name, k)));
+        let own = node.iter().flat_map(|node| &node.attributes);
+        out.attrs.extend(own.map(|(k, v)| (k.as_str(), (name, v))));
+        Some(out)
+    }
+
+    /// Random graphs of up to 12 nodes, some with a missing node, a cycle or too many levels, and more keys
+    /// than one word of a key set holds.
+    #[test]
+    fn a_composition_is_that_of_every_key_written_out() {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut random = |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let (mut composed, mut deep, mut conflicts) = (0, 0, 0);
+        for round in 0..4000 {
+            let (count, keys) = (2 + random(11), [3, 70, 200][round % 3]);
+            let forward = random(4) > 0;
+            let mut nodes = BTreeMap::new();
+            for i in 0..count {
+                let mut node = Node::default();
+                for _ in 0..random(if keys == 3 { 3 } else { 40 }) {
+                    let k = random(keys);
+                    let key = if k == 0 {
+                        TYPE_NAME.to_string()
+                    } else {
+                        format!("k{k}")
+                    };
+                    node.attributes.insert(key, Value::Number(random(3) as f64));
+                }
+                for e in 0..random(4) {
+                    // Mostly to a later node, so that most graphs have no cycle; `n<count>` is missing.
+                    let to = if forward {
+                        i + 1 + random(count - i)
+                    } else {
+                        random(count + 1)
+                    };
+                    node.inherits.insert(format!("e{e}"), format!("n{to}"));
+                }
+                nodes.insert(format!("n{i}"), node);
+            }
+            let mut composer = Composer::new(&nodes, "n0");
+            let Some(want) = plain(&nodes, "n0", 0) else {
+                assert!(composer.compose("n0", 0).is_err());
+                deep += 1;
+                continue;
+            };
+            assert!(composer.compose("n0", 0).is_ok());
+            composed += 1;
+            // Every node in reach is composed, and each is that of its own graph.
+            for name in composer.order.clone() {
+                let want = match name {
+                    "n0" => want.clone(),
+                    name => plain(&nodes, name, 0).unwrap(),
+                };
+                let got = composer.composed(name);
+                let attrs: BTreeMap<_, _> = (got.attrs.iter())
+                    .map(|(k, v)| (*k, (got.holder[k], *v)))
+                    .collect();
+                assert_eq!(attrs, want.attrs);
+                assert_eq!(got.holder.len(), want.attrs.len());
+                let all: Vec<_> = want.conflicts.iter().copied().collect();
+                assert_eq!(got.conflicts.among(|_| true), all);
+                assert_eq!(got.conflicts.keys(), all.iter().map(|(_, k)| *k).collect());
+                let named = want.attrs.get(TYPE_NAME).map(|(_, v)| *v);
+                assert_eq!(composer.done[name].type_name, named);
+                conflicts += all.len();
+            }
+            for k in composer.keys.iter() {
+                let held = want.attrs.contains_key(k) || want.conflicts.iter().any(|(_, c)| c == k);
+                assert_eq!(composer.supplies("n0", |key| key == *k), held);
+            }
+        }
+        assert!(composed > 1000 && deep > 100 && conflicts > 1000);
+    }
 }
