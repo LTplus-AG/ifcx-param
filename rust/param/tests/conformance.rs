@@ -44,7 +44,7 @@ const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 179, 179),
     ("cuts.json", Cuts, 32, 32),
     ("file-limits.json", FileLimits, 116, 116),
-    ("hashes.json", Hashes, 291, 291),
+    ("hashes.json", Hashes, 292, 292),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
     ("limits.json", Limits, 171, 171),
@@ -1298,14 +1298,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`291/291`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`292/292`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 291);
+    assert_eq!(base_report.cases.len(), 292);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",
