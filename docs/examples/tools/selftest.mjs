@@ -20,6 +20,38 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
+import { hiddenSharedUses, ofErrors } from './booleans.mjs';
+import assert from 'node:assert/strict';
+
+// Repeated placements reuse the target and the shared-use check.
+{
+  let reads = 0;
+  const contents = [{ op: 'use', shared: true }];
+  const target = { op: 'group', id: 'g', get ops() { reads++; return contents; } };
+  const copies = Array.from({ length: 16 }, () => ({ op: 'group', emit: false, ops: [{ op: 'place', of: ['g'] }] }));
+  const doc = { representations: [{ identifier: 'Body', ops: [target, ...copies] }] };
+  assert.equal(hiddenSharedUses(doc).length, copies.length);
+  assert.deepEqual(ofErrors(doc), []);
+  assert.ok(reads < copies.length, reads);
+}
+
+import { contextDeclaration } from './lower.mjs';
+
+// Read each class a bounded number of times during validation.
+{
+  const names = Array.from({ length: 64 }, (_, i) => 'IfcClass' + i);
+  let reads = 0;
+  const classes = new Proxy(names, { get(target, key) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+    return target[key];
+  } });
+  const source = { language: 'ifcx-param/1.1', inputs: {}, context: { host: { from: 'parent', class: classes } } };
+  contextDeclaration(source.context.host, 'host', {});
+  assert.ok(reads <= names.length * 2, reads);
+  names.push(names[0]);
+  assert.throws(() => lowerChecked(source), /distinct classes/);
+}
+
 const EX = process.argv[2] || '.';
 // The fixtures name undeclared inputs freely, so the cases here lower without the declared-name
 // check; the lowering vectors (check-lowering.mjs) cover that check.

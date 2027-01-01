@@ -84,6 +84,15 @@ export const voidErrors = (doc) => everyTree(doc).filter(({ list }) => list !== 
  * how many keyed `repeat`s enclose the op where it stands. */
 export function placements(ops) {
   const all = [...standing(ops)]; const ids = new Map(all.filter((s) => s.op?.id !== undefined).map((s) => [s.op.id, s]));
+  const cached = new Map(); const byList = new Map();
+  const find = (list, id) => {
+    if (!byList.has(list)) {
+      const index = new Map();
+      for (const pair of list) if (!index.has(pair[0]?.id)) index.set(pair[0]?.id, pair);
+      byList.set(list, index);
+    }
+    return byList.get(list).get(id);
+  };
   const drawnWith = ({ op, lists: [list] }) => {
     const drawn = new Set([op]);
     for (;;) {
@@ -94,8 +103,13 @@ export function placements(ops) {
     }
   };
   return new Map(all.filter((s) => isPlacing(s.op)).map(({ op, lists }) => [op, listed(op.of).map((id) => {
-    const found = lists.flat().find(([o]) => o?.id === id);
-    return { id, op: found?.[0], ...(found && { with: drawnWith(ids.get(id)), keys: ids.get(id).keys }) };
+    let found;
+    for (const list of lists) {
+      found = find(list, id);
+      if (found) break;
+    }
+    if (found && !cached.has(id)) cached.set(id, drawnWith(ids.get(id)));
+    return { id, op: found?.[0], ...(found && { with: cached.get(id), keys: ids.get(id).keys }) };
   })]));
 }
 
@@ -113,24 +127,41 @@ export function placedIds(x) {
   return out;
 }
 
-// Whether `op` or an op it holds or names, at any depth, passes `test`. A non-shared `use` by `ref`
-// holds the ops of the entries of its definition with the record-set key `key`, which it merges in;
-// `nested` gives the definition, or undefined where it is not known.
 const keyOf = (entry) => (entry.targetView === undefined ? entry.identifier : `${entry.identifier}@${entry.targetView}`);
-function reaches(op, test, names, key, nested) {
-  const seen = new Set(); const stack = [op];
+
+// Propagate the result back to every holder or reference, even in a cycle.
+// A ref merges the entries with the same record-set key.
+function reaching(roots, test, names, key, nested) {
+  const seen = new Set(); const parents = new Map(); const found = new Set(); const stack = [...roots];
   while (stack.length) {
     const o = stack.pop();
     if (seen.has(o)) continue;
     seen.add(o);
-    if (test(o)) return true;
-    stack.push(...held(o, '').flatMap((h) => h.ops.map(([x]) => x)), ...(names.get(o) ?? []));
+    if (test(o)) found.add(o);
+    const children = held(o, '').flatMap((h) => h.ops.map(([x]) => x)).concat(names.get(o) ?? []);
     if (o?.op === 'use' && !o.shared && o.ref) {
-      for (const e of nested(o.ref.definition)?.representations ?? []) if (keyOf(e) === key) stack.push(...listed(e.ops));
+      for (const e of nested(o.ref.definition)?.representations ?? []) if (keyOf(e) === key) {
+        for (const child of listed(e.ops)) children.push(child);
+      }
+    }
+    for (const child of children) {
+      stack.push(child);
+      if (!parents.has(child)) parents.set(child, []);
+      parents.get(child).push(o);
     }
   }
-  return false;
+  for (const op of found) for (const parent of parents.get(op) ?? []) found.add(parent);
+  return found;
 }
+
+const repeated = (of) => {
+  const seen = new Set();
+  for (const id of of) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return undefined;
+};
 
 /** The load errors in every `of` in `doc`, as {path, why, cycle},
  * sorted by path, one per path; `cycle` says that a cycle closes there, whatever else is wrong. A
@@ -155,7 +186,7 @@ export function ofErrors(doc, nested = () => undefined) {
         if (!of.length) add(path, 'an empty of');
         const missing = of.find((id) => !ids.has(id));
         if (missing !== undefined) add(path, `${missing} names no op of this entry in the boolean's scope`);
-        const again = of.find((id, i) => of.indexOf(id) !== i);
+        const again = repeated(of);
         if (again !== undefined) add(path, `${again} is named twice`);
         names.set(op, [...new Set(of)].filter((id) => ids.has(id)).map((id) => ids.get(id)));
         paths.set(op, path);
@@ -167,36 +198,49 @@ export function ofErrors(doc, nested = () => undefined) {
       if (!of.length) add(path, 'an empty of');
       const missing = draws.find((d) => !d.op);
       if (missing) add(path, `${missing.id} names no op of a list that encloses this op`);
-      const again = of.find((id, i) => of.indexOf(id) !== i);
+      const again = repeated(of);
       if (again !== undefined) add(path, `${again} is named twice`);
       names.set(op, [...new Set(draws.filter((d) => d.op).map((d) => d.op))]);
       paths.set(op, path);
     }
     const known = errors.size;
-    const done = new Set(); const way = [];
+    const done = new Set(); const active = new Set(); const way = [];
     const visit = (op) => {
       if (done.has(op)) return;
-      if (way.includes(op)) { add(paths.get(way.findLast((o) => paths.has(o))), 'a cycle of op references', true); return; }
-      way.push(op);
+      if (active.has(op)) { add(paths.get(way.findLast((o) => paths.has(o))), 'a cycle of op references', true); return; }
+      active.add(op); way.push(op);
       held(op, '').forEach((h) => h.ops.forEach(([o]) => visit(o)));
       (names.get(op) ?? []).forEach(visit);
-      way.pop(); done.add(op);
+      way.pop(); active.delete(op); done.add(op);
     };
     top.forEach(([op]) => visit(op));
     if (placed.size && errors.size === known) {
       for (const [op, draws] of placed) if (draws.some((d) => d.op && !d.with)) add(where.get(op), 'a boolean it draws names an operand that stands elsewhere than the op named');
-      const only = placedIds(entry); const undrawn = [...where.keys()].filter((op) => only.has(op?.id)).map(inside);
+      const only = placedIds(entry); const ranges = new Map();
+      const mark = ([op], holder) => {
+        const range = { first: ranges.size, holder };
+        ranges.set(op, range);
+        for (const h of held(op, '')) for (const pair of h.ops) mark(pair, only.has(op?.id) ? range : holder);
+        range.end = ranges.size;
+      };
+      for (const pair of top) mark(pair);
       for (const [op, path] of paths) {
-        const lost = (o) => undrawn.some((ops) => ops.has(o) && o !== [...ops][0] && !ops.has(op));
+        const lost = (o) => {
+          const { holder } = ranges.get(o); const { first } = ranges.get(op);
+          return holder && (first < holder.first || first >= holder.end);
+        };
         if (isBoolean(op) && names.get(op).some(lost)) add(path, 'an operand in an op that only a place or mirror draws');
       }
     }
     const key = keyOf(entry);
+    const operands = [...names].filter(([op]) => isBoolean(op)).flatMap(([, ops]) => ops);
+    const meshes = reaching(operands, (o) => o?.op === 'mesh', names, key, nested);
+    const children = reaching(operands, isChild, names, key, nested);
     for (const [op, path] of paths) {
       if (!isBoolean(op)) continue;
-      const has = (test) => names.get(op).some((o) => reaches(o, test, names, key, nested));
-      if (op.op === 'difference' && has((o) => o?.op === 'mesh')) add(path, 'a supplied mesh in an operand of a difference');
-      if (has(isChild)) add(path, 'a shared use or an element in an operand');
+      const has = (set) => names.get(op).some((o) => set.has(o));
+      if (op.op === 'difference' && has(meshes)) add(path, 'a supplied mesh in an operand of a difference');
+      if (has(children)) add(path, 'a shared use or an element in an operand');
     }
   });
   return [...errors].map(([path, e]) => ({ path, ...e })).sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -214,12 +258,14 @@ export function hiddenSharedUses(doc, nested = () => undefined) {
     for (const { ids, booleans } of scopes(top)) for (const [op] of booleans) for (const id of listed(op.of)) consumed.add(ids.get(id));
     const drawn = new Map([...placements(top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
     for (const ops of drawn.values()) ops.forEach((op) => consumed.add(op));
-    const shared = (op) => reaches(op, isChild, drawn, keyOf(entry), nested);
+    const hidden = new Map();
     const visit = ([op, path]) => {
-      if (op?.emit === false && !consumed.has(op) && shared(op)) paths.push(`${path}/emit`);
+      if (op?.emit === false && !consumed.has(op)) hidden.set(op, `${path}/emit`);
       for (const h of held(op, path)) h.ops.forEach(visit);
     };
     top.forEach(visit);
+    const shared = reaching(hidden.keys(), isChild, drawn, keyOf(entry), nested);
+    for (const [op, path] of hidden) if (shared.has(op)) paths.push(path);
   });
   return paths.sort();
 }

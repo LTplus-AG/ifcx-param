@@ -197,17 +197,18 @@ impl FileRun {
     /// The evaluation charges the chosen binding. Each additional binding
     /// compared for a shared opening stays charged to the file here.
     #[cfg(feature = "layer")]
-    pub(crate) fn bind_host(
+    pub(crate) fn bind_host<'a>(
         &mut self,
         path: &str,
         def: &Definition,
         around: &super::Surroundings<'_>,
         comparison: bool,
+        lookup: impl Fn(&str) -> Option<&'a Value>,
     ) -> Result<Context, InstanceFailure> {
         let left = &self.meter.left[FileLimit::ValueBytes as usize];
         let before = left.get();
         let mut meter = super::eval::Meter::new(Some(&self.meter), None);
-        let result = def.bind_host(around, &mut meter);
+        let result = def.bind_host(around, &mut meter, lookup);
         if result.is_ok() && !comparison {
             left.set(before);
         }

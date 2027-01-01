@@ -158,7 +158,13 @@ pub fn differences(stored: &[Cut], composed: &[Cut]) -> Vec<Difference> {
 /// Whether a host is shown as current: it is not stale itself, it is not cut pending, and none of its openings
 /// is stale. `stale_opening` is true too where a reader cannot tell.
 pub fn is_current(stale: bool, stored: &[Cut], composed: &[Cut], stale_opening: bool) -> bool {
-    !stale && !stale_opening && differences(stored, composed).is_empty()
+    // Equal infinities compare equal in the Rust API, but cannot be hashed.
+    !stale
+        && !stale_opening
+        && composed
+            .iter()
+            .all(|cut| cut.transform.iter().flatten().all(|v| v.is_finite()))
+        && differences(stored, composed).is_empty()
 }
 
 /// The recut of a host whose record has `base_known` and `stored`, for its openings `composed`, as both were

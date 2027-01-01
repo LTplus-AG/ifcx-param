@@ -34,7 +34,7 @@ pub(crate) const IFC: &str = "ifcxparam::ifc";
 pub(crate) const TYPE_NAME: &str = "bsi::ifc::prop::TypeName";
 
 /// `limitInherits`: how many `inherits` edges deep a composition goes.
-const MAX_DEPTH: usize = 8;
+pub(crate) const MAX_DEPTH: usize = 8;
 
 /// A node: its own attributes after layer composition, and its `inherits` edges, each an edge
 /// name mapped to the path of the node it targets.

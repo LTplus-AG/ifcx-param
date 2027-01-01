@@ -625,12 +625,12 @@ export function childNameErrors(d) {
   });
 }
 // The members of a context declaration past `from` and `kind` (spec/context.md, Declaration).
-function contextDeclaration(c, where, enums) {
+export function contextDeclaration(c, where, enums) {
   const host = Object.hasOwn(c, 'from');
   if (Object.hasOwn(c, 'required') && typeof c.required !== 'boolean') throw new Error(`${where}.required is not a boolean`);
   if (Object.hasOwn(c, 'class')) {
     if (!host) throw new Error(`${where}: only a parent has a class`);
-    if (!Array.isArray(c.class) || !c.class.length || c.class.some((x, i) => typeof x !== 'string' || c.class.indexOf(x) !== i)) throw new Error(`${where}.class is a list of distinct classes`);
+    if (!Array.isArray(c.class) || !c.class.length || c.class.some((x) => typeof x !== 'string') || new Set(c.class).size !== c.class.length) throw new Error(`${where}.class is a list of distinct classes`);
   }
   if (Object.hasOwn(c, 'provides') && !isPlainObject(c.provides)) throw new Error(`${where}.provides is a map of field to a declaration`);
   for (const [f, x] of Object.entries(c.provides || {})) {
@@ -842,7 +842,7 @@ function loadChecks(d, checkNames, checkFields) {
       if (x.op === 'use' && Object.hasOwn(x, 'ref') === Object.hasOwn(x, 'slot')) throw new Error(`use ${x.id} takes exactly one of ref and slot`);
       if (x.op === 'use' && Object.hasOwn(x, 'context')) {
         const host = (n) => own(d.context, n)?.from === 'parent';
-        if (!Array.isArray(x.context) || x.context.some((n, i) => !host(n) || x.context.indexOf(n) !== i)) throw new Error(`the context of use ${x.id} lists hosts that the definition declares, each once`);
+        if (!Array.isArray(x.context) || x.context.some((n) => !host(n)) || new Set(x.context).size !== x.context.length) throw new Error(`the context of use ${x.id} lists hosts that the definition declares, each once`);
       }
       if (keyless && (x.op === 'use' || x.op === 'element')) throw new Error('a repeat whose body holds a use or element needs a key');
       if (x.op === 'repeat' && (x.index === 'handedness' || shared.has(x.index))) throw new Error(`repeat index ${x.index} is a name of the shared namespace`);

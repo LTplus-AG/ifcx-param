@@ -38,7 +38,7 @@
 //! The file is written in one piece, in RFC 8785 form. It embeds every document and supplied mesh the
 //! evaluation read, and imports nothing.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -246,6 +246,9 @@ pub fn write(
         (writer.node(ty.path, &node.attributes, &node.inherits, BTreeMap::new())).map_err(one)?;
     }
 
+    // Computed properties cannot write CLASS or XFORM, so elevations
+    // remain valid as each occurrence publishes its properties.
+    let (mut elevations, mut heights) = (BTreeMap::new(), BTreeMap::new());
     let mut run = FileRun::new(limits);
     // The outputs of every occurrence with a result so far.
     let mut outputs: BTreeMap<&str, (&crate::definition::Definition, Option<Value>)> =
@@ -285,14 +288,16 @@ pub fn write(
         let elevation = if !definition.reads_view_cut() || input.cut_height.is_none() {
             None
         } else if definition.declares_voids() {
-            parents.opening_height(&nodes, path).map_err(one)?
+            parents
+                .opening_height(&nodes, path, &mut heights)
+                .map_err(one)?
         } else {
-            parents.elevation(&nodes, path)
+            parents.elevation(&nodes, path, &mut elevations)
         };
         let mut bind = |parent: Option<&str>, comparison| {
-            let host = parent.and_then(|host| composed(&nodes, host));
-            let host = host.map(|node| HostNode {
-                class: match node.attrs.get(CLASS).and_then(|c| c.get_member("code")) {
+            let attrs = parent.and_then(|host| HostAttributes::new(&nodes, host));
+            let host = attrs.as_ref().map(|node| HostNode {
+                class: match node.get(CLASS).and_then(|c| c.get_member("code")) {
                     Some(Value::String(code)) => Some(code),
                     _ => None,
                 },
@@ -300,7 +305,7 @@ pub fn write(
                 definition: parent
                     .and_then(|host| outputs.get(host))
                     .map(|(def, _)| *def),
-                attributes: node.attrs,
+                attributes: BTreeMap::new(),
             });
             run.bind_host(
                 path,
@@ -311,6 +316,7 @@ pub fn write(
                     elevation,
                 },
                 comparison,
+                |name| attrs.as_ref()?.get(name),
             )
         };
         let context = match bind(sources.first().copied(), false) {
@@ -423,6 +429,47 @@ pub fn write(
     Ok(Layer { json, issues })
 }
 
+/// Look up only the fields the child requests. Along a single inheritance
+/// chain the closest definition wins. Multiple edges need full composition
+/// to resolve conflicts, even when they eventually share a target.
+enum HostAttributes<'a> {
+    Chain(Vec<&'a Node>),
+    Composed(BTreeMap<&'a str, &'a Value>),
+}
+
+impl<'a> HostAttributes<'a> {
+    fn new(nodes: &'a BTreeMap<String, Node>, path: &'a str) -> Option<Self> {
+        let mut chain = Vec::new();
+        let mut node = nodes.get(path)?;
+        loop {
+            chain.push(node);
+            if node.inherits.is_empty() {
+                break;
+            }
+            if chain.len() > crate::carrier::MAX_DEPTH {
+                return None;
+            }
+            if node.inherits.len() > 1 {
+                #[cfg(test)]
+                elevation_tests::COMPOSED.with(|n| n.set(n.get() + 1));
+                return Some(Self::Composed(composed(nodes, path)?.attrs));
+            }
+            let Some(next) = nodes.get(node.inherits.values().next()?) else {
+                break;
+            };
+            node = next;
+        }
+        Some(Self::Chain(chain))
+    }
+
+    fn get(&self, key: &str) -> Option<&'a Value> {
+        match self {
+            Self::Chain(nodes) => nodes.iter().find_map(|node| node.attributes.get(key)),
+            Self::Composed(attrs) => attrs.get(key).copied(),
+        }
+    }
+}
+
 type Held<'i> = (&'i InputOccurrence<'i>, Node, Evaluation, Bake);
 /// The placement of an opening and its voids by name.
 type Placed = ([[f64; 4]; 4], BTreeMap<String, BakedChild>);
@@ -512,9 +559,8 @@ impl<'i> Hosts<'i> {
         if voids.is_empty() {
             return Ok(());
         }
-        let node = composed(nodes, path);
-        let placement = node.as_ref().and_then(|node| node.attrs.get(XFORM));
-        let transform = matrix(placement.copied())
+        let placement = HostAttributes::new(nodes, path).and_then(|node| node.get(XFORM));
+        let transform = matrix(placement)
             .ok_or_else(|| Issue::plain(path, "its usd::xformop holds no matrix".to_string()))?;
         self.known.insert(path, (transform, voids));
         Ok(())
@@ -591,12 +637,6 @@ fn generated_openings(
     }
 }
 
-/// Whether a generated child draws something that is seen, itself or through its own.
-fn draws(bake: &Bake) -> bool {
-    bake.children().values().any(|child| !child.envelope)
-        || bake.shared_children().values().any(draws)
-}
-
 /// What an instance and the generated children in it were cut to.
 #[derive(Default)]
 struct Cuts {
@@ -604,6 +644,8 @@ struct Cuts {
     host: Option<CutHost>,
     /// Those of its generated children by use site.
     children: BTreeMap<String, Cuts>,
+    /// Whether it draws something that is seen, itself or through its generated children.
+    draws: bool,
 }
 
 /// The `transform` of a `usd::xformop`, the identity for a node without one.
@@ -666,10 +708,16 @@ impl<'i> Parents<'i> {
             .flat_map(|(path, children)| children.values().map(move |c| (path, c.as_str())))
     }
 
-    /// The first supplied edge, by its host and then its child by UTF-16 code units, to one of `children`.
-    fn first_to(input: &'i Input<'_>, children: &BTreeSet<String>) -> Option<(&'i str, &'i str)> {
-        let edges = Self::edges(input).filter(|(_, child)| children.contains(*child));
-        edges.min_by(|a, b| utf16_cmp(a.0, b.0).then_with(|| utf16_cmp(a.1, b.1)))
+    /// The first host by UTF-16 code units of each node that a supplied edge names.
+    fn first_hosts(input: &'i Input<'_>) -> BTreeMap<&'i str, &'i str> {
+        let mut first = BTreeMap::new();
+        for (host, child) in Self::edges(input) {
+            let known = first.entry(child).or_insert(host);
+            if utf16_cmp(host, known).is_lt() {
+                *known = host;
+            }
+        }
+        first
     }
 
     fn of(&self, path: &str) -> Option<&'i str> {
@@ -748,14 +796,16 @@ impl<'i> Parents<'i> {
     }
 
     /// Work out a shared opening's height along every route to a storey.
-    /// Fold heights from the storey down, as for a single route. Memoising
-    /// each node avoids expanding all paths through shared ancestors.
+    /// Fold heights from the storey down, as for a single route. `heights` keeps
+    /// each node for the openings after this one, so shared ancestors are walked
+    /// once. A node in a cycle has none from wherever it is reached, and a
+    /// conflict ends the file.
     fn opening_height(
         &self,
         nodes: &BTreeMap<String, Node>,
         path: &'i str,
+        heights: &mut BTreeMap<&'i str, Option<f64>>,
     ) -> Result<Option<f64>, Issue> {
-        let mut heights: BTreeMap<&str, Option<f64>> = BTreeMap::new();
         let mut next = vec![(path, None::<f64>)];
         while let Some((at, delta)) = next.pop() {
             if let Some(z) = delta {
@@ -772,16 +822,18 @@ impl<'i> Parents<'i> {
                 continue;
             }
             heights.insert(at, None);
-            let Some(node) = composed(nodes, at) else {
+            #[cfg(test)]
+            elevation_tests::VISITS.with(|v| v.set(v.get() + 1));
+            let Some(node) = HostAttributes::new(nodes, at) else {
                 continue;
             };
-            if node.attrs.get(CLASS).and_then(|c| c.get_member("code"))
+            if node.get(CLASS).and_then(|c| c.get_member("code"))
                 == Some(&text("IfcBuildingStorey"))
             {
                 heights.insert(at, Some(0.0));
                 continue;
             }
-            let z = match node.attrs.get(XFORM) {
+            let z = match node.get(XFORM) {
                 Some(placement) => upright(placement),
                 None => Some(0.0),
             };
@@ -794,23 +846,42 @@ impl<'i> Parents<'i> {
     }
 
     /// How far the origin of the node at `path` lies above its storey ([`Surroundings::elevation`]).
-    fn elevation(&self, nodes: &BTreeMap<String, Node>, path: &str) -> Option<f64> {
+    fn elevation(
+        &self,
+        nodes: &BTreeMap<String, Node>,
+        path: &'i str,
+        cache: &mut BTreeMap<&'i str, Option<f64>>,
+    ) -> Option<f64> {
         let mut heights = Vec::new();
-        let mut at = nodes.get_key_value(path)?.0.as_str();
-        // A tree has no longer way up than it has nodes.
-        for _ in 0..nodes.len() {
-            let node = composed(nodes, at)?;
-            let class = node.attrs.get(CLASS).and_then(|c| c.get_member("code"));
-            if class == Some(&text("IfcBuildingStorey")) {
-                return Some(heights.iter().rev().fold(0.0, |sum, z| sum + z));
+        let mut at = path;
+        let mut elevation = loop {
+            if let Some(&known) = cache.get(at) {
+                break known?;
             }
-            heights.push(match node.attrs.get(XFORM) {
+            // A second visit on the way up is a cycle. An unresolved
+            // chain stays unknown, including any prefix leading into it.
+            cache.insert(at, None);
+            #[cfg(test)]
+            elevation_tests::VISITS.with(|v| v.set(v.get() + 1));
+            let node = HostAttributes::new(nodes, at)?;
+            let class = node.get(CLASS).and_then(|c| c.get_member("code"));
+            if class == Some(&text("IfcBuildingStorey")) {
+                cache.insert(at, Some(0.0));
+                break 0.0;
+            }
+            let z = match node.get(XFORM) {
                 Some(placement) => upright(placement)?,
                 None => 0.0,
-            });
-            at = nodes.get_key_value(self.of(at)?)?.0;
+            };
+            heights.push((at, z));
+            at = self.of(at)?;
+        };
+        // Add in storey-to-child order to preserve floating point rounding.
+        for (path, z) in heights.into_iter().rev() {
+            elevation += z;
+            cache.insert(path, Some(elevation));
         }
-        None
+        Some(elevation)
     }
 }
 
@@ -1561,6 +1632,8 @@ struct Writer<'w> {
     materials: BTreeMap<&'w str, &'w str>,
     /// The supplied meshes the evaluations resolved, by digest.
     meshes: BTreeMap<String, Arc<Mesh>>,
+    /// [`Parents::first_hosts`], once an instance generates an opening.
+    first_hosts: OnceCell<BTreeMap<&'w str, &'w str>>,
 }
 
 impl<'w> Writer<'w> {
@@ -1588,6 +1661,7 @@ impl<'w> Writer<'w> {
             material_nodes,
             materials,
             meshes: BTreeMap::new(),
+            first_hosts: OnceCell::new(),
         }
     }
 
@@ -1712,7 +1786,12 @@ impl<'w> Writer<'w> {
         kernel: &mut dyn Kernel,
     ) -> Result<bool, Issue> {
         let path = written.occurrence.path;
-        match self.cuts(path, (evaluation, bake), hosted, run, kernel) {
+        // Asked once, here: `cuts` takes every generated child once and looks into none of them.
+        let cuts = match hosted.is_some() || generates_voids(bake) {
+            true => self.cuts(path, (evaluation, bake), hosted, run, kernel),
+            false => Ok(Cuts::default()),
+        };
+        match cuts {
             Ok(cuts) => self
                 .occurrence(written, evaluation, bake, &cuts)
                 .map(|()| true),
@@ -1743,9 +1822,7 @@ impl<'w> Writer<'w> {
         kernel: &mut dyn Kernel,
     ) -> Result<Cuts, CutError> {
         let mut cuts = Cuts::default();
-        if hosted.is_none() && !generates_voids(bake) {
-            return Ok(cuts);
-        }
+        cuts.draws = bake.children().values().any(|child| !child.envelope);
         let mut plan = CutPlan::default();
         if let Some(hosts) = hosted {
             hosts.plan_voids(path, &mut plan)?;
@@ -1755,17 +1832,18 @@ impl<'w> Writer<'w> {
         for (site, (_, child)) in utf16_order(evaluation.shared_children()) {
             let (at, drawn) = (&generated[site].path, &bake.shared_children()[site]);
             let inner = self.cuts(at, (child, drawn), None, run, kernel)?;
-            cuts.children.insert(site.clone(), inner);
+            cuts.draws |= inner.draws;
             // A placement that is not finite is refused where the child is written.
             let placement = evaluation.shared_transform(site);
             let transform = placement.and_then(|placement| matrix(Some(&placement)));
             if drawn.voids().next().is_none() {
-                beside.extend(draws(drawn).then_some(at));
+                beside.extend(inner.draws.then_some(at));
             } else if let Some(transform) = transform {
                 for (name, void) in drawn.voids() {
                     plan.add((at, name, void, transform))?;
                 }
             }
+            cuts.children.insert(site.clone(), inner);
         }
         if plan.entries.is_empty() {
             return Ok(cuts);
@@ -1817,7 +1895,13 @@ impl<'w> Writer<'w> {
         if generates_voids(bake) {
             let mut openings = BTreeSet::new();
             generated_openings(path, evaluation, bake, &mut openings);
-            if let Some((host, opening)) = Parents::first_to(self.input, &openings) {
+            // One index for the file, and none for a file without such openings.
+            let hosts = (self.first_hosts).get_or_init(|| Parents::first_hosts(self.input));
+            let edges = openings
+                .iter()
+                .filter_map(|o| Some((*hosts.get(o.as_str())?, o)));
+            let first = edges.min_by(|a, b| utf16_cmp(a.0, b.0).then_with(|| utf16_cmp(a.1, b.1)));
+            if let Some((host, opening)) = first {
                 let why = format!("opening {opening} belongs to its generating product");
                 return Err(Issue::node(host, "validation", "generatedOpening", why));
             }
@@ -2262,6 +2346,121 @@ fn baked_members(out: &mut String, evaluation: &Evaluation, bake: &Bake) {
         None => {
             out.push_str(",\"sourceHash\":");
             write_string(out, evaluation.source_hash());
+        }
+    }
+}
+
+#[cfg(test)]
+mod elevation_tests {
+    use super::{parse, BTreeMap, Node, Parents, CLASS, XFORM};
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(super) static COMPOSED: Cell<usize> = const { Cell::new(0) };
+        pub(super) static VISITS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn direct_hosts_need_no_attribute_map_per_child() {
+        let mut host = Node::default();
+        host.attributes.insert(CLASS.into(), super::text("wall"));
+        let nodes = BTreeMap::from([("host".to_string(), host)]);
+        COMPOSED.with(|v| v.set(0));
+        for _ in 0..16 {
+            let host = super::HostAttributes::new(&nodes, "host").unwrap();
+            assert_eq!(host.get(CLASS), Some(&super::text("wall")));
+        }
+        assert_eq!(COMPOSED.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn host_lookups_follow_composition() {
+        let mut nodes = BTreeMap::new();
+        for i in 0..=crate::carrier::MAX_DEPTH + 1 {
+            let mut node = Node::default();
+            if i != 0 {
+                node.inherits.insert("base".into(), (i - 1).to_string());
+            }
+            if i == 0 || i == 3 {
+                node.attributes
+                    .insert("Width".into(), super::text(&i.to_string()));
+            }
+            nodes.insert(i.to_string(), node);
+        }
+        let mut branch = Node::default();
+        branch.inherits.insert("one".into(), "1".into());
+        branch.inherits.insert("two".into(), "2".into());
+        nodes.insert("both".into(), branch);
+        for path in nodes.keys() {
+            let expected = super::composed(&nodes, path);
+            let host = super::HostAttributes::new(&nodes, path);
+            assert_eq!(expected.is_some(), host.is_some());
+            assert_eq!(
+                host.as_ref().and_then(|h| h.get("Width")),
+                expected.and_then(|n| n.attrs.get("Width").copied())
+            );
+        }
+    }
+
+    #[test]
+    fn view_cuts_share_the_walk_to_the_storey() {
+        let parents = Parents {
+            first: BTreeMap::from([
+                ("a", "level"),
+                ("b", "a"),
+                ("c", "b"),
+                ("d", "b"),
+                ("x", "y"),
+                ("y", "x"),
+                ("z", "x"),
+            ]),
+            shared: BTreeMap::new(),
+        };
+        let mut nodes = BTreeMap::new();
+        let mut storey = Node::default();
+        storey.attributes.insert(
+            CLASS.into(),
+            parse(r#"{"code":"IfcBuildingStorey"}"#).unwrap(),
+        );
+        nodes.insert(String::from("level"), storey);
+        for (name, z) in [
+            ("a", "1e16"),
+            ("b", "-1e16"),
+            ("c", "1"),
+            ("d", "2"),
+            ("x", "1"),
+            ("y", "1"),
+            ("z", "1"),
+        ] {
+            let mut node = Node::default();
+            let transform =
+                format!(r#"{{"transform":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,{z},1]]}}"#);
+            node.attributes
+                .insert(XFORM.into(), parse(&transform).unwrap());
+            nodes.insert(name.into(), node);
+        }
+        let mut cache = BTreeMap::new();
+        VISITS.with(|v| v.set(0));
+        for (name, expected) in [
+            ("c", Some(1.0)),
+            ("d", Some(2.0)),
+            ("b", Some(0.0)),
+            ("z", None),
+            ("y", None),
+        ] {
+            assert_eq!(parents.elevation(&nodes, name, &mut cache), expected);
+        }
+        assert_eq!(VISITS.with(Cell::get), nodes.len());
+
+        // Openings walk the same way up, whichever of them comes first.
+        for order in [["c", "d", "b", "z", "y"], ["y", "z", "b", "d", "c"]] {
+            let mut heights = BTreeMap::new();
+            VISITS.with(|v| v.set(0));
+            for name in order {
+                let height = parents.opening_height(&nodes, name, &mut heights);
+                assert_eq!(height.ok(), Some(cache[name]), "{name}");
+            }
+            assert_eq!(VISITS.with(Cell::get), nodes.len());
         }
     }
 }

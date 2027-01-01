@@ -382,6 +382,12 @@ export function verify(file) {
     }
     return heights.get(n);
   }
+  const memberships = new Map();
+  const includes = (list, value) => {
+    if (!Array.isArray(list)) return list.includes(value);
+    if (!memberships.has(list)) memberships.set(list, new Set(list));
+    return memberships.get(list).has(value);
+  };
   function currentContext(n, doc, rec) {
     const site = generatedUses.get(n.path);
     const hosts = [...(parents.get(n.path) ?? [])];
@@ -416,8 +422,8 @@ export function verify(file) {
       delete bound[name];
       if (!parent) continue;
       if (site) {
-        if (!use?.context?.includes(name) || !own(stamp?.context, name)) continue;
-      } else if (decl.class && !decl.class.includes(attrs['bsi::ifc::class']?.code)) continue;
+        if (use?.context == null || !includes(use.context, name) || !own(stamp?.context, name)) continue;
+      } else if (decl.class && !includes(decl.class, attrs['bsi::ifc::class']?.code)) continue;
       const fields = {};
       for (const [field, spec] of Object.entries(decl.provides ?? {})) {
         if (site) {
