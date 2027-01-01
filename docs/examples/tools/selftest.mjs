@@ -89,6 +89,21 @@ const dropHandles = (f, ...names) => {
   f.data = f.data.filter((n) => !gone.includes(n.path));
 };
 const plainHost = (f) => f.data.find((n) => n.attributes?.[P + 'derived']?.baseKnown);
+
+// Composing a shared host reads its attributes once, regardless of how
+// many child records need checking. Only count reads of the extra fields.
+for (const size of [16, 32]) {
+  const f = structuredClone(casement); const host = plainHost(f); const child = windowOcc(f);
+  let reads = 0;
+  for (let i = 0; i < size; i++) {
+    Object.defineProperty(host.attributes, 'extra' + i, { enumerable: true, get() { reads++; return i; } });
+    const path = 'copy' + i;
+    host.children[path] = path;
+    f.data.push({ ...child, path });
+  }
+  verify(f);
+  assert.ok(reads >= size && reads <= 8 * size, reads);
+}
 // Replace a baked node's attributes and rewrite its digest and path wherever they appear.
 function rebake(f, n, attributes) {
   const { node: next, outputDigest } = bakedNode(attributes, n.inherits);

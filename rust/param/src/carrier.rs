@@ -377,7 +377,7 @@ pub struct Composition<'n> {
 
 /// Composes the node at `path` among `nodes`, whatever it is. `None` for one that is not among them or
 /// whose edges go too deep.
-#[cfg(feature = "layer")]
+#[cfg(all(test, feature = "layer"))]
 pub(crate) fn composed<'n>(
     nodes: &'n BTreeMap<String, Node>,
     path: &'n str,

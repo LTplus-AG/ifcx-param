@@ -180,6 +180,11 @@ export function verify(file) {
   // Composition used here: own attributes over those inherited through one "...Type" edge.
   const typeEdge = (n) => Object.entries(n.inherits || {}).find(([k]) => k.endsWith('Type'));
   const composed = (n) => { const e = typeEdge(n); return { ...(e ? nodes.get(e[1])?.attributes : {}), ...n.attributes }; };
+  const hostAttributes = new Map();
+  function composedHost(parent) {
+    if (!hostAttributes.has(parent)) hostAttributes.set(parent, composed(parent));
+    return hostAttributes.get(parent);
+  }
   const pinned = (attrs) => docs.get(attrs?.['ifcxparam::ref']?.digest);
   const catalogPairs = new Set();
   // Type nodes: targets of a `*Type` edge, and nodes marked as one by a `*Type` class, a row or
@@ -268,7 +273,7 @@ export function verify(file) {
     const site = generatedUses.get(n.path);
     if (!site) return nodeValues(doc, composed(n)).values;
     const { root: parent, name, op, repeat } = site;
-    const outer = pinned(composed(parent)); const key = name.split(':').slice(1);
+    const outer = pinned(composedHost(parent)); const key = name.split(':').slice(1);
     const values = instanceValues(parent, outer);
     const { ev, evWith } = evaluator(outer, scalars(outer, values), lookupTables(outer), parent.attributes?.['ifcxparam::derived']?.context || {});
     let bound = {};
@@ -355,7 +360,7 @@ export function verify(file) {
     const bound = { ...rec.context };
     const site = generatedUses.get(n.path);
     const parent = site?.root ?? parents.get(n.path);
-    const attrs = parent && composed(parent);
+    const attrs = parent && composedHost(parent);
     const outer = pinned(attrs);
     const stamp = attrs?.['ifcxparam::derived'];
     const use = site?.op;
