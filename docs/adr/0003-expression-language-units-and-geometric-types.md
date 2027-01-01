@@ -44,7 +44,8 @@ and `path`; a quantity input or value is typed by its kind (`length`, `angle`, `
 the others in the [value-type table](../spec-sketch.md#values-types-and-units)). `point`, `vector`,
 `frame`, `list` and `record` are types of expressions only: no input, derived value or column
 declares one, and whether a later release allows that is
-[pending](../spec-sketch.md#annex-c-open-items). No user-defined functions (lambdas, v1.2, appear
+[pending](../spec-sketch.md#annex-c-open-items), except that lists of scalars as inputs are settled for v1.3 (decided by the
+maintainer on 1 January 2027, [0024](0024-repeated-elements-and-assemblies.md#decisions)). No user-defined functions (lambdas, v1.2, appear
 only as [`map` arguments](../../spec/builtins.md#catalogue); `=>` is the one right-associative operator),
 no recursion, no unbounded loops; list operations take a declared maximum
 length. `derived` expressions form a DAG; cycles are a load error.

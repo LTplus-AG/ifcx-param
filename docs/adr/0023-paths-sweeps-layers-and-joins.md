@@ -6,8 +6,8 @@ decision-makers: Louis Trümpler
 
 # Paths, sweeps, layer sets and wall joins
 
-**Release:** v1.2. A proposal: the maintainer has not ruled on any of it, and nothing here is normative until the M3
-slices put it in `spec/`.
+**Release:** v1.2. Partly decided: the maintainer decided the side of the layers, how walls meet, air layers and the IFC4 export on
+1 January 2027 ([Decisions](#decisions) 1, 2, 6 and 8). The rest is a proposal. Nothing here is normative until the M3 slices put it in `spec/`.
 
 ## Context and Problem Statement
 
@@ -34,7 +34,7 @@ For sweep corners:
 
 ## Decision Outcome
 
-Proposed: end planes, and mitres by formula. Both are fixed point by point, so neither needs the kernel.
+End planes, decided by the maintainer on 1 January 2027, and, proposed, mitres by formula. Both are fixed point by point, so neither needs the kernel.
 
 ### Path value
 
@@ -84,8 +84,8 @@ needed because 1.2 otherwise has no way to compute a path, which a stair handrai
 * Maps nest. A lambda as the body of a lambda stays a load error.
 * Cost at load: `max × N(body)` plus the cost of the list. A `polygon` whose points come from `map` is checked against
   `limitPoints` in evaluation.
-* Declared `list`, `point`, `vector`, `frame` and `path` types are allowed for derived values. Lists as
-  inputs are a question for 1.3 ([0024](0024-repeated-elements-and-assemblies.md)).
+* Declared `list`, `point`, `vector`, `frame` and `path` types are allowed for derived values. Lists of
+  scalars as inputs come with 1.3 ([0024](0024-repeated-elements-and-assemblies.md)).
 
 ### `sweep`
 
@@ -119,11 +119,11 @@ only because P stays on the path.
 `{layers, path, height, offset, joins?}`. The path lies at one z (`pathLevel`). One solid per layer: a rectangle as thick as the layer and as high as
 `height`, side by side across the path. The part of each solid is the layer's name.
 
-* **Side.** Layers are listed exterior first. The exterior is on the right of travel and layers stack to the left.
+* **Side** (decided). Layers are listed exterior first. The exterior is on the right of travel and layers stack to the left.
   `offset` is how far the path lies inside the exterior face. A path that runs counter-clockwise round a building
   has the exterior outside. This matches the 1.1 host frame (exterior at y = 0, interior at +y).
 * Two layers share their face exactly: the largest gap after rounding is 0 in the prototype.
-* A layer of function `cavity` takes up space, has no material and gives no solid. A layer of zero thickness is allowed
+* (Decided.) A layer of function `cavity` takes up space, has no material and gives no solid. A layer of zero thickness is allowed
   for `membrane` only and gives no solid. Every other thickness is above zero (`layerThickness`).
 
 ### Layer and profile sets
@@ -131,7 +131,7 @@ only because P stays on the path.
 * `layerSet`: `{layers: [{name, label?, material?, thickness, function}]}`, one or more. `material` may be left out only where no
   solid arises, as v1.0 refuses a part without one. A name becomes part of a baked child's name, so it follows the grammar of op ids (no `/`, no dot) and is unique
   within the set. It counts as a name for `limitName`, which reads no `name` of a value today; `label` holds free text. Functions: `core`, `finish`, `insulation`, `membrane`
-  and, proposed, `cavity`. An expression reads `name`, `thickness` and `function`, not `material`.
+  and `cavity`. An expression reads `name`, `thickness` and `function`, not `material`.
 * `profileSet`: `{profiles: [{name, material, profile}]}`. Each `profile` is a profile op of literals.
   `sweep` and `extrude` take exactly one of `profile` and `profiles`; `profiles` gives one
   solid and one part per entry. `extrude` needs it because mullions stand upright.
@@ -158,7 +158,7 @@ mesh stays closed. An end that is an arc is extended straight; trimmed further t
 
 **What is stored.** Under the `bind::` key of the context:
 `{start?: {node: {ref}, at, mode}, end?: {…}}`. `at` is the neighbour's `"start"`, `"end"` or `"side"`. `mode` is `miter`,
-`butt` or, proposed, `through`. In an L, the neighbour names this end back: `miter` with `miter`,
+`butt` or `through`. In an L, the neighbour names this end back: `miter` with `miter`,
 `butt` with `through`. Anything else is the validation error `joinPair`. An end against a `"side"` is a T, always `butt`, and the
 through wall stores nothing.
 
@@ -293,21 +293,24 @@ Sources:
 * `spec/tools/trig.mjs` needs a port of the pinned `atan2` before it can check arc vectors: the engine's own gave other bits.
 * The draft wall and railing examples need changes before they can become 1.2 fixtures.
 
-## Decisions for the maintainer
+## Decisions
 
-1. **Side of the layers.** (a) Exterior on the right of travel, as proposed; (b) on the left. Recommended: (a), since it
-   matches the 1.1 host frame and the POSITIVE sense of IFC.
-2. **Joins.** (a) End planes in place of `clips`, with the added mode `through`; (b) `clips`, with the notch; (c) both. Recommended: (a).
+Numbers 1, 2, 6 and 8 are decided. The others are recommendations the maintainer has not ruled on.
+
+1. **Side of the layers.** Decided by the maintainer on 1 January 2027: the exterior is on the right of travel. Reason: it matches the 1.1 host frame and the
+   POSITIVE sense of IFC. Not taken: on the left.
+2. **Joins.** Decided by the maintainer on 1 January 2027: end planes in place of `clips`, with the modes `miter`, `butt` and `through`. Reason: `clips` can only
+   remove material and leaves a notch at the outer corner. Not taken: `clips`, or both.
 3. **Level.** (a) `z` in the object's frame; (b) the storey's elevation attribute. Recommended: (a).
 4. **T joins.** (a) In 1.2, as end planes only; (b) later. Recommended: (a). They need nothing beyond the L join but the plane.
 5. **`segments` and `pathOf`.** (a) Add both; (b) leave posts at corners and computed rails out. Recommended: (a).
-6. **Air layers.** (a) Function `cavity`, and zero thickness for `membrane`; (b) neither, and a gap needs
-   two sweeps. Recommended: (a).
+6. **Air layers.** Decided by the maintainer on 1 January 2027: a function `cavity`, and zero thickness for `membrane` only. Reason: a wall with a gap stays one
+   wall of its true total thickness. Not taken: neither, with two sweeps for a gap.
 7. **IFC4.3 export.** (a) Write the plain sets and keep the Reference View header; (b) also write usages and path connections, under
    another view. Recommended: (a) for 1.2, and report what is left out.
-8. **IFC4 export.** (a) `IfcMaterialConstituentSet`, one constituent per layer or profile that has a material, as [0015](0015-materials-and-layer-sets.md) already does for
-   parts; thickness, order and air layers are left out and reported; (b) the plain sets against the named view; (c) another view.
-   Recommended: (a). It is the only one that keeps the header true.
+8. **IFC4 export.** Decided by the maintainer on 1 January 2027: `IfcMaterialConstituentSet`, one constituent per layer or profile that has a material, as [0015](0015-materials-and-layer-sets.md) already does for
+   parts; thickness, order and air layers are left out and reported. Reason: it is the only choice that keeps the Reference View header true.
+   Not taken: the plain sets against the named view, or another view.
 9. **Two exceptions for `joins`.** (a) Unbound reads as an empty list, and the cycle test takes `run` apart; (b) every wall writes
    `if(isBound(joins), …)`, and a wall pair names its neighbour on one side only. Recommended: (a).
 10. **Numbers.** `limitPath` 1,000, `limitLayers` 32, `limitPathWork` 10,000,000, mitre limit 4, `|t·n|` 0.25. Recommended: take them, since a
@@ -335,5 +338,5 @@ Slices 1 and 5 can start in parallel, and 4 and 6 once 3 is in.
 ### More Information
 
 Amends the direction in [0003](0003-expression-language-units-and-geometric-types.md),
-[0008](0008-context-through-declared-inputs.md) and [0015](0015-materials-and-layer-sets.md); they change when this record
-is accepted.
+[0008](0008-context-through-declared-inputs.md) and [0015](0015-materials-and-layer-sets.md); [0015](0015-materials-and-layer-sets.md) has a note
+on the decided parts, and the rest changes when this record is accepted.
