@@ -7,7 +7,7 @@ decision-makers: Louis Trümpler
 # Materials, layer sets and profile sets
 
 **Release:** v1.0 for material inputs and per-part materials. `layerSet`, `profileSet`,
-`sweepLayers`, joins and clips are the proposed v1.2 approach (design direction only).
+`sweepLayers`, and joins that move the ends of sweeps are the v1.2 approach (design direction, decided in part on 1 January 2027).
 
 ## Context and Problem Statement
 
@@ -62,6 +62,14 @@ Chosen option: "material inputs and set types".
   ([export mapping](../export-ifc4.md#materials-classification-library-reference)). (v1.2)
   Layer and profile sets give `IfcMaterialLayerSetUsage` or `IfcMaterialProfileSetUsage`.
 
+Decided by the maintainer on 1 January 2027, with the reasons in [0023](0023-paths-sweeps-layers-and-joins.md#decisions); where the
+v1.2 points above differ, these hold:
+
+* The exterior is on the right of travel.
+* Joins move the end of a sweep onto a plane, in place of `clips`, with the modes `miter`, `butt` and `through`.
+* `cavity` is a fifth layer function, for air, without a material or a solid. Only a `membrane` may have zero thickness.
+* In IFC4, layer and profile sets give an `IfcMaterialConstituentSet`. The form in IFC4.3 is not ruled on.
+
 ### Consequences
 
 * Takeoff and rendering read materials without evaluating.
@@ -69,7 +77,7 @@ Chosen option: "material inputs and set types".
   nodes.
 * In the proposed v1.2 approach, layered walls with offsets would work, which the slicer
   path cannot do; per-layer sweeps would produce more solids than a sliced body, and walls
-  would meet with plane clips only.
+  would meet at one plane per end, through all layers.
 
 ### More Information
 

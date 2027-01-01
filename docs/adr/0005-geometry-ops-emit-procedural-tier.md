@@ -46,7 +46,7 @@ op expands, and that in 1.0 it does not hide a shared `use`, which is a load err
 The ops (profiles, solids and structure), their common members and the members of each op
 are in the [Op catalogue](../../spec/ops.md). Later groups: `place`, `mirror`, `element`
 and the 2D ops `line`, `arc` and `polyline` ([0016](0016-2d-symbols-and-representations.md))
-in v1.1; `sweep`, `sweepLayers`, `polyline3` and `clips: list<plane>` on solids in v1.2
+in v1.1; `sweep`, `sweepLayers` and `polyline3` in v1.2, without the `clips` once planned for solids
 ([0015](0015-materials-and-layer-sets.md)). `fill`, `textAnchor` and an optional derived
 `section` are named but pending: they have no members yet, so no release allows them. The v1.0
 worked examples are a wall-hung basin and a pipe elbow ([examples](../examples/README.md)).

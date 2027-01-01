@@ -27,6 +27,11 @@ if (!options.out || (options.attempts !== undefined && !whole(options.attempts))
   console.error('usage: node evals/run.mjs --out <file.json> [--tasks <prefix,...>] [--attempts <of each task>] [--model <id>] [--effort <level>] [--minutes 40] [--parallel 4] [--raw <directory>]');
   process.exit(2);
 }
+// The sandbox is bubblewrap's, and the harness names its socket through /proc.
+if (process.platform !== 'linux') {
+  console.error(`a run of the evals needs Linux with bubblewrap, and this is ${process.platform}; the scorer's tests run here: node --test evals/test/*.test.mjs`);
+  process.exit(2);
+}
 
 evaluator.initSync(readFileSync(new URL('../npm/pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
 const skill = readFileSync(new URL('../npm/skills/ifcx-param/SKILL.md', import.meta.url), 'utf8');
