@@ -3091,7 +3091,7 @@ impl Loader<'_> {
             }
         }
         // An envelope's `part`, `emit` and `material` are reported as unknown members only.
-        let get = |k: &str| m.get(k).filter(|_| !envelope && !(void && k != "emit"));
+        let get = |k: &str| m.get(k).filter(|_| !envelope && (!void || k == "emit"));
         let part = get("part");
         if matches!(part, Some(v) if !matches!(v, Value::String(s) if structural(s))) {
             self.report(invalid(&p("part"), "not a structural string"));

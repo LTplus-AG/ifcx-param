@@ -33,6 +33,9 @@ pub struct HostVoid<'a> {
     pub mesh: &'a Mesh,
 }
 
+/// A connected solid of a part, and the places of the voids whose boxes reach it.
+type Reached = (Mesh, Vec<usize>);
+
 /// A host that is cut ([`cut_host`]).
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -223,7 +226,7 @@ pub fn cut_parts(
     }
     let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
     // For each part its solids, each with the voids that reach it.
-    let mut plan: Vec<(&String, &Mesh, Vec<(Mesh, Vec<usize>)>)> = Vec::new();
+    let mut plan: Vec<(&String, &Mesh, Vec<Reached>)> = Vec::new();
     for (name, mesh) in parts {
         let solids = solids(mesh).into_iter().map(|solid| {
             let own = Box3::of(&solid);
