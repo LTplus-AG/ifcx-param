@@ -525,6 +525,11 @@ add('values-past-limit', { values: 29 }, valued, [ok('a', 0), pending('b')], sto
   add('values-instance-limit-alone', { values: charged + 10 }, both, [failed('a', 'limitValueBytes'), ok('b', 16)]);
   add('values-both-limits', { values: charged - 1 }, both, [pending('a'), pending('b')], stop('values', 'a'));
 }
+// The final list crosses the limit before its only element can divide by zero.
+define('list-order', [wide(128), {
+  op: 'group', id: 'last', when: '= lookup(narrow, [floor(1 / m)], "v", "exact") == 1', ops: [],
+}], LISTS);
+add('list-before-element', null, [at('a', 'list-order', { n: 128, m: 0 })], [failed('a', 'limitListBytes')]);
 // The same for records that only booleans hold.
 metered('records', 1, 'held-records', 'held', { n: 10_000 }, { n: 10_000, m: 1 });
 // The frames of one record or shared child, and those of an instance. The case that passes both limits on
