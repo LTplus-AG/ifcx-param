@@ -42,8 +42,8 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 179, 179),
-    ("file-limits.json", FileLimits, 116, 116),
-    ("hashes.json", Hashes, 271, 271),
+    ("file-limits.json", FileLimits, 117, 117),
+    ("hashes.json", Hashes, 278, 278),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
     ("limits.json", Limits, 145, 145),
@@ -52,7 +52,7 @@ const VECTORS: &[Vectors] = vectors![
     ("meshes.json", Meshes, 139, 139),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 21, 21),
-    ("resolution.json", Resolution, 515, 515),
+    ("resolution.json", Resolution, 516, 516),
     ("transforms.json", Transforms, 46, 46),
 ];
 
@@ -1297,14 +1297,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`271/271`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`278/278`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 271);
+    assert_eq!(base_report.cases.len(), 278);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",
