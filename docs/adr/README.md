@@ -6,7 +6,7 @@ evidence behind it. MADR 4 records considered options and consequences, so each 
 gets one file. Data shapes, hash preimages and limit tables are in the
 [spec sketch](../spec-sketch.md); terms are defined in its [glossary](../spec-sketch.md#glossary).
 
-ADRs 0001 to 0018 and 0023 decide the standard. ADRs under
+ADRs 0001 to 0018 decide the standard. ADRs under
 [implementation/](#implementation-decisions-ifc-lite) decide how ifc-lite builds it and bind no
 other implementation.
 
@@ -14,14 +14,13 @@ Numbering is frozen from first publication. After that a decision is never renum
 replaced ADR keeps its file and gets `status: superseded by NNNN`.
 
 Status values: `draft` means the record is the maintainer's current position and open to comment;
-`accepted` means the maintainer has settled it. Neither means any standards
+`accepted` means the maintainer has settled it. `proposal` means nobody has ruled on it yet. Neither means any standards
 group has agreed to it. The last column names the main choices an ADR records.
 
 The ADRs of v1.0 are accepted since 2026-12-23, except 0018. Where one of them also describes a later release,
 that part is a direction and can still change, unless a dated note or
 [Annex C](../spec-sketch.md#annex-c-open-items) says that it is decided.
-Four are drafts: 0008 and 0016 belong to v1.1, 0018 waits for the legal review of the output grant, and 0023 is a
-proposal for v1.2.
+Three stay drafts: 0008 and 0016 belong to v1.1, and 0018 waits for the legal review of the output grant.
 
 Each ADR has a `**Release:**` line that summarises the [releases](../README.md#releases) it
 covers. The release of each construct is in the Release columns of the
@@ -49,7 +48,14 @@ gives each one's release and binds no other implementation.
 | [0016](0016-2d-symbols-and-representations.md) | Authored 2D symbols per view, `section` optional | v1.1; `section` pending | draft | authored 2D ops per view with a lint; `FootPrint` and `Annotation` in v1.1; `section` pending |
 | [0017](0017-resource-limits.md) | Resource profile | v1.0 | accepted | semantic counters and watchdogs; per-file limits leave instances pending |
 | [0018](0018-licence-and-output-grant.md) | Licences, output grant and disclaimer | v1.0 | draft | specification text CC BY 4.0, reference code MPL-2.0; SPDX `licence` per document; recommended output grant, required on a data package; catalog fields may travel inside project data only; `disclaimer` |
-| [0023](0023-paths-sweeps-layers-and-joins.md) | Paths, sweeps, layer sets and wall joins | v1.2 | draft | mitred sweeps fixed by formula; joins as end planes in place of `clips`; exterior on the right of travel; level height in the object frame |
+
+## Proposals
+
+The maintainer has not ruled on these. They decide nothing until then, and are not the maintainer's current position.
+
+| ADR | Title | Release | Status | Main choices |
+|---|---|---|---|---|
+| [0023](0023-paths-sweeps-layers-and-joins.md) | Paths, sweeps, layer sets and wall joins | v1.2 | proposal | mitred sweeps fixed by formula; joins as end planes in place of `clips`; exterior on the right of travel; level height in the object frame |
 
 ## Implementation decisions (ifc-lite)
 

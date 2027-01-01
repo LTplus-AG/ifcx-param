@@ -1315,7 +1315,7 @@ list length limit. A frame with `rotate` is `{origin, rotate: {axis, angle}}`, a
 ## Draft for v1.2
 
 Proposed in [ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md), which has the rules, the evidence and the
-open decisions. Nothing below is normative.
+open decisions. The maintainer has not ruled on it, and nothing below is normative.
 
 | Construct | Draft |
 |---|---|
@@ -1325,11 +1325,11 @@ open decisions. Nothing below is normative.
 | `range(n, max)`, `map(list, x => body, max)` | `max` is a literal; the `sum` of an empty result is zero |
 | `sweep` | `profile` or `profiles`, `path`, `joins`; fixed up direction; mitred corners; what would fold, twist or run vertical is an error |
 | `sweepLayers` | `layers`, `path`, `height`, `offset`, `joins`; one part per layer; exterior on the right of travel |
-| `layerSet` | `{layers: [{name, material?, thickness, function}]}`, with `cavity` as a proposed function |
+| `layerSet` | `{layers: [{name, label?, material?, thickness, function}]}`, with `cavity` as a proposed function |
 | `profileSet` | `{profiles: [{name, material, profile}]}` |
 | `polyline3` | only in `Axis`, at most one |
 | `level` context | `z`, the height of the level in the object's own frame |
-| `joins` context | at most one record per end; the end of the sweep moves onto the plane. This would replace `clips` |
+| `joins` context | at most one record per end; the end of the sweep moves onto the plane; unbound reads as an empty list. This would replace `clips` |
 
 # Annex A. Worked examples (informative)
 
