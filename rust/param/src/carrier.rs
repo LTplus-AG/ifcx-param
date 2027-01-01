@@ -383,13 +383,8 @@ pub(crate) fn composed<'n>(
     path: &'n str,
 ) -> Option<Composed<'n>> {
     nodes.get(path)?;
-    let mut composer = Composer {
-        nodes,
-        done: BTreeMap::new(),
-        missing: BTreeMap::new(),
-    };
-    composer.compose(path, 0).ok()?;
-    composer.done.remove(path).map(|(c, _)| c)
+    let composer = Composer::of(nodes, path).ok()?;
+    Some(composer.composed(path))
 }
 
 impl<'n> Composition<'n> {
