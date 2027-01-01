@@ -89,8 +89,11 @@ const TYPED = Object.fromEntries(Object.entries(CLASSES).filter(([cls]) => base(
 const typedClass = (node) => own(TYPED, classOf(node)) ?? classOf(node);
 // The edge to the type of an occurrence, named after its class: `wallType` for `IfcWall`.
 const typeEdge = (cls) => `${cls.charAt(3).toLowerCase()}${cls.slice(4)}Type`;
-// The ids of the `element` ops in a definition, at any depth.
-const elementOps = (x) => (x === null || typeof x !== 'object' ? [] : [...(x.op === 'element' ? [x.id] : []), ...Object.values(x).flatMap(elementOps)]);
+// An element's own ops belong to its child, never to the node around it.
+const elementOps = (x) => {
+  if (!x || typeof x !== 'object') return [];
+  return x.op === 'element' ? [x] : Object.values(x).flatMap(elementOps);
+};
 const triangulated = ({ points, faceVertexIndices: f } = {}) => Array.isArray(points) && Array.isArray(f) && f.length > 0 && f.length % 3 === 0
   && points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) && f.every((i) => Number.isInteger(i) && i >= 0 && i < points.length);
 const same = (list) => list.every((x) => digestOf(x) === digestOf(list[0]));
@@ -356,8 +359,7 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
     return step.add('IfcTriangulatedFaceSet', list, null, closed ? true : null, triangles, null);
   });
   // The shapes of an element: [{identifier, view, part, path, own}], its baked children by name, or the meshes of a plain element.
-  const bakedOf = (node) => {
-    const record = node.attributes[`${PARAM}derived`]; const digests = record?.outputDigest ?? {}; const withheld = (at, message) => errors.push({ at, message });
+  const bakedOf = ({ node, stamp: record, prefix, owned }) => { const digests = record?.outputDigest ?? {}; const withheld = (at, message) => errors.push({ at, message });
     const plain = []; const found = [];
     // Adds the mesh of a child whose name stands for a representation.
     const add = (name, path, own) => {
@@ -377,16 +379,20 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
     for (const [name, path] of byKey(node.children)) {
       const child = nodes.get(path); if (!child?.attributes[MESH] || classOf(child)) continue;
       const { [`${PARAM}baked`]: marker, ...rest } = child.attributes;
-      if (!marker && !Object.hasOwn(digests, name)) {
+      if (!marker && !Object.hasOwn(digests, prefix + name)) {
         addPlain(name, path, `the mesh ${name}`, child.attributes['usd::xformop']?.transform);
         continue;
       }
       const digest = digestOf(outputPreimage(rest, child.inherits));
-      if (marker?.outputDigest !== digest || (record && digests[name] !== digest)) { withheld(path, `${name} fails its digest and is withheld`); continue; }
+      if (marker?.outputDigest !== digest || (record && digests[prefix + name] !== digest)) { withheld(path, `${name} fails its digest and is withheld`); continue; }
       if (!triangulated(child.attributes[MESH])) { withheld(path, `the indices of ${name} are not triangles of its points, and it is withheld`); continue; }
       add(name, path);
     }
-    for (const name of Object.keys(digests).sort()) if (!nodes.get(node.children[name])?.attributes[MESH]) withheld(node.path, `${name} is in the derived record and its mesh is not in the file`);
+    if (!prefix) for (const name of Object.keys(digests).sort()) {
+      const split = name.lastIndexOf('/') + 1;
+      const parent = owned.get(name.slice(0, split));
+      if (!nodes.get(parent?.children[name.slice(split)])?.attributes[MESH]) withheld(node.path, `${name} is in the derived record and its mesh is not in the file`);
+    }
     const several = plain.length + found.filter((b) => b.identifier === 'Body').length > 1;
     found.push(...plain.map(({ part, path, own }) => ({ name: part ?? 'Body', identifier: 'Body', view: 'MODEL_VIEW', part: several && part !== undefined ? label(path, part) : undefined, path, own })));
     // One view for each identifier.
@@ -527,12 +533,26 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
   const projects = [...nodes.values()].filter((n) => classOf(n) === 'IfcProject');
   if (projects.length !== 1) throw new Error(`the file has ${projects.length} projects`);
   const occurrences = []; const project = { node: projects[0], cls: 'IfcProject', anchor: projects[0].path, spatial: [], elements: [] };
-  // Whether a child of an instance is made by its definition: a use site, or the op id of an `element` as the last step of its name.
-  const generated = (parent, name) => {
-    const uses = parent.node.attributes[`${PARAM}derived`]?.dependencies?.uses ?? {}; const steps = name.split('~'); const before = steps.slice(0, -1).join('/');
-    let holder = parent; while (holder && !madeFrom(holder.node)) holder = holder.parent;
-    const doc = before ? documents.get(own(uses, before)) : holder && madeFrom(holder.node);
-    return Object.hasOwn(uses, name.replaceAll('~', '/')) || elementOps(doc).includes(steps.at(-1).split(':')[0]);
+  // The stamp owns outputs through elements, up to the next shared use. Output names
+  // keep each edge as written, while use sites expand the steps of a merged use.
+  const assignOwner = (o) => {
+    const { parent, name, node } = o;
+    if (parent) {
+      const uses = parent.stamp?.dependencies?.uses ?? {};
+      const site = (parent.prefix + name).replaceAll('~', '/');
+      const before = site.slice(0, site.lastIndexOf('/'));
+      const holder = name.includes('~') ? documents.get(own(uses, before)) : parent.holder;
+      const id = name.split('~').at(-1).split(':')[0];
+      const element = elementOps(holder?.representations).find((op) => op.id === id);
+      o.generated = Boolean(element) || Object.hasOwn(uses, site);
+      if (element) {
+        o.holder = element; o.stamp = parent.stamp; o.prefix = parent.prefix + name + '/';
+        o.owned = parent.owned; o.owned.set(o.prefix, node);
+        return;
+      }
+    }
+    o.holder = madeFrom(node); o.stamp = node.attributes[`${PARAM}derived`]; o.prefix = '';
+    o.owned = new Map([['', node]]);
   };
   // What became of each node: a key of WRITES, `document`, or `named` when the report names the node itself.
   const roles = new Map([[project.anchor, 'project']]);
@@ -552,7 +572,7 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
         if (parent || !SPATIAL[cls].includes(spatial.cls)) throw new Error(`${name}: ${cls} below ${parent ? 'an element' : spatial.cls}`);
         const place = { node: child, name, cls, anchor: path, above, spatial: [], elements: [] }; roles.set(path, 'place'); spatial.spatial.push(place); walk(child, place);
       } else if (isElement(cls)) {
-        const o = { node: child, name, cls, parent, spatial, above, children: [] }; o.generated = Boolean(parent) && generated(parent, name);
+        const o = { node: child, name, cls, parent, spatial, above, children: [] }; assignOwner(o);
         roles.set(path, 'occurrence'); occurrences.push(o); parent?.children.push(o); walk(child, spatial, o);
       } else {
         lose(path, `${cls ?? 'a node with no class'} is not written, only what is below it`); roles.set(path, 'passed');
@@ -648,7 +668,7 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
       if (fault) errors.push({ at: node.path, message: `the ports are withheld: ${fault.code}` });
       o.ports = fault || o.unknown ? {} : record.ports ?? {};
     } else o.ports = {};
-    o.frame = frameOf(node, Boolean(o.parent?.frame.mirrored), o.above); o.baked = o.unknown ? [] : bakedOf(node); o.materials = materialsOf(node, o.baked);
+    o.frame = frameOf(node, Boolean(o.parent?.frame.mirrored), o.above); o.baked = o.unknown ? [] : bakedOf(o); o.materials = materialsOf(node, o.baked);
     return true;
   })) ?? ((o.dropped = true), false));
   for (const o of live) o.type?.occurrences.push(o);
