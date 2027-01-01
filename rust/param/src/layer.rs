@@ -330,7 +330,7 @@ pub fn write(
                 }
                 // Later hosted occurrences compose the properties just written.
                 let own = &mut nodes.get_mut(path).expect("occurrence node").attributes;
-                hosts.published(evaluation.properties());
+                hosts.published(path, own, evaluation.properties());
                 own.extend(evaluation.properties().clone());
             }
             Err(failure) => {
@@ -353,15 +353,20 @@ pub fn write(
 #[derive(Default)]
 struct Hosts {
     heights: std::cell::RefCell<BTreeMap<String, usize>>,
+    inherited: std::cell::RefCell<BTreeSet<String>>,
     suppliers: std::cell::RefCell<BTreeMap<String, Suppliers>>,
 }
 
 type Suppliers = BTreeMap<String, Option<String>>;
 
 impl Hosts {
-    fn published(&mut self, properties: &BTreeMap<String, Value>) {
-        for key in properties.keys() {
-            self.suppliers.get_mut().remove(key);
+    fn published(&mut self, path: &str, own: &Attributes, properties: &Attributes) {
+        // No cached fork can depend on a node reached only as a root.
+        // An overwrite changes the value but keeps the same supplier.
+        if self.inherited.get_mut().contains(path) {
+            for key in properties.keys().filter(|k| !own.contains_key(*k)) {
+                self.suppliers.get_mut().remove(key);
+            }
         }
     }
 }
@@ -399,6 +404,11 @@ impl<'a> HostAttributes<'a> {
         let mut height = 0;
         if let Some(node) = self.nodes.get(path) {
             for target in node.inherits.values() {
+                let mut inherited = self.hosts.inherited.borrow_mut();
+                if !inherited.contains(target) {
+                    inherited.insert(target.clone());
+                }
+                drop(inherited);
                 height = height.max(1 + self.height(target, depth + 1, heights)?);
             }
         }
@@ -1964,14 +1974,18 @@ mod elevation_tests {
             }
             nodes.insert("host".into(), host);
             let mut hosts = super::Hosts::default();
+            let added = BTreeMap::from([("p0".to_string(), super::text("another"))]);
             COMPOSED.with(|n| n.set(0));
-            for _ in 0..size {
+            for i in 0..size {
                 let host = super::HostAttributes::new(&nodes, "host", &hosts).unwrap();
                 assert_eq!(host.get("p0"), Some(&super::text("p0")));
+                let child = format!("child{i}");
+                let own = &mut nodes.entry(child.clone()).or_default().attributes;
+                hosts.published(&child, own, &added);
+                own.extend(added.clone());
             }
             assert_eq!(COMPOSED.with(Cell::get), 1);
-            let added = BTreeMap::from([("p0".to_string(), super::text("another"))]);
-            hosts.published(&added);
+            hosts.published("p1", &nodes["p1"].attributes, &added);
             nodes.get_mut("p1").unwrap().attributes.extend(added);
             let host = super::HostAttributes::new(&nodes, "host", &hosts).unwrap();
             assert_eq!(host.get("p0"), None);
