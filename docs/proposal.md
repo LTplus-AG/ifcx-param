@@ -1,8 +1,8 @@
 # ifcx-param proposal
 
 Author: Louis Trümpler, maintainer of ifc-lite (an open-source IFC toolkit). The decisions here
-are my current position and open to comment. Status: draft for buildingSMART technical readers,
-December 2026. "ifcx-param" is a working title, not a buildingSMART name. The specification text
+are my current position and open to comment. Status: open draft for buildingSMART technical readers,
+January 2027. "ifcx-param" is a working title, not a buildingSMART name. The specification text
 is licensed CC BY 4.0. Comments go to the [issues](README.md#how-to-comment).
 Terms are in the [glossary](spec-sketch.md#glossary).
 
@@ -31,8 +31,9 @@ This work does not remove that native content (risk 4).
 Scope: one open, text-based definition format that tools can read, diff, evaluate and
 validate, carried in IFCX, covering four kinds of object (catalog products, hosted openings,
 layered systems, generative assemblies) in four [releases](README.md#releases). The sketch
-gives the most detail for catalog products. Many rules are still open, the grammar and operation
-schemas among them; [Annex C](spec-sketch.md#annex-c-open-items) lists them.
+gives the most detail for catalog products. Their rules are in the sketch and the
+[normative text](../spec/README.md) and can still change until v1.0 is released. Many rules of the
+later releases are open. [Annex C](spec-sketch.md#annex-c-open-items) lists them.
 
 Non-goals: exchanging construction history or constraints between kernels; a constraint
 solver in evaluation ([ADR 0002](adr/0002-declarative-core-and-datums.md)); executable code;
@@ -67,9 +68,11 @@ Decisions are in the [decision records](adr/README.md), rules in the [spec sketc
   ([ADR 0009](adr/0009-object-interface-anchors-ports-voids.md)).
 - **Resolution and trust.** References are exact versions plus a digest, and nothing is fetched
   unless local policy allows it ([ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
-- **IFC export (planned).** IFC4 ADD2 TC1 and IFC4.3 ADD2 with specific types, parameter and
+- **IFC export.** IFC4 ADD2 TC1 and IFC4.3 ADD2 with specific types, parameter and
   catalog property sets, classification and a library reference ([ADR 0012](adr/0012-ifc4-export.md),
-  [mapping](export-ifc4.md)).
+  [mapping](export-ifc4.md)). Two programs write it for v1.0: the
+  [reference exporter](examples/tools/export-ifc.mjs) and ifc-lite. What an export must pass is in
+  [export acceptance](export-acceptance.md).
 
 ## What v1.0 does not do and what it costs
 
@@ -77,9 +80,9 @@ v1.0 geometry is blocks, extrusions, revolves, booleans and supplied meshes. A m
 such as a real basin can travel as a supplied mesh, but no input reshapes it: parameters can only
 choose which mesh, place it and add generated geometry to it ([`mesh`](spec-sketch.md#supplied-meshes)).
 The example basin is still a box with a cylindrical waste tail.
-Definitions are written by hand as JSON today. The ifc-lite plan has a text form and a flex panel
-in v1.0; a table editor and a node graph come later. The time to author one product is not
-measured.
+Definitions are written as JSON with formulas as text, by hand or by an AI agent with the
+[authoring tools](../npm/README.md#tools). A table editor and a node graph come later. The time to
+author one product is not measured.
 
 ## Relation to existing work
 
@@ -101,9 +104,9 @@ properties (`IsDynamic`, `DynamicParameterPropertyCodes`) name what a value depe
 says "There is no field in bSDD to define the exact equation of the formula in a
 machine-interpretable form." A definition supplies that equation for one product.
 
-**IDS** 1.0 targets IFC2X3, IFC4 and IFC4X3_ADD2, not IFC5, so it applies only to the planned
-IFC export, where it could check the entity, classification, `IfcxParam_Values` and
-`IfcxParam_Catalog`. It cannot show that a formula was evaluated correctly.
+**IDS** 1.0 targets IFC2X3, IFC4 and IFC4X3_ADD2, not IFC5, so it applies only to the
+IFC export, where a [published IDS](examples/expected/catalog-products.ids) checks the entity, classification,
+`IfcxParam_Values` and `IfcxParam_Catalog` of the catalog example. It cannot show that a formula was evaluated correctly.
 
 **ETIM MC.** The [ETIM Modelling Classification Guidelines 2.0](https://www.etim-international.com/wp-content/uploads/2026/01/ETIM-Modelling-Class-Guidelines-2.0.pdf)
 describe each Modelling Class by a reference drawing: dimensions, connection types and port
@@ -123,20 +126,21 @@ A revision of part 1, ISO/AWI 16757-1, started on 2026-04-23 in ISO/TC 59/SC 13/
 ([DIN project page](https://www.din.de/en/getting-involved/standards-committees/nabau/projects/wdc-proj:din21:402225415)).
 The table uses public previews, tables of contents and papers only, so "No" and
 "Not evidenced" mean not found there. "Sketched" means described in the spec sketch with details
-open; "specified" means normative text under `spec/`, open items in Annex C;
+open; "specified" means normative text under `spec/`, open items in Annex C; "partly specified"
+means that such text covers some of it and the sketch the rest;
 "in the examples" means the example files show it and no rule fixes it yet:
 
 | Feature | ifcx-param today | ISO 16757 / VDI 3805 |
 |---|---|---|
 | Typed, unit-aware inputs | [Unit table](../spec/types-numerics.md#units) specified, decided (Annex C item 100) | Yes, dictionary properties with IFC units |
-| Catalog tables with article rows | Sketched, in the examples | Yes |
+| Catalog tables with article rows | [Partly specified](../spec/value-resolution.md#rows), in the examples | Yes |
 | Evaluation without executable code | [Types, numerics](../spec/types-numerics.md) and [builtins](../spec/builtins.md) specified; one [reference evaluator](../rust/param/README.md) | No: JavaScript functions (Part 5), script functions (VDI 3805) |
-| Geometry operations | v1.0 ops sketched; record schema decided (Annex C item 106) | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
-| Stored mesh beside the parameters | In the examples | Not evidenced |
-| Typed ports | Sketched, in the examples | Yes: media, fastening, control |
-| Clearance envelopes | Sketched, in the examples | Yes, five space types |
+| Geometry operations | v1.0 [ops](../spec/ops.md) specified; record schema decided (Annex C item 106) | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
+| Stored mesh beside the parameters | [Specified](../spec/hashes-records.md#baked-nodes-and-embedded-documents), in the examples | Not evidenced |
+| Typed ports | [Partly specified](../spec/hashes-records.md#port-digest), in the examples | Yes: media, fastening, control |
+| Clearance envelopes | [Partly specified](../spec/wire-schemas.md), in the examples | Yes, five space types |
 | Carrier | IFCX alpha, in the examples | IFC via the EN 17549-2 subset, not IFCX or JSON |
-| IFC4 types and property sets | Mapping proposed; one scripted export | Partly: proxy types in a project library |
+| IFC4 types and property sets | [Mapping](export-ifc4.md) confirmed for v1.0; exports by two programs | Partly: proxy types in a project library |
 | Public conformance suite, open implementation | [Suite](../npm/README.md#conformance-suite) and [reference evaluator](../rust/param/README.md), both open; no second implementation | None found |
 
 A proposed mapping of the envelope kinds onto three of the five ISO 16757-2 space types is in
@@ -150,9 +154,10 @@ from public previews only, and authoring time was not measured in a way that cou
 example of ISO 16757-5 is not in the previews and was dropped from the study
 ([M0 exit record](milestones/m0-exit.md)).
 
-The planned IFC4 export will be checked against a [subset of EN 17549-2](export-acceptance.md#the-en-17549-2-subset); it will not be a file of that standard. Options for building
-services are an IFCX binding of ISO 16757, or feeding a non-executable expression layer into
-the part 1 revision. Whether to fold this work into an IFCX binding of ISO 16757 is still open.
+The IFC export is checked against a [subset of EN 17549-2](export-acceptance.md#the-en-17549-2-subset),
+written from public sources. It is not a file of that standard. Options for building
+services are an IFCX binding of ISO 16757, or feeding a non-executable expression layer into the
+part 1 revision. Whether to fold this work into an IFCX binding of ISO 16757 is still open.
 
 ## Conformance
 
@@ -189,10 +194,10 @@ contribution terms.
 No client or external tool has committed to a pilot, and none has been asked.
 
 A manufacturer with ETIM MC data in a national feed could show catalog rows as IFCX objects in a
-browser viewer, from one hand-written definition per product family, and get IFC4 types once the
-planned export exists. ISO 16757 and VDI 3805 tooling already serve its building-services
-products. An open-source BIM authoring tool could keep parameters next to stored geometry, but the
-only evaluator is written in Rust and may not suit its language.
+browser viewer, from one definition per product family, and IFC4 types from the export. ISO 16757 and
+VDI 3805 tooling already serve its building-services products. An open-source BIM authoring tool
+could keep parameters next to stored geometry, but the only evaluator is written in Rust, with
+bindings for JavaScript and Python, and may not suit its language.
 
 ## Decided technical questions
 

@@ -74,4 +74,8 @@ The code and outputs of these runs are not published, and none is an outside rev
   fixed cases in
   [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003).
 - The opening of the casement example has not been exported to IFC: openings are v1.1.
-- The buildingSMART validation service itself, the website, has not been run on any export: only its checks were, locally.
+- The files of the reference exporter have not been run in the buildingSMART validation service itself, the website:
+  only its checks were, locally. Files of ifc-lite have: on 2026-12-30 the service passed 16 of them, the catalog
+  example and the three reference products in both schemas, each with stored geometry and as solids, for syntax,
+  schema and normative rules. It gave warnings on industry practice
+  ([ifc-lite's record](https://github.com/LTplus-AG/ifc-lite/blob/main/docs/guide/parametric-products.md#download-reference-files), with a list of the files by SHA-256).
