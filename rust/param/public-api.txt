@@ -153,22 +153,6 @@ impl core::fmt::Debug for ifcx_param::cut::CutFrom
 pub fn ifcx_param::cut::CutFrom::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for ifcx_param::cut::CutFrom
 impl core::marker::StructuralPartialEq for ifcx_param::cut::CutFrom
-pub struct ifcx_param::cut::BaseUnknown
-pub ifcx_param::cut::BaseUnknown::child: alloc::string::String
-pub ifcx_param::cut::BaseUnknown::void: alloc::string::String
-impl ifcx_param::cut::BaseUnknown
-pub const ifcx_param::cut::BaseUnknown::CODE: &'static str
-impl core::clone::Clone for ifcx_param::cut::BaseUnknown
-pub fn ifcx_param::cut::BaseUnknown::clone(&self) -> ifcx_param::cut::BaseUnknown
-impl core::cmp::Eq for ifcx_param::cut::BaseUnknown
-impl core::cmp::PartialEq for ifcx_param::cut::BaseUnknown
-pub fn ifcx_param::cut::BaseUnknown::eq(&self, other: &ifcx_param::cut::BaseUnknown) -> bool
-impl core::error::Error for ifcx_param::cut::BaseUnknown
-impl core::fmt::Debug for ifcx_param::cut::BaseUnknown
-pub fn ifcx_param::cut::BaseUnknown::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for ifcx_param::cut::BaseUnknown
-pub fn ifcx_param::cut::BaseUnknown::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for ifcx_param::cut::BaseUnknown
 pub struct ifcx_param::cut::Difference
 pub ifcx_param::cut::Difference::change: ifcx_param::cut::Change
 pub ifcx_param::cut::Difference::child: alloc::string::String
@@ -192,11 +176,26 @@ pub fn ifcx_param::cut::Recut::eq(&self, other: &ifcx_param::cut::Recut) -> bool
 impl core::fmt::Debug for ifcx_param::cut::Recut
 pub fn ifcx_param::cut::Recut::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::cut::Recut
+pub struct ifcx_param::cut::RecutError
+pub ifcx_param::cut::RecutError::child: alloc::string::String
+pub ifcx_param::cut::RecutError::code: &'static str
+pub ifcx_param::cut::RecutError::void: alloc::string::String
+impl core::clone::Clone for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::RecutError::clone(&self) -> ifcx_param::cut::RecutError
+impl core::cmp::Eq for ifcx_param::cut::RecutError
+impl core::cmp::PartialEq for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::RecutError::eq(&self, other: &ifcx_param::cut::RecutError) -> bool
+impl core::error::Error for ifcx_param::cut::RecutError
+impl core::fmt::Debug for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::RecutError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::RecutError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::cut::RecutError
 pub fn ifcx_param::cut::differences(stored: &[ifcx_param::definition::Cut], composed: &[ifcx_param::definition::Cut]) -> alloc::vec::Vec<ifcx_param::cut::Difference>
 pub fn ifcx_param::cut::is_current(stale: bool, stored: &[ifcx_param::definition::Cut], composed: &[ifcx_param::definition::Cut], stale_opening: bool) -> bool
 pub fn ifcx_param::cut::plain_source_hash(base: core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>>, cuts: &[ifcx_param::definition::Cut]) -> core::option::Option<alloc::string::String>
 pub fn ifcx_param::cut::plain_source_preimage(base: core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>>, cuts: &[ifcx_param::definition::Cut]) -> core::option::Option<ifcx_param::jcs::Value>
-pub fn ifcx_param::cut::recut(base_known: bool, stored: &[ifcx_param::definition::Cut], composed: &[ifcx_param::definition::Cut]) -> core::result::Result<ifcx_param::cut::Recut, ifcx_param::cut::BaseUnknown>
+pub fn ifcx_param::cut::recut(base_known: bool, stored: &[ifcx_param::definition::Cut], composed: &[ifcx_param::definition::Cut]) -> core::result::Result<ifcx_param::cut::Recut, ifcx_param::cut::RecutError>
 pub fn ifcx_param::cut::sorted(cuts: &[ifcx_param::definition::Cut]) -> alloc::vec::Vec<ifcx_param::definition::Cut>
 pub mod ifcx_param::definition
 #[non_exhaustive] pub enum ifcx_param::definition::BakeError

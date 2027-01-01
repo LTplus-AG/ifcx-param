@@ -33,7 +33,7 @@ evaluates to the same bytes as before.
   `..Context::default()`, and `Given` has the new variant `NodeWithin`, so a `match` on it needs an arm.
 * The contract between a cut host and its openings
   ([cut hosts](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md)): what the stamp of a host names, when it is cut pending, when a reader may show it as
-  current, and what a recut cuts from what. New: the module `cut`, `conformance::Kind::Cuts` and the code `baseUnknown`. Nothing is cut yet.
+  current, and what a recut cuts from what. New: the module `cut`, `conformance::Kind::Cuts` and the codes `baseUnknown` and `duplicateCut`. Nothing is cut yet.
   **Breaking:** `definition::Context::base` maps the name of each `BodyBase` child to its digest, where it was one digest. The `sourceHash` of a cut
   host, which is 1.1, changes with it.
 

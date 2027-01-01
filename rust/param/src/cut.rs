@@ -65,23 +65,23 @@ pub struct Recut {
     pub cuts: Vec<Cut>,
 }
 
-/// `baseUnknown`: a void of a host without a base was changed or removed, so the host cannot be recut.
+/// A refusal before any cutting, at the first affected void in stamp order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BaseUnknown {
+pub struct RecutError {
+    /// The registry code, `duplicateCut` or `baseUnknown`.
+    pub code: &'static str,
     /// The node path of the opening.
     pub child: String,
     /// The name of its void child.
     pub void: String,
 }
 
-impl BaseUnknown {
-    /// The registry code (`spec/error-codes.md`).
-    pub const CODE: &'static str = "baseUnknown";
-}
-
-impl std::fmt::Display for BaseUnknown {
+impl std::fmt::Display for RecutError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { child, void } = self;
+        let Self { child, void, code } = self;
+        if *code == "duplicateCut" {
+            return write!(f, "{void} of {child} occurs twice in the composed openings");
+        }
         write!(
             f,
             "{void} of {child} was changed or removed, and the host has no uncut base"
@@ -89,7 +89,7 @@ impl std::fmt::Display for BaseUnknown {
     }
 }
 
-impl std::error::Error for BaseUnknown {}
+impl std::error::Error for RecutError {}
 
 /// `cuts` by opening and then void, by UTF-16 code units: the order of a stamp, and of cutting.
 pub fn sorted(cuts: &[Cut]) -> Vec<Cut> {
@@ -150,9 +150,20 @@ pub fn is_current(stale: bool, stored: &[Cut], composed: &[Cut], stale_opening: 
 ///
 /// # Errors
 ///
-/// The first void, in the order of `cuts`, that was changed or removed where there is no base.
-pub fn recut(base_known: bool, stored: &[Cut], composed: &[Cut]) -> Result<Recut, BaseUnknown> {
+/// The first repeated composed void, or otherwise the first changed or removed void
+/// where there is no base. Both follow the order of `cuts`.
+pub fn recut(base_known: bool, stored: &[Cut], composed: &[Cut]) -> Result<Recut, RecutError> {
     let cuts = sorted(composed);
+    for pair in cuts.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        if a.child == b.child && a.void == b.void {
+            return Err(RecutError {
+                code: "duplicateCut",
+                child: a.child.clone(),
+                void: a.void.clone(),
+            });
+        }
+    }
     if base_known {
         return Ok(Recut {
             from: CutFrom::BodyBase,
@@ -168,7 +179,11 @@ pub fn recut(base_known: bool, stored: &[Cut], composed: &[Cut]) -> Result<Recut
     } in differences(stored, composed)
     {
         if change != Change::Added {
-            return Err(BaseUnknown { child, void });
+            return Err(RecutError {
+                code: "baseUnknown",
+                child,
+                void,
+            });
         }
         added.insert((child, void));
     }

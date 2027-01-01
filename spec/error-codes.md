@@ -200,6 +200,7 @@ Provisional 2027-01-01 (Annex C item 203). A writer gives it, before it writes a
 
 | Code | Kind | Condition | Defined at |
 |---|---|---|---|
+| `duplicateCut` | validation | a recut with a repeated pair of `child` and `void` in the composed openings (1.1) | [Recutting](cuts.md#recutting) |
 | `baseUnknown` | validation | a recut of a host with `baseKnown: false` after a void of its `cuts` was changed or removed (1.1) | [Recutting](cuts.md#recutting) |
 
 ### Resolution

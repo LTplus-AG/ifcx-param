@@ -81,9 +81,9 @@ fn compare(case: &Value) -> Result<(), String> {
 }
 
 /// A refused recut as the vectors write one.
-fn refusal(e: &crate::cut::BaseUnknown) -> Value {
+fn refusal(e: &crate::cut::RecutError) -> Value {
     object([
-        ("error", string_value(crate::cut::BaseUnknown::CODE)),
+        ("error", string_value(e.code)),
         ("child", string_value(&e.child)),
         ("void", string_value(&e.void)),
     ])

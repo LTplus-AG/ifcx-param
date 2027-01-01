@@ -40,6 +40,8 @@ export function differences(stored, composed) {
 /** What a recut cuts from what, and the `cuts` it stamps; or the void it is refused at. */
 export function recut(baseKnown, stored, composed) {
   const all = sorted(composed);
+  const twice = all.find((c, i) => i > 0 && key(c) === key(all[i - 1]));
+  if (twice) return { error: 'duplicateCut', child: twice.child, void: twice.void };
   if (baseKnown) return { from: 'BodyBase', voids: all, cuts: all };
   const found = differences(stored, composed);
   const fault = found.find((d) => d.change !== 'added');
@@ -123,6 +125,9 @@ const compare = [
 ].map(([name, stored, now]) => ({ name, stored, composed: now, differs: differences(stored, now) }));
 
 const recuts = [
+  ['repeated openings in cut order, with conflicting digests', true, [], [B, B, A2, A]],
+  ['no base, identical repeated opening before a removal', false, [B], [A, A]],
+  ['a clean recut from the base replaces a repeated stamp', true, [A2, A], [A]],
   ['a moved opening from the base', true, [A], [A3]],
   ['all voids from the base', true, [A], [B, A2]],
   ['the last opening removed', true, [A], []],

@@ -65,7 +65,10 @@ A host that is not current keeps its stored `Body` in display, clash and quantit
 
 Only a writer with authority over the host recuts it.
 
-1. It reads the host and its openings once, and cuts what it read.
+1. It reads the host and its openings once, and cuts what it read. If the composed openings repeat a pair of `child` and
+   `void`, even with identical entries, the writer MUST refuse the recut with `duplicateCut` at the first repeated pair in
+   the order of `cuts`. This check precedes the base check. A repeat confined to the old stamp counts as a change,
+   so a writer with a known base can replace that stamp from a composition with unique pairs.
 2. **The stamp names what was read**, not what stands in the file when the result is written. When an opening changed in between, the host is then cut pending, which is
    true.
 3. With `baseKnown` true, `Body` is `BodyBase` minus every void, in the order of `cuts`. It is never cut from an earlier `Body`, from which
