@@ -1,0 +1,20 @@
+{
+  "name": "ifcx-param-ts",
+  "private": true,
+  "version": "0.0.0",
+  "description": "param-ts: a second evaluator for ifcx-param, written from the specification text. Not published.",
+  "license": "MPL-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test test/*.test.ts",
+    "conformance": "node --disable-warning=ExperimentalWarning --experimental-strip-types --stack-size=4000 conformance/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3"
+  }
+}
