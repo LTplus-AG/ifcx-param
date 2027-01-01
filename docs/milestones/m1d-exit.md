@@ -92,7 +92,7 @@ Both are from the CI job "Docs and examples" of the run with the
 
 | Item | Owner |
 |---|---|
-| First release of the wheel on PyPI, with 0.6.0 | the maintainer |
+| First release of the wheel on PyPI, with 0.6.1 | the maintainer |
 | Announcement of v1.0, after M1a and M1b | the maintainer |
 
 After v1.0: a kernel for the booleans in the wheel, by this repository and ifc-lite.
