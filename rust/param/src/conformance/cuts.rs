@@ -41,6 +41,7 @@ const CASE: Shape = Shape::Object(
         ("record", Shape::Any),
         ("hosts", Shape::Any),
         ("own", Shape::Any),
+        ("uncut", Shape::Any),
         ("outcome", Shape::Any),
         ("parts", Shape::Any),
         ("voids", Shape::List(&Shape::Any)),
