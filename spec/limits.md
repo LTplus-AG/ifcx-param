@@ -178,7 +178,8 @@ The per-file rows count as follows:
   reused or not, after the bindings, value tests and table checks of its `use` and the charge of
   `limitValueBytes`, and before its own evaluation. A
   flex case counts none, nor do the children it generates.
-* **Vertices baked**: as `limitOutput` counts them, [mesh by mesh](#counting-a-mesh).
+* **Vertices baked**: as `limitOutput` counts them, [mesh by mesh](#counting-a-mesh). The cut of a host (1.1) charges its own: the points of its parts and
+  voids, of the operands of its calls and of their results ([The cut](cuts.md#the-cut)). A host that it ends is pending, like an instance.
 * **Weighted cost**: Cost of each top-level instance's and flex case's root definition with the
   slot candidates in effect, charged where [step 4](evaluation.md#canonical-order) charges
   `limitCost`: the whole Cost, also where it passes `limitCost`. It covers every `use`, so a generated child adds none of its own.

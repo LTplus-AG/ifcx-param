@@ -1416,7 +1416,9 @@ fn a_host_that_is_not_cut_is_named() {
     let flight = |ops: &str| {
         format!(
             r#"{{"id": "e", "op": "element", "class": "IfcWall",
-                "representations": [{{"identifier": "Body", "ops": [{ops}]}}]}}"#
+                "representations": [{{"identifier": "Body", "ops": [{}]}}]}}"#,
+            // Op ids are those of the whole definition.
+            ops.replace(r#""id": "b""#, r#""id": "c""#)
         )
     };
     let hole = r##"{"id": "v", "op": "use", "shared": true, "ref": "#window",

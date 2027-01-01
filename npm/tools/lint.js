@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// The lint of `frameConvention` (docs/spec-sketch.md, Frame convention) and of property names
+// The lint of `frameConvention` (docs/spec-sketch.md, Frame convention), of voids (spec/cuts.md) and of property names
 // (docs/export-ifc4.md, Values and properties).
 import { bounds } from './bounds.js';
 import { DIGEST, isObject, own, short, token } from './document.js';
@@ -87,6 +87,87 @@ export function frameWarnings(doc, flex, mesh) {
   const touches = (lo, hi) => (upper ? lo <= near && hi >= -near : Math.min(Math.abs(lo), Math.abs(hi)) <= near);
   if (min.some((lo, i) => touches(lo, max[i]))) return [];
   return warn(`at the defaults the origin is on no boundary plane of the Body, whose bounds are ${point(min)} to ${point(max)} mm: etim-mc has the origin of a surface-mounted object at the mounting surface, and that of an object with several connectors where their centrelines meet`);
+}
+
+/** How far a void has to reach past a face of its host, in mm, and how much of that rounding may take
+ * (spec/cuts.md, Overshoot). */
+const PAST = 1;
+const ROUNDING = 0.002;
+/** The flex cases a void is measured in, and by how much the host is changed to see what follows it, in mm. */
+const MAX_CASES = 8;
+const STEP = 100;
+const MM = { mm: 1, cm: 10, dm: 100, m: 1000 };
+const millimetres = (v) => (isObject(v) && typeof v.q === 'string' && own(MM, v.u) ? Number(v.q) * MM[v.u] : undefined);
+const literal = (mm) => ({ q: String(Math.round(mm * 1e6) / 1e6), u: 'mm' });
+
+/** What the definition takes from its host as a length: `[context, field]` of each. */
+function hostLengths(doc) {
+  return entries(doc, 'context').flatMap(([name, c]) => (own(c, 'from') !== 'parent' ? []
+    : entries(c, 'provides').filter(([, field]) => own(field, 'type') === 'length').map(([field]) => [name, field])));
+}
+
+/** Why a void from `lo` to `hi` along an axis falls short in a host `deep` mm deep, whose faces it
+ * follows, or undefined. Where the host stands along that axis is not known here, so only the depth is certain. */
+function shortIn(lo, hi, deep) {
+  const depth = hi - lo;
+  const near = (a, b) => Math.abs(a - b) < PAST - ROUNDING;
+  if (depth < deep + 2 * (PAST - ROUNDING)) return `it is ${Math.round(depth * 1000) / 1000} mm deep, and it takes ${deep + 2 * PAST} mm to be ${PAST} mm past both faces`;
+  const end = [[lo, 0], [hi, deep]].find(([at, face]) => near(at, face));
+  return end && `it ends at ${Math.round(end[0] * 1000) / 1000 + 0} mm, and a host with its faces at 0 mm and ${deep} mm has one there`;
+}
+
+/**
+ * The warnings for what `doc`, of 1.1, takes away from its host: one for each `cutOut` of a definition
+ * without a void, which cuts nothing, and one for each void that falls short of the host (spec/cuts.md,
+ * Overshoot). `flex(values, context, handedness)` gives the geometry, and `mesh` the supplied mesh of a digest. A
+ * void is measured in the first flex cases that give the host and then at the defaults in a host of 300 mm,
+ * along each axis on which it grows with the host.
+ */
+export function voidWarnings(doc, flex, mesh) {
+  if (own(doc, 'language') !== 'ifcx-param/1.1') return [];
+  const face = own(doc, 'interface');
+  const voids = entries(face, 'voids');
+  if (!voids.length) {
+    return entries(face, 'envelopes').filter(([, e]) => own(e, 'kind') === 'cutOut').map(([id]) => ({
+      path: `#/interface/envelopes/${token(id)}`,
+      message: 'a cutOut cuts nothing: no host gets a hole from it. From 1.1 a definition declares what it takes away in interface.voids, in place of the cutOut',
+    }));
+  }
+  const lengths = hostLengths(doc);
+  if (!lengths.length) return [];
+  const drawn = (values, context, handedness) => {
+    const result = flex(values, context, handedness);
+    if (!result?.records || result.truncated) return {};
+    const held = Object.entries(result.records.representations).filter(([key, r]) => key.split('.')[0] === 'Void' && r.length);
+    return Object.fromEntries(held.map(([key, r]) => [key, bounds(r, [], mesh)]));
+  };
+  const cases = (own(doc, 'flex') ?? []).slice(0, MAX_CASES).map((c, i) => [`in flex case ${i}`, own(c, 'values') ?? {}, own(c, 'context') ?? {}]);
+  const assumed = {};
+  for (const [name, field] of lengths) (assumed[name] ??= {})[field] = literal(300);
+  cases.push(['at the defaults, in a host of 300 mm,', {}, assumed]);
+  const found = new Map();
+  for (const [where, values, { handedness, ...context }] of cases) {
+    if (found.size === voids.length) break;
+    const given = lengths.map(([name, field]) => [name, field, millimetres(own(own(context, name), field))]).filter(([, , mm]) => mm > 0);
+    const at = given.length ? drawn(values, context, handedness) : {};
+    if (!Object.keys(at).length) continue;
+    for (const [name, field, deep] of given) {
+      const grown = drawn(values, { ...context, [name]: { ...context[name], [field]: literal(deep + STEP) } }, handedness);
+      for (const [key, b] of Object.entries(at)) {
+        const id = key === 'Void' ? voids[0][0] : key.slice('Void.'.length);
+        const more = own(grown, key);
+        if (!more || found.has(id)) continue;
+        for (const i of [0, 1, 2]) {
+          const follows = Math.abs(more.max[i] - more.min[i] - (b.max[i] - b.min[i]) - STEP) < ROUNDING;
+          const why = follows && shortIn(b.min[i], b.max[i], deep);
+          if (!why) continue;
+          found.set(id, `${where} this void may not reach through its host along ${'xyz'[i]} (${name}.${field} is ${deep} mm): ${why}. A cut with it is refused with voidOvershoot`);
+          break;
+        }
+      }
+    }
+  }
+  return voids.filter(([id]) => found.has(id)).map(([id]) => ({ path: `#/interface/voids/${token(id)}`, message: found.get(id) }));
 }
 
 /** How many of the warnings on names are given, and of those on meshes. */
