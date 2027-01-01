@@ -195,8 +195,9 @@ No client or external tool has committed to a pilot, and none has been asked.
 
 A manufacturer with ETIM MC data in a national feed could show catalog rows as IFCX objects in a
 browser viewer, from one definition per product family, and IFC4 types from the export. ISO 16757 and
-VDI 3805 tooling already serve its building-services products. An open-source BIM authoring tool could keep parameters next to stored geometry, but the
-only evaluator is written in Rust, with bindings for JavaScript and Python, and may not suit its language.
+VDI 3805 tooling already serve its building-services products. An open-source BIM authoring tool
+could keep parameters next to stored geometry, but the only evaluator is written in Rust, with
+bindings for JavaScript and Python, and may not suit its language.
 
 ## Decided technical questions
 
