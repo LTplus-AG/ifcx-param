@@ -86,7 +86,8 @@ axis of F.
 
 ### Lists as inputs
 
-Decided by the maintainer on 1 January 2027: `{list: <scalar type>, max: n}` is an input type in 1.3, the scalar being a length, angle, number, integer,
+Decided by the maintainer on 1 January 2027: lists of scalars are an input type in 1.3. Proposed form:
+`{list: <scalar type>, max: n}`, the scalar being a length, angle, number, integer,
 boolean, string or enum.
 
 * `max` is a literal up to 10,000. A longer value is `listMax`. An empty list is allowed; a check can refuse it.

@@ -1330,7 +1330,7 @@ the rest is not ruled on. Nothing below is normative.
 | `profileSet` | `{profiles: [{name, material, profile}]}` |
 | `polyline3` | only in `Axis`, at most one |
 | `level` context | `z`, the height of the level in the object's own frame |
-| `joins` context | decided: the end of the sweep moves onto the plane, in place of `clips`, which leaves a notch at the corner; at most one record per end; unbound reads as an empty list |
+| `joins` context | decided: the end of the sweep moves onto the plane, in place of `clips`, which leaves a notch at the corner. Proposed: at most one record per end; unbound reads as an empty list |
 
 ## Draft for v1.3
 
@@ -1343,7 +1343,7 @@ written out in [examples/planned](examples/planned/README.md). Rows marked "deci
 | `repeat` over `element` | decided: the child's path comes from the op id and the author's keys around it, as for `use`, since no key keeps both identity and place; decided: no value for one single child, since that would be a second way to set values |
 | `rotate` | `{axis, angle}`; evaluated to `axis` and `refDirection`; not an expression as a whole |
 | frame datum, `in` | a datum `in` a frame is read only where that frame is the innermost one, on its own axis |
-| list input | decided: `{list: <scalar type>, max}`, since irregular grids need it |
+| list input | decided: lists of scalars are an input type in 1.3, since irregular grids need them. Proposed form: `{list: <scalar type>, max}` |
 
 # Annex A. Worked examples (informative)
 

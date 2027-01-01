@@ -7,7 +7,7 @@ decision-makers: Louis Trümpler
 # Materials, layer sets and profile sets
 
 **Release:** v1.0 for material inputs and per-part materials. `layerSet`, `profileSet`,
-`sweepLayers`, joins and clips are the proposed v1.2 approach (design direction only).
+`sweepLayers`, and joins that move the ends of sweeps are the v1.2 approach (design direction, decided in part on 1 January 2027).
 
 ## Context and Problem Statement
 
@@ -77,7 +77,7 @@ v1.2 points above differ, these hold:
   nodes.
 * In the proposed v1.2 approach, layered walls with offsets would work, which the slicer
   path cannot do; per-layer sweeps would produce more solids than a sliced body, and walls
-  would meet with plane clips only.
+  would meet at one plane per end, through all layers.
 
 ### More Information
 
