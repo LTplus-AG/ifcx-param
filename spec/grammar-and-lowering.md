@@ -275,8 +275,9 @@ the result.
     name, its release and the constraints in its Builtins row are checked at load, and an
     expression containing the call is not typechecked further (Annex C item 37).
 11. **Operators.** A binary operator lowers to its symbol with the left and right operand nodes; a
-    lambda lowers to `{"op": "lambda", "args": ["<variable>", <body>]}` (1.2), allowed only as a
-    direct argument of `map` (a lambda as a lambda's body is specified with the release that adds it, Annex C item 37).
+    lambda lowers to `{"op": "lambda", "args": ["<variable>", <body>]}` (1.2). Lower a lambda only as a
+    direct argument of `map` or as the whole body of another lambda. The meaning of the latter
+    remains open (Annex C item 37).
 
 A construct marked 1.1 or 1.2 above lowers as shown in every document; the
 [release rule](../docs/spec-sketch.md#definition-documents) then rejects it in a document that
