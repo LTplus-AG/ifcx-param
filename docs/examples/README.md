@@ -57,7 +57,8 @@ The door uses row `T0921` and the window uses `W09H12`. Both stand in one 5 m by
 wall, 300 mm thick. The openings leave 4.5 − 0.3 × (0.985 × 2.11 + 0.9 × 1.2) = 3.552495 m³.
 The extra 10 mm of each cutter beyond the wall faces removes nothing. The window starts
 900 mm above the floor. Cuts at 800, 930, 1300 and 2200 mm pass below the sill, through
-the sill, through the glazing and above the head. Changing the cut leaves the body key alone.
+the sill, through the glazing and above the head. At 930 mm the cut crosses only the sill,
+but the swing still shows the sash projected from above. Changing the cut leaves the body key alone.
 
 ## What was run
 

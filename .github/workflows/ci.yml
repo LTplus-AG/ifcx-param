@@ -67,6 +67,9 @@ jobs:
           for f in catalog-products window plate hosted cut cut-generated mirrored-plan; do
             node docs/examples/tools/verify.mjs "$IFCX_LAYER_OUT/$f.ifcx" || failed=1
           done
+          for layer in "$IFCX_LAYER_OUT"/openings-*.ifcx; do
+            node docs/examples/tools/verify.mjs "$layer" || failed=1
+          done
           exit "$failed"
       # The medium files of spec/vectors/intake.json, about 300 MB; every other run builds the small
       # ones only.
@@ -249,6 +252,7 @@ jobs:
         working-directory: docs/examples
         run: |
           for f in *.ifcx; do node tools/verify.mjs "$f"; done
+          node tools/check-plans.mjs
           node tools/selftest.mjs .
           node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
           node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json

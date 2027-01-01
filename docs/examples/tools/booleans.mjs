@@ -274,3 +274,49 @@ export function consumedIds(x, out = new Set()) {
   }
   return out;
 }
+
+// The sites actually drawn, following a placed group through the selected switch cases.
+// A use named in a placement is absent where it stands, even when no case places it.
+export function generatedSites(entries, evWith) {
+  const sites = new Map();
+  for (const entry of entries) {
+    if (entry.when !== undefined && !evWith({}, entry.when)) continue;
+    const top = opsAt({ entry, path: '' });
+    const refs = new Map([...placements(top)].map(([op, draws]) => [op, draws.map((d) => d.op)]));
+    const only = placedIds(entry);
+    const active = new Set(); const leads = new Map();
+    function visit(op, locals, key, placed = false) {
+      if (!placed && (op.emit === false || only.has(op.id))) return;
+      if (!leads.has(op)) leads.set(op, reaches(op, isChild, refs, keyOf(entry), () => undefined));
+      if (!leads.get(op)) return;
+      if (active.has(op)) throw new Error('cycle in generated child placement');
+      const read = (expr) => evWith(locals, expr);
+      if (op.when !== undefined && !read(op.when)) return;
+      active.add(op);
+      if (isChild(op)) {
+        const name = key === undefined ? op.id : op.id + ':' + key;
+        if (sites.has(name)) throw new Error(op.id + ' emits the generated child name ' + name + ' twice');
+        sites.set(name, op);
+      } else if (refs.has(op)) {
+        for (const target of refs.get(op)) visit(target, locals, key, true);
+      } else if (op.op === 'repeat') {
+        if (key !== undefined) throw new Error('generated child under a nested repeat');
+        const count = read(op.count);
+        if (!Number.isInteger(count) || count < 0 || count > op.max || count > 10000) throw new Error('repeatCount');
+        for (let i = 0; i < count; i++) {
+          const bound = { ...locals, [op.index]: i };
+          const next = evWith(bound, op.key);
+          for (const child of listed(op.body)) visit(child, bound, next);
+        }
+      } else if (op.op === 'switch') {
+        const value = read(op.on);
+        if (Object.hasOwn(op.cases, value)) for (const child of listed(op.cases[value])) visit(child, locals, key);
+      } else if (op.op === 'group') {
+        for (const child of op.ops) visit(child, locals, key);
+      }
+      active.delete(op);
+    }
+    for (const [op] of top) visit(op, {}, undefined);
+  }
+  return sites;
+}

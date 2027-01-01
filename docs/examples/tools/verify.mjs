@@ -6,6 +6,7 @@
 // preimages in ../../spec-sketch.md, and re-evaluates the scalar parts it can (flex cases, ports,
 // properties, envelopes) with the small evaluator in evaluate.mjs. Scope: one layer, composition over
 // one `*Type` edge. Usage: node verify.mjs <file.ifcx>; exits 1 on any failure.
+import { generatedSites } from './booleans.mjs';
 import { drawCurves } from './curves.mjs';
 import { isUtf8 } from 'node:buffer';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -163,6 +164,10 @@ export function verify(file) {
     const mesh = attributes['usd::usdgeom::mesh']; const P = mesh?.points; const F = mesh?.faceVertexIndices;
     const curves = attributes['usd::usdgeom::basiscurves'];
     if (curves) {
+      const fields = file.schemas?.['usd::usdgeom::basiscurves']?.value?.objectRestrictions?.values;
+      ok(fields?.points?.arrayRestrictions?.value?.arrayRestrictions?.value?.dataType === 'Real'
+        && fields.curveVertexCounts?.arrayRestrictions?.value?.dataType === 'Integer'
+        && fields.type?.dataType === 'String' && fields.wrap?.dataType === 'String', 'inline curve descriptor');
       const { points, curveVertexCounts: counts } = curves;
       ok(!mesh && !Object.keys(n.inherits ?? {}).length && curves.type === 'linear' && curves.wrap === 'nonperiodic'
         && Array.isArray(points) && points.length <= 1000000 && points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
@@ -199,7 +204,7 @@ export function verify(file) {
   // definition: each such op with the repeat that encloses it, if any. Children of a non-shared
   // `use` are named through it (`<use id>~...`); this tool does not expand one, so it lists them
   // and fails such a child or such a use instead of passing it unchecked.
-  // An op under a second repeat, or under an ancestor with its own `when` or `cases`, is not modelled, so it is
+  // An op under a second repeat, or under an ancestor with its own `when`, is not modelled, so it is
   // listed in `deep` and failed rather than checked against the innermost repeat alone.
   const generatedOps = (doc) => {
     const ops = new Map(); const nested = []; const deep = [];
@@ -207,7 +212,7 @@ export function verify(file) {
       if ((x.op === 'use' && x.shared) || x.op === 'element') { if (outer) deep.push(x.id); else ops.set(x.id, { op: x, repeat }); }
       else if (x.op === 'use') nested.push(x);
       const isRepeat = x.op === 'repeat';
-      const conditional = !isRepeat && typeof x.op === 'string' && (x.when !== undefined || x.cases !== undefined);
+      const conditional = !isRepeat && typeof x.op === 'string' && x.when !== undefined;
       const next = outer || (isRepeat && repeat !== null) || conditional;
       for (const v of Object.values(x)) walk(v, isRepeat ? x : repeat, next); };
     walk(doc?.representations, null, false);
@@ -532,18 +537,8 @@ export function verify(file) {
       }
       for (const id of deep) ok(false, `cannot check generated children of ${id} under a nested repeat or a conditional ancestor in ${doc.id}`);
       const want = new Map();
-      for (const [id, { op, repeat }] of ops) {
-        const pin = usePin(doc, values, op);
-        if (!repeat) { if (op.when === undefined || ev(op.when)) want.set(id, pin); continue; }
-        // A repeat whose own `when` is false emits nothing.
-        const count = repeat.when === undefined || ev(repeat.when) ? ev(repeat.count) : 0;
-        for (let i = 0; i < count; i++) {
-          const b = { [repeat.index]: i };
-          if (op.when !== undefined && !evWith(b, op.when)) continue;
-          const name = `${id}:${evWith(b, repeat.key)}`;
-          ok(!want.has(name), `${id} emits the generated child name ${name} twice in ${doc.id}`);
-          want.set(name, pin);
-        }
+      if (ops.size) for (const [name, op] of generatedSites(entries, evWith)) {
+        want.set(name, usePin(doc, values, op));
       }
       const have = generated.filter(([parent]) => parent === n);
       ok(same(have.map(([, name]) => name).sort(), [...want.keys()].sort()), `generated children of ${n.path} are the ones the definition produces`);

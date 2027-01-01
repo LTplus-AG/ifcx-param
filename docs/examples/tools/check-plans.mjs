@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lower, evaluator } from './lib.mjs';
+import { generatedSites } from './booleans.mjs';
 import { drawCurves } from './curves.mjs';
 import { emitRecords, bakeCurves } from '../../../spec/tools/emit.mjs';
 
@@ -44,8 +45,15 @@ function compareLayer(hand, swing, cut, expected) {
 }
 
 // Measure from the two jambs, independent of the evaluator's derived values.
+const handles = (doc, values) => {
+  const { evWith } = evaluator(doc, values, {}, { host: { thickness: 0.3 }, cut: { height: 0.5 } });
+  return [...generatedSites(doc.representations, evWith).keys()].sort();
+};
+assert.deepEqual(handles(windowDoc, { opening: 'fixed' }), []);
 const doors = []; const windows = [];
 for (const swing of swings) for (const hand of hands) {
+  assert.deepEqual(handles(door, { hinge: hand, swing }), ['handleExt', 'handleInt']);
+  assert.deepEqual(handles(windowDoc, { opening: hand }), ['handle:sash1']);
   const d = draw(door, { hinge: hand, swing }, 1.4);
   const w = draw(windowDoc, { opening: hand }, 0.5);
   compareLayer(hand, swing, 1.4, { door: d, window: w });
@@ -77,6 +85,7 @@ for (const [cut, style, counts] of [[0.8, 'overhead.projection', [5]], [0.93, 'f
   const d = draw(door, {}, cut);
   assert.deepEqual(w[prefix + style].curveVertexCounts, counts);
   assert.equal(Object.hasOwn(w, prefix + 'glazing.cut'), cut === 1.3);
+  if (cut === 0.93) assert.deepEqual(w[prefix + 'window-swing.projection'].curveVertexCounts, [2, 9]);
   if (cut === 2.2) assert.deepEqual(d, {});
   compareLayer('left', 'inward', cut, { door: d, window: w });
 }

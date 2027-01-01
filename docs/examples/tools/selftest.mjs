@@ -383,6 +383,13 @@ const cases = [
     const w = windowOcc(f); const p = uuidv5(ID_NS, [w.path, 'e'].join('/'));
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.push({ id: 'e', op: 'element', class: 'IfcMember' }); });
     f.data.push({ path: p, attributes: { 'bsi::ifc::class': { code: 'IfcMember', uri: 'x' } } }); w.children.e = p; restamp(f, { source: true }); }],
+  ['casement: handles from an unselected switch case, repinned and restamped', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const sash = d.representations[0].ops.find((o) => o.id === 'sash');
+      delete sash.body.ops.find((o) => o.id === 'hardware').cases.left;
+    });
+    restamp(f, { source: true });
+  }, /generated children of .* are the ones the definition produces/],
   ['casement: a repeat whose key repeats, with one stored child, repinned and restamped', 'caught', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.find((o) => o.id === 'sash').key = { op: 'lit', args: ['sash1'] }; });
     dropHandles(f, 'handle:sash2'); restamp(f, { source: true }); }, /emits the generated child name .* twice/],

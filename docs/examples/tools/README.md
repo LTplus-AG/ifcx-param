@@ -261,8 +261,9 @@ other catalog field; `TypeName` equal to the row id; `ifcxparam::ifc` equal to t
 declares none; no `ifcxparam::` key outside the core keys and the value, slot and bind
 prefixes; value and slot keys naming declared inputs of the pinned definition, and no bind key, which is 1.2; `property`
 targets; row input values only under `mustMatchRow`; baked meshes with finite 3D points and
-triangle indices within the points; no `usd::` attribute on a node a baked node inherits; generated
-children: exactly the names the definition's `use` and `element` ops produce (a repeat's keys
+triangle indices within the points, and no `usd::` attribute on a node a baked node inherits.
+It follows the selected `switch` cases and their `place` and `mirror` references to check
+the names the definition's `use` and `element` ops produce (a repeat's keys
 evaluated), keys in the key grammar, each pinning its `use`'s `ref` or slot value, their paths, and
 each generated child path used once; the stored values of each generated child against those its use site
 gives (`childValue`), from which its `sourceHash` is recomputed; and the `material` edge of each
@@ -309,8 +310,7 @@ A malformed file gives failed checks and exit 1, not a crash.
   the id of an op) fails with "cannot resolve nested child name", and a non-shared `use` whose
   definition is not embedded or generates children fails with "cannot check generated
   children". No example has one.
-- Generated children under a second `repeat`, or under an ancestor op with its own `when` or
-  `cases`: such a shared `use` or `element` fails with "cannot check generated children of ...
+- Generated children under a second `repeat`, or under an ancestor op with its own `when`: such a shared `use` or `element` fails with "cannot check generated children of ...
   under a nested repeat or a conditional ancestor". No carrier has one.
 - The value of the record stamp field `evaluator` beyond its form, which the record schema
   checks, and that the `*Type` edge name matches the class.
