@@ -6,8 +6,8 @@
 // packages; spec/evaluation.md, Data packages).
 
 import { codePoints } from "./check-ast.ts";
-import { byCodeUnit, has, isObject, names, object, type Json, type JsonObject } from "./json.ts";
-import { declaredType, INPUT_UNITS, isId, readLiteral, step, testValue, type Enums, type Report } from "./literal.ts";
+import { byCodeUnit, has, isObject, names, object, textOf, type Json, type JsonObject } from "./json.ts";
+import { ALL_KINDS, anyLiteralFault, declaredType, INPUT_UNITS, isId, readLiteral, step, testValue, type Enums, type Report } from "./literal.ts";
 import { mergeFaults, type Fault } from "./load.ts";
 import type { Definition } from "./model.ts";
 import { schemaFailures } from "./schema.ts";
@@ -72,7 +72,7 @@ export function metadataFaults(table: JsonObject, _for: string, report: Report, 
     const column = columns[name];
     if (!isObject(column)) continue;
     const path = "/columns" + step(name);
-    const role = String(column.role);
+    const role = textOf(column.role);
     const accessory = typeof column.accessory === "string" ? column.accessory : undefined;
     if (accessory !== undefined && !(accessories && has(accessories, accessory))) report(path + "/accessory");
     else if (SINGLE.has(role)) {
@@ -107,7 +107,7 @@ export function metadataFaults(table: JsonObject, _for: string, report: Report, 
     for (const name of names(row)) {
       const column = has(columns, name) ? columns[name] : undefined;
       if (!isObject(column)) report(path + step(name));
-      else if (SINGLE.has(String(column.role)) && row[name] !== null && !metadataCell(String(column.role), row[name]!, rows)) report(path + step(name));
+      else if (SINGLE.has(textOf(column.role)) && row[name] !== null && !metadataCell(textOf(column.role), row[name]!, rows)) report(path + step(name));
     }
   }
 }
@@ -134,7 +134,8 @@ export function readInputCells(table: JsonObject, d: Definition, report: Report)
       }
       let code: string | undefined;
       const value = readLiteral(cell, input.type, { enums: d.scope.enums, units }, (_, found) => void (code = found ?? "load"));
-      if (code !== undefined) report(path, code);
+      // An object that is no literal is at fault at its member, a literal that the input refuses at the cell.
+      if (code !== undefined) report(path + ((isObject(cell) && anyLiteralFault(cell, ALL_KINDS)) || ""), code);
       else if (value !== undefined && testValue(value, input.constraint)) report(path);
     }
   }
@@ -162,7 +163,7 @@ export function loadPackage(doc: JsonObject): LoadedPackage {
   const long = longPackageNames(doc);
   if (long.length > 0) return { doc, columns, faults: long };
   if (tooLarge(doc)) return { doc, columns, faults: [{ path: "", code: "limitTable" }] };
-  metadataFaults(doc, String(doc.for), report, isObject(doc.accessories) ? doc.accessories : object());
+  metadataFaults(doc, textOf(doc.for), report, isObject(doc.accessories) ? doc.accessories : object());
   // Keys compare as `==` does, in NFC, whatever else is wrong with their text.
   readTable(inNfc(doc) as JsonObject, ANY_ENUM, (path, code) => report(atCell(path), code));
   return { doc, columns, faults: mergeFaults(faults, schemaFailures("document", doc), packageText(doc)) };
@@ -231,10 +232,10 @@ export function packageForDefinition(loaded: LoadedPackage, d: Definition): Faul
   const report: Report = (path, code = "load") => void faults.push({ path, code });
   if (doc.for !== d.id) return [{ path: "/for", code: "load" }];
   const declared = d.catalog === undefined ? undefined : (d.doc.tables as JsonObject)[d.catalog];
-  const family = isObject(declared) ? String(declared.catalog) : undefined;
-  const id = String(doc.id);
+  const family = isObject(declared) ? textOf(declared.catalog) : undefined;
+  const id = textOf(doc.id);
   if (family === undefined || !(id === family || id.startsWith(family + "/"))) report("/id", "catalogFamily");
-  if (byCodeUnit(String(doc.language), String(d.doc.language)) > 0) report("/language");
+  if (byCodeUnit(textOf(doc.language), textOf(d.doc.language)) > 0) report("/language");
   const raw = doc.columns as JsonObject;
   for (const [name, column] of columns) {
     const path = "/columns" + step(name);
@@ -244,7 +245,7 @@ export function packageForDefinition(loaded: LoadedPackage, d: Definition): Faul
       columns.set(name, { role: column.role, type: { k: "unknown" } });
     }
     const target = (raw[name] as JsonObject).property;
-    if (column.role === "property" && isObject(d.doc.properties) && has(d.doc.properties, String(target))) report(path + "/property");
+    if (column.role === "property" && isObject(d.doc.properties) && has(d.doc.properties, textOf(target))) report(path + "/property");
   }
   const rows = doc.rows as JsonObject;
   for (const [name, column] of columns) {
@@ -256,7 +257,7 @@ export function packageForDefinition(loaded: LoadedPackage, d: Definition): Faul
   }
   const accessories = isObject(doc.accessories) ? doc.accessories : object();
   for (const accessory of names(accessories)) {
-    const input = String((accessories[accessory] as JsonObject).input);
+    const input = textOf((accessories[accessory] as JsonObject).input);
     const known = d.inputs.get(input);
     if (known?.type.k !== "boolean" || known.instance) {
       report(`/accessories${step(accessory)}/input`);

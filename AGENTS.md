@@ -13,6 +13,7 @@ implementation and the first consumer. This repository must not depend on ifc-li
 | `reference/` | Reference definitions with invented products, each with a catalogue package and a draft importer profile |
 | `spec/` | Normative text written for M0, one file per deliverable, with its schemas and checks |
 | `rust/param/` | `ifcx-param`, the reference evaluator crate |
+| `ts/` | `param-ts`, a second evaluator in TypeScript, unpublished. Write it from `spec/` and `docs/` only, never from `rust/` |
 | `rust/param-wasm/` | Its JavaScript bindings (wasm-bindgen), unpublished |
 | `rust/param-py/` | Its Python bindings (PyO3), unpublished |
 | `python/` | The Python wheel `ifcx-param` over those bindings, with a writer of IFCX layers |

@@ -6,7 +6,7 @@
 
 import { digest } from "./hash.ts";
 import { identityPath } from "./identity.ts";
-import { byCodeUnit, has, isObject, names, object, type Json, type JsonObject } from "./json.ts";
+import { byCodeUnit, has, isObject, names, object, textOf, type Json, type JsonObject } from "./json.ts";
 
 export function without(value: JsonObject, ...dropped: string[]): JsonObject {
   const kept = object();
@@ -26,7 +26,7 @@ function mapMembers(value: Json | undefined, project: (member: Json, name: strin
 
 /** `<id>@<version>` without its version. */
 export function pinId(pin: Json): string {
-  return String(pin).split("@", 1)[0]!;
+  return textOf(pin).split("@", 1)[0]!;
 }
 
 /** A slot value or slot default with its pin reduced to the id, and those nested in its `values`. */
@@ -144,7 +144,7 @@ export function packageProjection(document: JsonObject): JsonObject {
 export function effectiveProfile(definition: JsonObject, listed: readonly string[]): string[] {
   const declared = new Set(["Body"]);
   if (Array.isArray(definition.representations)) {
-    for (const entry of definition.representations) if (isObject(entry)) declared.add(String(entry.identifier));
+    for (const entry of definition.representations) if (isObject(entry)) declared.add(textOf(entry.identifier));
   }
   const envelopes = isObject(definition.interface) ? definition.interface.envelopes : undefined;
   if (isObject(envelopes) && names(envelopes).length > 0) declared.add("Clearance");
@@ -176,7 +176,7 @@ export function inputsPreimage(definition: JsonObject, composed: JsonObject): Js
   };
   take("ifcxparam::ref");
   take("ifcxparam::row");
-  const key = definitionKey(String(definition.id));
+  const key = definitionKey(textOf(definition.id));
   const inputs = isObject(definition.inputs) ? definition.inputs : object();
   for (const id of names(inputs)) {
     const input = inputs[id];

@@ -54,3 +54,27 @@ test("intake counts points only at their place", () => {
   assert.equal(intakeFault(file('{"usd::usdgeom::mesh":{"points":[[1,1,1],[2,2,2]]}}'), limits), undefined);
   assert.equal(intakeFault(file('{"x":{"usd::usdgeom::mesh":{"points":[1,2,3]}}}'), limits), undefined);
 });
+
+// No vector holds a slotCycle. This is the rule of spec/limits.md, The static recurrence: a chain of uses that
+// reaches a definition already on it, whatever candidates are in effect.
+test("a slot value that leads back to its definition is a slotCycle on its key", () => {
+  const holder = {
+    ...box([{ op: "use", id: "u", slot: "s" }]),
+    inputs: { s: { type: { slot: { class: "IfcBuildingElementProxy", requires: {} } }, optional: true } },
+  } as unknown as JsonObject;
+  const pin = "example.org/test/box@1.0.0";
+  const zeros = "sha256-" + "0".repeat(64);
+  const library = new Library({ definitions: new Map([[pin, holder]]) });
+  const found = library.definition(pin, zeros);
+  assert.ok("definition" in found, JSON.stringify(found));
+  const resolved = resolveFlex(library, found.definition, { s: { definition: pin, digest: zeros } });
+  const outcome = evaluateInstance(library, resolved, { profile: ["Body"] });
+  assert.deepEqual(outcome.status === "failed" && outcome.diagnostic, { kind: "evaluation", code: "slotCycle", attribute: "s" });
+});
+
+test("a document with a value of another type at a pin is refused and throws nothing", () => {
+  for (const ref of [3, { definition: {}, digest: [] }, { definition: [{}], digest: { a: 1 } }]) {
+    const document = box([{ op: "use", id: "u", ref }]);
+    assert.ok(!("definition" in new Library({ definitions: new Map([["example.org/test/box@1.0.0", document]]) }).definition("example.org/test/box@1.0.0", "")));
+  }
+});

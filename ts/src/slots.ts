@@ -193,25 +193,50 @@ export class Graph {
     return node;
   }
 
-  /** The slot value whose use closes a cycle, if one does. */
+  private *targets(node: Node): Generator<{ next: Node; slot: SlotInEffect | undefined }> {
+    for (const use of node.definition.uses) {
+      const next = this.target(node, use, undefined);
+      if (next) yield { next, slot: use.slot === undefined ? undefined : node.slots.get(use.slot) };
+    }
+  }
+
+  /**
+   * The slot value that closes a cycle, if one does: a chain of uses that reaches a definition already on it,
+   * whatever candidates are in effect at each (spec/limits.md, The static recurrence).
+   */
   cycle(): SlotInEffect | undefined {
-    const open: { node: Node; slot: SlotInEffect | undefined }[] = [];
-    const closed = new Set<Node>();
-    const visit = (node: Node, slot: SlotInEffect | undefined): SlotInEffect | undefined => {
-      const at = open.findIndex((frame) => frame.node === node);
-      if (at >= 0) {
-        const way = [...open.slice(at + 1).map((frame) => frame.slot), slot].filter((one) => one !== undefined);
-        return way.find((one) => one.key) ?? way[0];
+    const open: { definition: Definition; slot: SlotInEffect | undefined }[] = [];
+    const reached = new Map<Node, Set<Definition>>();
+    const named = (way: readonly (SlotInEffect | undefined)[]): SlotInEffect | undefined =>
+      way.find((slot) => slot?.key) ?? way.find((slot) => slot !== undefined);
+    const wayTo = (node: Node, definition: Definition, seen: Set<Node>): (SlotInEffect | undefined)[] | undefined => {
+      if (node.definition === definition) return [];
+      if (seen.has(node)) return undefined;
+      seen.add(node);
+      for (const { next, slot } of this.targets(node)) {
+        const rest = wayTo(next, definition, seen);
+        if (rest) return [slot, ...rest];
       }
-      if (closed.has(node)) return undefined;
-      open.push({ node, slot });
-      for (const use of node.definition.uses) {
-        const next = this.target(node, use, undefined);
-        const found = next && visit(next, use.slot === undefined ? undefined : node.slots.get(use.slot));
+      return undefined;
+    };
+    const visit = (node: Node, slot: SlotInEffect | undefined): SlotInEffect | undefined => {
+      const at = open.findIndex((frame) => frame.definition === node.definition);
+      if (at >= 0) return named([...open.slice(at + 1).map((frame) => frame.slot), slot]);
+      const known = reached.get(node);
+      if (known) {
+        const back = open.findIndex((frame) => known.has(frame.definition));
+        if (back < 0) return undefined;
+        return named([...open.slice(back + 1).map((frame) => frame.slot), slot, ...(wayTo(node, open[back]!.definition, new Set()) ?? [])]);
+      }
+      const reach = new Set([node.definition]);
+      open.push({ definition: node.definition, slot });
+      for (const { next, slot: through } of this.targets(node)) {
+        const found = visit(next, through);
         if (found) return found;
+        for (const definition of reached.get(next)!) reach.add(definition);
       }
       open.pop();
-      closed.add(node);
+      reached.set(node, reach);
       return undefined;
     };
     return visit(this.root, undefined);

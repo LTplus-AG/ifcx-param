@@ -11,7 +11,7 @@ import { checkAst, codePoints } from "./check-ast.ts";
 import { CABLE_ONLY, PORT_DOMAINS, PORT_FLOWS, PORT_SYSTEMS, VOLTAGE_TYPES } from "./derived-record.ts";
 import { compile, type Value } from "./expression.ts";
 import { digest } from "./hash.ts";
-import { byCodeUnit, canonical, has, isObject, JsonError, names, object, parseJson, type Json, type JsonObject } from "./json.ts";
+import { byCodeUnit, canonical, has, isObject, JsonError, names, object, parseJson, textOf, type Json, type JsonObject } from "./json.ts";
 import {
   ALL_KINDS, anyLiteralFault, declaredType, INPUT_UNITS, isDigest, isId, literalObject, readConstraint, readLiteral,
   SCALAR_KINDS, step, testValue, type Enums, type Report,
@@ -151,7 +151,7 @@ export class Library {
     const document = this.options.definitions?.get(pin);
     if (!document) return { code: "unresolved" };
     if (this.options.definitionDigest && !this.options.definitionDigest(given, document)) return { code: "pinMismatch" };
-    if (`${document.id}@${document.version}` !== pin) return { code: "pinMismatch" };
+    if (`${textOf(document.id)}@${textOf(document.version)}` !== pin) return { code: "pinMismatch" };
     const known = this.loads.get(pin);
     if (known) {
       const at = this.stack.findIndex((frame) => frame.loader === known);
@@ -452,7 +452,7 @@ export class Loader {
 
   private load(doc: JsonObject): void {
     const d: Definition = (this.definition = {
-      id: String(doc.id), version: String(doc.version), pin: `${doc.id}@${doc.version}`, doc,
+      id: textOf(doc.id), version: textOf(doc.version), pin: `${textOf(doc.id)}@${textOf(doc.version)}`, doc,
       release: typeof doc.language === "string" ? Number(/^ifcx-param\/1\.([0-3])$/.exec(doc.language)?.[1] ?? 0) : 0,
       scope: readScope(doc), inputs: new Map(), derived: new Map(), tables: new Map(), catalog: undefined, checks: [], entries: [],
       envelopes: [], ports: [], properties: [], ifcType: undefined, ifcOccurrence: undefined, uses: [], outsideCost: 0,
@@ -471,7 +471,7 @@ export class Loader {
       const check = part(doc, "checks")[id];
       if (!isObject(check)) continue;
       const expr = this.position(check, "expr", path, BOOLEAN);
-      if (expr) d.checks.push({ id, path, expr, severity: String(check.severity) });
+      if (expr) d.checks.push({ id, path, expr, severity: textOf(check.severity) });
     }
     for (const id of names(part(doc, "inputs"))) {
       const input = part(doc, "inputs")[id];
@@ -617,17 +617,17 @@ export class Loader {
         if (d.catalog === undefined) d.catalog = id;
         else at("");
       } else if (has(source, "package")) {
-        const pin = { definition: String(source.package), digest: String(source.digest) };
+        const pin = { definition: textOf(source.package), digest: textOf(source.digest) };
         const doc = this.library.options.packages?.get(pin.definition);
         if (!doc) at("", "unresolved");
-        else if (digest(doc) !== pin.digest || `${doc.id}@${doc.version}` !== pin.definition) at("", "pinMismatch");
+        else if (digest(doc) !== pin.digest || `${textOf(doc.id)}@${textOf(doc.version)}` !== pin.definition) at("", "pinMismatch");
         else {
           const loaded = loadPackage(doc);
           if (loaded.faults.length > 0) {
             // What keeps a package from being one is at the table; a cell keeps its place below it.
             for (const fault of loaded.faults) at(fault.path.startsWith("/rows/") && fault.code === "load" ? fault.path : "", fault.code);
           }
-          const release = Number(/\.([0-3])$/.exec(String(doc.language))?.[1] ?? 0);
+          const release = Number(/\.([0-3])$/.exec(textOf(doc.language))?.[1] ?? 0);
           const columns = [...loaded.columns.values()];
           if (doc.for !== d.id || release > d.release || !columns.some((column) => column.role === "lookup")) at("");
           else {
@@ -647,7 +647,7 @@ export class Loader {
             const column = source.columns[name];
             if (!isObject(column)) continue;
             if (column.role === "input" && !d.inputs.has(name)) at(`/columns${step(name)}`);
-            if (column.role === "property" && isObject(d.doc.properties) && has(d.doc.properties, String(column.property))) at(`/columns${step(name)}/property`);
+            if (column.role === "property" && isObject(d.doc.properties) && has(d.doc.properties, textOf(column.property))) at(`/columns${step(name)}/property`);
           }
           Object.assign(made, readTable(source, this.enums, at));
           made.compared = readInputCells(source, d, at);
@@ -856,7 +856,7 @@ export class Loader {
     entries.forEach((value, i) => {
       const path = `/representations/${i}`;
       if (!isObject(value)) return;
-      const identifier = String(value.identifier);
+      const identifier = textOf(value.identifier);
       if (identifier in LATER_IDENTIFIERS) this.later(path + "/identifier", LATER_IDENTIFIERS[identifier]!);
       if (identifier === "Clearance" && hasEnvelopes) this.fault(path + "/identifier");
       const view = typeof value.targetView === "string" ? value.targetView : undefined;
@@ -879,7 +879,7 @@ export class Loader {
   }
 
   private op(value: JsonObject, path: string, scope: Scope, within: { inRepeat: boolean; profile?: boolean }): Op {
-    const kind = String(value.op);
+    const kind = textOf(value.op);
     const op: Op = {
       kind, id: typeof value.id === "string" ? value.id : undefined, path, when: undefined, at: undefined, emit: value.emit !== false,
       material: undefined, part: typeof value.part === "string" ? value.part : undefined, members: new Map(), ops: [], cases: new Map(),
@@ -994,7 +994,7 @@ export class Loader {
     /** The type each nested input wants, if the definition is known. */
     let nested: ((id: string) => { type: Type; members: ReadonlySet<string> | undefined } | undefined) | undefined;
     if (isObject(value.ref)) {
-      const pin = { definition: String(value.ref.definition), digest: String(value.ref.digest) };
+      const pin = { definition: textOf(value.ref.definition), digest: textOf(value.ref.digest) };
       op.refPin = pin;
       const found = this.library.find(pin.definition, pin.digest);
       if ("code" in found) this.fault(path + "/ref", found.code);
@@ -1189,7 +1189,7 @@ export class Loader {
       if (!input.slot || !isObject(input.default as Json)) continue;
       const value = input.default as JsonObject;
       const path = `/inputs${step(input.id)}/default`;
-      const found = this.library.find(String(value.definition), String(value.digest), true);
+      const found = this.library.find(textOf(value.definition), textOf(value.digest), true);
       if ("code" in found) {
         this.fault(path, found.code);
         continue;

@@ -245,3 +245,6 @@ export function equalJson(a: Json | undefined, b: Json | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   return a === b || canonical(a) === canonical(b);
 }
+
+/** A string as it is, and anything else, where the schemas want a string, as the empty one. */
+export const textOf = (value: Json | undefined): string => (typeof value === "string" ? value : "");

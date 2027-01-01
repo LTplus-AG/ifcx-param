@@ -117,7 +117,7 @@ export function recordJson(record: Rec): JsonObject {
   return made;
 }
 
-function frameJson(frame: FrameValue): JsonObject {
+export function frameJson(frame: FrameValue): JsonObject {
   const made = object({ origin: plain(frame.origin) });
   if (frame.axis) made.axis = plain(frame.axis);
   if (frame.refDirection) made.refDirection = plain(frame.refDirection);
@@ -137,6 +137,8 @@ export class Body {
   /** From the parent body, for a generated child. */
   readonly steps: readonly Step[];
   readonly children: Body[] = [];
+  /** The frames that place a generated child in its parent body, innermost first. */
+  frames: readonly FrameValue[] = [];
   /** Each expanded use site that runs through non-shared uses only. */
   readonly uses = new Map<string, Definition>();
   readonly packages = new Map<string, LoadedTable>();
@@ -327,6 +329,21 @@ export class Evaluation {
     this.geometry(body, this.around(place, body, undefined), undefined);
     this.outputs(body, false);
     return { body, checks: this.checks, places: this.places };
+  }
+
+  /** Each derived value of the instance that evaluates, read or not. */
+  derivedValues(instance: Instance): JsonObject {
+    const place = placeOf(instance.definition, instance.values, instance.slots);
+    const env = new Env(this, place, new Body(place, [], []));
+    const made = object();
+    for (const name of names(instance.definition.doc.derived ?? object())) {
+      try {
+        made[name] = env.read(name) as Json;
+      } catch (error) {
+        if (!(error instanceof EvaluationFault)) throw error;
+      }
+    }
+    return made;
   }
 
   private around(place: Place, body: Body, key: string | undefined): Around {
@@ -777,6 +794,7 @@ export class Evaluation {
     this.meterAt("limitFrames", around.frames.length);
     this.meter.file.charge("instances", 1);
     const child = new Body(nested, steps, effectiveProfile(d.doc, this.listed));
+    child.frames = around.frames;
     body.children.push(child);
     this.nestedChecks(nested, child);
     this.geometry(child, this.around(nested, child, undefined), undefined);

@@ -233,6 +233,29 @@ jobs:
           python -m pip install mypy==2.5.0
           python -m mypy --strict python/src python/tests python/build.py
 
+  # The second evaluator, which shares no code with the crate (ts/README.md). It fails when a count of a
+  # vector file differs from ts/conformance/expected.json.
+  param-ts:
+    name: Second evaluator (TypeScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
+      - name: Install, typecheck, test and run the vectors
+        working-directory: ts
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm test
+          npm run conformance
+
   docs:
     name: Docs and examples
     runs-on: ubuntu-latest
