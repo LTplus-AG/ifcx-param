@@ -172,7 +172,13 @@ fn string<'v>(v: &'v Value, member: &str) -> Option<&'v str> {
 
 /// The ops with `seed`, and every op that holds or names one of them, found upwards.
 fn above(mut seed: Vec<bool>, up: &[Vec<usize>]) -> Vec<bool> {
-    let mut stack: Vec<usize> = (0..seed.len()).filter(|&n| seed[n]).collect();
+    let mut stack: Vec<usize> = (0..seed.len())
+        .filter(|&n| {
+            #[cfg(test)]
+            tests::VISITS.with(|v| v.set(v.get() + 1));
+            seed[n]
+        })
+        .collect();
     while let Some(n) = stack.pop() {
         for &over in &up[n] {
             if !std::mem::replace(&mut seed[over], true) {
@@ -305,7 +311,9 @@ impl Loader<'_> {
                     }
                     Some(&operand) => {
                         of[n].push(operand);
-                        up[operand].push(n);
+                        if placing[n] {
+                            up[operand].push(n);
+                        }
                     }
                     None => {
                         unknown.get_or_insert(id);
@@ -323,29 +331,21 @@ impl Loader<'_> {
             };
             self.report(invalid(&format!("{path}/of"), message));
         }
-        let named: BTreeSet<usize> = of.iter().flatten().copied().collect();
-        for (n, path) in hidden {
-            // A boolean gives records only, and a shared use in its operands is an error at its `of`.
-            if named.contains(&n) || (paths.contains_key(&n) && !placing[n]) {
-                continue;
-            }
-            // What the op holds, at any depth.
-            let mut stack = vec![n];
-            let mut seen = BTreeSet::new();
-            let mut found = false;
-            while let Some(op) = stack.pop() {
-                if !seen.insert(op) {
-                    continue;
-                }
-                found |= shared[op];
-                stack.extend(&holds[op]);
-                if placing[op] {
-                    stack.extend(&of[op]);
+        // Only placements draw their targets. Boolean operands contribute
+        // to the checks below, but never to a hidden shared use.
+        if !hidden.is_empty() {
+            let concealed = above(shared.clone(), &up);
+            let named: BTreeSet<usize> = of.iter().flatten().copied().collect();
+            for (n, path) in hidden {
+                if concealed[n] && !named.contains(&n) && (!paths.contains_key(&n) || placing[n]) {
+                    let what = "emit false on a shared use, or on an op that holds one, that no place or mirror draws";
+                    self.report(invalid(&format!("{path}/emit"), what));
                 }
             }
-            if found {
-                let what = "emit false on a shared use, or on an op that holds one, that no place or mirror draws";
-                self.report(invalid(&format!("{path}/emit"), what));
+        }
+        for (&n, _) in paths.iter().filter(|(&n, _)| !placing[n]) {
+            for &operand in &of[n] {
+                up[operand].push(n);
             }
         }
         let (meshed, shares) = (above(mesh, &up), above(shared, &up));
@@ -463,15 +463,6 @@ impl Loader<'_> {
                 keys[child] = depth;
             }
         }
-        let holders = |loader: &Self, n: usize| {
-            let mut around = Vec::new();
-            let mut at = loader.places[base + n].holder;
-            while let Some(slot) = at {
-                around.push(slot);
-                at = loader.places[slot].holder;
-            }
-            around
-        };
         // What each op named is drawn with, or none when an operand stands elsewhere.
         let mut drawn: BTreeMap<usize, Option<Arc<[usize]>>> = BTreeMap::new();
         let mut consumed: BTreeSet<usize> = BTreeSet::new();
@@ -513,12 +504,33 @@ impl Loader<'_> {
             .filter(|n| !consumed.contains(n))
             .map(|n| base + n)
             .collect();
-        for (&n, path) in paths.iter().filter(|(&n, _)| boolean(n)) {
-            let own = holders(self, n);
-            let lost = |&o: &usize| {
-                let around = holders(self, o);
-                around.iter().any(|h| only.contains(h) && !own.contains(h))
+        // A boolean must stand inside the nearest placed-only holder of
+        // its operand. If so, it is also inside every outer one. In document
+        // order each subtree is a contiguous interval, unlike its slots.
+        let mut nearest = vec![None; holds.len()];
+        let mut first = vec![0; holds.len()];
+        let mut last = vec![0; holds.len()];
+        for (i, op) in ops.iter().enumerate() {
+            #[cfg(test)]
+            tests::HOLDERS.with(|v| v.set(v.get() + 1));
+            let n = op.slot - base;
+            first[n] = i;
+            let holder = if only.contains(&op.slot) {
+                Some(n)
+            } else {
+                nearest[n]
             };
+            for &child in &holds[n] {
+                nearest[child] = holder;
+            }
+        }
+        for op in ops.iter().rev() {
+            let n = op.slot - base;
+            last[n] = holds[n].last().map_or(first[n], |&child| last[child]);
+        }
+        for (&n, path) in paths.iter().filter(|(&n, _)| boolean(n)) {
+            let lost =
+                |&o: &usize| nearest[o].is_some_and(|h| first[n] <= first[h] || first[n] > last[h]);
             if of[n].iter().any(lost) {
                 let what = "an operand in an op that only a place or mirror draws";
                 self.report(invalid(&format!("{path}/of"), what));
@@ -582,5 +594,54 @@ impl Loader<'_> {
                 false
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::document::Document;
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(super) static VISITS: Cell<usize> = const { Cell::new(0) };
+        pub(super) static HOLDERS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    fn load(ops: &str) {
+        let text = format!(
+            r#"{{"form":"source","kind":"definition","id":"example.org/placed",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcBuildingElementProxy",
+            "inputs":{{}},"representations":[{{"identifier":"Body","ops":[{ops}]}}]}}"#
+        );
+        Document::load(&text).unwrap();
+    }
+
+    #[test]
+    fn hidden_placements_share_one_pass() {
+        let mut ops = String::from(r#"{"op":"group","id":"g","ops":[{"op":"group","ops":[]}]}"#);
+        for _ in 0..8 {
+            ops.push_str(r#",{"op":"group","emit":false,"ops":[{"op":"place","of":["g"]}]}"#);
+        }
+        VISITS.with(|v| v.set(0));
+        load(&ops);
+        // Hidden children, operand meshes and operand children.
+        assert_eq!(VISITS.with(Cell::get), 3 * (2 + 2 * 8));
+    }
+
+    #[test]
+    fn boolean_operands_share_their_holder_index() {
+        let mut body =
+            String::from(r#"{"op":"group","id":"a","ops":[]},{"op":"group","id":"b","ops":[]}"#);
+        for _ in 0..8 {
+            body.push_str(r#",{"op":"union","of":["a","b"]}"#);
+        }
+        for _ in 0..4 {
+            body = format!(r#"{{"op":"group","ops":[{body}]}}"#);
+        }
+        HOLDERS.with(|v| v.set(0));
+        load(&format!(
+            r#"{{"op":"group","id":"g","ops":[{body}]}},{{"op":"place","of":["g"]}}"#
+        ));
+        assert_eq!(HOLDERS.with(Cell::get), 2 + 4 + 2 + 8);
     }
 }
