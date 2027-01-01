@@ -18,7 +18,7 @@ publish = false
 ifcx-param = { path = "../param" }
 op-bench-guest = { path = "guest" }
 # Only its fuel count is used: one unit per wasm instruction executed.
-wasmtime = { version = "=36.0.9", default-features = false, features = ["cranelift", "runtime", "std"] }
+wasmtime = { version = "=36.0.25", default-features = false, features = ["cranelift", "runtime", "std"] }
 
 [profile.release]
 debug = false
