@@ -832,6 +832,18 @@ fn not_in(op: &str, release: &str) -> Error {
     Error::new(ErrorCode::UnknownFunction, message)
 }
 
+/// JSON nodes use the same argument checks in either document form.
+/// Text calls already check the release while parsing. Keep their spans
+/// even when a different array item contains a later JSON call.
+fn call_error(v: &Value, release: &str, e: Error) -> Error {
+    if e.span.is_none() && matches!(e.code, ErrorCode::Arity | ErrorCode::LiteralArgument) {
+        if let Some(op) = later_call(v, release) {
+            return not_in(op, release);
+        }
+    }
+    e
+}
+
 /// As [`later_op`], for an expression as the document holds it, whose calls need not be well formed.
 fn later_call(v: &Value, release: &str) -> Option<&'static str> {
     let mut stack = vec![v];
@@ -2379,19 +2391,15 @@ impl Loader<'_> {
                     node
                 }
                 Err((e, item)) => {
+                    let e = call_error(v, self.release, e);
                     let source = SourceSpan::of(format!("{pointer}{item}"), e.span);
                     self.report(located_error(path, e, source));
                     return None;
                 }
             }
         } else {
-            let node = Node::from_json(v).map_err(|e| {
-                let bad_args = matches!(e.code, ErrorCode::Arity | ErrorCode::LiteralArgument);
-                match later_call(v, self.release).filter(|_| bad_args) {
-                    Some(op) => expr_error(path, not_in(op, self.release)),
-                    None => expr_error(path, e),
-                }
-            });
+            let node =
+                Node::from_json(v).map_err(|e| expr_error(path, call_error(v, self.release, e)));
             self.keep(node)?
         };
         let reads_broken = self.reads_broken(&node);
