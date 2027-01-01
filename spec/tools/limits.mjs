@@ -201,6 +201,10 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['mesh', { op: 'mesh', id: 'x', digest: `= if(true, "${ZERO}", "${ZERO}")` }, w('mesh') + 1 + 1 + 2 * 2],
     ...Object.keys(PROFILES).map((p) => [`extrude-${p}`, ...solid('extrude', p)]),
     ['revolve-rectangle', ...solid('revolve', 'rectangle')],
+    // A `when` of 12 nodes, and the 5 elements that its `flatten` gives.
+    ['flatten', { ...block, id: 'x', when: '= len(flatten([[1, 2, 3], [4, 5]])) == 5' }, w('block') + 9 + 12 + 5, { language: 'ifcx-param/1.1' }],
+    // The same in the key of a repeat of 3, whose every iteration counts both.
+    ['flatten-key', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, key: '= format(k + len(flatten([[1], [2, 3]])), "0")', body: [] }, w('repeat') + 1 + 3 * (12 + 3), { language: 'ifcx-param/1.1' }],
     // Three blocks beside a boolean of them, which counts its own weight and one for each name, and not its operands again.
     ...['union', 'difference'].map((op) => [op, { op: 'group', id: 'x', ops: [{ op, id: 'y', of: ['p', 'q', 't'] }, ...['p', 'q', 't'].map((id) => ({ ...block, id }))] },
       w('group', op) + 3 + 3 * (w('block') + 9)]),
@@ -408,17 +412,18 @@ const recount = {
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
   // Every op's weight and the nodes of its lowered expressions, a repeat's body `max` times. It
-  // holds for these shapes: a key only where `max` is 0, one case or none that costs. A use adds what
+  // holds for these shapes: a key only where `max` is 0 or the body is empty, one case or none that costs. A use adds what
   // it places: the inputs and the cost of its definition. A name in an `of` counts 1, and so do an
-  // iteration, an entry and a port that hold nothing to count.
+  // iteration, an entry and a port that hold nothing to count, and each element a `flatten` gives.
   limitCost: function cost(c) {
     const { doc: d } = lower(c.document);
     const placed = (d) => entriesOf(lower(d).doc) + cost({ ...c, document: d });
     const costed = (x) => {
       if (x === null || typeof x !== 'object') return 0;
+      if (x.op === 'flatten') return 1 + x.args[0].args.reduce((s, l) => s + l.args.length, 0) + costed(x.args);
       if (isAstNode(x)) return x.op === 'lit' ? 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0) : 1 + costed(x.args);
-      const { body: inner, key: _, ...own } = x;
-      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * Math.max(1, costed(inner)) : 0);
+      const { body: inner, key, ...own } = x;
+      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * Math.max(1, costed(key) + costed(inner)) : 0);
     };
     const each = (list) => Object.values(list ?? {}).reduce((s, x) => s + Math.max(1, costed(x)), 0);
     return costed(d.derived) + each(d.representations) + each(d.interface?.ports);

@@ -7,7 +7,7 @@ evaluates to the same bytes as before.
 
 * The builtins `switch`, `len`, `at`, `sum` and `flatten`
   ([builtin catalogue](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/builtins.md)), with the error codes
-  `switchMiss` and `listIndex`, and `limitListLength` at load. New in the API: `ErrorCode::ListLengthLimit`,
+  `switchMiss` and `listIndex`, and `limitListLength` at load. Cost counts each element that a `flatten` gives. New in the API: `ErrorCode::ListLengthLimit`,
   `EvalErrorCode::SwitchMiss` and `EvalErrorCode::ListIndex`.
 
 ## 0.6.0 (2026-12-23)

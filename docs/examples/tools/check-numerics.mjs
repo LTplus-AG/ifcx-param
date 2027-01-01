@@ -50,7 +50,7 @@ const TYPING = new Set([
   'switch-key-type', 'switch-key-dimension', 'switch-key-twice', 'switch-key-twice-real',
   'switch-key-twice-unit', 'switch-values-type', 'switch-untaken-type', 'switch-on-list',
   'len-string', 'at-real-index', 'at-mixed', 'at-empty', 'at-string', 'sum-empty', 'sum-mixed',
-  'sum-strings', 'sum-number', 'sum-lists', 'flatten-mixed', 'flatten-flat', 'flatten-empty-sum'
+  'sum-strings', 'sum-number', 'sum-lists', 'flatten-mixed', 'flatten-mixed-long', 'flatten-flat', 'flatten-empty-sum'
 ]);
 const show = (v) => { const t = JSON.stringify(v); return t.length > 80 ? `${t.slice(0, 77)}...` : t; };
 const same = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i])) : Object.is(a, b));

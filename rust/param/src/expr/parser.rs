@@ -532,7 +532,9 @@ impl<'t> Parser<'_, 't> {
             no_lambda(&args)?;
         }
         let span = self.since(at);
-        check_args(b, &args).map_err(|e| e.within(Some(span)))?;
+        if self.scope.has(b.since) {
+            check_args(b, &args).map_err(|e| e.within(Some(span)))?;
+        }
         Ok((node(NodeKind::Call { op: b, args }, span), self.depth(d)?))
     }
 

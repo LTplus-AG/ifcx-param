@@ -870,14 +870,14 @@ fn element(op: &str, items: &[Type]) -> Result<Type, Error> {
 /// The type of `flatten` of a list of these types: the elements of each list in turn. `None` when
 /// one is no list.
 fn flatten(items: &[Type], env: &Checker<'_>) -> Result<Option<Type>, Error> {
-    let mut lists = Vec::with_capacity(items.len());
-    for item in items {
-        let Type::List(inner) = item else {
-            return Ok(None);
-        };
-        env.flatten(inner.len())?;
-        lists.push(inner);
-    }
+    let lists = items.iter().map(|item| match item {
+        Type::List(inner) => Some(inner),
+        _ => None,
+    });
+    let Some(lists) = lists.collect::<Option<Vec<_>>>() else {
+        return Ok(None);
+    };
+    env.flatten(lists.iter().map(|l| l.len()).sum())?;
     let all = lists.into_iter().flat_map(|l| l.iter().cloned()).collect();
     Ok(Some(Type::List(all)))
 }

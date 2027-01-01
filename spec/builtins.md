@@ -167,12 +167,14 @@ the error of the call, in `len` too.
   each element is promoted before it is added and each addition is rounded once in binary64. The sum of one
   element is that element.
 * **`flatten(lists)`** gives the elements of each list in turn, one level down: `flatten([[1, 2], [3]])` is
-  `[1, 2, 3]`. An element that is not a list is a load error. The elements of the result need not unify, and it can be empty.
+  `[1, 2, 3]`. An element that is not a list is a load error, found before the elements are counted towards
+  `limitListLength`. The elements of the result need not unify, and it can be empty.
 
 An empty list has no element type, so `at` and `sum` of one are load errors ([Annex C](../docs/spec-sketch.md#annex-c-open-items)
 item 6). Once a declaration can carry a list type, `sum` of an empty list is the zero of the element type it
 declares. The elements that the `flatten` calls of one expression give are limited at load, and the lists an instance
-builds are metered ([Limits](limits.md#the-table), `limitListLength` and `limitListBytes`).
+builds are metered ([Limits](limits.md#the-table), `limitListLength` and `limitListBytes`). Cost counts them too, in a
+branch that is not taken as well ([recurrence](limits.md#the-static-recurrence)).
 
 ## Strings
 
@@ -242,4 +244,5 @@ follow each.
   an evaluation error rather than a load error for a missing enum member; `at` counts from 0 and its
   elements unify also under a literal index; `sum` adds left to right; `flatten` takes off one level;
   `limitListLength` bounds at load what the `flatten` calls of one expression give, as their
-  types hold each element.
+  types hold each element, and Cost counts each element that one gives as a node, as an evaluator may type an
+  expression at each evaluation.

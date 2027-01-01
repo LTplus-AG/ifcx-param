@@ -116,9 +116,9 @@ pub(crate) use report::MAX_ERRORS;
 pub use type_node::{TypeNode, TypeNodes};
 
 use crate::expr::{
-    builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
-    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type, TypeEnv, Unit,
-    Val, AREA, VOLTAGE,
+    after, builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck,
+    Defaults, Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type,
+    TypeEnv, Unit, Val, AREA, VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -773,18 +773,6 @@ fn release_of(language: &str) -> &str {
     language.strip_prefix("ifcx-param/").unwrap_or(language)
 }
 
-/// Whether release `since` comes after `release`; both are `major.minor`.
-fn after(since: &str, release: &str) -> bool {
-    let parse = |r: &str| {
-        let (major, minor) = r.split_once('.').unwrap_or((r, "0"));
-        (
-            major.parse::<u32>().unwrap_or(0),
-            minor.parse::<u32>().unwrap_or(0),
-        )
-    };
-    parse(since) > parse(release)
-}
-
 /// An op of `node` that a release later than `release` adds, if any.
 fn later_op(node: &Node, release: &str) -> Option<&'static str> {
     let mut stack = vec![node];
@@ -810,6 +798,34 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
         };
         if let Some(op) = op.filter(|op| after(op.since, release)) {
             return Some(op.name);
+        }
+    }
+    None
+}
+
+/// The error of an expression that calls `op`, which `release` does not have.
+fn not_in(op: &str, release: &str) -> Error {
+    let message = format!("{op} is not in release {release}");
+    Error::new(ErrorCode::UnknownFunction, message)
+}
+
+/// As [`later_op`], for an expression as the document holds it, whose calls need not be well formed.
+fn later_call(v: &Value, release: &str) -> Option<&'static str> {
+    let mut stack = vec![v];
+    while let Some(v) = stack.pop() {
+        match v {
+            Value::Array(items) => stack.extend(items),
+            Value::Object(m) if is_expr(m) => {
+                let op = match m.get("op") {
+                    Some(Value::String(op)) => crate::expr::builtin(op),
+                    _ => None,
+                };
+                if let Some(op) = op.filter(|op| after(op.since, release)) {
+                    return Some(op.name);
+                }
+                stack.extend(m.get("args"));
+            }
+            _ => {}
         }
     }
     None
@@ -1277,6 +1293,7 @@ impl Loader<'_> {
             return Err(self.finish().into());
         };
         self.release = release_of(known);
+        self.scope.in_release(self.release);
         const READ: &[&str] = &[
             "form",
             "kind",
@@ -2299,7 +2316,7 @@ impl Loader<'_> {
     }
 
     /// Lowers and types one expression member, which must fit `want` when given. Typing that
-    /// stays pending (a 1.1 builtin, a field path) is unsupported for a member the slice
+    /// stays pending (a 1.2 builtin, a field path) is unsupported for a member the slice
     /// evaluates, and no obstacle for one it only types (`evaluated` false). An expression that
     /// reads a broken name is lowered and counted, then gives None with nothing more reported.
     fn typed(
@@ -2345,7 +2362,14 @@ impl Loader<'_> {
                 }
             }
         } else {
-            self.keep(Node::from_json(v).map_err(|e| expr_error(path, e)))?
+            let node = Node::from_json(v).map_err(|e| {
+                let bad_args = matches!(e.code, ErrorCode::Arity | ErrorCode::LiteralArgument);
+                match later_call(v, self.release).filter(|_| bad_args) {
+                    Some(op) => expr_error(path, not_in(op, self.release)),
+                    None => expr_error(path, e),
+                }
+            });
+            self.keep(node)?
         };
         let reads_broken = self.reads_broken(&node);
         // Names and releases are checked whether typing covers the expression or not (lowering
@@ -2354,8 +2378,7 @@ impl Loader<'_> {
             self.keep(resolve_names(&node, &self.scope).map_err(|e| expr_error(path, e)))?;
         }
         if let Some(op) = later_op(&node, self.release) {
-            let message = format!("{op} is not in release {}", self.release);
-            let e = Error::new(ErrorCode::UnknownFunction, message);
+            let e = not_in(op, self.release);
             // The call is somewhere in the text: the span of the whole string that holds it.
             let release = self.release;
             let (at, text) = item_node(&node, |n| later_op(n, release).is_some());
@@ -2386,12 +2409,17 @@ impl Loader<'_> {
             Ok(t) => t,
             Err(e) => {
                 let env = &self.env;
-                let at = item(&node, |n| typecheck(n, env).is_err());
-                let source = SourceSpan::of(format!("{pointer}{at}"), e.span);
+                let (at, text) = item_node(&node, |n| typecheck(n, env).is_err());
+                // An array whose items pass `limitListLength` together has no text that holds the error.
+                let span = e.span.filter(|_| text.span.is_some());
+                let source = SourceSpan::of(format!("{pointer}{at}"), span);
                 self.report(located_error(path, e, source));
                 return None;
             }
         };
+        if let Some(typed) = &typed {
+            self.weight += cost::flattened(typed);
+        }
         match (typed, want) {
             (Some(t), Some(want)) if t.ty.fits(want) => {}
             (Some(_), None) => {}

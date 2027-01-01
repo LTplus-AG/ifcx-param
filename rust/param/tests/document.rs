@@ -242,6 +242,80 @@ fn a_typing_error_points_at_the_item_of_an_array() {
     assert_eq!((s.span.start, s.span.end), (1, 6));
 }
 
+/// The items of an array are one expression, whose `flatten` calls may pass `limitListLength` only
+/// together: no item holds the error then, so it has a path and no span.
+#[test]
+fn an_error_of_a_whole_array_has_no_span() {
+    let item = |n: usize| format!("= len(flatten([[{}]])) * w", vec!["0"; n].join(", "));
+    let of = |a, b| {
+        let text = source(&block(&format!("[{:?}, {:?}]", item(a), item(b))));
+        errors(&text.replace("ifcx-param/1.0", "ifcx-param/1.1"))
+    };
+    let d = of(6_000, 6_000);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, Some("limitListLength"));
+    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
+    assert_eq!(d[0].source, None);
+    let d = of(1, 10_001);
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
+}
+
+/// A call to a builtin of a later release is that error, whatever arguments it has.
+#[test]
+fn a_builtin_of_a_later_release_is_reported_before_its_arguments() {
+    for call in [
+        "len(1, 2)",
+        "switch(w, 7)",
+        "switch(1, w, 2)",
+        "isBound(1, 2)",
+    ] {
+        let text = source(&block(&format!(r#"["=0 m", "=1 + {call}"]"#)));
+        let d = errors(&text);
+        assert_eq!(d.len(), 1, "{d:?}");
+        let name = call.split('(').next().unwrap();
+        let message = format!("{name} is not in release 1.0");
+        assert!(d[0].message.contains(&message), "{:?}", d[0].message);
+        let s = d[0].source.as_ref().expect("a span");
+        assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
+        assert_eq!((s.span.start, s.span.end), (1, 5 + call.len()));
+    }
+    // A canonical document has the same order.
+    let canonical = load(&source(&block(r#"["=0 m", "=1 m"]"#)));
+    let (read, call) = (
+        r#"{"args":["mat"],"op":"ref"}"#,
+        r#"{"args":[],"op":"len"}"#,
+    );
+    let text = canonical.canonical().to_string();
+    assert!(text.contains(read), "{text}");
+    let d = errors(&text.replace(read, call));
+    assert!(d[0].message.contains("len is not in release 1.0"), "{d:?}");
+}
+
+/// The elements that a `flatten` gives count in Cost, in an untaken branch too: each evaluation
+/// of the expression may type it anew.
+#[test]
+fn the_elements_a_flatten_gives_count_in_cost() {
+    let list = format!("[{}]", vec!["0"; 125].join(", "));
+    let inner = (0..79).fold(format!("flatten([{list}])"), |f, _| {
+        format!("flatten([{f}])")
+    });
+    let of = |max: usize| {
+        let when = format!("= false && len({inner}) == 0");
+        let text = format!(
+            r#""representations": [{{"identifier": "Body", "ops": [{{"op": "repeat", "index": "i",
+            "count": {max}, "max": {max}, "body": {{"op": "group", "when": "{when}", "ops": []}}}}]}}]"#
+        );
+        source(&text).replace("ifcx-param/1.0", "ifcx-param/1.1")
+    };
+    let d = errors(&of(1_000));
+    assert_eq!(d[0].code, Some("limitCost"), "{d:?}");
+    assert!(load(&of(900))
+        .flex(&BTreeMap::new(), &[])
+        .diagnostics()
+        .is_empty());
+}
+
 #[test]
 fn a_typing_error_in_a_derived_value_has_its_span() {
     let text = source(

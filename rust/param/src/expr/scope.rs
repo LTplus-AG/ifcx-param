@@ -63,6 +63,8 @@ pub struct Scope {
     shared: Arc<Namespace>,
     /// The innermost enclosing repeat's index, linked to the ones around it.
     index: Option<Arc<Index>>,
+    /// The release of the document, whose text may not call a later builtin; none for any release.
+    release: Option<&'static str>,
 }
 
 /// The shared namespace: every declared name but the repeat indices.
@@ -78,6 +80,18 @@ struct Namespace {
 struct Members {
     ids: Vec<String>,
     order: Vec<usize>,
+}
+
+/// Whether release `since` comes after `release`; both are `major.minor`.
+pub(crate) fn after(since: &str, release: &str) -> bool {
+    let parse = |r: &str| {
+        let (major, minor) = r.split_once('.').unwrap_or((r, "0"));
+        (
+            major.parse::<u32>().unwrap_or(0),
+            minor.parse::<u32>().unwrap_or(0),
+        )
+    };
+    parse(since) > parse(release)
 }
 
 /// A repeat index and the enclosing ones. Dropping, comparing and printing walk the chain in a
@@ -126,6 +140,17 @@ impl Scope {
     /// A scope with `handedness` only.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Names the release of the document. The arguments of a builtin of a later one are then not
+    /// checked, since the call is an error whatever it is given, which the loader reports.
+    pub(crate) fn in_release(&mut self, release: &'static str) {
+        self.release = Some(release);
+    }
+
+    /// Whether the document's release has the builtins of release `since`.
+    pub(super) fn has(&self, since: &str) -> bool {
+        !self.release.is_some_and(|release| after(since, release))
     }
 
     /// Declares a name of the shared namespace. A name declared twice, `handedness`, and a name
@@ -219,6 +244,7 @@ impl Scope {
                 name: index.to_string(),
                 outer: self.index.clone(),
             })),
+            release: self.release,
         })
     }
 
@@ -316,6 +342,7 @@ mod tests {
             Scope {
                 shared: Arc::default(),
                 index,
+                release: None,
             }
         };
         let (a, b) = (deep(200_000), deep(200_000));

@@ -179,9 +179,11 @@ impl Loader<'_> {
             repeat: Some(format!("#{path}")),
         });
         self.use_scope(scope);
+        let weight = self.weight;
         let key = m
             .get("key")
             .map(|key| self.expr(Some(key), &p("key"), &Type::String));
+        let key_nodes = self.weight - weight;
         self.use_scope(outer);
         let body = match m.get("body") {
             Some(body) => Some(self.body(body, p("body"), scope, work)),
@@ -195,7 +197,7 @@ impl Loader<'_> {
             count: count?,
             max: max?,
             index: index?,
-            key_nodes: key.as_ref().map_or(0, super::cost::nodes),
+            key_nodes,
             key,
             body: body?,
         })

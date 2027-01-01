@@ -62,6 +62,7 @@ pub(crate) use eval::{Defaults, Inputs, TableRows};
 pub use lower::lower;
 pub(crate) use lower::{lower_item, resolve_names};
 pub use print::to_text;
+pub(crate) use scope::after;
 pub use scope::{NameKind, Scope};
 pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};
 pub use units::Dimension;
