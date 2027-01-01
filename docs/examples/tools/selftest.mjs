@@ -20,7 +20,7 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
-import { hiddenSharedUses, ofErrors } from './booleans.mjs';
+import { hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
 import assert from 'node:assert/strict';
 
 // Repeated placements reuse the target and the shared-use check.
@@ -52,6 +52,20 @@ import { contextDeclaration } from './lower.mjs';
   assert.throws(() => lowerChecked(source), /distinct classes/);
 }
 
+// Reading singleton draws need not scan unrelated siblings.
+for (const size of [16, 32]) {
+  let reads = 0;
+  const names = Array.from({ length: size }, (_, i) => 'g' + i);
+  const place = { op: 'place', of: names };
+  const pairs = [...names.map((id) => [{ op: 'group', id, ops: [] }, id]), [place, 'p']];
+  const list = new Proxy(pairs, { get(target, key) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+    return target[key];
+  } });
+  for (const d of placements(list).get(place)) assert.deepEqual(d.with, [[d.op, d.id]]);
+  assert.ok(reads <= 4 * pairs.length, reads);
+}
+
 const EX = process.argv[2] || '.';
 // The fixtures name undeclared inputs freely, so the cases here lower without the declared-name
 // check; the lowering vectors (check-lowering.mjs) cover that check.
@@ -75,6 +89,21 @@ const dropHandles = (f, ...names) => {
   f.data = f.data.filter((n) => !gone.includes(n.path));
 };
 const plainHost = (f) => f.data.find((n) => n.attributes?.[P + 'derived']?.baseKnown);
+
+// Composing a shared host reads its attributes once, regardless of how
+// many child records need checking. Only count reads of the extra fields.
+for (const size of [16, 32]) {
+  const f = structuredClone(casement); const host = plainHost(f); const child = windowOcc(f);
+  let reads = 0;
+  for (let i = 0; i < size; i++) {
+    Object.defineProperty(host.attributes, 'extra' + i, { enumerable: true, get() { reads++; return i; } });
+    const path = 'copy' + i;
+    host.children[path] = path;
+    f.data.push({ ...child, path });
+  }
+  verify(f);
+  assert.ok(reads >= size && reads <= 8 * size, reads);
+}
 // Replace a baked node's attributes and rewrite its digest and path wherever they appear.
 function rebake(f, n, attributes) {
   const { node: next, outputDigest } = bakedNode(attributes, n.inherits);

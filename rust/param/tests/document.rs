@@ -314,6 +314,77 @@ fn a_builtin_of_a_later_release_is_reported_before_its_arguments() {
     assert!(d[0].message.contains("len is not in release 1.0"), "{d:?}");
 }
 
+#[test]
+fn embedded_calls_have_the_same_release_errors_in_both_forms() {
+    let doc = load(&source(&block(r#"["=0 m", "=1 m"]"#)));
+    let read = r#"{"args":["mat"],"op":"ref"}"#;
+    for (call, expected) in [
+        (r#"{"op":"len","args":[]}"#, "len is not in release 1.0"),
+        (
+            r#"{"op":"isBound","args":[{"op":"lit","args":[0]}]}"#,
+            "isBound is not in release 1.0",
+        ),
+        (
+            r#"{"op":"list","args":[{"op":"sum","args":[]}]}"#,
+            "sum is not in release 1.0",
+        ),
+        (r#"{"op":"min","args":[]}"#, "min takes 2 or more arguments"),
+        (
+            r#"{"op":"isSet","args":[{"op":"lit","args":[0]}]}"#,
+            "isSet takes a name",
+        ),
+    ] {
+        let canonical = doc.canonical().replace(read, call);
+        let embedded = canonical.replace(r#""form":"canonical""#, r#""form":"source""#);
+        assert_ne!(embedded, canonical);
+        let a = errors(&canonical);
+        let b = errors(&embedded);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(b.len(), 1, "{b:?}");
+        assert!(a[0].message.contains(expected), "{a:?}");
+        assert_eq!(b[0].message, a[0].message);
+        assert_eq!(b[0].path, a[0].path);
+        assert_eq!(b[0].code, a[0].code);
+    }
+    // An error in source text belongs to that item, even beside a later builtin.
+    let text = source(&block(r#"["= min(1)", {"op":"len","args":[]}]"#));
+    let d = errors(&text);
+    assert!(
+        d[0].message.contains("min takes 2 or more arguments"),
+        "{d:?}"
+    );
+    assert_eq!(
+        d[0].source.as_ref().unwrap().pointer,
+        "/representations/0/ops/0/x/0"
+    );
+}
+
+#[test]
+fn a_pending_ui_expression_cannot_leave_flatten_uncounted() {
+    let ui = |release: &str, expression: &str| {
+        format!(
+            r#"{{"form":"source","kind":"definition","id":"example.org/test/window",
+            "version":"1.0.0","language":"ifcx-param/{release}",
+            "inputs":{{"w":{{"type":"integer","default":1,"ui":{{"visible":"={expression}"}}}}}}}}"#
+        )
+    };
+    let expr = "len(flatten([[0]])) == (1).x";
+    // Field access after a value lowers to get, introduced in 1.2.
+    let earlier = errors(&ui("1.1", expr));
+    assert_eq!(earlier[0].code, Some("load"));
+    assert!(
+        earlier[0].message.contains("get is not in release 1.1"),
+        "{earlier:?}"
+    );
+    load(&ui("1.1", "len(flatten([[0]])) == 1"));
+    load(&ui("1.2", "1 == (1).x"));
+    let d = errors(&ui("1.2", expr));
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, Some("unsupported"));
+    assert_eq!(d[0].path.as_deref(), Some("#/inputs/w/ui/visible"));
+    assert!(d[0].message.contains("flatten"), "{d:?}");
+}
+
 /// The elements that a `flatten` gives count in Cost, in an untaken branch too: each evaluation
 /// of the expression may type it anew.
 #[test]
