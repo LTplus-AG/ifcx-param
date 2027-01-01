@@ -56,6 +56,7 @@ The maintainer has not ruled on these. They decide nothing until then, and are n
 | ADR | Title | Release | Status | Main choices |
 |---|---|---|---|---|
 | [0023](0023-paths-sweeps-layers-and-joins.md) | Paths, sweeps, layer sets and wall joins | v1.2 | proposal | mitred sweeps fixed by formula; joins as end planes in place of `clips`; exterior on the right of travel; level height in the object frame |
+| [0024](0024-repeated-elements-and-assemblies.md) | Repeated elements, frame datums and rotation | v1.3 | proposal | the author's key stays the identity; `rotate` evaluates to an ordinary frame; lists of scalars as inputs; five products written out as tests |
 
 ## Implementation decisions (ifc-lite)
 

@@ -1,0 +1,46 @@
+{
+  "form": "source", "kind": "definition", "id": "example.org/walls/layered-joined", "version": "0.2.0",
+  "language": "ifcx-param/1.2", "class": "IfcWall",
+  "licence": "Apache-2.0", "outputGrant": "ifcx-param-output-1.0",
+  "enums": { "LocationLine": ["exteriorFace", "coreCentre", "interiorFace"] },
+  "inputs": {
+    "buildUp": { "type": "layerSet", "default": { "layers": [
+      { "name": "render", "function": "finish", "thickness": {"q": "15", "u": "mm"}, "material": {"uri": "https://example.org/materials/render"} },
+      { "name": "insulation", "function": "insulation", "thickness": {"q": "160", "u": "mm"}, "material": {"uri": "https://example.org/materials/mineral-wool"} },
+      { "name": "air", "function": "cavity", "thickness": {"q": "40", "u": "mm"} },
+      { "name": "masonry", "function": "core", "thickness": {"q": "175", "u": "mm"}, "material": {"uri": "https://example.org/materials/calcium-silicate"} },
+      { "name": "plaster", "function": "finish", "thickness": {"q": "10", "u": "mm"}, "material": {"uri": "https://example.org/materials/plaster"} } ] } },
+    "coreLayer": { "type": "integer", "default": 3, "range": [0, 31] },
+    "axis": { "type": "path", "scope": "instance", "default": { "start": [{"q": "0", "u": "m"}, {"q": "0", "u": "m"}, {"q": "0", "u": "m"}],
+      "segments": [ { "kind": "line", "end": [{"q": "5", "u": "m"}, {"q": "0", "u": "m"}, {"q": "0", "u": "m"}] } ] } },
+    "locationLine": { "type": {"enum": "LocationLine"}, "scope": "instance", "default": {"enum": "LocationLine", "member": "exteriorFace"} },
+    "baseOffset": { "type": "length", "scope": "instance", "default": {"q": "0", "u": "mm"} },
+    "freeHeight": { "type": "length", "scope": "instance", "default": {"q": "3000", "u": "mm"} }
+  },
+  "context": {
+    "base": { "kind": "level", "required": true },
+    "top": { "kind": "level", "required": false },
+    "joins": { "kind": "joins", "max": 2 }
+  },
+  "derived": {
+    "thickness": { "type": "length", "expr": "= sum(map(buildUp.layers, l => l.thickness, 32))" },
+    "beforeCore": { "type": "length", "expr": "= sum(map(range(coreLayer, 32), i => at(buildUp.layers, i).thickness, 32))" },
+    "offset": { "type": "length", "expr": "= switch(locationLine, LocationLine.exteriorFace, 0 m, LocationLine.interiorFace, thickness, beforeCore + at(buildUp.layers, coreLayer).thickness / 2)" },
+    "bottom": { "type": "length", "expr": "= base.z + baseOffset" },
+    "height": { "type": "length", "expr": "= if(isBound(top), top.z - bottom, freeHeight)" }
+  },
+  "checks": {
+    "coreExists": { "expr": "= coreLayer < len(buildUp.layers)", "severity": "error", "message": {"en": "No such core layer"} },
+    "positiveHeight": { "expr": "= height > 0 m", "severity": "error", "message": {"en": "Top below base"} }
+  },
+  "representations": [
+    { "identifier": "Axis", "ops": [ { "id": "line", "op": "polyline3", "style": "axis", "path": "= axis" } ] },
+    { "identifier": "Body", "ops": [
+      { "id": "layers", "op": "sweepLayers", "layers": "= buildUp", "path": "= axis", "height": "= height", "offset": "= offset",
+        "joins": "= joins", "at": { "origin": ["= 0 m", "= 0 m", "= bottom"] } } ] }
+  ],
+  "interface": {
+    "outputs": { "thickness": { "type": "length", "expr": "= thickness" } },
+    "run": { "path": "= axis", "right": "= -offset", "left": "= thickness - offset" }
+  }
+}

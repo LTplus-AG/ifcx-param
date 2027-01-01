@@ -1331,6 +1331,18 @@ open decisions. The maintainer has not ruled on it, and nothing below is normati
 | `level` context | `z`, the height of the level in the object's own frame |
 | `joins` context | at most one record per end; the end of the sweep moves onto the plane; unbound reads as an empty list. This would replace `clips` |
 
+## Draft for v1.3
+
+Proposed in [ADR 0024](adr/0024-repeated-elements-and-assemblies.md), with five products
+written out in [examples/planned](examples/planned/README.md). The maintainer has not ruled on it, and nothing below is normative.
+
+| Construct | Draft |
+|---|---|
+| `repeat` over `element` | the child's path comes from the op id and the keys around it, as for `use` |
+| `rotate` | `{axis, angle}`; evaluated to `axis` and `refDirection`; not an expression as a whole |
+| frame datum, `in` | a datum `in` a frame is read only where that frame is the innermost one, on its own axis |
+| list input | proposed addition: `{list: <scalar type>, max}` |
+
 # Annex A. Worked examples (informative)
 
 ## Worked example: a wall-hung basin

@@ -1,0 +1,150 @@
+{
+  "form": "source",
+  "kind": "definition",
+  "id": "example.org/stairs/concrete",
+  "version": "0.1.0",
+  "language": "ifcx-param/1.3",
+  "class": "IfcStair",
+  "licence": "Apache-2.0",
+  "outputGrant": "ifcx-param-output-1.0",
+  "enums": {"Shape": ["straight", "quarterLeft"]},
+  "inputs": {
+    "shape": {"type": {"enum": "Shape"}, "default": {"enum": "Shape", "member": "quarterLeft"}},
+    "width": {"type": "length", "default": {"q": "1200", "u": "mm"}},
+    "minRiser": {"type": "length", "default": {"q": "150", "u": "mm"}},
+    "maxRiser": {"type": "length", "default": {"q": "190", "u": "mm"}},
+    "wantedRiser": {"type": "length", "default": {"q": "170", "u": "mm"}},
+    "stepLength": {"type": "length", "default": {"q": "630", "u": "mm"}},
+    "lowerRun": {"type": "length", "scope": "instance", "default": {"q": "2200", "u": "mm"}},
+    "waist": {"type": "length", "default": {"q": "160", "u": "mm"}},
+    "railHeight": {"type": "length", "default": {"q": "900", "u": "mm"}},
+    "concrete": {"type": "material", "default": {"uri": "https://example.org/materials/concrete"}},
+    "steel": {"type": "material", "default": {"uri": "https://example.org/materials/steel"}},
+    "landingDepth": {"type": "length", "default": {"q": "200", "u": "mm"}}
+  },
+  "context": {"base": {"kind": "level", "required": true}, "top": {"kind": "level", "required": true}},
+  "derived": {
+    "rise": {"type": "length", "expr": "= top.z - base.z"},
+    "fewest": {"type": "integer", "expr": "= ceil(rise / maxRiser - 0.000000001)"},
+    "most": {"type": "integer", "expr": "= floor(rise / minRiser + 0.000000001)"},
+    "risers": {"type": "integer", "expr": "= max(fewest, min(most, round(rise / wantedRiser)))"},
+    "riser": {"type": "length", "expr": "= rise / risers"},
+    "going": {"type": "length", "expr": "= stepLength - 2 * riser"},
+    "quarter": {"type": "boolean", "expr": "= shape == Shape.quarterLeft"},
+    "lower": {"type": "integer", "expr": "= if(quarter, max(3, min(risers - 3, floor(lowerRun / going + 0.000000001) + 1)), risers)"},
+    "counts": {"type": {"list": "integer", "max": 2}, "expr": "= [lower, risers - lower]"},
+    "runA": {"type": "length", "expr": "= (lower - 1) * going"},
+    "runB": {"type": "length", "expr": "= max(0, risers - lower - 1) * going"},
+    "levelA": {"type": "length", "expr": "= lower * riser"},
+    "drop": {"type": "length", "expr": "= waist * sqrt(riser * riser + going * going) / going"}
+  },
+  "checks": {
+    "countExists": {"expr": "= rise > 0 m && fewest <= most && risers >= 6 && risers <= 40", "severity": "error", "message": {"en": "No riser count fits"}},
+    "soffit": {
+      "expr": "= (lower - 1) * riser > drop && landingDepth >= drop",
+      "severity": "error",
+      "message": {"en": "The waist is too deep for the flight or the landing"}
+    }
+  },
+  "representations": [
+    {
+      "identifier": "Body",
+      "ops": [
+        {
+          "id": "flights",
+          "op": "repeat",
+          "index": "f",
+          "count": "= if(quarter, 2, 1)",
+          "max": 2,
+          "keyKind": "ordinal",
+          "key": "= concat(\"F\", format(f + 1, \"0\"))",
+          "body": {
+            "id": "flight",
+            "op": "element",
+            "class": "IfcStairFlight",
+            "ifc": {"PredefinedType": "STRAIGHT"},
+            "at": {
+              "origin": ["= 0 m", "= if(f == 0, 0 m, runA)", "= if(f == 0, 0 m, levelA)"],
+              "axis": [0, 0, 1],
+              "refDirection": ["= if(f == 0, 1, 0)", "= if(f == 0, 0, 1)", 0]
+            },
+            "representations": [
+              {
+                "identifier": "Body",
+                "ops": [
+                  {
+                    "id": "flightBody",
+                    "op": "extrude",
+                    "material": "= concrete",
+                    "depth": "= width",
+                    "at": {"axis": [1, 0, 0], "refDirection": [0, 1, 0]},
+                    "profile": {
+                      "op": "polygon",
+                      "points": "= flatten([[[0 m, 0 m]], flatten(map(range(at(counts, f) - 1, 40), i => [[i * going, (i + 1) * riser], [(i + 1) * going, (i + 1) * riser]], 40)), [[(at(counts, f) - 1) * going, (at(counts, f) - 1) * riser - drop], if(f == 0, [drop * going / riser, 0 m], [0 m, -drop])]])"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "landing",
+          "op": "element",
+          "class": "IfcSlab",
+          "ifc": {"PredefinedType": "LANDING"},
+          "when": "= quarter",
+          "representations": [
+            {
+              "identifier": "Body",
+              "ops": [
+                {
+                  "id": "landingBody",
+                  "op": "block",
+                  "material": "= concrete",
+                  "x": ["= 0 m", "= width"],
+                  "y": ["= runA", "= runA + width"],
+                  "z": ["= levelA - landingDepth", "= levelA"]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "rails",
+          "op": "repeat",
+          "index": "f",
+          "count": "= if(quarter, 2, 1)",
+          "max": 2,
+          "keyKind": "ordinal",
+          "key": "= concat(\"F\", format(f + 1, \"0\"))",
+          "body": {
+            "id": "rail",
+            "op": "element",
+            "class": "IfcRailing",
+            "ifc": {"PredefinedType": "HANDRAIL"},
+            "at": {
+              "origin": ["= 0 m", "= if(f == 0, 0 m, runA)", "= if(f == 0, 0 m, levelA)"],
+              "axis": [0, 0, 1],
+              "refDirection": ["= if(f == 0, 1, 0)", "= if(f == 0, 0, 1)", 0]
+            },
+            "representations": [
+              {
+                "identifier": "Body",
+                "ops": [
+                  {
+                    "id": "railBody",
+                    "op": "sweep",
+                    "material": "= steel",
+                    "profile": {"op": "circle", "radius": "= 21 mm"},
+                    "path": "= pathOf([[60 mm, 0 m, riser + railHeight], [60 mm, (at(counts, f) - 1) * going, at(counts, f) * riser + railHeight], [60 mm, (at(counts, f) - 1) * going + 300 mm, at(counts, f) * riser + railHeight]])"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

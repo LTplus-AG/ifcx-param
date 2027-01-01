@@ -1,0 +1,45 @@
+{
+  "form": "source", "kind": "definition", "id": "example.org/frames/stud", "version": "0.1.0",
+  "language": "ifcx-param/1.3", "class": "IfcElementAssembly",
+  "licence": "Apache-2.0", "outputGrant": "ifcx-param-output-1.0",
+  "inputs": {
+    "length": { "type": "length", "scope": "instance", "default": {"q": "4800", "u": "mm"} },
+    "height": { "type": "length", "scope": "instance", "default": {"q": "2700", "u": "mm"} },
+    "spacing": { "type": "length", "default": {"q": "625", "u": "mm"} },
+    "t": { "type": "length", "default": {"q": "60", "u": "mm"} },
+    "d": { "type": "length", "default": {"q": "160", "u": "mm"} },
+    "header": { "type": "length", "default": {"q": "200", "u": "mm"} },
+    "openX": { "type": {"list": "length", "max": 20}, "scope": "instance", "default": [{"q": "800", "u": "mm"}, {"q": "2900", "u": "mm"}] },
+    "openW": { "type": {"list": "length", "max": 20}, "scope": "instance", "default": [{"q": "1000", "u": "mm"}, {"q": "1200", "u": "mm"}] },
+    "sill": { "type": {"list": "length", "max": 20}, "scope": "instance", "default": [{"q": "0", "u": "mm"}, {"q": "900", "u": "mm"}] },
+    "head": { "type": {"list": "length", "max": 20}, "scope": "instance", "default": [{"q": "2100", "u": "mm"}, {"q": "2100", "u": "mm"}] },
+    "timber": { "type": "material", "default": {"uri": "https://example.org/materials/c24"} }
+  },
+  "derived": {
+    "studs": { "type": "integer", "expr": "= ceil((length - t) / spacing - 0.000000001)" }
+  },
+  "checks": {
+    "lists": { "expr": "= len(openX) == len(openW) && len(openX) == len(sill) && len(openX) == len(head)", "severity": "error", "message": {"en": "The opening lists differ in length"} }
+  },
+  "representations": [ { "identifier": "Body", "ops": [
+    { "id": "studRow", "op": "repeat", "index": "i", "count": "= studs + 1", "max": 400, "keyKind": "ordinal", "key": "= if(i == studs, \"END\", concat(\"S\", format(i, \"0\")))",
+      "body": { "id": "stud", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "STUD" },
+        "when": "= sum(map(range(len(openX), 20), j => if(if(i == studs, length - t, min(i * spacing, length - 2 * t)) + t > at(openX, j) - t && if(i == studs, length - t, min(i * spacing, length - 2 * t)) < at(openX, j) + at(openW, j) + t, 1, 0), 20)) == 0",
+        "at": { "origin": ["= if(i == studs, length - t, min(i * spacing, length - 2 * t))", "= 0 m", "= t"] },
+        "representations": [ { "identifier": "Body", "ops": [ { "id": "studBody", "op": "block", "material": "= timber", "x": ["= 0 m", "= t"], "y": ["= 0 m", "= d"], "z": ["= 0 m", "= height - 2 * t"] } ] } ] } },
+    { "id": "openings", "op": "repeat", "index": "o", "count": "= len(openX)", "max": 20, "keyKind": "ordinal", "key": "= concat(\"O\", format(o + 1, \"0\"))",
+      "body": [
+        { "id": "kings", "op": "repeat", "index": "s", "count": 2, "max": 2, "keyKind": "ordinal", "key": "= if(s == 0, \"L\", \"R\")",
+          "body": { "id": "king", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "STUD" },
+            "at": { "origin": ["= if(s == 0, at(openX, o) - t, at(openX, o) + at(openW, o))", "= 0 m", "= t"] },
+            "representations": [ { "identifier": "Body", "ops": [ { "id": "kingBody", "op": "block", "material": "= timber", "x": ["= 0 m", "= t"], "y": ["= 0 m", "= d"], "z": ["= 0 m", "= height - 2 * t"] } ] } ] } },
+        { "id": "lintel", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "MEMBER" }, "at": { "origin": ["= at(openX, o)", "= 0 m", "= at(head, o)"] },
+          "representations": [ { "identifier": "Body", "ops": [ { "id": "lintelBody", "op": "block", "material": "= timber", "x": ["= 0 m", "= at(openW, o)"], "y": ["= 0 m", "= d"], "z": ["= 0 m", "= header"] } ] } ] },
+        { "id": "sillPiece", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "PLATE" }, "when": "= at(sill, o) > 2 * t", "at": { "origin": ["= at(openX, o)", "= 0 m", "= at(sill, o) - t"] },
+          "representations": [ { "identifier": "Body", "ops": [ { "id": "sillBody", "op": "block", "material": "= timber", "x": ["= 0 m", "= at(openW, o)"], "y": ["= 0 m", "= d"], "z": ["= 0 m", "= t"] } ] } ] } ] },
+    { "id": "topPlate", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "PLATE" }, "at": { "origin": ["= 0 m", "= 0 m", "= height - t"] },
+      "representations": [ { "identifier": "Body", "ops": [ { "id": "topBody", "op": "block", "material": "= timber", "x": ["= 0 m", "= length"], "y": ["= 0 m", "= d"], "z": ["= 0 m", "= t"] } ] } ] },
+    { "id": "bottomPlate", "op": "element", "class": "IfcMember", "ifc": { "PredefinedType": "PLATE" },
+      "representations": [ { "identifier": "Body", "ops": [ { "id": "bottomBody", "op": "block", "material": "= timber", "x": ["= 0 m", "= length"], "y": ["= 0 m", "= d"], "z": ["= 0 m", "= t"] } ] } ] }
+  ] } ]
+}

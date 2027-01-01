@@ -85,7 +85,7 @@ needed because 1.2 otherwise has no way to compute a path, which a stair handrai
 * Cost at load: `max × N(body)` plus the cost of the list. A `polygon` whose points come from `map` is checked against
   `limitPoints` in evaluation.
 * Declared `list`, `point`, `vector`, `frame` and `path` types are allowed for derived values. Lists as
-  inputs are a question for 1.3.
+  inputs are a question for 1.3 ([0024](0024-repeated-elements-and-assemblies.md)).
 
 ### `sweep`
 
