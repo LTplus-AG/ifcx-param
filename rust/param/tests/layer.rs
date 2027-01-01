@@ -790,13 +790,19 @@ fn hosting(name: &str, members: &str) -> String {
 
 /// A wall that gives its thickness, as thick as its value.
 fn wall() -> String {
+    wall_from("0 m")
+}
+
+/// That wall, 5 m long and 3 m high, from `from` on along x and z.
+fn wall_from(from: &str) -> String {
     hosting(
         "wall",
-        r#""class": "IfcWall",
+        &r#""class": "IfcWall",
         "inputs": {"w": {"type": "length", "scope": "instance", "default": {"q": "300", "u": "mm"}}},
         "interface": {"outputs": {"thickness": {"type": "length", "expr": "= w"}}},
         "representations": [{"identifier": "Body", "ops": [{"id": "b", "op": "block",
-            "x": "= [0 m, 5 m]", "y": "= [0 m, w]", "z": "= [0 m, 3 m]"}]}]"#,
+            "x": "= [FROM, FROM + 5 m]", "y": "= [0 m, w]", "z": "= [FROM, FROM + 3 m]"}]}]"#
+            .replace("FROM", from),
     )
 }
 
@@ -1060,18 +1066,11 @@ fn with_windows(wall: &str, window: &str) -> Value {
     json(&input.replace(r#""children":{"Door":"a-plain-door"}"#, r#""children":{}"#))
 }
 
-/// The wall around its origin.
-fn around() -> String {
-    wall()
-        .replace("[0 m, 5 m]", "[-1 m, 4 m]")
-        .replace("[0 m, 3 m]", "[-1 m, 2 m]")
-}
-
 /// An occurrence with windows in it is written cut: its base, its body and the stamp of both windows, the one without a
 /// placement at the identity.
 #[test]
 fn a_wall_is_written_cut_by_the_windows_in_it() {
-    let (wall, window) = (around(), casement("-10 mm"));
+    let (wall, window) = (wall_from("-1 m"), casement("-10 mm"));
     let bundle = Bundle::of(&[&wall, &window]);
     let mut kernel = Boxes::default();
     let input = with_windows(&wall, &window);
@@ -1128,7 +1127,7 @@ fn a_wall_that_is_not_cut_has_no_result() {
         ("0 mm", "voidOvershoot", Some(marker)),
         ("-10 mm", "pending", None),
     ] {
-        let (wall, window) = (around(), casement(from));
+        let (wall, window) = (wall_from("-1 m"), casement(from));
         let bundle = Bundle::of(&[&wall, &window]);
         let input = with_windows(&wall, &window);
         let layer = write(&input, &bundle, FileLimits::default(), &mut Spent).expect("layer");
