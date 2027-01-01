@@ -85,7 +85,7 @@ function solidRecord(op, path, frames, ev, values, doc) {
 // `place` or `mirror` names, `only`, which are not evaluated where they stand, and what each of those
 // draws, `draws`: every name in its own scope, whose op is the `root` of its kids. `element(op, path, frames)`
 // takes each `element`, which is a child node and gives no record here.
-function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element }, doc, values) {
+function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element, mirrored = false }, doc, values) {
   const nodes = [];
   for (const [op, path] of ops) {
     if (op !== root && placing.only.has(op.id)) continue;
@@ -93,7 +93,7 @@ function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element }
     const node = { op, path: `#${path}`, scope, root: op === root };
     // The nodes of a member, one op or a list, inside this op's frame.
     const inside = (x, p, more = {}) => walk(Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]],
-      { frames: node.frames, ev, withIndex, scope, use, placing, root, element, ...more }, doc, values);
+      { frames: node.frames, ev, withIndex, scope, use, placing, root, element, mirrored, ...more }, doc, values);
     if (['group', 'switch', 'repeat', 'place', 'mirror'].includes(op.op)) {
       node.frames = withAt(op, frames, ev); node.kids = [];
     }
@@ -109,13 +109,14 @@ function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element }
       }
     } else if (op.op === 'place' || op.op === 'mirror') {
       for (const [axis, at] of Object.entries(op.plane ?? {})) node.frames = [{ mirror: { [axis]: ev(at) } }, ...node.frames];
+      const flipped = op.op === 'mirror' ? !mirrored : mirrored;
       for (const drawn of placing.draws.get(op)) {
-        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, withIndex, scope: new Map(), use, placing, root: drawn.op, element }, doc, values));
+        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, withIndex, scope: new Map(), use, placing, root: drawn.op, element, mirrored: flipped }, doc, values));
       }
     } else if (op.op === 'element') {
       node.kids = [];
-      element(op, path, withAt(op, frames, ev));
-    } else if (op.op === 'use' && use) node.nested = use(op, ev);
+      element(op, path, withAt(op, frames, ev), mirrored);
+    } else if (op.op === 'use' && use) node.nested = use(op, ev, mirrored);
     else node.record = solidRecord(op, node.path, frames, ev, values, doc);
     if (op.id !== undefined) scope.set(op.id, node);
     nodes.push(node);
@@ -206,28 +207,32 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}) 
 export function suppliedMeshes(doc, values, profile, documents = {}) {
   const found = new Set();
   const asked = (e) => effectiveProfile(doc, profile).representations.includes(e.identifier);
-  // Those of `list`, entries of `d`, that `reads` takes. An element in them goes by the profile.
-  const read = (d, list, given, reads) => {
-    const { ev, withIndex } = evaluator(d, given);
-    const use = (op, at) => {
+  // Those of `list`, entries of `d`, that `reads` takes. An element keeps `d`'s handedness and
+  // carries the walk's mirror parity to any nested use inside it.
+  const read = (d, list, given, reads, mirrored = false) => {
+    const { ev, withIndex } = evaluator(d, given, {}, { handedness: mirrored ? 'mirrored' : 'normal' });
+    const use = (op, at, flipped) => {
       const nested = op.ref && own(documents, op.ref.definition);
       if (!nested) throw new Error(`the list of supplied meshes needs the document of use ${op.id} through ref`);
-      return { doc: nested, values: Object.fromEntries(Object.entries(op.values ?? {}).map(([k, v]) => [k, at(v)])) };
+      return { doc: nested, values: Object.fromEntries(Object.entries(op.values ?? {}).map(([k, v]) => [k, at(v)])), mirrored: flipped };
     };
-    const element = (op) => read(d, op.representations, given, asked);
-    for (const entry of list ?? []) {
-      if (!reads(entry) || (entry.when !== undefined && ev(entry.when) !== true)) continue;
-      const sameKey = (e) => e.identifier === entry.identifier && e.targetView === entry.targetView;
-      const note = (nodes) => {
-        for (const { op, record, kids, nested } of nodes) {
-          if (kids) note(kids);
-          else if (record?.record === 'mesh') found.add(record.digest);
-          else if (nested && op.shared !== true) read(nested.doc, nested.doc.representations, nested.values, sameKey);
-        }
-      };
-      const ops = entry.ops.map((op) => [op, '']);
-      note(walk(ops, { frames: [], ev, withIndex, scope: new Map(), use, placing: placingOf(entry, ops), element }, d, given));
-    }
+    const entries = (items, take, parity) => {
+      const element = (op, _path, _frames, flipped) => entries(op.representations, asked, flipped);
+      for (const entry of items ?? []) {
+        if (!take(entry) || (entry.when !== undefined && ev(entry.when) !== true)) continue;
+        const sameKey = (e) => e.identifier === entry.identifier && e.targetView === entry.targetView;
+        const note = (nodes) => {
+          for (const { op, record, kids, nested } of nodes) {
+            if (kids) note(kids);
+            else if (record?.record === 'mesh') found.add(record.digest);
+            else if (nested && op.shared !== true) read(nested.doc, nested.doc.representations, nested.values, sameKey, nested.mirrored);
+          }
+        };
+        const ops = entry.ops.map((op) => [op, '']);
+        note(walk(ops, { frames: [], ev, withIndex, scope: new Map(), use, placing: placingOf(entry, ops), element, mirrored: parity }, d, given));
+      }
+    };
+    entries(list, reads, mirrored);
   };
   read(doc, doc.representations, values, asked);
   return [...found].sort();
@@ -266,6 +271,15 @@ function names(x, out) {
   if (x.op === 'ref' && typeof x.args?.[0] === 'string') { out.add(x.args[0]); if (x.args.length > 1) out.add(x.args.join('.')); }
   for (const v of Object.values(x)) names(v, out);
   return out;
+}
+
+// Whether any expression in `x` names `handedness`, outside a lambda that shadows it.
+function namesHandedness(x) {
+  if (Array.isArray(x)) return x.some(namesHandedness);
+  if (!x || typeof x !== 'object') return false;
+  if (x.op === 'ref' && Array.isArray(x.args) && x.args[0] === 'handedness') return true;
+  if (x.op === 'lambda' && Array.isArray(x.args) && x.args[0] === 'handedness') return false;
+  return Object.values(x).some(namesHandedness);
 }
 
 // The use ops in `x`, at any depth; an AST node's `op` is never `use`.
@@ -314,6 +328,8 @@ export function bodyKeyPreimage(doc, opts, representation) {
     const candidate = opts.documents?.[value.definition];
     if (!candidate) throw new Error(`no document for the slot candidate ${value.definition}`);
     slots[path] = evaluationDigest(candidate);
+    // Keep `handedness` in `context` when a slot candidate reads it and `sourceHash` already holds it.
+    if (namesHandedness(candidate)) seen.add('handedness');
     const candidateUses = useOps(candidate.representations);
     if (candidateUses.some(unreadUse)) throw new Error(`the candidate ${value.definition} has a use through ref or a shared use, which the reference emitter does not read`);
     const unset = candidateUses.find((u) => u.slot !== undefined && !Object.hasOwn(value.values || {}, u.slot));

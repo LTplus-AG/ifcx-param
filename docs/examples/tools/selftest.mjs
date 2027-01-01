@@ -21,7 +21,66 @@ import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
 import { booleanDepth, drawnCount, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import { bodyKeyPreimage, suppliedMeshes } from '../../../spec/tools/emit.mjs';
 import assert from 'node:assert/strict';
+
+// suppliedMeshes carries mirror parity to nested non-shared uses (one mirror flips, two restore).
+{
+  const normalMesh = `sha256-${'1'.repeat(64)}`;
+  const mirroredMesh = `sha256-${'2'.repeat(64)}`;
+  const def = (id, ops, inputs = {}) => lowerChecked({
+    form: 'source', kind: 'definition', id: `example.org/test/${id}`, version: '1.0.0', language: 'ifcx-param/1.1',
+    class: 'IfcBuildingElementProxy', inputs, representations: [{ identifier: 'Body', ops }],
+  }).doc;
+  const leaf = def('mirrored-mesh-leaf', [
+    { id: 'n', op: 'mesh', digest: normalMesh, when: '= handedness == "normal"' },
+    { id: 'm', op: 'mesh', digest: mirroredMesh, when: '= handedness == "mirrored"' },
+  ]);
+  const pin = `${leaf.id}@${leaf.version}`;
+  const leafRef = { definition: pin, digest: digestOf(leaf) };
+  const body = { representations: ['Body'] };
+  const one = def('mirrored-mesh-one', [
+    { id: 'u', op: 'use', ref: leafRef },
+    { id: 'm1', op: 'mirror', of: ['u'], plane: { x: '= 0 m' } },
+  ]);
+  const two = def('mirrored-mesh-two', [
+    { id: 'u', op: 'use', ref: leafRef },
+    { id: 'm1', op: 'mirror', of: ['u'], plane: { x: '= 0 m' } },
+    { id: 'm2', op: 'mirror', of: ['m1'], plane: { y: '= 0 m' } },
+  ]);
+  const mid = def('mirrored-mesh-mid', [
+    { id: 'u', op: 'use', ref: leafRef },
+    { id: 'm1', op: 'mirror', of: ['u'], plane: { y: '= 0 m' } },
+  ]);
+  const nestedTwo = def('mirrored-mesh-nested', [
+    { id: 'u', op: 'use', ref: { definition: `${mid.id}@${mid.version}`, digest: digestOf(mid) } },
+    { id: 'm1', op: 'mirror', of: ['u'], plane: { x: '= 0 m' } },
+  ]);
+  const docs = { [pin]: leaf, [`${mid.id}@${mid.version}`]: mid };
+  assert.deepEqual(suppliedMeshes(one, {}, body, docs), [mirroredMesh]);
+  assert.deepEqual(suppliedMeshes(two, {}, body, docs), [normalMesh]);
+  assert.deepEqual(suppliedMeshes(nestedTwo, {}, body, docs), [normalMesh]);
+
+  // bodyKeyPreimage keeps handedness when a slot candidate reads it and sourceHash already holds it.
+  const plain = def('handed-plain', [{ id: 'b', op: 'block', x: ['= 0 m', '= 1 m'], y: ['= 0 m', '= 1 m'], z: ['= 0 m', '= 1 m'] }]);
+  const holder = def('handed-slot-holder', [{ id: 'mount', op: 'use', slot: 'part' }], {
+    part: { type: { slot: { class: 'IfcBuildingElementProxy', requires: {} } }, default: { ...leafRef, values: {} } },
+  });
+  const slotDocs = { [pin]: leaf, [`${plain.id}@${plain.version}`]: plain };
+  const plainVal = { definition: `${plain.id}@${plain.version}`, digest: digestOf(plain), values: {} };
+  assert.deepEqual(
+    bodyKeyPreimage(holder, { values: {}, profile: body, context: { handedness: 'normal' }, useSite: 'h', documents: slotDocs }, 'Body').context,
+    { handedness: 'normal' },
+  );
+  assert.deepEqual(
+    bodyKeyPreimage(holder, { values: { part: plainVal }, profile: body, context: { handedness: 'normal' }, useSite: 'h', documents: slotDocs }, 'Body').context,
+    {},
+  );
+  assert.deepEqual(
+    bodyKeyPreimage(holder, { values: {}, profile: body, context: {}, documents: slotDocs }, 'Body').context,
+    {},
+  );
+}
 
 // Repeated placements reuse the target and the shared-use check.
 {
