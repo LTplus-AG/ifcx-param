@@ -483,8 +483,8 @@ export function verify(file) {
       const named = ['Body', 'BodyBase', 'Clearance', 'Void', ...doc.representations.map((r) => r.identifier)].includes(name.split(/[.@]/)[0]);
       if (ok(!named && !namesOp(ids, name), `child ${name} of ${n.path} has the name of a derived child and is none`)) lines.push(`note: child ${name} of ${n.path} is not a derived one`);
     }
-    // Children named after the effective bake profile's identifiers only (Void is v1.1).
-    ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split('/').at(-1).split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);
+    // Children named after the effective bake profile's identifiers only, but for the voids and the uncut body of a cut host (1.1).
+    ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split('/').at(-1).split(/[.@]/)[0]) || /^Void(?:\.|$)/.test(c) || (cutHost && /^BodyBase(?:[.@]|$)/.test(c) && eff.representations.includes('Body'))), `representations within the bake profile ${n.path}`);
     // Re-evaluate the scalar outputs with the context the record states, after the range and step
     // checks of step 4: a rejected value has no outputs to compare.
     const rejected = checkValues(doc, given);

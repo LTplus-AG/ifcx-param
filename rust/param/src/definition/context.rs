@@ -479,6 +479,12 @@ impl Definition {
         self.contexts.values().any(|c| c.parent)
     }
 
+    /// Whether an occurrence takes something away from its host: whether `interface.voids` declares a void (`spec/cuts.md`,
+    /// Voids).
+    pub fn declares_voids(&self) -> bool {
+        !self.voids.is_empty()
+    }
+
     /// Whether the effective bake profile has the `cutHeight` of the project's: whether a declared context is a
     /// view cut.
     pub fn reads_view_cut(&self) -> bool {

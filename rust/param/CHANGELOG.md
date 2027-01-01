@@ -42,7 +42,7 @@ evaluates to the same bytes as before.
   void are one kernel `union`. A `cutOut` envelope beside a void is a load error.
 * The cut of a host by its openings ([the cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#the-cut)). New in the API:
   `cut::cut_host`, `cut::cut_parts`, `cut::HostVoid`, `cut::CutHost`, `cut::CutError` and `Evaluation::derived_cut`, with the error codes `voidOvershoot` and
-  `voidPlacement` and the limit `limitCutPairs`. The layer writer does not cut yet.
+  `voidPlacement` and the limit `limitCutPairs`. `Definition::declares_voids` tells an opening. The layer writer cuts an occurrence by the voids of its children.
 
 ## 0.6.0 (2026-12-23)
 

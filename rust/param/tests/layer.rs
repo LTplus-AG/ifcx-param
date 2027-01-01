@@ -12,7 +12,7 @@ mod common;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use common::{canon, entries, get, items, text, NoKernel};
+use common::{canon, entries, get, items, text, Boxes, NoKernel};
 use ifcx_param::definition::{FileLimits, Meshes, Resolve};
 use ifcx_param::document::Document;
 use ifcx_param::hash::{baked_node_path, digest, identity_uuid};
@@ -146,7 +146,16 @@ fn nodes(file: &Value) -> BTreeMap<&str, &Value> {
 
 /// Writes the layer and keeps it as `name` where CI asks for it.
 fn written(name: &str, input: &Value, bundle: &Bundle) -> (Value, Vec<Issue>) {
-    let layer = write(input, bundle, FileLimits::default(), &mut NoKernel);
+    written_by(name, input, bundle, &mut NoKernel)
+}
+
+fn written_by(
+    name: &str,
+    input: &Value,
+    bundle: &Bundle,
+    kernel: &mut dyn Kernel,
+) -> (Value, Vec<Issue>) {
+    let layer = write(input, bundle, FileLimits::default(), kernel);
     let Layer { json, issues, .. } = layer.unwrap_or_else(|found| panic!("{}", codes(&found)));
     if let Some(dir) = std::env::var_os("IFCX_LAYER_OUT") {
         let file = std::path::Path::new(&dir).join(format!("{name}.ifcx"));
@@ -1016,5 +1025,126 @@ fn a_view_cut_requires_a_proper_turn_about_z() {
             bound,
             "{xy}"
         );
+    }
+}
+
+/// A window as deep as its wall and 10 mm more at the back, its void from `from` on.
+fn casement(from: &str) -> String {
+    hosting(
+        "casement",
+        &r#""class": "IfcWindow", "inputs": {},
+        "context": {"host": {"from": "parent", "required": true, "provides": {"thickness": {"type": "length",
+            "from": {"output": "thickness"}}}}},
+        "interface": {"voids": {"hole": {"id": "h", "op": "block",
+            "x": "= [0 m, 1 m]", "y": "= [FROM, host.thickness + 10 mm]", "z": "= [0 m, 1 m]"}}},
+        "representations": [{"identifier": "Body", "ops": [{"id": "b", "op": "block",
+            "x": "= [0 m, 1 m]", "y": "= [0 m, 50 mm]", "z": "= [0 m, 1 m]"}]}]"#
+            .replace("FROM", from),
+    )
+}
+
+/// The wall with a window 1 m along it, 1 m up, and one without a placement of its own, whose paths are before and
+/// after that of the wall. The second stands at the origin of the wall, which goes 1 m to its left and 1 m down.
+fn with_windows(wall: &str, window: &str) -> Value {
+    let occurrences = format!(
+        r#"{{"path": "a-window", "ref": {window}, "attributes": {{"usd::xformop": {{"transform":
+            [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [1.5, 0, 0.5, 1]]}}}}}},
+        {{"path": "z-window", "ref": {window}}},
+        {{"path": "wall", "ref": {}, "attributes": {{"usd::xformop": {raised}}}, "children": {{"A": "a-window", "Z": "z-window"}}}}"#,
+        pin("wall", wall),
+        window = pin("casement", window),
+        raised = at(1.0, UP),
+    );
+    let input = canon(&storey("IfcWall", &occurrences));
+    // The plain wall has no child here.
+    json(&input.replace(r#""children":{"Door":"a-plain-door"}"#, r#""children":{}"#))
+}
+
+/// The wall around its origin.
+fn around() -> String {
+    wall()
+        .replace("[0 m, 5 m]", "[-1 m, 4 m]")
+        .replace("[0 m, 3 m]", "[-1 m, 2 m]")
+}
+
+/// An occurrence with windows in it is written cut: its base, its body and the stamp of both windows, the one without a
+/// placement at the identity.
+#[test]
+fn a_wall_is_written_cut_by_the_windows_in_it() {
+    let (wall, window) = (around(), casement("-10 mm"));
+    let bundle = Bundle::of(&[&wall, &window]);
+    let mut kernel = Boxes::default();
+    let input = with_windows(&wall, &window);
+    let (file, issues) = written_by("cut", &input, &bundle, &mut kernel);
+    assert_eq!(codes(&issues), "");
+    let nodes = nodes(&file);
+    let record = member(nodes["wall"], &["attributes", "ifcxparam::derived"]);
+    assert_eq!(canon(member(record, &["baseKnown"])), "true");
+    let cuts = items(get(record, "cuts"));
+    let stamp: Vec<String> = (cuts.iter())
+        .map(|c| {
+            let [child, void] = ["child", "void"].map(|m| canon(member(c, &[m])));
+            format!("{child} {void} {}", canon(member(c, &["transform"])))
+        })
+        .collect();
+    assert_eq!(
+        stamp,
+        [
+            r#""a-window" "Void" [[1,0,0,0],[0,1,0,0],[0,0,1,0],[1.5,0,0.5,1]]"#,
+            r#""z-window" "Void" [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]"#,
+        ]
+    );
+    let volume = |path: &str, child: &str| {
+        let node = nodes[text(member(nodes[path], &["children", child]))];
+        let mesh = member(node, &["attributes", "usd::usdgeom::mesh"]);
+        let numbers = |v: &Value| {
+            items(Some(v))
+                .iter()
+                .map(common::number)
+                .collect::<Vec<_>>()
+        };
+        let points = items(get(mesh, "points")).iter().map(numbers);
+        let indices = numbers(member(mesh, &["faceVertexIndices"]));
+        common::volume(&Mesh {
+            points: points.map(|p| [p[0], p[1], p[2]]).collect(),
+            triangles: (indices.chunks(3))
+                .map(|t| [t[0] as u32, t[1] as u32, t[2] as u32])
+                .collect(),
+        }) / 6.0
+    };
+    // 5 m by 300 mm by 3 m, and 1 m by 300 mm by 1 m of it for each window.
+    assert!((volume("wall", "BodyBase") - 4.5).abs() < 1e-9);
+    assert!((volume("wall", "Body") - 3.9).abs() < 1e-9);
+    assert!((volume("a-window", "Void") - 0.32).abs() < 1e-9);
+    assert_eq!(kernel.calls.len(), 1);
+}
+
+/// A wall that cannot be cut is written without a result and marked, a pending one without a mark, and the windows in
+/// either as they are.
+#[test]
+fn a_wall_that_is_not_cut_has_no_result() {
+    let marker = r#"{"reason":"voidOvershoot","status":"failed"}"#;
+    for (from, code, marker) in [
+        ("0 mm", "voidOvershoot", Some(marker)),
+        ("-10 mm", "pending", None),
+    ] {
+        let (wall, window) = (around(), casement(from));
+        let bundle = Bundle::of(&[&wall, &window]);
+        let input = with_windows(&wall, &window);
+        let layer = write(&input, &bundle, FileLimits::default(), &mut Spent).expect("layer");
+        let [issue] = &layer.issues[..] else {
+            panic!("{}", codes(&layer.issues));
+        };
+        assert!(codes(&layer.issues).starts_with(&format!("wall {code}")));
+        assert_eq!(issue.diagnostic.pending, marker.is_none());
+        let file = json(&layer.json);
+        let nodes = nodes(&file);
+        let attributes = member(nodes["wall"], &["attributes"]);
+        assert_eq!(
+            get(attributes, "ifcxparam::stale").map(canon).as_deref(),
+            marker
+        );
+        assert!(!has(nodes["wall"], "ifcxparam::derived"));
+        assert!(has(nodes["a-window"], "ifcxparam::derived"));
     }
 }
