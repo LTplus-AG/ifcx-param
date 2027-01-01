@@ -359,6 +359,32 @@ fn embedded_calls_have_the_same_release_errors_in_both_forms() {
     );
 }
 
+#[test]
+fn a_pending_ui_expression_cannot_leave_flatten_uncounted() {
+    let ui = |release: &str, expression: &str| {
+        format!(
+            r#"{{"form":"source","kind":"definition","id":"example.org/test/window",
+            "version":"1.0.0","language":"ifcx-param/{release}",
+            "inputs":{{"w":{{"type":"integer","default":1,"ui":{{"visible":"={expression}"}}}}}}}}"#
+        )
+    };
+    let expr = "len(flatten([[0]])) == (1).x";
+    // Field access after a value lowers to get, introduced in 1.2.
+    let earlier = errors(&ui("1.1", expr));
+    assert_eq!(earlier[0].code, Some("load"));
+    assert!(
+        earlier[0].message.contains("get is not in release 1.1"),
+        "{earlier:?}"
+    );
+    load(&ui("1.1", "len(flatten([[0]])) == 1"));
+    load(&ui("1.2", "1 == (1).x"));
+    let d = errors(&ui("1.2", expr));
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, Some("unsupported"));
+    assert_eq!(d[0].path.as_deref(), Some("#/inputs/w/ui/visible"));
+    assert!(d[0].message.contains("flatten"), "{d:?}");
+}
+
 /// The elements that a `flatten` gives count in Cost, in an untaken branch too: each evaluation
 /// of the expression may type it anew.
 #[test]
