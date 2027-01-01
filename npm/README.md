@@ -309,7 +309,7 @@ hand on such a tag.
 the crate bumps it too. To release, tag the merged commit on `main` and push the tag:
 
 ```sh
-git tag ifcx-param-npm-v0.6.0 && git push origin ifcx-param-npm-v0.6.0
+git tag ifcx-param-npm-v0.6.1 && git push origin ifcx-param-npm-v0.6.1
 ```
 
 To retry a failed release, re-run the tag's run. If the fix is in the repository, move the tag to
