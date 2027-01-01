@@ -108,6 +108,8 @@ const thin = base('thin wall'); const thick = base('thick wall');
 
 const compare = [
   ['the same', [A, B], [A, B]],
+  ['a repeated stamp key cannot be current', [A2, A], [A]],
+  ['the same opening twice', [A], [A, A]],
   ['the same, in another order', [A, B], [B, A]],
   ['none', [], []],
   ['one added', [A], [A, B]],
@@ -121,6 +123,7 @@ const compare = [
 ].map(([name, stored, now]) => ({ name, stored, composed: now, differs: differences(stored, now) }));
 
 const recuts = [
+  ['a moved opening from the base', true, [A], [A3]],
   ['all voids from the base', true, [A], [B, A2]],
   ['the last opening removed', true, [A], []],
   ['no base, nothing differs', false, [A], [A]],
@@ -130,8 +133,7 @@ const recuts = [
   ['no base, one added and a later one changed', false, [B], [A, { ...B, digest: sha('wide door') }]],
 ].map(([name, baseKnown, stored, now]) => {
   const r = recut(baseKnown, stored, now);
-  const names = (cuts) => cuts.map((c) => ({ child: c.child, void: c.void }));
-  return { name, baseKnown, stored, composed: now, result: r.error ? r : { from: r.from, voids: names(r.voids), cuts: names(r.cuts) } };
+  return { name, baseKnown, stored, composed: now, result: r };
 });
 
 const sources = [
