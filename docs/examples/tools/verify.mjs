@@ -180,11 +180,19 @@ export function verify(file) {
   // Composition used here: own attributes over those inherited through one "...Type" edge.
   const typeEdge = (n) => Object.entries(n.inherits || {}).find(([k]) => k.endsWith('Type'));
   const composed = (n) => { const e = typeEdge(n); return { ...(e ? nodes.get(e[1])?.attributes : {}), ...n.attributes }; };
-  const hostAttributes = new Map();
-  function composedHost(parent) {
-    if (!hostAttributes.has(parent)) hostAttributes.set(parent, composed(parent));
-    return hostAttributes.get(parent);
+  // A host lookup needs only one field. Share the type's attributes
+  // across parents and preserve an own null that masks an inherited value.
+  const hostTypes = new Map();
+  function hostField(parent, key) {
+    if (!parent) return undefined;
+    if (Object.hasOwn(parent.attributes ?? {}, key)) return parent.attributes[key];
+    if (!hostTypes.has(parent)) {
+      const edge = typeEdge(parent);
+      hostTypes.set(parent, edge && nodes.get(edge[1])?.attributes);
+    }
+    return own(hostTypes.get(parent), key);
   }
+  const hostDocument = (parent) => docs.get(hostField(parent, 'ifcxparam::ref')?.digest);
   const pinned = (attrs) => docs.get(attrs?.['ifcxparam::ref']?.digest);
   const catalogPairs = new Set();
   // Type nodes: targets of a `*Type` edge, and nodes marked as one by a `*Type` class, a row or
@@ -269,12 +277,14 @@ export function verify(file) {
   // The values an instance resolves to, by input id in stored form, without those at their default. A generated
   // child's are those its use site gives, never its own keys (value-resolution.md, Generated children): what the
   // `use` binds, then the `values` of the slot value. A material neither sets is its default `{uri}` (V5).
+  const parentValues = new Map();
   function instanceValues(n, doc) {
     const site = generatedUses.get(n.path);
     if (!site) return nodeValues(doc, composed(n)).values;
     const { root: parent, name, op, repeat } = site;
-    const outer = pinned(composedHost(parent)); const key = name.split(':').slice(1);
-    const values = instanceValues(parent, outer);
+    const outer = hostDocument(parent); const key = name.split(':').slice(1);
+    if (!parentValues.has(parent)) parentValues.set(parent, instanceValues(parent, outer));
+    const values = parentValues.get(parent);
     const { ev, evWith } = evaluator(outer, scalars(outer, values), lookupTables(outer), parent.attributes?.['ifcxparam::derived']?.context || {});
     let bound = {};
     if (repeat) {
@@ -360,9 +370,8 @@ export function verify(file) {
     const bound = { ...rec.context };
     const site = generatedUses.get(n.path);
     const parent = site?.root ?? parents.get(n.path);
-    const attrs = parent && composedHost(parent);
-    const outer = pinned(attrs);
-    const stamp = attrs?.['ifcxparam::derived'];
+    const outer = hostDocument(parent);
+    const stamp = hostField(parent, 'ifcxparam::derived');
     const use = site?.op;
     for (const [name, decl] of Object.entries(doc.context ?? {})) {
       if (decl.from !== 'parent') continue;
@@ -370,7 +379,7 @@ export function verify(file) {
       if (!ok(parent !== null, `ambiguous host of ${n.path}`) || !parent) continue;
       if (site) {
         if (use?.context == null || !includes(use.context, name) || !own(stamp?.context, name)) continue;
-      } else if (decl.class && !includes(decl.class, attrs['bsi::ifc::class']?.code)) continue;
+      } else if (decl.class && !includes(decl.class, hostField(parent, 'bsi::ifc::class')?.code)) continue;
       const fields = {};
       for (const [field, spec] of Object.entries(decl.provides ?? {})) {
         if (site) {
@@ -383,7 +392,10 @@ export function verify(file) {
         const { output, attribute } = spec.from ?? { output: field };
         if (output && Object.hasOwn(stamp?.outputs ?? {}, output)) {
           if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = stamp.outputs[output];
-        } else if (attribute && Object.hasOwn(attrs, attribute)) fields[field] = attrs[attribute];
+        } else if (attribute) {
+          const value = hostField(parent, attribute);
+          if (value !== undefined) fields[field] = value;
+        }
       }
       bound[name] = fields;
     }
