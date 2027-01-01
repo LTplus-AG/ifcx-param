@@ -9824,6 +9824,58 @@
       }
     },
     {
+      "name": "a generated child reflected by its parent",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0",
+        "context": {
+          "handedness": "normal",
+          "$mirrorX": true
+        }
+      }
+    },
+    {
       "name": "a plain host of 1.1 (casement-in-wall.ifcx)",
       "record": {
         "sourceHash": "sha256-cadaa524c58bc0dfc81b3f697be1fdac49b26948a21ae48fc79abf7b193cbfce",

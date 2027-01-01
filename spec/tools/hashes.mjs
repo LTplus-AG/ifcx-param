@@ -815,6 +815,7 @@ const badPort = { ports: { a: pipePort({ size: 0 }) } };
 const derivedRecord = [
   recordCase('basin B600 (catalog-products.ifcx)', instanceRecord),
   recordCase('generated child handle:sash1, with a context (casement-in-wall.ifcx)', record(casement, P.sash1)),
+  recordCase('a generated child reflected by its parent', recordEdit({ context: { handedness: 'normal', $mirrorX: true } })),
   recordCase('a plain host of 1.1 (casement-in-wall.ifcx)', record(casement, P.wall)),
   recordCase('no output, no use and no package', recordEdit({ outputDigest: {}, dependencies: { definition: instanceRecord.dependencies.definition, uses: {}, packages: {} } })),
   recordCase('a cut host of 1.1 with outputs', later({ outputs: {}, cuts: [cut], baseKnown: true })),

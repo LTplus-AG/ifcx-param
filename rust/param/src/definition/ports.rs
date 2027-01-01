@@ -185,6 +185,7 @@ fn context(v: &Value) -> bool {
     let side = |v: &Value| matches!(v, Value::String(s) if s == "normal" || s == "mirrored");
     matches!(v, Value::Object(m) if !m.is_empty() && m.iter().all(|(k, v)| match k.as_str() {
         "handedness" => side(v),
+        "$mirrorX" => matches!(v, Value::Bool(true)),
         _ => matches!(v, Value::Object(_)),
     }))
 }
