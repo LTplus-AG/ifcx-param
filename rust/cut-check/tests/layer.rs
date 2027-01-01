@@ -14,7 +14,7 @@ use ifcx_param::jcs::parse;
 use ifcx_param::kernel::Mesh;
 use ifcx_param::layer::write;
 use ifcx_param_cut_check::solid::{Point, Solid};
-use ifcx_param_cut_check::{compare, scenes, turn, IfcLite, Random};
+use ifcx_param_cut_check::{compare, meet, scenes, turn, Failed, IfcLite, Random, NOT_CLOSED};
 use serde_json::{json, Value};
 
 const EXAMPLE: &str = include_str!("../../../docs/examples/catalog-products.ifcx");
@@ -91,9 +91,26 @@ impl Host {
         std::iter::once(self).chain(inner).collect()
     }
 
-    /// Whether it has a result: no opening that has one falls short in it.
-    fn result(&self) -> bool {
-        !self.openings.iter().any(|o| o.short && o.result())
+    /// Whether it has a result: no opening that has one falls short in it, and it is none of `refused`, which the kernel did not cut.
+    fn result(&self, refused: &BTreeSet<&str>) -> bool {
+        let short = |o: &Self| o.short && o.result(refused);
+        !refused.contains(self.path.as_str()) && !self.openings.iter().any(short)
+    }
+
+    /// The voids of its openings that have a result, in its frame.
+    fn voids(&self, refused: &BTreeSet<&str>) -> Vec<Solid> {
+        let cutting = self.openings.iter().filter(|o| o.result(refused));
+        let placed = cutting.map(|o| {
+            let (sin, cos) = turn(o.angle);
+            Solid::block(o.void[0], o.void[1]).map(|[x, y, z]| {
+                [
+                    o.at[0] + x * cos - y * sin,
+                    o.at[1] + x * sin + y * cos,
+                    o.at[2] + z,
+                ]
+            })
+        });
+        placed.collect()
     }
 
     fn definition(&self, opening: bool) -> String {
@@ -171,7 +188,7 @@ fn mesh_of(nodes: &BTreeMap<&str, &Value>, path: &str, name: &str) -> Mesh {
 /// How many hosts were cut, were refused, and stand in another one.
 type Counts = [usize; 3];
 
-fn scene(random: &mut Random) -> Result<Counts, String> {
+fn scene(random: &mut Random) -> Result<Counts, Failed> {
     let size = [
         random.within(3.0, 8.0),
         random.within(0.1, 0.5),
@@ -222,31 +239,51 @@ fn scene(random: &mut Random) -> Result<Counts, String> {
     );
     let layer = layer.map_err(|issues| format!("the input is refused: {issues:?}"))?;
     let file: Value = serde_json::from_str(&layer.json).map_err(|e| e.to_string())?;
-    let nodes: BTreeMap<&str, &Value> = (file["data"].as_array().ok_or("no data")?.iter())
-        .filter_map(|node| Some((node["path"].as_str()?, node)))
-        .collect();
+    let nodes: BTreeMap<&str, &Value> = (file["data"]
+        .as_array()
+        .ok_or_else(|| "no data".to_string())?
+        .iter())
+    .filter_map(|node| Some((node["path"].as_str()?, node)))
+    .collect();
 
     let named: BTreeSet<&str> = layer
         .issues
         .iter()
         .filter_map(|i| i.node.as_deref())
         .collect();
-    let refused = hosts.iter().filter(|host| !host.result());
+    // Those the kernel did not cut although it should.
+    let by_kernel = layer
+        .issues
+        .iter()
+        .filter(|i| i.diagnostic.message.ends_with(NOT_CLOSED));
+    let by_kernel: BTreeSet<&str> = by_kernel.filter_map(|i| i.node.as_deref()).collect();
+    if let Some(host) = hosts
+        .iter()
+        .find(|h| by_kernel.contains(h.path.as_str()) && !meet(&h.voids(&by_kernel)))
+    {
+        let path = &host.path;
+        return Err(format!("the kernel refused {path}, whose openings are apart").into());
+    }
+    let refused = hosts.iter().filter(|host| !host.result(&by_kernel));
     let refused: BTreeSet<&str> = refused.map(|host| host.path.as_str()).collect();
     if named != refused {
-        return Err(format!("{refused:?} should be refused: {:?}", layer.issues));
+        return Err(format!("{refused:?} should be refused: {:?}", layer.issues).into());
     }
     let mut counts = [0, refused.len(), 0];
     for host in hosts {
         let path = &host.path;
         let record = &nodes[path.as_str()]["attributes"]["ifcxparam::derived"];
-        if record.is_object() != host.result() {
-            return Err(format!("{path} has the record {record}"));
+        if record.is_object() != host.result(&by_kernel) {
+            return Err(format!("{path} has the record {record}").into());
         }
-        if !host.result() {
+        if !host.result(&by_kernel) {
             continue;
         }
-        let cutting: Vec<&Host> = host.openings.iter().filter(|o| o.result()).collect();
+        let cutting: Vec<&Host> = host
+            .openings
+            .iter()
+            .filter(|o| o.result(&by_kernel))
+            .collect();
         let stamp = record["cuts"].as_array().cloned().unwrap_or_default();
         let stamp: BTreeSet<&str> = stamp
             .iter()
@@ -260,37 +297,35 @@ fn scene(random: &mut Random) -> Result<Counts, String> {
             .collect();
         let want: BTreeSet<&str> = cutting.iter().map(|o| o.path.as_str()).collect();
         if stamp != want {
-            return Err(format!("the stamp of {path} names {stamp:?}"));
+            return Err(format!("the stamp of {path} names {stamp:?}").into());
         }
-        let voids: Vec<Solid> = cutting
-            .iter()
-            .map(|o| {
-                let (sin, cos) = turn(o.angle);
-                Solid::block(o.void[0], o.void[1]).map(|[x, y, z]| {
-                    [
-                        o.at[0] + x * cos - y * sin,
-                        o.at[1] + x * sin + y * cos,
-                        o.at[2] + z,
-                    ]
-                })
-            })
-            .collect();
+        let voids = host.voids(&by_kernel);
         let uncut = Solid::block([0.0; 3], host.size);
         let body = mesh_of(&nodes, path, "Body");
         compare(&body, &[uncut], &voids, random).map_err(|why| format!("{path}: {why}"))?;
         counts[0] += usize::from(!cutting.is_empty());
         counts[2] += usize::from(!cutting.is_empty() && *path != wall.path);
     }
-    Ok(counts)
+    match by_kernel.is_empty() {
+        true => Ok(counts),
+        false => Err(Failed::Refused(format!("{by_kernel:?}"))),
+    }
 }
+
+/// The scenes of the fixed seed that the kernel refuses (README.md, What the kernel refuses). The list may only get shorter.
+const REFUSED: [u64; 50] = [
+    0, 2, 21, 34, 44, 48, 54, 55, 60, 61, 65, 77, 81, 83, 93, 101, 107, 108, 111, 113, 117, 120,
+    129, 134, 135, 143, 145, 153, 155, 159, 161, 162, 163, 174, 176, 187, 195, 198, 204, 213, 225,
+    228, 230, 242, 249, 256, 259, 264, 276, 290,
+];
 
 #[test]
 fn random_files_hold_what_their_stamps_say() {
-    let seen = scenes(300, scene);
+    let seen = scenes(300, &REFUSED, scene);
     let [cut, refused, inner] =
         [0, 1, 2].map(|k| seen.iter().map(|counts| counts[k]).sum::<usize>());
     println!("{cut} hosts cut, {inner} of them in another, and {refused} refused");
-    if seen.len() == 300 {
+    if seen.len() == 300 - REFUSED.len() {
         assert!(cut > 200 && inner > 50 && refused > 50);
     }
 }

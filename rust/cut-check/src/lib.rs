@@ -345,25 +345,101 @@ fn given(name: &str) -> Option<u64> {
     )
 }
 
-/// Runs `check` for `scenes` scenes of the seed, on all cores, and gives what each returned. Panics with the seed and the
-/// numbers of the scenes that failed.
+/// Why a scene did not give what it should.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Failed {
+    /// The result is another one.
+    Wrong(String),
+    /// The kernel refused a cut with [`NOT_CLOSED`] where two voids meet, and everything else is right.
+    Refused(String),
+}
+
+impl From<String> for Failed {
+    fn from(why: String) -> Self {
+        Self::Wrong(why)
+    }
+}
+
+/// What the kernel says of a cut it cannot make where voids overlap (README.md, What the kernel refuses).
+pub const NOT_CLOSED: &str = "ifc-lite boolean: the result is not closed";
+
+/// Whether two of `voids` come within 1 mm of each other, by their boxes. Where none do, a refusal is never the known one.
+pub fn meet(voids: &[Solid]) -> bool {
+    let range = |solid: &Solid, i: usize| {
+        let values = solid.corners().map(move |p| p[i]);
+        values.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+            (low.min(v), high.max(v))
+        })
+    };
+    let near = |a: &Solid, b: &Solid| {
+        (0..3).all(|i| {
+            let ((al, ah), (bl, bh)) = (range(a, i), range(b, i));
+            al - 0.001 <= bh && bl - 0.001 <= ah
+        })
+    };
+    let pairs = voids.iter().enumerate();
+    pairs
+        .flat_map(|(i, a)| voids[..i].iter().map(move |b| (a, b)))
+        .any(|(a, b)| near(a, b))
+}
+
+/// Runs `check` for `scenes` scenes of the seed, on all cores, and gives what each returned. Of the fixed seed, exactly the scenes
+/// `refused` may be refused by the kernel; of another they are counted. Panics with the seed and the numbers of the other scenes that failed,
+/// and of those that are no longer refused.
 pub fn scenes<T: Send>(
     scenes: u64,
-    check: impl Fn(&mut Random) -> Result<T, String> + Sync,
+    refused: &[u64],
+    check: impl Fn(&mut Random) -> Result<T, Failed> + Sync,
 ) -> Vec<T> {
     let seed = given("CUT_CHECK_SEED").unwrap_or(SEED);
     let all = match given("CUT_CHECK_ONLY") {
         Some(one) => one..one + 1,
         None => 0..given("CUT_CHECK_SCENES").unwrap_or(scenes),
     };
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
-    let (all, check) = (&all, &check);
-    let results: Vec<(u64, Result<T, String>)> = std::thread::scope(|scope| {
+    let results = on_all_cores(all, |scene| check(&mut Random::new(seed, scene)));
+    let (mut out, mut failed, mut counted) = (Vec::new(), Vec::new(), 0);
+    for (scene, result) in results {
+        let known = seed == SEED && refused.contains(&scene);
+        match result {
+            Ok(_) if known => {
+                failed.push((scene, "no longer refused, take it off the list".into()))
+            }
+            Ok(result) => out.push(result),
+            Err(Failed::Refused(_)) if known || seed != SEED => counted += 1,
+            Err(Failed::Refused(why) | Failed::Wrong(why)) => failed.push((scene, why)),
+        }
+    }
+    let lines: Vec<String> = failed
+        .iter()
+        .take(20)
+        .map(|(n, why)| format!("  scene {n}: {why}"))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "CUT_CHECK_SEED={seed}: {} of {} scenes failed; CUT_CHECK_ONLY=<scene> runs one\n{}",
+        failed.len(),
+        failed.len() + counted + out.len(),
+        lines.join("\n")
+    );
+    println!(
+        "CUT_CHECK_SEED={seed}: {} scenes right, {counted} refused by the kernel",
+        out.len()
+    );
+    out
+}
+
+/// What `run` gives for each number of `all`, in their order.
+pub fn on_all_cores<T: Send>(
+    all: std::ops::Range<u64>,
+    run: impl Fn(u64) -> T + Sync,
+) -> Vec<(u64, T)> {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let (all, run) = (&all, &run);
+    let mut results: Vec<(u64, T)> = std::thread::scope(|scope| {
         let own = (0..cores).map(|core| {
             scope.spawn(move || {
-                let own = all.clone().filter(|scene| scene % cores == core);
-                own.map(|scene| (scene, check(&mut Random::new(seed, scene))))
-                    .collect::<Vec<_>>()
+                let own = all.clone().skip(core).step_by(cores);
+                own.map(|n| (n, run(n))).collect::<Vec<_>>()
             })
         });
         let own: Vec<_> = own.collect();
@@ -371,30 +447,6 @@ pub fn scenes<T: Send>(
             .flat_map(|thread| thread.join().expect("a scene panicked"))
             .collect()
     });
-    let mut out = Vec::new();
-    let mut failed = Vec::new();
-    for (scene, result) in results {
-        match result {
-            Ok(result) => out.push(result),
-            Err(why) => failed.push((scene, why)),
-        }
-    }
-    failed.sort();
-    let count = failed.len();
-    let lines: Vec<String> = failed
-        .iter()
-        .take(400)
-        .map(|(n, why)| {
-            let why: String = why.chars().take(900).collect();
-            format!("  scene {n}: {why}")
-        })
-        .collect();
-    assert!(
-        failed.is_empty(),
-        "CUT_CHECK_SEED={seed}: {count} of {} scenes failed; CUT_CHECK_ONLY=<scene> runs one\n{}",
-        count + out.len(),
-        lines.join("\n")
-    );
-    println!("CUT_CHECK_SEED={seed}: {} scenes", out.len());
-    out
+    results.sort_by_key(|(n, _)| *n);
+    results
 }

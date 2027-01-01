@@ -2,77 +2,45 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Ordinary upright walls with rectangular openings, cut with the real kernel (README.md).
+//! Ordinary upright walls with rectangular openings, cut with the real kernel: how many of each layout it refuses (README.md).
 
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 use ifcx_param::cut::{cut_parts, CutError, HostVoid};
 use ifcx_param::definition::Cut;
-use ifcx_param::kernel::{Kernel, Mesh};
+use ifcx_param::kernel::Mesh;
 use ifcx_param_cut_check::solid::Solid;
-use ifcx_param_cut_check::{compare, mesh, turn, IfcLite, Random};
+use ifcx_param_cut_check::{compare, mesh, on_all_cores, turn, IfcLite, Random, NOT_CLOSED};
 
 /// Left, right, foot, head.
 type Rect = [f64; 4];
 
-/// What a way to cut gave: nothing wrong, a refusal, or a result that is not the one defined.
-fn outcome(
-    left: Result<Mesh, CutError>,
-    host: &Solid,
-    voids: &[Solid],
-    random: &mut Random,
-) -> &'static str {
-    match left {
-        Err(CutError::Rejected { reason, .. }) if reason.contains("not closed") => "not closed",
-        Err(why) => {
-            println!("OTHER {why}");
-            "refused otherwise"
-        }
-        Ok(mesh) => match compare(&mesh, std::slice::from_ref(host), voids, random) {
-            Ok(_) => "right",
-            Err(why) => {
-                println!("WRONG {why}");
-                "wrong"
-            }
-        },
-    }
-}
-
-type Counts = BTreeMap<(String, &'static str), usize>;
-
-fn cut(
-    kind: &str,
-    host: &Solid,
-    voids: &[(Solid, Placed)],
-    random: &mut Random,
-    counts: &mut Counts,
-) -> &'static str {
+/// Cuts `voids`, each in a frame of its own, from `host`: whether the kernel made the cut. Fails for a wrong result and for any other refusal.
+fn cut(host: &Solid, voids: &[(Solid, Placed)], random: &mut Random) -> Result<bool, String> {
     let first = mesh(std::slice::from_ref(host));
-    let stored: Vec<Mesh> = voids
-        .iter()
-        .map(|(own, _)| mesh(std::slice::from_ref(own)))
-        .collect();
-    let of = |(n, (mesh, (_, at))): (usize, (_, &(Solid, Placed)))| HostVoid {
-        cut: Cut {
+    let stored = voids.iter().map(|(own, _)| mesh(std::slice::from_ref(own)));
+    let stored: Vec<Mesh> = stored.collect();
+    let mut given = Vec::new();
+    for (n, (mesh, (_, at))) in stored.iter().zip(voids).enumerate() {
+        let cut = Cut {
             child: format!("opening-{n}"),
             void: "Void".to_string(),
             digest: String::new(),
             transform: at.matrix(),
-        },
-        mesh,
-    };
-    let given: Vec<HostVoid<'_>> = stored.iter().zip(voids).enumerate().map(of).collect();
+        };
+        given.push(HostVoid { cut, mesh });
+    }
     let parts = BTreeMap::from([("BodyBase".to_string(), &first)]);
-    let left = cut_parts(&parts, &given, &mut IfcLite::default());
-    let left = left.map(|mut parts| parts.remove("BodyBase").unwrap_or_default());
-    let voids: Vec<Solid> = voids
-        .iter()
-        .map(|(own, at)| own.map(|p| at.of(p)))
-        .collect();
-    let got = outcome(left, host, &voids, random);
-    *counts.entry((kind.to_string(), got)).or_default() += 1;
-    got
+    let left = match cut_parts(&parts, &given, &mut IfcLite::default()) {
+        Ok(mut parts) => parts.remove("BodyBase").unwrap_or_default(),
+        Err(CutError::Rejected { reason, .. }) if reason == NOT_CLOSED => return Ok(false),
+        Err(why) => return Err(why.to_string()),
+    };
+    let voids = voids.iter().map(|(own, at)| own.map(|p| at.of(p)));
+    let voids: Vec<Solid> = voids.collect();
+    compare(&left, std::slice::from_ref(host), &voids, random)?;
+    Ok(true)
 }
 
 /// Where an opening stands: turned about z and then moved.
@@ -178,142 +146,126 @@ fn layout(random: &mut Random, kind: &str, n: usize, long: f64, high: f64) -> Ve
         .collect()
 }
 
-const KINDS: [&str; 10] = [
-    "apart",
-    "apart, one sill and head",
-    "side by side, one sill and head",
-    "side by side, own sills",
-    "side by side, one head",
-    "one above the other",
-    "overlapping along, one sill and head",
-    "overlapping along, one head",
-    "overlapping in two axes",
-    "one in the other",
+/// The layouts, and how many of 1,000 walls of each the kernel refuses (README.md, What the kernel refuses). The numbers may only go down.
+/// Openings that are apart or touch are never refused, but for those of the last way to draw them, [`ANY`].
+const KINDS: [(&str, usize); 10] = [
+    ("apart", 0),
+    ("apart, one sill and head", 0),
+    ("side by side, one sill and head", 0),
+    ("side by side, own sills", 0),
+    ("side by side, one head", 0),
+    ("one above the other", 0),
+    ("overlapping along, one sill and head", 730),
+    ("overlapping along, one head", 741),
+    ("overlapping in two axes", 273),
+    ("one in the other", 236),
 ];
+/// Of 800 walls with openings side by side, those refused when each opening is drawn in a frame that stands anyhow: what was one
+/// line is then rounded in two frames.
+const ANY: usize = 14;
+
+/// Wall `scene` of layout `k`, its openings the same or not in how far they reach past it.
+fn wall(k: usize, own_gaps: bool, drawn: usize, scene: u64) -> Result<bool, String> {
+    let random = &mut Random::new(20_270_101 + k as u64, scene);
+    let (long, high) = (mm(random.within(2.5, 10.0)), mm(random.within(2.4, 4.0)));
+    let deep = mm(random.within(0.1, 0.5));
+    let n = 1 + random.below(5);
+    let rects = layout(random, KINDS[k].0, n, long, high);
+    let angle = match drawn {
+        0 | 1 => 0.0,
+        _ => random.within(0.0, TAU),
+    };
+    let wall = Placed {
+        turn: turn(angle),
+        ..Placed::HERE
+    };
+    let host = Solid::block([0.0; 3], [long, deep, high]).map(|p| wall.of(p));
+    let mut voids = Vec::new();
+    for (i, [x0, x1, z0, z1]) in rects.into_iter().enumerate() {
+        let gap = if own_gaps {
+            0.01 + 0.005 * i as f64
+        } else {
+            0.01
+        };
+        let at = match drawn {
+            0 | 2 => Placed {
+                turn: wall.turn,
+                at: wall.of([x0, 0.0, z0]),
+            },
+            1 => Placed {
+                turn: (0.0, -1.0),
+                at: [x1, deep, z0],
+            },
+            3 => Placed::HERE,
+            _ => Placed {
+                turn: turn(random.within(0.0, TAU)),
+                at: [0; 3].map(|_| mm(random.within(-3.0, 3.0))),
+            },
+        };
+        let own = Solid::block([x0, -gap, z0], [x1, deep + gap, z1]);
+        voids.push((own.map(|p| at.back(wall.of(p))), at));
+    }
+    cut(&host, &voids, random)
+}
 
 #[test]
 fn ordinary_walls() {
-    let mut counts = Counts::new();
-    for (k, kind) in KINDS.into_iter().enumerate() {
-        for gaps in ["same gaps", "own gaps"] {
-            for drawn in DRAWN {
-                for scene in 0..100 {
-                    let random = &mut Random::new(20_270_101 + k as u64, scene);
-                    let (long, high) = (mm(random.within(2.5, 10.0)), mm(random.within(2.4, 4.0)));
-                    let deep = mm(random.within(0.1, 0.5));
-                    let n = 1 + random.below(5);
-                    let rects = layout(random, kind, n, long, high);
-                    let angle = match drawn.starts_with("along x") {
-                        true => 0.0,
-                        false => random.within(0.0, TAU),
-                    };
-                    let wall = Placed {
-                        turn: turn(angle),
-                        ..Placed::HERE
-                    };
-                    let host = Solid::block([0.0; 3], [long, deep, high]).map(|p| wall.of(p));
-                    let voids: Vec<(Solid, Placed)> = rects
-                        .iter()
-                        .enumerate()
-                        .map(|(i, &[x0, x1, z0, z1])| {
-                            let gap = match gaps {
-                                "own gaps" => 0.01 + 0.005 * i as f64,
-                                _ => 0.01,
-                            };
-                            let (low, high) = ([x0, -gap, z0], [x1, deep + gap, z1]);
-                            let at = match drawn {
-                                "along x" | "at an angle" => Placed {
-                                    turn: wall.turn,
-                                    at: wall.of([x0, 0.0, z0]),
-                                },
-                                "along x, openings turned round" => Placed {
-                                    turn: (0.0, -1.0),
-                                    at: [x1, deep, z0],
-                                },
-                                "at an angle, openings in its frame" => Placed::HERE,
-                                _ => Placed {
-                                    turn: turn(random.within(0.0, TAU)),
-                                    at: [0; 3].map(|_| mm(random.within(-3.0, 3.0))),
-                                },
-                            };
-                            let own = Solid::block(low, high).map(|p| at.back(wall.of(p)));
-                            (own, at)
-                        })
-                        .collect();
-                    let name = format!("{kind}, {gaps}, {drawn}");
-                    cut(&name, &host, &voids, random, &mut counts);
-                }
-            }
+    let all = KINDS.len() * DRAWN.len() * 2 * 100;
+    let results = on_all_cores(0..all as u64, |n| {
+        let (scene, n) = (n % 100, n as usize / 100);
+        let (drawn, n) = (n % DRAWN.len(), n / DRAWN.len());
+        let (own_gaps, k) = (n % 2 == 1, n / 2);
+        (k, drawn, wall(k, own_gaps, drawn, scene))
+    });
+    let (mut refused, mut any) = ([[0; DRAWN.len()]; KINDS.len()], 0);
+    for (n, (k, drawn, result)) in results {
+        let made = result.unwrap_or_else(|why| panic!("wall {n}, {}: {why}", KINDS[k].0));
+        refused[k][drawn] += usize::from(!made);
+        if !made && drawn == 4 && KINDS[k].0.starts_with("side by side") {
+            any += 1;
+            refused[k][drawn] -= 1;
         }
     }
-    for ((kind, got), n) in counts {
-        println!("ORDINARY {kind} | {got} | {n}");
+    println!("of 1000 walls each refused, {DRAWN:?}:");
+    for ((kind, most), refused) in KINDS.iter().zip(&refused) {
+        println!("  {kind}: {refused:?}");
+        assert!(
+            refused.iter().sum::<usize>() <= *most,
+            "{kind}: {refused:?}"
+        );
     }
+    println!("  side by side, openings in any frame: {any} of 800");
+    assert!(any <= ANY, "{any} walls with openings side by side");
 }
 
-/// Rectangles on a coarse grid, so that lines and corners fall together as often as they can.
+/// Every pair of rectangles with corners on the same few lines, so that lines and corners fall together as often as they can.
 #[test]
-fn whole_numbers() {
-    let mut counts = Counts::new();
-    let host = Solid::block([0.0; 3], [6.0, 1.0, 6.0]);
-    let solid = |r: &[usize; 4]| {
-        let [x0, x1, z0, z1] = r.map(|v| v as f64);
-        Solid::block([x0, -1.0, z0], [x1, 2.0, z1])
-    };
+fn pairs_on_a_grid() {
     let spans = || (1..4).flat_map(|a| (a + 1..=4).map(move |b| (a, b)));
     let rects: Vec<[usize; 4]> = spans()
         .flat_map(|(a, b)| spans().map(move |(c, d)| [a, b, c, d]))
         .collect();
-    let random = &mut Random::new(1, 0);
-    let mut failing = Vec::new();
-    for a in &rects {
-        for b in &rects {
-            let share = |i: usize| a[i].max(b[i]) as i64 - a[i + 1].min(b[i + 1]) as i64;
-            let same = (0..4).filter(|&i| a[i] == b[i]).count();
-            let kind = match (share(0).max(share(2)), a == b) {
-                (_, true) => "the same twice".to_string(),
-                (1.., _) => "apart".to_string(),
-                (0, _) => format!("touching, {same} sides on one line"),
-                _ => format!("overlapping, {same} sides on one line"),
-            };
-            let got = cut(
-                &kind,
-                &host,
-                &[(solid(a), Placed::HERE), (solid(b), Placed::HERE)],
-                random,
-                &mut counts,
-            );
-            if got != "right" {
-                let pair = [mesh(&[solid(a)]), mesh(&[solid(b)])];
-                let united = IfcLite::default().union(&pair).is_ok();
-                failing.push((a.iter().chain(b).sum::<usize>(), *a, *b, got, united));
-            }
+    let count = rects.len();
+    let host = Solid::block([0.0; 3], [6.0, 1.0, 6.0]);
+    let solid = |r: [usize; 4]| {
+        let [x0, x1, z0, z1] = r.map(|v| v as f64);
+        (Solid::block([x0, -1.0, z0], [x1, 2.0, z1]), Placed::HERE)
+    };
+    let results = on_all_cores(0..(count * count) as u64, |n| {
+        let (a, b) = (rects[n as usize / count], rects[n as usize % count]);
+        let voids = [solid(a), solid(b)];
+        (a, b, cut(&host, &voids, &mut Random::new(1, n)))
+    });
+    let mut refused = Vec::new();
+    for (_, (a, b, result)) in results {
+        let made = result.unwrap_or_else(|why| panic!("{a:?} and {b:?}: {why}"));
+        if !made {
+            let over = |i: usize| a[i].max(b[i]) < a[i + 1].min(b[i + 1]);
+            assert!(over(0) && over(2), "{a:?} and {b:?} do not overlap");
+            refused.push((a, b));
         }
     }
-    failing.sort();
-    let united = failing.iter().filter(|f| f.4).count();
-    println!(
-        "PAIRS {} fail, the union of the two alone is right in {united}",
-        failing.len()
-    );
-    for f in failing.iter().take(12) {
-        println!("PAIR {f:?}");
-    }
-    if let Some((_, a, b, ..)) = failing.first() {
-        println!(
-            "MESHES {:?}",
-            [&host, &solid(a), &solid(b)].map(|s| mesh(std::slice::from_ref(s)))
-        );
-    }
-    for n in [3, 4, 5, 8] {
-        for _ in 0..400 {
-            let some: Vec<_> = (0..n)
-                .map(|_| (solid(&random.of(&rects)), Placed::HERE))
-                .collect();
-            cut(&format!("{n} at random"), &host, &some, random, &mut counts);
-        }
-    }
-    for ((kind, got), n) in counts {
-        println!("WHOLE {kind} | {got} | {n}");
-    }
+    println!("{} of {} pairs refused", refused.len(), count * count);
+    println!("{refused:?}");
+    assert!(refused.len() <= 270);
 }

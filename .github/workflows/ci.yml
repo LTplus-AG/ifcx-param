@@ -158,35 +158,6 @@ jobs:
           workspaces: rust/cut-check
       - run: cargo fmt --manifest-path rust/cut-check/Cargo.toml -- --check
       - run: cargo test --manifest-path rust/cut-check/Cargo.toml --locked --no-fail-fast -- --nocapture
-      # Diagnosis, to be taken out again: the same with a union that keeps one copy of a shared face whatever its triangles are.
-      - if: always()
-        env:
-          CUT_CHECK_KERNEL: changed
-        run: |
-          cp -r ~/.cargo/registry/src/*/ifc-lite-geometry-41.0.0 /tmp/geometry
-          python3 - <<'PY'
-          p = '/tmp/geometry/src/kernel/arrangement/classify.rs'
-          s = open(p).read()
-          s += """
-          /// Whether `tri`, with the centroid `c` and the normal `n`, lies on a face of `others` that looks the same way.
-          pub(super) fn covered(c: [f64; 3], n: [f64; 3], own: &Tri, exact: [&ImplicitPoint; 3], others: &[Tri], band: &crate::kernel::near_band::NearBand) -> bool {
-              surface::on_surface_normal(c, n, others)
-                  .or_else(|| surface::near_on_surface_normal(c, n, own, exact, others, band, &std::cell::OnceCell::new()))
-                  .is_some_and(|m| dot3(n, m) > 0.0)
-          }
-          """
-          open(p, 'w').write(s)
-          p = '/tmp/geometry/src/kernel/arrangement/boolean.rs'
-          s = open(p).read()
-          old = "            let mut keep_this = on_boundary;\n"
-          assert old in s
-          s = s.replace(old, """            let exact = tri.map(|v| arr.interner.get(v));
-                      let mut keep_this = on_boundary
-                          && !(0..k).any(|m| super::classify::covered(c, n, &[p0, p1, p2], exact, meshes[m], &bands[k].with(&bands[m])));
-          """)
-          open(p, 'w').write(s)
-          PY
-          cargo test --manifest-path rust/cut-check/Cargo.toml --config 'patch.crates-io.ifc-lite-geometry.path="/tmp/geometry"' --no-fail-fast -- --nocapture
       - run: cargo clippy --manifest-path rust/cut-check/Cargo.toml --all-targets --locked -- -D warnings
 
   package:
