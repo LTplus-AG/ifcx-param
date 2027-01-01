@@ -258,7 +258,7 @@ const pairsFit = (parts, voids) => BigInt(parts.reduce((s, n) => s + n, 0)) * Bi
 const TOGETHER = 0.0001;
 const unitsOf = (host, triangles, near) => {
   const [h, v] = [BigInt(host), BigInt(triangles)];
-  const sum = near.reduce((s, [own, count, theirs]) => s + BigInt(own) * BigInt(theirs) * BigInt(count) ** 2n, v * v + h * h / 100n);
+  const sum = near.reduce((s, [own, count, theirs]) => s + BigInt(own) * BigInt(theirs) * BigInt(count) ** 2n, v * v + h * h / 100n + 200n * (h + v));
   return Number(sum > BigInt(WORK) ? BigInt(WORK) + 1n : sum);
 };
 const boxOf = (mesh) => { const ps = corners(mesh).flat(); return [0, 1, 2].map((i) => [Math.min(...ps.map((p) => p[i])), Math.max(...ps.map((p) => p[i]))]); };
@@ -414,20 +414,20 @@ const pairCases = [
 
 // The units of one call, whose voids are given by [triangles, voids near it, their triangles]. Each `worked` is the sum by hand.
 const workCases = [
-  ['a wall with one window', 12, [[12, 1, 12]], '12^2 + 12 * 12 + 1'],
-  ['the square of the host over 100 is rounded down', 19, [[4, 1, 4]], '4^2 + 4 * 4 + 3'],
-  ['a host of 9 triangles adds nothing', 9, [[4, 1, 4]], '4^2 + 4 * 4'],
-  ['two voids apart', 12, [[12, 1, 12], [12, 1, 12]], '24^2 + 2 * 12 * 12 + 1'],
-  ['two voids together', 12, [[12, 2, 24], [12, 2, 24]], '24^2 + 2 * 12 * 24 * 2^2 + 1'],
-  ['three in a row, of three sizes', 12, [[12, 2, 40], [28, 3, 132], [92, 2, 120]], '132^2 + 12 * 40 * 2^2 + 28 * 132 * 3^2 + 92 * 120 * 2^2 + 1'],
-  ['526 windows apart', 12, Array(526).fill([12, 1, 12]), '6312^2 + 526 * 12 * 12 + 1'],
-  ['527 windows apart', 12, Array(527).fill([12, 1, 12]), null],
-  ['68 round holes of 24 corners apart', 12, Array(68).fill([92, 1, 92]), '6256^2 + 68 * 92 * 92 + 1'],
-  ['69 round holes of 24 corners apart', 12, Array(69).fill([92, 1, 92]), null],
-  ['at the limit', 36243, [[3665, 1, 3665]], '3665^2 + 3665 * 3665 + 13135550'],
-  ['one past the limit', 22558, [[4178, 1, 4178]], null],
-  ['a host alone at the largest that fits', 63245, [], '39999300'],
-  ['a host alone past it', 63246, [], null],
+  ['a wall with one window', 12, [[12, 1, 12]], '12^2 + 12 * 12 + 1 + 200 * 24'],
+  ['the square of the host over 100 is rounded down', 19, [[4, 1, 4]], '4^2 + 4 * 4 + 3 + 200 * 23'],
+  ['the square of 9 triangles over 100 is nothing', 9, [[4, 1, 4]], '4^2 + 4 * 4 + 200 * 13'],
+  ['two voids apart', 12, [[12, 1, 12], [12, 1, 12]], '24^2 + 2 * 12 * 12 + 1 + 200 * 36'],
+  ['two voids together', 12, [[12, 2, 24], [12, 2, 24]], '24^2 + 2 * 12 * 24 * 2^2 + 1 + 200 * 36'],
+  ['three in a row, of three sizes', 12, [[12, 2, 40], [28, 3, 132], [92, 2, 120]], '132^2 + 12 * 40 * 2^2 + 28 * 132 * 3^2 + 92 * 120 * 2^2 + 1 + 200 * 144'],
+  ['518 windows apart', 12, Array(518).fill([12, 1, 12]), '6216^2 + 518 * 12 * 12 + 1 + 200 * 6228'],
+  ['519 windows apart', 12, Array(519).fill([12, 1, 12]), null],
+  ['67 round holes of 24 corners apart', 12, Array(67).fill([92, 1, 92]), '6164^2 + 67 * 92 * 92 + 1 + 200 * 6176'],
+  ['68 round holes of 24 corners apart', 12, Array(68).fill([92, 1, 92]), null],
+  ['at the limit', 36000, [[3100, 1, 3100]], '3100^2 + 3100 * 3100 + 12960000 + 200 * 39100'],
+  ['one past the limit', 53990, [[120, 1, 120]], null],
+  ['a host alone at the largest that fits', 54031, [], '29193489 + 200 * 54031'],
+  ['a host alone past it', 54032, [], null],
   ['a host whose square is past 2^53', 94906267, [[4, 1, 4]], null],
   ['voids whose square is past 2^53', 12, [[94906267, 1, 94906267]], null],
   ['a void whose product is past 2^53', 12, [[6000, 1200, 6000]], null],

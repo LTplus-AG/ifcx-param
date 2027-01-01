@@ -43,7 +43,10 @@ evaluates to the same bytes as before.
 * The cut of a host by its openings ([the cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#the-cut)). New in the API:
   `cut::cut_host`, `cut::cut_parts`, `cut::HostVoid`, `cut::CutHost`, `cut::CutError` and `Evaluation::derived_cut`, with the error codes `voidOvershoot` and
   `voidPlacement` and the limits `limitCutPairs`, `limitCutWork` and `limitCutBytes`. `limitCutWork` bounds the time of the kernel: it is counted before the first call
-  ([counting the work of a cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-the-work-of-a-cut)), and its number is provisional. `Definition::declares_voids` tells an opening. The layer writer cuts an occurrence by the voids of its children,
+  ([counting the work of a cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-the-work-of-a-cut)), and its number is provisional.
+  **Breaking:** `FileLimits` has the field `cut_work`, 80,000,000 units over the hosts of a file, and is `#[non_exhaustive]`, so a later limit breaks nothing.
+  Replace a literal by `let mut limits = FileLimits::default();` and set the fields that differ. `FileLimit` has the variant `CutWork`. An issue of the layer
+  writer for an instance that a limit of the file left pending names the limit. `Definition::declares_voids` tells an opening. The layer writer cuts an occurrence by the voids of its children,
   those that are occurrences and those it generates, a host after the openings in it. What a cut reads and makes counts towards the vertices of the file. A
   host that is not cut although it has an opening is an issue.
 * A stored `cuts` that is not in the order of the stamp, or has a pair of `child` and `void` twice, is `recordShape` at `/cuts` for `check_record`, and

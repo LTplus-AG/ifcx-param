@@ -613,10 +613,8 @@ fn a_stopped_run_leaves_the_rest_pending() {
 
     // A window and its handle are two instances.
     let two = input(&ty, &format!("{}, {}", at("b"), at("a")));
-    let limits = FileLimits {
-        instances: 2,
-        ..FileLimits::default()
-    };
+    let mut limits = FileLimits::default();
+    limits.instances = 2;
     let layer = write(&two, &bundle, limits, &mut NoKernel).expect("written");
     assert_eq!(results(&layer), ["a"]);
     assert_eq!(pending(&layer), ["b"]);
@@ -745,10 +743,8 @@ fn an_invalid_input_writes_nothing() {
     // The property is one that only an occurrence has, and none is evaluated here.
     let bare = without(&ok, &["schemas", "org.example::prop::Mark"]);
     assert!(refused(&bare, &bundle).ends_with("whose descriptor is missing /schemas"));
-    let none = FileLimits {
-        instances: 0,
-        ..FileLimits::default()
-    };
+    let mut none = FileLimits::default();
+    none.instances = 0;
     assert!(write(&ok, &bundle, none, &mut NoKernel).is_ok());
     assert!(write(&bare, &bundle, none, &mut NoKernel).is_err());
     // A material that is no node, or a node without a material, and an edge to no node.
@@ -1332,10 +1328,8 @@ fn a_cut_is_charged_to_the_file() {
                 children,
             ));
         }
-        let limits = FileLimits {
-            vertices,
-            ..FileLimits::default()
-        };
+        let mut limits = FileLimits::default();
+        limits.vertices = vertices;
         let input = with_openings(&all, "");
         write(&input, &bundle, limits, &mut Boxes::default())
     };
@@ -1368,6 +1362,49 @@ fn a_cut_is_charged_to_the_file() {
     for n in 0..50 {
         let stamp = stamped(&file, &format!("w{n:03}"));
         assert_eq!(stamp, Some(vec!["window".to_string()]));
+    }
+}
+
+/// The work of the cuts is summed over the file, in the order of the hosts. The host that passes the sum and those after it are
+/// pending, each with the limit in its message, and none is written uncut. A caller may raise the sum.
+#[test]
+fn the_work_of_the_cuts_of_a_file_is_bounded() {
+    // A wall and a window of 12 triangles each: 2 x 12^2 + 200 x 24 + 1.
+    const ONE: u64 = 5089;
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let bundle = Bundle::of(&[&wall, &window]);
+    let mut all = vec![placed("window", ("window", &window), [1.0, 0.0, 1.0], &[])];
+    // Given the other way round, and taken by path.
+    for path in ["w4", "w3", "w2", "w1"] {
+        all.push(placed(path, ("wall", &wall), [0.0; 3], &["window"]));
+    }
+    all.push(placed("x", ("wall", &wall), [0.0; 3], &[]));
+    let input = with_openings(&all, "");
+    for (cut_work, cut) in [(4 * ONE, 4), (4 * ONE - 1, 3), (2 * ONE, 2), (ONE - 1, 0)] {
+        let mut limits = FileLimits::default();
+        limits.cut_work = cut_work;
+        let mut kernel = Boxes::default();
+        let layer = write(&input, &bundle, limits, &mut kernel).expect("written");
+        assert_eq!(kernel.calls.len(), cut, "{cut_work}");
+        let file = json(&layer.json);
+        for n in 1..=4 {
+            let path = format!("w{n}");
+            let window = (n <= cut).then(|| vec!["window".to_string()]);
+            assert_eq!(stamped(&file, &path), window, "{cut_work} {path}");
+            let derived = has(nodes(&file)[path.as_str()], "ifcxparam::derived");
+            assert_eq!(derived, n <= cut, "{cut_work} {path}");
+        }
+        // What is not cut keeps its result.
+        for path in ["window", "x"] {
+            assert!(has(nodes(&file)[path], "ifcxparam::derived"), "{path}");
+        }
+        let pending = (cut + 1..=4).map(|n| {
+            let stop = "evaluation stopped at the per-file limit on work of cuts";
+            format!("w{n} pending: {stop}, at instance w{}", cut + 1)
+        });
+        assert_eq!(codes(&layer.issues), pending.collect::<Vec<_>>().join("; "));
+        assert!(layer.issues.iter().all(|i| i.diagnostic.pending));
     }
 }
 

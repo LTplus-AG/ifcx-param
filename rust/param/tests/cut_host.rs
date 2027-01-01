@@ -302,7 +302,7 @@ fn what_has_no_triangle_is_not_compared() {
 }
 
 /// `limitCutWork` is the sum over the calls of a host, and is counted before the first call and before the points of the operands.
-/// A void of 4,472 triangles takes 2 x 4,472^2 = 39,997,568 units, its host of 12 one more.
+/// A void of 4,422 triangles and its host of 12 take 2 x 4,422^2 + 200 x 4,434 + 1 = 39,994,969 units.
 #[test]
 fn the_work_of_a_cut_is_counted_before_a_call() {
     let (_, uncut) = baked(WALL, &["Body"]);
@@ -333,13 +333,13 @@ fn the_work_of_a_cut_is_counted_before_a_call() {
     let mut called = Scripted::new([Err(KernelFailure::Pending)]);
     let part = "BodyBase.0".to_string();
     let pending = Err(CutError::Pending { part });
-    assert_eq!(cut(&[core], &hole(4472, 8), &mut called), pending);
+    assert_eq!(cut(&[core], &hole(4422, 8), &mut called), pending);
     let work = Err(CutError::LimitWork);
-    assert_eq!(cut(&[core], &hole(4473, 8), &mut NoKernel), work);
+    assert_eq!(cut(&[core], &hole(4423, 8), &mut NoKernel), work);
     // Each of two calls fits, and their sum does not.
-    assert_eq!(cut(&[core, core], &hole(4472, 8), &mut NoKernel), work);
+    assert_eq!(cut(&[core, core], &hole(4422, 8), &mut NoKernel), work);
     // 500,000 points are read once and would be an operand once more, which is over `limitOutput`.
-    let many = hole(4473, 500_000);
+    let many = hole(4423, 500_000);
     assert_eq!(cut(&[core], &many, &mut NoKernel), work);
     let fewer = hole(12, 500_000);
     let points = Err(CutError::LimitOutput);

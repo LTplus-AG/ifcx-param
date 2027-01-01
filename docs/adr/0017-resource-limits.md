@@ -121,6 +121,7 @@ Provisional 2027-01-01 (item 212): `limitCutWork` bounds the time a kernel takes
 Neither the kernel-steps watchdog nor `limitOutput` does: a watchdog leaves a host pending on one machine and not on another, and a few hundred
 triangles of openings over each other can take minutes. The count is made of what every evaluator has, the triangles and boxes of the operands, and not of
 what a kernel reports, so it is the same with every kernel. Its number comes from times of one kernel.
+A sum per file bounds the hosts together, like the other numbers per file: the hosts beyond it are pending.
 
 These bounds do not cover what each placement of a `use` reads again: the inputs and the data
 packages of its definition, and the members of its slot value. `limitCost` counts them, for a shared

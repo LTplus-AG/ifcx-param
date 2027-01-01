@@ -89,7 +89,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). The cut of a host (1.1) has the same two bounds for itself: its vertices are the points of the parts and voids, once, of the operands of its calls and of their results, all but the results counted before the first call; its bytes are those of the cut `Body` children ([The cut](cuts.md#the-cut)). |
 | Bytes of a cut stamp | `limitCutBytes` | evaluation | 4,194,304 bytes (4 MiB) per host | The canonical UTF-8 bytes of the new `cuts` array (1.1), including brackets, separators, escaping, matrices and each occurrence of a repeated path. Count before copying the paths or building the stamp. |
 | Pairs of a cut | `limitCutPairs` | evaluation | 20,000,000 per host | The cut of a host (1.1): the triangles of its parts, summed, times those of its voids, summed, before any is compared ([The cut](cuts.md#the-cut)) (Annex C item 209). |
-| Work of a cut | `limitCutWork` | evaluation | 40,000,000 per host | The kernel calls of the cut of a host (1.1): for each, V² + H² / 100 and what each void adds, all before the first call ([Counting the work of a cut](#counting-the-work-of-a-cut)) (Annex C item 212). |
+| Work of a cut | `limitCutWork` | evaluation | 40,000,000 per host | The kernel calls of the cut of a host (1.1): from the triangles and boxes of each, all before the first call ([Counting the work of a cut](#counting-the-work-of-a-cut)) (Annex C item 212). |
 
 A table that breaks `limitTable` is split into several data packages
 ([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). The cells its rows leave out are not reported,
@@ -189,6 +189,7 @@ The per-file rows count as follows:
 * **Values and use sites**: each charge `limitValueBytes` counts, when it counts it. One that passes
   `limitValueBytes` charges the file one byte more than the instance had left, however long the values
   are, so a tool can stop counting there (Annex C items 144 and 160).
+* **Work of cuts** (1.1): as `limitCutWork` [counts it](#counting-the-work-of-a-cut), for each host within that limit, before its first kernel call.
 
 An instance's failure ends its charges. What a tool evaluates past it, such as the checks after a
 failed one, charges the file nothing, so it cannot make the instance pending
@@ -212,6 +213,7 @@ Four more points ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64),
 | Watchdog | Wall time per file | 120 s | evaluation stops (above) |
 | Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
 | Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
+| Per file | Work of the cuts of all hosts (1.1, Annex C item 212) | 80,000,000 units | evaluation stops (above) |
 | Per file | Values and use sites over all instances and flex cases (Annex C items 144 and 160) | 1,677,721,600 bytes | evaluation stops (above) |
 
 The kernel-steps watchdog is per instance, so it covers every kernel call for the instance. A host whose
@@ -345,7 +347,7 @@ once.
 The time a kernel takes for a [cut](cuts.md#the-cut) does not follow from the size of its result, so its work is counted from what it is given. One call
 subtracts the voids that reach a solid from that solid. Its work is
 
-`V * V + floor(H * H / 100) + the sum over its voids of t * m * d * d`
+`V * V + floor(H * H / 100) + 200 * (H + V) + the sum over its voids of t * m * d * d`
 
 * `H` is the number of triangles of the solid and `V` that of all its voids together.
 * `t` is the number of triangles of one void, `d` the number of voids near it, itself included, and `m` the number of their triangles, its own included.
@@ -361,14 +363,22 @@ Counting stays cheap. The terms without `t`, `m` and `d` are summed over all cal
 compared only where the `V * V` sum to at most 40,000,000, and each void has a triangle or more. That is at most 20,000,000 pairs of boxes for a host, and
 1,250,000 where every void is a closed mesh, which has 4 triangles at least.
 
-What passes, in one wall of 12 triangles whose openings are not near each other: 526 rectangular ones, or 68 round ones of 24 corners. A host over the
+What passes, in one wall of 12 triangles whose openings are not near each other: 518 rectangular ones, or 67 round ones of 24 corners. A host over the
 limit passes when its holes have fewer corners, or when it is drawn as several solids side by side, each with some of the openings. Layers do not help, since every
 opening reaches all of them.
 
-The formula and its number are provisional. They were fitted to measured times of the reference kernel, version 41.0.0, native and in wasm32. No cut of more than
-1,000,000 units took longer than 1.8 microseconds for each, so a host at the limit takes about 72 s at worst. Smaller cuts take more for each unit. Voids that are not
-prisms, and hosts with holes or of several solids, are not measured yet. The same measurement with the kernel that 1.1 is released with sets the number. From then
-on it can only be raised.
+The work of the cuts is also [summed over the file](#watchdogs-and-per-file-limits), at most 80,000,000 units, in the [order in which the hosts are
+cut](cuts.md#which-host-is-cut-and-when). A host is charged once its own count is within `limitCutWork` and before its first call. One over `limitCutWork` fails
+and charges nothing, since no kernel works for it. The host that passes the sum is pending, and so is each after it. A writer says so at each and
+names the limit. It never writes such a host uncut as if that were its result: the host keeps what the file stored of it.
+
+In plain numbers, a file can have about 7,000 walls with three rectangular windows each. Or it has 1,000 such walls and two slabs with 60
+round holes of 24 corners each, which take 75,498,282 units. A program that opens larger buildings may set a higher sum for its files, as it may for the other
+numbers per file. That changes how many hosts are cut and never what a cut gives. `limitCutWork` itself is the same for every program.
+
+The formula and both numbers are provisional. They were fitted to measured times of the reference kernel, version 41.0.0, and promise no time: some cuts take much
+longer than their count says. They are set again before 1.1 is released, from a measurement with the kernel it is released with, which also covers voids that are not
+prisms and hosts with holes or of several solids. From then on they can only be raised.
 
 ## The static recurrence
 

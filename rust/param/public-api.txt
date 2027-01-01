@@ -339,6 +339,7 @@ pub fn ifcx_param::definition::Failure::fmt(&self, f: &mut core::fmt::Formatter<
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Failure
 #[non_exhaustive] pub enum ifcx_param::definition::FileLimit
 pub ifcx_param::definition::FileLimit::Cost
+pub ifcx_param::definition::FileLimit::CutWork
 pub ifcx_param::definition::FileLimit::Instances
 pub ifcx_param::definition::FileLimit::Lookup
 pub ifcx_param::definition::FileLimit::ValueBytes
@@ -573,8 +574,9 @@ pub fn ifcx_param::definition::Evaluation::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Evaluation
-pub struct ifcx_param::definition::FileLimits
+#[non_exhaustive] pub struct ifcx_param::definition::FileLimits
 pub ifcx_param::definition::FileLimits::cost: u64
+pub ifcx_param::definition::FileLimits::cut_work: u64
 pub ifcx_param::definition::FileLimits::instances: u64
 pub ifcx_param::definition::FileLimits::lookup: u64
 pub ifcx_param::definition::FileLimits::value_bytes: u64

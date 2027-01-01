@@ -19,8 +19,15 @@ use crate::jcs::Value;
 use crate::kernel::Kernel;
 use crate::schema::descriptor::{published, Match};
 
-/// The per-file limits. The default is the spec's; a limit of N allows N.
+/// The per-file limits. The default is the spec's; a limit of N allows N. A caller that opens larger files may
+/// raise any of them, starting from the default:
+///
+/// ```
+/// let mut limits = ifcx_param::definition::FileLimits::default();
+/// limits.cut_work *= 4;
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FileLimits {
     /// Instances evaluated: each top-level instance, and each placement of a generated child.
     pub instances: u64,
@@ -33,6 +40,8 @@ pub struct FileLimits {
     /// Bytes of the values of shared children and of the keys of `uses` and `packages`, as
     /// `limitValueBytes` counts them, over all instances and flex cases.
     pub value_bytes: u64,
+    /// The work of cuts, as `limitCutWork` counts it, over all hosts that are within that limit.
+    pub cut_work: u64,
 }
 
 impl Default for FileLimits {
@@ -43,6 +52,7 @@ impl Default for FileLimits {
             cost: 1_000_000_000,
             lookup: 1_000_000_000,
             value_bytes: 1_677_721_600,
+            cut_work: 80_000_000,
         }
     }
 }
@@ -61,6 +71,8 @@ pub enum FileLimit {
     Lookup,
     /// [`FileLimits::value_bytes`].
     ValueBytes,
+    /// [`FileLimits::cut_work`].
+    CutWork,
 }
 
 /// The diagnostic of a file whose evaluation stopped.
@@ -81,6 +93,7 @@ impl fmt::Display for FileStop {
             FileLimit::Cost => "weighted cost",
             FileLimit::Lookup => "lookup units",
             FileLimit::ValueBytes => "bytes of values and use sites",
+            FileLimit::CutWork => "work of cuts",
         };
         write!(f, "evaluation stopped at the per-file limit on {what}, at ")?;
         match &self.path {
@@ -95,7 +108,7 @@ impl fmt::Display for FileStop {
 #[derive(Debug)]
 pub(crate) struct FileMeter {
     /// By `FileLimit as usize`.
-    left: [Cell<u64>; 5],
+    left: [Cell<u64>; 6],
     exceeded: Cell<Option<FileLimit>>,
 }
 
@@ -248,10 +261,11 @@ impl FileRun {
             cost,
             lookup,
             value_bytes,
+            cut_work,
         } = limits;
         Self {
             meter: FileMeter {
-                left: [instances, vertices, cost, lookup, value_bytes].map(Cell::new),
+                left: [instances, vertices, cost, lookup, value_bytes, cut_work].map(Cell::new),
                 exceeded: Cell::new(None),
             },
             stopped: None,

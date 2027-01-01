@@ -56,6 +56,8 @@ impl StampSize {
 const MAX_PAIRS: u64 = 20_000_000;
 /// `limitCutWork` (`spec/limits.md`): the work of the kernel calls of a host, counted before the first.
 const MAX_WORK: u64 = 40_000_000;
+/// The units of each triangle of a solid and its voids, which are most of a small cut.
+const PER_TRIANGLE: u64 = 200;
 /// Boxes of two voids this far apart or less, in metres, count as near in `limitCutWork`.
 const TOGETHER: f64 = 0.0001;
 /// How near a face of a void may come to a face of the host, in metres: 1 mm, less what rounding can take from it. A stored
@@ -362,9 +364,11 @@ fn cut_parts_in(
         let voids = reach.iter().map(|&i| (triangles(&placed[i]), &boxes[i]));
         (triangles(solid), voids.collect())
     });
-    if work(&calls.collect::<Vec<_>>()) > MAX_WORK {
+    let units = work(&calls.collect::<Vec<_>>());
+    if units > MAX_WORK {
         return Err(CutError::LimitWork);
     }
+    budget.cut_work(units)?;
     for (solid, reach) in plan.iter().flat_map(|(_, _, solids)| solids) {
         if !reach.is_empty() {
             let voids = reach.iter().map(|&i| placed[i].points.len());
@@ -426,10 +430,12 @@ fn times(a: u64, b: u64) -> u64 {
     capped(capped(a) * capped(b))
 }
 
-/// What a call takes by its triangles: those of the voids squared, and those of the host squared over 100, rounded down.
+/// What a call takes by its triangles: those of the voids squared, those of the host squared over 100, rounded down, and 200 for
+/// each of both.
 pub(crate) fn work_of_call(host: u64, voids: u64) -> u64 {
     let host = capped(host);
-    capped(times(voids, voids) + capped(host * host / 100))
+    let triangles = times(PER_TRIANGLE, host + capped(voids));
+    capped(times(voids, voids) + capped(host * host / 100) + triangles)
 }
 
 /// What a void of `own` triangles adds to its call, with the number of voids near it and their triangles, its own included.
