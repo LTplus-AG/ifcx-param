@@ -352,6 +352,7 @@ pub ifcx_param::definition::Context::cut_height: core::option::Option<f64>
 pub ifcx_param::definition::Context::cuts: alloc::vec::Vec<ifcx_param::definition::Cut>
 pub ifcx_param::definition::Context::generated: bool
 pub ifcx_param::definition::Context::handedness: ifcx_param::definition::Handedness
+pub ifcx_param::definition::Context::mirror_x: bool
 impl core::clone::Clone for ifcx_param::definition::Context
 pub fn ifcx_param::definition::Context::clone(&self) -> ifcx_param::definition::Context
 impl core::cmp::PartialEq for ifcx_param::definition::Context
