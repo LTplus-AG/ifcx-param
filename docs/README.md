@@ -1,8 +1,8 @@
 # ifcx-param: parametric building products for IFCX
 
 Author: Louis Trümpler, maintainer of ifc-lite (an open-source IFC toolkit). The decisions here
-are my current position and open to comment. Status: open draft, January 2027. It is not a finished standard. "ifcx-param" is a
-working title, not a buildingSMART name. [Licence](#licence).
+are my current position and open to comment. Status: open draft, January 2027. It is not a finished
+standard. "ifcx-param" is a working title, not a buildingSMART name. [Licence](#licence).
 
 ## What is proposed
 
@@ -38,9 +38,12 @@ previews, tables of contents and papers only.
 - [Reference definitions](../reference/README.md) with invented products: a vehicle charger, an
   expansion vessel and a non-return valve for a round duct. None was tested on real manufacturer data.
 - IFC4 and IFC4.3 export of v1.0 products, by two programs: the [reference exporter](examples/tools/export-ifc.mjs),
-  which writes from the stored geometry, and ifc-lite, which can also write swept solids with an evaluator. Their files for the
-  catalog example pass the [checks of this repository](export-acceptance.md) and, run locally, the rules of
-  buildingSMART's validation service. The service itself has not seen them yet.
+  which writes from the stored geometry, and ifc-lite, which can also write swept solids with an evaluator.
+  Their files for the catalog example pass the [checks of this repository](export-acceptance.md) and, run locally, the rules of
+  buildingSMART's validation service. On 30 December 2026 the service itself passed 16 files of
+  ifc-lite, four of them of the catalog example, for syntax, schema and normative rules, with warnings on industry practice
+  ([ifc-lite's record](https://github.com/LTplus-AG/ifc-lite/blob/main/docs/guide/parametric-products.md#download-reference-files)).
+  The files of the reference exporter have not been uploaded.
 - [ifc-lite](https://github.com/LTplus-AG/ifc-lite), the first program that uses the format, reads, shows,
   evaluates and exports such files. The [website](https://param.ifclite.dev/) evaluates products in the browser.
 - A second program, written from the sketch alone and not published, reproduced the embedded
@@ -50,11 +53,12 @@ previews, tables of contents and papers only.
 - Both IFCX files load in the IFC5 reference validator with 0 errors; it checks attribute values
   against schemas only.
 - One evaluator runs the [conformance suite](../npm/README.md#conformance-suite), the reference evaluator
-  [`rust/param`](../rust/param/README.md). There is no second one, no adopter beyond ifc-lite and no outside
-  review. The scripts' example evaluator covers a subset and does not conform.
+  [`rust/param`](../rust/param/README.md). There is no second one, no adopter beyond ifc-lite, no outside
+  review and no legal review. The scripts' example evaluator covers a subset and does not conform.
 
-v1.0 is not released. What is still open is in the exit records of its milestones, [M1a](milestones/m1a-exit.md),
-[M1b](milestones/m1b-exit.md) and [M1d](milestones/m1d-exit.md).
+v1.0 is not released. The exit records of its milestones, [M1a](milestones/m1a-exit.md),
+[M1b](milestones/m1b-exit.md) and [M1d](milestones/m1d-exit.md), list what was open on the date each of them
+states. The M1d record is older than the export in ifc-lite.
 
 ## What I ask
 

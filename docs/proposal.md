@@ -31,8 +31,9 @@ This work does not remove that native content (risk 4).
 Scope: one open, text-based definition format that tools can read, diff, evaluate and
 validate, carried in IFCX, covering four kinds of object (catalog products, hosted openings,
 layered systems, generative assemblies) in four [releases](README.md#releases). The sketch
-gives the most detail for catalog products. Their rules are in the sketch and the [normative text](../spec/README.md)
-and can still change until v1.0 is released. Many rules of the later releases are open. [Annex C](spec-sketch.md#annex-c-open-items) lists them.
+gives the most detail for catalog products. Their rules are in the sketch and the
+[normative text](../spec/README.md) and can still change until v1.0 is released. Many rules of the
+later releases are open. [Annex C](spec-sketch.md#annex-c-open-items) lists them.
 
 Non-goals: exchanging construction history or constraints between kernels; a constraint
 solver in evaluation ([ADR 0002](adr/0002-declarative-core-and-datums.md)); executable code;
@@ -80,8 +81,8 @@ such as a real basin can travel as a supplied mesh, but no input reshapes it: pa
 choose which mesh, place it and add generated geometry to it ([`mesh`](spec-sketch.md#supplied-meshes)).
 The example basin is still a box with a cylindrical waste tail.
 Definitions are written as JSON with formulas as text, by hand or by an AI agent with the
-[authoring tools](../npm/README.md#tools). A table editor and a node graph come later. The time to author one product is not
-measured.
+[authoring tools](../npm/README.md#tools). A table editor and a node graph come later. The time to
+author one product is not measured.
 
 ## Relation to existing work
 
@@ -125,18 +126,19 @@ A revision of part 1, ISO/AWI 16757-1, started on 2026-04-23 in ISO/TC 59/SC 13/
 ([DIN project page](https://www.din.de/en/getting-involved/standards-committees/nabau/projects/wdc-proj:din21:402225415)).
 The table uses public previews, tables of contents and papers only, so "No" and
 "Not evidenced" mean not found there. "Sketched" means described in the spec sketch with details
-open; "specified" means normative text under `spec/`, open items in Annex C;
+open; "specified" means normative text under `spec/`, open items in Annex C; "partly specified"
+means that such text covers some of it and the sketch the rest;
 "in the examples" means the example files show it and no rule fixes it yet:
 
 | Feature | ifcx-param today | ISO 16757 / VDI 3805 |
 |---|---|---|
 | Typed, unit-aware inputs | [Unit table](../spec/types-numerics.md#units) specified, decided (Annex C item 100) | Yes, dictionary properties with IFC units |
-| Catalog tables with article rows | Sketched, in the examples | Yes |
+| Catalog tables with article rows | [Partly specified](../spec/value-resolution.md#rows), in the examples | Yes |
 | Evaluation without executable code | [Types, numerics](../spec/types-numerics.md) and [builtins](../spec/builtins.md) specified; one [reference evaluator](../rust/param/README.md) | No: JavaScript functions (Part 5), script functions (VDI 3805) |
 | Geometry operations | v1.0 [ops](../spec/ops.md) specified; record schema decided (Annex C item 106) | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
-| Stored mesh beside the parameters | In the examples | Not evidenced |
-| Typed ports | Sketched, in the examples | Yes: media, fastening, control |
-| Clearance envelopes | Sketched, in the examples | Yes, five space types |
+| Stored mesh beside the parameters | [Specified](../spec/hashes-records.md#baked-nodes-and-embedded-documents), in the examples | Not evidenced |
+| Typed ports | [Partly specified](../spec/hashes-records.md#port-digest), in the examples | Yes: media, fastening, control |
+| Clearance envelopes | [Partly specified](../spec/wire-schemas.md), in the examples | Yes, five space types |
 | Carrier | IFCX alpha, in the examples | IFC via the EN 17549-2 subset, not IFCX or JSON |
 | IFC4 types and property sets | [Mapping](export-ifc4.md) confirmed for v1.0; exports by two programs | Partly: proxy types in a project library |
 | Public conformance suite, open implementation | [Suite](../npm/README.md#conformance-suite) and [reference evaluator](../rust/param/README.md), both open; no second implementation | None found |
@@ -152,9 +154,10 @@ from public previews only, and authoring time was not measured in a way that cou
 example of ISO 16757-5 is not in the previews and was dropped from the study
 ([M0 exit record](milestones/m0-exit.md)).
 
-The IFC export is checked against a [subset of EN 17549-2](export-acceptance.md#the-en-17549-2-subset), written from public sources. It is not a file of that standard. Options for building
-services are an IFCX binding of ISO 16757, or feeding a non-executable expression layer into
-the part 1 revision. Whether to fold this work into an IFCX binding of ISO 16757 is still open.
+The IFC export is checked against a [subset of EN 17549-2](export-acceptance.md#the-en-17549-2-subset),
+written from public sources. It is not a file of that standard. Options for building
+services are an IFCX binding of ISO 16757, or feeding a non-executable expression layer into the
+part 1 revision. Whether to fold this work into an IFCX binding of ISO 16757 is still open.
 
 ## Conformance
 
@@ -191,8 +194,8 @@ contribution terms.
 No client or external tool has committed to a pilot, and none has been asked.
 
 A manufacturer with ETIM MC data in a national feed could show catalog rows as IFCX objects in a
-browser viewer, from one definition per product family, and IFC4 types from the export. ISO 16757 and VDI 3805 tooling already serve its building-services
-products. An open-source BIM authoring tool could keep parameters next to stored geometry, but the
+browser viewer, from one definition per product family, and IFC4 types from the export. ISO 16757 and
+VDI 3805 tooling already serve its building-services products. An open-source BIM authoring tool could keep parameters next to stored geometry, but the
 only evaluator is written in Rust, with bindings for JavaScript and Python, and may not suit its language.
 
 ## Decided technical questions

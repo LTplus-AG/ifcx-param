@@ -7,7 +7,7 @@ beside stored meshes that a program without an evaluator still shows.
 Try it live at [param.ifclite.dev](https://param.ifclite.dev/) or start with the [overview](docs/README.md).
 
 **Status:** v1.0, for catalog products, is a draft and not released. The rules can still change. It is not a
-finished standard and not one of buildingSMART.
+finished standard and not one of buildingSMART. It has had no outside review and no legal review.
 
 ## What is here
 
@@ -18,7 +18,7 @@ finished standard and not one of buildingSMART.
 | [docs/examples/](docs/examples/README.md), [reference/](reference/README.md) | Example products, all invented |
 | [rust/param/](rust/param/README.md) | The reference evaluator, `ifcx-param` on crates.io |
 | [npm/](npm/README.md) | The same for JavaScript but without meshes, `ifcx-param` on npm, with authoring tools, an MCP server and the conformance suite |
-| [python/](python/README.md) | The same for Python, not on PyPI yet |
+| [python/](python/README.md) | The same for Python, without meshes for cuts and unions, not on PyPI yet |
 | [website/](website/README.md) | The website |
 
 ## Reference evaluator
