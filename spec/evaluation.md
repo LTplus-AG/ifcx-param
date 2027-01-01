@@ -243,7 +243,8 @@ which the cycle itself gives.
 
 ### Load report
 
-A loader finds every load error of a document ([E2](#decisions)) and reports at most the first 1,000
+A loader finds every load error of a document ([E2](#decisions)), except for checks stopped by
+[`limitDrawn`](limits.md#counting-placed-ops), and reports at most the first 1,000
 (ruled 2026-12-18):
 
 * **Order.** Errors are sorted by field path, by the UTF-16 code units of the pointer as reported,

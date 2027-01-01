@@ -20,7 +20,7 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
-import { hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import { drawnCount, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
 import assert from 'node:assert/strict';
 
 // Repeated placements reuse the target and the shared-use check.
@@ -33,6 +33,20 @@ import assert from 'node:assert/strict';
   assert.equal(hiddenSharedUses(doc).length, copies.length);
   assert.deepEqual(ofErrors(doc), []);
   assert.ok(reads < copies.length, reads);
+}
+
+// The two roots share operands. Each root counts them once, even when
+// the same root is named again, and each written boolean name counts.
+{
+  const group = { op: 'group', id: 'g', ops: [] };
+  const a = { op: 'union', id: 'a', of: ['g'] };
+  const b = { op: 'union', id: 'b', of: ['g', 'a'] };
+  const place = { op: 'place', of: ['a', 'b'] };
+  const mirror = { op: 'mirror', of: ['b'] };
+  const ops = [group, a, b, place, mirror];
+  assert.equal(drawnCount({ representations: [{ ops }] }), 3 + 6);
+  const lists = placements(ops.map((op) => [op, op.id]));
+  assert.equal(lists.get(place)[1].with, lists.get(mirror)[0].with);
 }
 
 // Reading singleton draws need not scan unrelated siblings.

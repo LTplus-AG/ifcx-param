@@ -15,7 +15,6 @@
 //! The `of` of a `place` or `mirror` (1.1) is resolved here too. It names ops of the lists that enclose
 //! it, and what it draws brings the operands beside it along ([`Loader::placed`]).
 
-use super::draw::{Edges, Full, Members, Scratch, Slots, Unions};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -93,10 +92,7 @@ pub(super) fn depth(
                 most.unwrap_or(0).saturating_add(1)
             }
             OpKind::Solid { .. } | OpKind::Use { .. } => continue,
-            OpKind::Place { of, .. } => {
-                let drawn: Vec<usize> = of.iter().map(|drawn| drawn.op).collect();
-                most(&drawn)
-            }
+            OpKind::Place { of, .. } => of.iter().map(|drawn| depth[drawn.op]).max().unwrap_or(0),
             OpKind::Group(ops) => most(ops),
             OpKind::Repeat { body, .. } => most(body),
             OpKind::Switch { cases, .. } => cases.values().map(|c| most(c)).max().unwrap_or(0),
@@ -167,177 +163,9 @@ impl Lists {
     }
 }
 
-/// A sibling's closure and the siblings it needs another root to supply.
-/// A reference into a sibling does not draw that sibling on its own.
-struct Plan {
-    with: Slots,
-    missing: Option<Slots>,
-    outside: bool,
-}
-
-impl Plan {
-    fn require(&mut self, other: &Slots, cache: &mut Unions) -> Result<(), Full> {
-        self.missing = Some(match &self.missing {
-            Some(needs) => needs.union(other, cache)?,
-            None => other.clone(),
-        });
-        Ok(())
-    }
-}
-
-/// References from a sibling or any of its descendants. The same
-/// references determine the plan whichever storage is used.
-struct Siblings<'a> {
-    base: usize,
-    places: &'a [Place],
-    lists: &'a Lists,
-    booleans: &'a BTreeMap<usize, usize>,
-    of: &'a [Vec<usize>],
-}
-
-impl Siblings<'_> {
-    fn plan(
-        &self,
-        root: usize,
-        plans: &BTreeMap<usize, Plan>,
-        unions: &mut Unions,
-    ) -> Result<Plan, Full> {
-        let (base, lists, booleans, of) = (self.base, self.lists, self.booleans, self.of);
-        let list = self.places[base + root];
-        let mut plan = Plan {
-            with: Slots::one(base + root),
-            missing: None,
-            outside: false,
-        };
-        let range = lists.first[root]..=lists.last[root];
-        for (_, &op) in booleans.range(range) {
-            for &operand in &of[op] {
-                #[cfg(test)]
-                tests::EDGES.with(|v| v.set(v.get() + 1));
-                if self.places[base + operand] == list {
-                    let other = &plans[&operand];
-                    plan.with = plan.with.union(&other.with, unions)?;
-                    plan.outside |= other.outside;
-                    if let Some(required) = &other.missing {
-                        plan.require(required, unions)?;
-                    }
-                } else if let Some(holder) = lists.covering(list, operand) {
-                    if holder != root {
-                        plan.require(&Slots::one(base + holder), unions)?;
-                    }
-                } else {
-                    plan.outside = true;
-                }
-            }
-        }
-        if let Some(needs) = plan.missing.take() {
-            plan.missing = needs.without(&plan.with, unions)?;
-        }
-        Ok(plan)
-    }
-
-    /// Each written edge can add a sibling in just one list, the
-    /// operand's. Keep that edge once, regardless of the number of roots.
-    fn edges(&self) -> Edges {
-        let mut next = vec![Vec::new(); self.of.len()];
-        for &op in self.booleans.values() {
-            for &operand in &self.of[op] {
-                let list = self.places[self.base + operand];
-                if let Some(sibling) = self.lists.covering(list, op) {
-                    next[sibling].push(operand);
-                }
-            }
-        }
-        Edges {
-            base: self.base,
-            next,
-        }
-    }
-
-    /// The collected siblings have disjoint intervals. Check that any
-    /// operand inside a sibling is covered, without adding that sibling.
-    fn covered(&self, root: usize, scratch: &Scratch) -> bool {
-        let list = self.places[self.base + root];
-        for &sibling in &scratch.slots {
-            // A leaf with no operands has no requirements to check.
-            if self.lists.first[sibling] == self.lists.last[sibling] && self.of[sibling].is_empty()
-            {
-                continue;
-            }
-            let range = self.lists.first[sibling]..=self.lists.last[sibling];
-            for (_, &op) in self.booleans.range(range) {
-                for &operand in &self.of[op] {
-                    if self.places[self.base + operand] != list
-                        && !self
-                            .lists
-                            .covering(list, operand)
-                            .is_some_and(|i| scratch.seen[i])
-                    {
-                        return false;
-                    }
-                }
-            }
-        }
-        true
-    }
-}
-
-/// A lower bound on Cost while the placement plans are still being built.
-/// A scope is an entry, a repeat body or one switch case. Cost sums the
-/// standing placements within each scope but takes the greatest case,
-/// so never add two scopes together. Count no placement under a placed-only
-/// op: it might be drawn only inside a repeat of maximum zero.
-struct DrawCost {
-    // For each root, the scope and multiplicity of each standing placement naming it.
-    charges: Vec<Vec<(usize, u64)>>,
-    sums: BTreeMap<usize, u64>,
-}
-
-impl DrawCost {
-    fn new(loader: &Loader<'_>, base: usize, of: &[Vec<usize>], only: &BTreeSet<usize>) -> Self {
-        let mut charges = vec![Vec::new(); of.len()];
-        let mut times = vec![0u64; of.len()];
-        // A holder's slot precedes its children, as in cost::counted.
-        for (n, targets) in of.iter().enumerate() {
-            let slot = base + n;
-            let place = loader.places[slot];
-            let copies = if only.contains(&slot) {
-                0
-            } else {
-                place.holder.map_or(1, |h| times[h - base])
-            };
-            let Some(op) = &loader.graph[slot] else {
-                continue;
-            };
-            if matches!(op.kind, OpKind::Place { .. }) && copies > 0 {
-                for &root in targets {
-                    charges[root].push((place.scope, copies));
-                }
-            }
-            times[n] = match &op.kind {
-                OpKind::Repeat { max, .. } => copies.saturating_mul(*max as u64),
-                _ => copies,
-            };
-        }
-        Self {
-            charges,
-            sums: BTreeMap::new(),
-        }
-    }
-
-    fn past_limit(&mut self, root: usize, members: usize) -> bool {
-        // Every member weighs at least one. Each name pays for all its
-        // members, including those already drawn by a different name.
-        for &(scope, copies) in &self.charges[root] {
-            let sum = self.sums.entry(scope).or_default();
-            *sum = sum.saturating_add(copies.saturating_mul(members as u64));
-            if *sum > super::cost::MAX_COST {
-                return true;
-            }
-        }
-        false
-    }
-}
+/// Per definition, across all entries. One unit per op reached and per
+/// written boolean operand in the walk for each distinct placement target.
+const MAX_DRAWN: usize = 1_000_000;
 
 /// An op of an entry as the document writes it, whether or not it loaded.
 pub(super) struct Written<'v> {
@@ -623,8 +451,8 @@ impl Loader<'_> {
                 }
             }
         }
-        if let Some(lists) = lists.filter(|_| !cycle) {
-            self.placed(base, ops, &paths, &placing, (&holds, &of), &lists);
+        if let Some(lists) = lists {
+            self.placed(base, ops, &paths, &placing, (&holds, &of), (&lists, cycle));
         }
         for (n, operands) in of.into_iter().enumerate().filter(|(n, _)| !placing[*n]) {
             for &o in &operands {
@@ -654,7 +482,7 @@ impl Loader<'_> {
         paths: &BTreeMap<usize, &super::Position>,
         placing: &[bool],
         (holds, of): (&[Vec<usize>], &[Vec<usize>]),
-        lists: &Lists,
+        (lists, cycle): (&Lists, bool),
     ) {
         let boolean = |n: usize| paths.contains_key(&n) && !placing[n];
         // Document order visits a holder before its children. Count its
@@ -673,91 +501,82 @@ impl Loader<'_> {
                 };
             }
         }
-        // Only booleans can add siblings. Index their positions so a
-        // reference to a group never walks all its descendants again.
+        // A root draws siblings with disjoint document intervals. Walk
+        // each interval once, marking siblings on insertion. A reference
+        // inside another sibling needs that sibling but cannot add it.
         let mut consumed = BTreeSet::new();
-        let mut booleans = BTreeMap::new();
-        for n in (0..of.len()).filter(|&n| boolean(n)) {
-            consumed.extend(of[n].iter().copied());
-            booleans.insert(lists.first[n], n);
-        }
-        let mut roots = vec![false; of.len()];
-        for n in (0..of.len()).filter(|&n| placing[n]) {
-            for &root in &of[n] {
-                roots[root] = true;
-            }
-        }
-        let only: BTreeSet<usize> = (0..of.len())
-            .filter(|n| roots[*n] && !consumed.contains(n))
-            .map(|n| base + n)
-            .collect();
-        let mut cost = DrawCost::new(self, base, of, &only);
-        let siblings = Siblings {
-            base,
-            places: &self.places,
-            lists,
-            booleans: &booleans,
-            of,
-        };
-        let edges = Arc::new(siblings.edges());
-        // Mark only dependencies of placements. Every sibling precedes
-        // the roots drawing it, so one pass in reverse rank suffices.
-        let order = self.ranked.iter().rev().take(ops.len());
-        let mut needed = roots.clone();
-        for &slot in order.clone() {
-            let root = slot - base;
-            if needed[root] {
-                for &operand in &edges.next[root] {
-                    needed[operand] = true;
-                }
-            }
-        }
-        let mut plans = BTreeMap::new();
-        let mut drawn = BTreeMap::new();
-        let mut scratch = Scratch::default();
-        let mut unions = Unions::new(self.draw_work);
-        let mut full = false;
-        for &slot in order.rev() {
-            let root = slot - base;
-            if !needed[root] {
-                continue;
-            }
-            if !full {
-                match siblings.plan(root, &plans, &mut unions) {
-                    Ok(plan) => {
-                        plans.insert(root, plan);
-                    }
-                    Err(Full) => {
-                        full = true;
-                        plans.clear();
-                    }
-                }
-            }
-            if !roots[root] {
-                continue;
-            }
-            let members = if full {
-                scratch.collect(&edges, root);
-                siblings.covered(root, &scratch).then(|| Members::Walk {
-                    edges: Arc::clone(&edges),
-                    root,
-                    len: scratch.slots.len(),
-                })
+        let mut roots = BTreeSet::new();
+        for (n, targets) in of.iter().enumerate() {
+            if placing[n] {
+                roots.extend(targets.iter().copied());
             } else {
-                let plan = &plans[&root];
-                (!plan.outside && plan.missing.is_none()).then(|| Members::Tree(plan.with.clone()))
-            };
-            let past = members
-                .as_ref()
-                .is_some_and(|set| cost.past_limit(root, set.len()));
-            drawn.insert(root, members);
-            // Keep the crossing plan. The ordinary recurrence over this
-            // prefix already exceeds limitCost and reports it in order.
-            if past {
+                consumed.extend(targets.iter().copied());
+            }
+        }
+        let only: BTreeSet<usize> = roots.difference(&consumed).map(|n| base + n).collect();
+        let mut drawn = BTreeMap::<usize, Option<Arc<[usize]>>>::new();
+        // A root's local slot identifies the walk, so there is no table
+        // to clear between roots. Even an invalid walk pays for its edges.
+        let mut seen = vec![usize::MAX; holds.len()];
+        let mut needs = Vec::new();
+        'roots: for root in roots {
+            if self.drawn > MAX_DRAWN {
                 break;
             }
+            let list = self.places[base + root];
+            let mut members = vec![base + root];
+            seen[root] = root;
+            needs.clear();
+            let mut next = 0;
+            while let Some(&slot) = members.get(next) {
+                next += 1;
+                let sibling = slot - base;
+                let mut i = lists.first[sibling];
+                while i <= lists.last[sibling] {
+                    let written = &ops[i];
+                    let n = written.slot - base;
+                    seen[n] = root;
+                    let names = match written.value.get_member("of") {
+                        Some(Value::Array(ids)) if written.boolean() => ids.len(),
+                        _ => 0,
+                    };
+                    // Stop at the first excess, before scanning the operands.
+                    let charge = 1 + names.min(MAX_DRAWN - self.drawn);
+                    self.drawn += charge;
+                    #[cfg(test)]
+                    tests::DRAWN.with(|v| v.set(v.get() + charge));
+                    if self.drawn > MAX_DRAWN {
+                        self.report(super::coded(
+                            "limitDrawn",
+                            "",
+                            format!("more than {MAX_DRAWN} units for placed ops"),
+                        ));
+                        break 'roots;
+                    }
+                    if names != 0 {
+                        for &operand in &of[n] {
+                            if self.places[base + operand] != list {
+                                needs.push(operand);
+                            } else if seen[operand] != root {
+                                seen[operand] = root;
+                                members.push(base + operand);
+                            }
+                        }
+                    }
+                    // Only these ops hold other ops of this entry.
+                    i = match string(written.value, "op") {
+                        Some("group" | "repeat" | "switch") => i + 1,
+                        _ => lists.last[n] + 1,
+                    };
+                }
+            }
+            let covered = needs.iter().all(|&n| seen[n] == root);
+            members.sort_unstable();
+            drawn.insert(root, covered.then(|| Arc::from(members)));
         }
-        self.draw_work = unions.work;
+        if cycle {
+            return;
+        }
         for (&n, path) in paths.iter().filter(|(&n, _)| placing[n]) {
             if of[n]
                 .iter()
@@ -862,9 +681,8 @@ pub(super) mod tests {
 
     thread_local! {
         pub(super) static VISITS: Cell<usize> = const { Cell::new(0) };
-        pub(in crate::definition) static TREE_LIMIT: Cell<usize> = const { Cell::new(crate::definition::draw::MAX_WORK) };
-        pub(super) static EDGES: Cell<usize> = const { Cell::new(0) };
-        pub(in crate::definition) static BRANCHES: Cell<usize> = const { Cell::new(0) };
+        pub(super) static DRAWN: Cell<usize> = const { Cell::new(0) };
+        pub(in crate::definition) static SUMMED: Cell<usize> = const { Cell::new(0) };
         pub(in crate::definition) static PREFIXES: Cell<usize> = const { Cell::new(0) };
         pub(super) static HOLDERS: Cell<usize> = const { Cell::new(0) };
     }
@@ -885,8 +703,8 @@ pub(super) mod tests {
         Document::load(&document(ops)).unwrap();
     }
 
-    // #170. Every other group belongs to the same operand. Adding one
-    // extra group to the even side changes a path but leaves the rest shared.
+    // #170. Every other group belongs to the same operand. A variant
+    // adds one more reference to an already reached group.
     fn interleaved(size: usize, roots: usize, max: usize, vary: bool) -> String {
         let mut ops = Vec::new();
         let mut sides = [Vec::new(), Vec::new()];
@@ -925,31 +743,52 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn interleaved_draws_share_unchanged_branches() {
+    fn interleaved_draws_charge_the_ops_and_each_boolean_name() {
         for size in [128, 256] {
             for vary in [false, true] {
                 let text = interleaved(size, size, 1, vary);
-                BRANCHES.with(|v| v.set(0));
-                Document::load(&text).unwrap();
-                let branches = BRANCHES.with(Cell::get);
-                assert!(branches <= LOADS * 50 * size, "{size} {vary}: {branches}");
+                DRAWN.with(|v| v.set(0));
+                let doc = Document::load(&text).unwrap();
+                let extra = if vary { 3 } else { 0 };
+                assert_eq!(DRAWN.with(Cell::get), LOADS * size * (2 * size + 5 + extra));
+                let roots = doc
+                    .definition()
+                    .graph
+                    .iter()
+                    .find_map(|op| match &op.kind {
+                        super::OpKind::Place { of, .. } => Some(of),
+                        _ => None,
+                    })
+                    .unwrap();
+                assert_eq!(roots.len(), size);
+                for draw in roots {
+                    assert_eq!(draw.with.len(), size + 3 + usize::from(vary));
+                    assert!(draw.with.windows(2).all(|pair| pair[0] < pair[1]));
+                }
             }
         }
     }
 
     #[test]
-    fn drawn_members_stop_planning_only_past_limit_cost() {
+    fn drawn_counts_even_an_unused_body_and_stops_at_the_first_excess() {
+        for size in [800, 1600] {
+            DRAWN.with(|v| v.set(0));
+            let errs = Document::load(&interleaved(size, size, 0, false)).unwrap_err();
+            let limits: Vec<_> = errs
+                .iter()
+                .filter(|d| d.code == Some("limitDrawn"))
+                .collect();
+            assert_eq!(limits.len(), 1);
+            assert_eq!(limits[0].path.as_deref(), Some("#"));
+            assert_eq!(DRAWN.with(Cell::get), super::MAX_DRAWN + 1);
+        }
         for size in [64, 128] {
             let text = interleaved(size, size, 10_000, false);
-            EDGES.with(|v| v.set(0));
             let errs = Document::load(&text).unwrap_err();
             assert!(errs
-                .into_iter()
+                .iter()
                 .any(|d| d.code == Some("limitCost") && d.path.as_deref() == Some("#")));
-            // One edge per group, then two per complete root. Each root
-            // draws both sides, all the groups and itself in every iteration.
-            let stop = 1000 / (size + 3) + 1;
-            assert_eq!(EDGES.with(Cell::get), size + 2 * stop);
+            assert!(!errs.iter().any(|d| d.code == Some("limitDrawn")));
         }
         // Groups and both sides cost 2n+2, repeat and count 2. Each
         // iteration costs 1 for the place and 2n+6 per named root.
@@ -961,37 +800,64 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_full_tree_budget_keeps_cost_and_the_draw_order() {
-        use super::super::{draw, OpKind};
-        let text = interleaved(64, 64, 1, true);
-        let inspect = |doc: &Document| {
-            let def = doc.definition();
-            let mut order = Vec::new();
-            let mut scratch = draw::Scratch::default();
-            for op in &def.graph {
-                if let OpKind::Place { of, .. } = &op.kind {
-                    for drawn in of {
-                        let mut got = Vec::new();
-                        drawn.with.reverse(&mut scratch, &mut |slot| got.push(slot));
-                        assert_eq!(drawn.with.len(), got.len());
-                        order.push(got);
-                    }
-                }
+    fn all_placements_share_one_list_and_one_sum_per_root() {
+        for size in [32, 64] {
+            let mut ops = String::from(r#"{"op":"group","id":"g","ops":[]}"#);
+            for i in 0..size {
+                let prev = if i == 0 {
+                    "g".into()
+                } else {
+                    format!("u{}", i - 1)
+                };
+                ops.push_str(&format!(r#",{{"op":"union","id":"u{i}","of":["{prev}"]}}"#));
             }
-            (def.cost, order)
-        };
-        let expected = inspect(&Document::load(&text).unwrap());
-        assert_eq!(expected.1.len(), 64);
-        BRANCHES.with(|n| n.set(0));
-        TREE_LIMIT.with(|n| n.set(100));
-        let small = Document::load(&text);
-        TREE_LIMIT.with(|n| n.set(draw::MAX_WORK));
-        assert!(BRANCHES.with(Cell::get) <= LOADS * 100);
-        assert_eq!(inspect(&small.unwrap()), expected);
+            for _ in 0..size {
+                ops.push_str(&format!(r#",{{"op":"place","of":["u{}"]}}"#, size - 1));
+            }
+            DRAWN.with(|v| v.set(0));
+            SUMMED.with(|v| v.set(0));
+            let doc = Document::load(&document(&ops)).unwrap();
+            assert_eq!(DRAWN.with(Cell::get), LOADS * (2 * size + 1));
+            assert_eq!(SUMMED.with(Cell::get), LOADS * (size + 1));
+            let draws: Vec<_> = doc
+                .definition()
+                .graph
+                .iter()
+                .filter_map(|op| match &op.kind {
+                    super::OpKind::Place { of, .. } => Some(&of[0].with),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(draws.len(), size);
+            assert!(draws
+                .iter()
+                .all(|draw| std::sync::Arc::ptr_eq(draw, draws[0])));
+        }
     }
 
     #[test]
-    fn walking_shared_edges_checks_the_same_sibling_requirements() {
+    fn step_four_sums_one_shared_list_even_with_many_slot_inputs() {
+        for size in [8, 16] {
+            let inputs = (0..size).map(|i| format!(
+                r#""s{i}":{{"type":{{"slot":{{"class":"IfcWall","requires":{{}}}}}},"optional":true}}"#
+            )).collect::<Vec<_>>().join(",");
+            let mut ops = String::from(
+                r#"{"op":"group","id":"g","ops":[]},{"op":"union","id":"u","of":["g"]}"#,
+            );
+            for _ in 0..size {
+                ops.push_str(r#",{"op":"place","when":false,"of":["u"]}"#);
+            }
+            let text =
+                document(&ops).replace(r#""inputs":{}"#, &format!(r#""inputs":{{{inputs}}}"#));
+            let doc = Document::load(&text).unwrap();
+            SUMMED.with(|n| n.set(0));
+            doc.definition().evaluate(&Default::default(), &[]).unwrap();
+            assert_eq!(SUMMED.with(Cell::get), 2);
+        }
+    }
+
+    #[test]
+    fn a_reference_inside_a_sibling_requires_that_sibling() {
         let source = |names| {
             document(&format!(
                 r#"
@@ -1001,22 +867,13 @@ pub(super) mod tests {
             {{"op":"place","of":["u"]}}"#
             ))
         };
-        let valid = source(r#""a","b""#);
-        let invalid = source(r#""b""#);
-        let diagnostic = |text: &str| {
-            Document::load(text)
-                .unwrap_err()
-                .into_iter()
-                .map(|d| (d.path, d.code, d.message))
-                .collect::<Vec<_>>()
-        };
-        let expected = Document::load(&valid).unwrap().definition().cost;
-        let error = diagnostic(&invalid);
-        assert!(error.iter().any(|(_, _, m)| m.contains("stands elsewhere")));
-        TREE_LIMIT.with(|n| n.set(0));
-        assert_eq!(Document::load(&valid).unwrap().definition().cost, expected);
-        assert_eq!(diagnostic(&invalid), error);
-        TREE_LIMIT.with(|n| n.set(super::super::draw::MAX_WORK));
+        DRAWN.with(|n| n.set(0));
+        Document::load(&source(r#""a","b""#)).unwrap();
+        assert_eq!(DRAWN.with(Cell::get), LOADS * 8);
+        DRAWN.with(|n| n.set(0));
+        let errs = Document::load(&source(r#""b""#)).unwrap_err();
+        assert!(errs.iter().any(|d| d.message.contains("stands elsewhere")));
+        assert_eq!(DRAWN.with(Cell::get), 5);
     }
 
     #[test]
@@ -1049,7 +906,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn placed_roots_reuse_operands_and_their_descendants() {
+    fn distinct_roots_each_count_their_operands_and_descendants() {
         for size in [32, 64] {
             for chain in [true, false] {
                 let children = vec![r#"{"op":"group","ops":[]}"#; size].join(",");
@@ -1067,13 +924,13 @@ pub(super) mod tests {
                     names.push(format!(r#""u{i}""#));
                 }
                 ops.push_str(&format!(r#",{{"op":"place","of":[{}]}}"#, names.join(",")));
-                EDGES.with(|v| v.set(0));
-                BRANCHES.with(|v| v.set(0));
+                DRAWN.with(|v| v.set(0));
                 load(&ops);
-                assert_eq!(EDGES.with(Cell::get), LOADS * size);
-                // A new sibling copies at most one branch per bit of the slot.
-                let branches = BRANCHES.with(Cell::get);
-                assert!(branches >= LOADS * size && branches <= LOADS * size * 8);
+                let pairs = if chain { size * (size + 1) / 2 } else { size };
+                assert_eq!(
+                    DRAWN.with(Cell::get),
+                    LOADS * (size * (size + 1) + 2 * pairs)
+                );
             }
         }
     }
