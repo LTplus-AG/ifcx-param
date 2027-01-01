@@ -1,7 +1,7 @@
 # Planned assemblies
 
 Five products in the language as [ADR 0023](../../adr/0023-paths-sweeps-layers-and-joins.md) and
-[ADR 0024](../../adr/0024-repeated-elements-and-assemblies.md) propose it. They are drafts to test the proposal:
+[ADR 0024](../../adr/0024-repeated-elements-and-assemblies.md) describe it, in part decided and in part proposed. They are drafts to test the proposal:
 no evaluator in this repository loads them, and no check reads this folder.
 
 | File | Release | Product |

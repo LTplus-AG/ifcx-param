@@ -1519,6 +1519,12 @@ fn limit_cases_check_what_they_pin() {
     let case =
         |code: &str, rest: &str| format!(r#"{{"id": "c", "code": "{code}", "count": 0, {rest}}}"#);
     let failed = |c: &str| matches!(outcome(c), Outcome::Fail(_));
+    // #167: accepting an expression which the vector says exceeds the flatten
+    // limit is a failed check, even though the expression itself is valid.
+    assert!(failed(&case(
+        "limitListLength",
+        r#""text": "= flatten([[1]])", "outcome": {"kind": "load", "code": "limitListLength"}"#
+    )));
     // A type left pending is not accepted.
     assert!(failed(&case(
         "limitAstDepth",

@@ -47,7 +47,7 @@ const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 13] = [
 const MAX_NAME_LEN: usize = 120;
 
 /// `limitListLength` (`spec/limits.md`), which the `flatten` calls of one expression share at load.
-const MAX_LIST_LENGTH: usize = 10_000;
+pub(crate) const MAX_LIST_LENGTH: usize = 10_000;
 
 /// Two list allocations, the key of the memos in [`Type::unify`] and `==`.
 type ListPair = (*const [Type], *const [Type]);
