@@ -8,6 +8,8 @@
 //! them with `docs/examples/tools/verify.mjs`.
 
 mod common;
+#[path = "layer/openings.rs"]
+mod openings;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;

@@ -123,6 +123,7 @@
       { "id": "plan", "op": "group", "emit": false, "ops": [
         { "id": "jambL", "op": "polyline", "class": "cut", "style": "frame", "closed": true,
           "points": [["= left", "= intFace - frameDepth"], ["= inL", "= intFace - frameDepth"], ["= inL", "= intFace"], ["= left", "= intFace"]] },
+        { "id": "jambLeft", "op": "place", "of": ["jambL"] },
         { "id": "jambR", "op": "mirror", "plane": { "x": "= width / 2" }, "of": ["jambL"] },
         { "id": "symbol", "op": "group", "emit": false, "ops": [
           { "id": "leafLine", "op": "line", "class": "projection", "style": "door-leaf",

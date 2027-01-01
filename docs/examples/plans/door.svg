@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="684" viewBox="0 0 720 684">
+<title>Single-leaf door  /  985 × 2110 mm, plan cut at 1400 mm</title>
+<rect width="100%" height="100%" fill="#fafaf6"/>
+<g fill="#193345" font-family="sans-serif"><text x="30" y="36" font-size="21" font-weight="bold">Single-leaf door  /  985 × 2110 mm</text>
+<text x="30" y="61" font-size="14">Plan cut 1400 mm above floor   /   Wall 300 mm thick</text>
+<path d="M30 78H690" stroke="#a8bec2"/>
+<text x="180" y="364" font-size="16" text-anchor="middle">left hinge, inward</text>
+<g transform="translate(85.44 333) scale(192 -192)" fill="none" stroke-linejoin="round">
+<path d="M0 0h-.27v.3H0Z M0.985 0h.27v.3h-.27Z" fill="#dbe3e3"/>
+<polyline points="0,0 0.05,0 0.05,0.3 0,0.3 0,0" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.985,0 0.935,0 0.935,0.3 0.985,0.3 0.985,0" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.05,0.3 0.05,1.185" stroke="#bc4b24" stroke-width=".015"/>
+<polyline points="0.935,0.3 0.917995,0.472655 0.867633,0.638675 0.785851,0.79168 0.67579,0.92579 0.54168,1.035851 0.388675,1.117633 0.222655,1.167995 0.05,1.185" stroke="#bc4b24" stroke-width=".009" stroke-dasharray=".034 .017"/>
+</g>
+<text x="540" y="364" font-size="16" text-anchor="middle">right hinge, inward</text>
+<g transform="translate(445.44 333) scale(192 -192)" fill="none" stroke-linejoin="round">
+<path d="M0 0h-.27v.3H0Z M0.985 0h.27v.3h-.27Z" fill="#dbe3e3"/>
+<polyline points="0,0 0.05,0 0.05,0.3 0,0.3 0,0" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.985,0 0.935,0 0.935,0.3 0.985,0.3 0.985,0" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.935,0.3 0.935,1.185" stroke="#bc4b24" stroke-width=".015"/>
+<polyline points="0.935,1.185 0.762345,1.167995 0.596325,1.117633 0.44332,1.035851 0.30921,0.92579 0.199149,0.79168 0.117367,0.638675 0.067005,0.472655 0.05,0.3" stroke="#bc4b24" stroke-width=".009" stroke-dasharray=".034 .017"/>
+</g>
+<text x="180" y="662" font-size="16" text-anchor="middle">left hinge, outward</text>
+<g transform="translate(85.44 460) scale(192 -192)" fill="none" stroke-linejoin="round">
+<path d="M0 0h-.27v.3H0Z M0.985 0h.27v.3h-.27Z" fill="#dbe3e3"/>
+<polyline points="0,0.3 0.05,0.3 0.05,0 0,0 0,0.3" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.985,0.3 0.935,0.3 0.935,0 0.985,0 0.985,0.3" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.05,0 0.05,-0.885" stroke="#bc4b24" stroke-width=".015"/>
+<polyline points="0.05,-0.885 0.222655,-0.867995 0.388675,-0.817633 0.54168,-0.735851 0.67579,-0.62579 0.785851,-0.49168 0.867633,-0.338675 0.917995,-0.172655 0.935,0" stroke="#bc4b24" stroke-width=".009" stroke-dasharray=".034 .017"/>
+</g>
+<text x="540" y="662" font-size="16" text-anchor="middle">right hinge, outward</text>
+<g transform="translate(445.44 460) scale(192 -192)" fill="none" stroke-linejoin="round">
+<path d="M0 0h-.27v.3H0Z M0.985 0h.27v.3h-.27Z" fill="#dbe3e3"/>
+<polyline points="0,0.3 0.05,0.3 0.05,0 0,0 0,0.3" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.985,0.3 0.935,0.3 0.935,0 0.985,0 0.985,0.3" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.935,0 0.935,-0.885" stroke="#bc4b24" stroke-width=".015"/>
+<polyline points="0.05,0 0.067005,-0.172655 0.117367,-0.338675 0.199149,-0.49168 0.30921,-0.62579 0.44332,-0.735851 0.596325,-0.817633 0.762345,-0.867995 0.935,-0.885" stroke="#bc4b24" stroke-width=".009" stroke-dasharray=".034 .017"/>
+</g>
+</g></svg>

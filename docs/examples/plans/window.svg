@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="386" viewBox="0 0 720 386">
+<title>Casement window  /  900 × 1200 mm, plan cut at 1400 mm</title>
+<rect width="100%" height="100%" fill="#fafaf6"/>
+<g fill="#193345" font-family="sans-serif"><text x="30" y="36" font-size="21" font-weight="bold">Casement window  /  900 × 1200 mm</text>
+<text x="30" y="61" font-size="14">Plan cut 1400 mm above floor   /   Wall 300 mm thick</text>
+<path d="M30 78H690" stroke="#a8bec2"/>
+<text x="180" y="364" font-size="16" text-anchor="middle">left hinge</text>
+<g transform="translate(93.6 308) scale(192 -192)" fill="none" stroke-linejoin="round">
+<path d="M0 0h-.27v.3H0Z M0.9 0h.27v.3h-.27Z" fill="#dbe3e3"/>
+<polyline points="0,0.115 0.06,0.115 0.06,0.185 0,0.185 0,0.115" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.9,0.115 0.84,0.115 0.84,0.185 0.9,0.185 0.9,0.115" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.06,0.125 0.11,0.125 0.11,0.175 0.06,0.175 0.06,0.125" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.84,0.125 0.79,0.125 0.79,0.175 0.84,0.175 0.84,0.125" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.11,0.15 0.79,0.15" stroke="#177893" stroke-width=".015"/>
+<polyline points="0.06,0.185 0.06,0.965" stroke="#bc4b24" stroke-width=".015"/>
+<polyline points="0.84,0.185 0.825013,0.33717 0.780626,0.483493 0.708546,0.618345 0.611543,0.736543 0.493345,0.833546 0.358493,0.905626 0.21217,0.950013 0.06,0.965" stroke="#bc4b24" stroke-width=".009" stroke-dasharray=".034 .017"/>
+</g>
+<text x="540" y="364" font-size="16" text-anchor="middle">right hinge</text>
+<g transform="translate(453.6 308) scale(192 -192)" fill="none" stroke-linejoin="round">
+<path d="M0 0h-.27v.3H0Z M0.9 0h.27v.3h-.27Z" fill="#dbe3e3"/>
+<polyline points="0,0.115 0.06,0.115 0.06,0.185 0,0.185 0,0.115" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.9,0.115 0.84,0.115 0.84,0.185 0.9,0.185 0.9,0.115" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.06,0.125 0.11,0.125 0.11,0.175 0.06,0.175 0.06,0.125" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.84,0.125 0.79,0.125 0.79,0.175 0.84,0.175 0.84,0.125" stroke="#193345" stroke-width=".015"/>
+<polyline points="0.11,0.15 0.79,0.15" stroke="#177893" stroke-width=".015"/>
+<polyline points="0.84,0.185 0.84,0.965" stroke="#bc4b24" stroke-width=".015"/>
+<polyline points="0.84,0.965 0.68783,0.950013 0.541507,0.905626 0.406655,0.833546 0.288457,0.736543 0.191454,0.618345 0.119374,0.483493 0.074987,0.33717 0.06,0.185" stroke="#bc4b24" stroke-width=".009" stroke-dasharray=".034 .017"/>
+</g>
+</g></svg>

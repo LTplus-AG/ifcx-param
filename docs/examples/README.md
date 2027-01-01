@@ -45,6 +45,20 @@ record's `language` is its definition's.
 
 The scripts that generate and check these files are in [tools/](tools/README.md).
 
+## Plan symbols
+
+The [door](plans/door.svg) and [window](plans/window.svg) show the baked line strips,
+including the eight straight segments of each quarter turn. The wall is shaded for context.
+Run `node tools/check-plans.mjs` here to compare the two JavaScript evaluators and check
+the drawings. Add `--write` to refresh both SVGs. CI gives the same checker the layers
+written by the [Rust acceptance cases](../../rust/param/tests/layer/openings.rs).
+
+The door uses row `T0921` and the window uses `W09H12`. Both stand in one 5 m by 3 m
+wall, 300 mm thick. The openings leave 4.5 − 0.3 × (0.985 × 2.11 + 0.9 × 1.2) = 3.552495 m³.
+The extra 10 mm of each cutter beyond the wall faces removes nothing. The window starts
+900 mm above the floor. Cuts at 800, 930, 1300 and 2200 mm pass below the sill, through
+the sill, through the glazing and above the head. Changing the cut leaves the body key alone.
+
 ## What was run
 
 Steps 2 to 5 ran again on 2026-12-22 on the current files, and the results below are from that run.
