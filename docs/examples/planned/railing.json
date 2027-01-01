@@ -17,7 +17,7 @@
   "derived": {
     "legs": { "type": {"list": "path", "max": 15}, "expr": "= segments(path)" },
     "endPoint": { "type": "point", "expr": "= pointAt(at(legs, len(legs) - 1), length(at(legs, len(legs) - 1)))" },
-    "open": { "type": "boolean", "expr": "= at(endPoint, 0) != at(pointAt(path, 0 m), 0) || at(endPoint, 1) != at(pointAt(path, 0 m), 1)" },
+    "open": { "type": "boolean", "expr": "= at(endPoint, 0) != at(pointAt(path, 0 m), 0) || at(endPoint, 1) != at(pointAt(path, 0 m), 1) || at(endPoint, 2) != at(pointAt(path, 0 m), 2)" },
     "bays": { "type": {"list": "integer", "max": 15}, "expr": "= map(legs, l => max(1, ceil(length(l) / maxPostSpacing - 0.000000001)), 15)" },
     "bay": { "type": {"list": "length", "max": 15}, "expr": "= map(range(len(legs), 15), i => length(at(legs, i)) / at(bays, i), 15)" },
     "bars": { "type": {"list": "integer", "max": 15}, "expr": "= map(bay, b => max(0, ceil((b - postSize - maxGap) / (maxGap + balusterDia) - 0.000000001)), 15)" },

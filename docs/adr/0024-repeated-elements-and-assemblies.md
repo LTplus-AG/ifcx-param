@@ -41,7 +41,8 @@ Proposed: keep the author's key, and allow lists of scalars as inputs.
   `panel:R2:C3`, the outermost key first. The rule is the one of 1.0 for `use`; nothing new enters a hash.
 * Keys are unique per op and level, else an error. `when` on the element leaves one instance out and the
   other keys stay.
-* A generated element counts as a `use` does in `limitUseCount` (4,096), and a `repeat` takes its `max` times.
+* A generated element counts as a `use` does in `limitUseCount` (4,096), and a `repeat` takes its `max` times. An
+  `element` of 1.1, outside a `repeat`, has to count the same way from the start, since a limit never gets stricter later.
 * A nested `repeat` multiplies its `max`, so authors meet both limits early. The first version of the railing
   allowed 50 legs, 100 bays and 30 balusters: 109.9 million units against `limitCost` of 10 million. With 20, 20 and 12 the cost
   fits, but the 5,201 elements do not. With 15, 20 and 12 it has 3,901 elements and costs 2.7 million. The cost figures use
@@ -135,8 +136,8 @@ The products are simple on purpose:
 * Number of risers: `max(fewest, min(most, round(rise / wanted)))`, with `fewest = ceil(rise / maxRiser − 1e-9)` and
   `most = floor(rise / minRiser + 1e-9)`. Going: `stepLength − 2 × riser`.
 * For all 5,001 rises from 1.0 to 6.0 m in steps of 1 mm this meets the rule (riser 150 to 190 mm, going 250 to
-  320 mm, 2R + G = 630 mm). In 75 a search for the riser nearest to 170 mm
-  in length finds another count, since this rounds the count and not the riser.
+  320 mm, 2R + G = 630 mm). In 82 a search for the riser nearest to 170 mm
+  in length finds another count, since this rounds the count and not the riser, and `round` takes ties to even.
 * The `1e-9` matters. Plain `ceil(rise / maxRiser)` gives one riser too many in 665 of 5,889 exact cases, and in 7,356 of
   23,556 when the rise is the difference of two levels.
 * The draft [stair](../examples/stair.json) has a stringer that is too long: it ends at y 4.559 m and z 2.826 m
