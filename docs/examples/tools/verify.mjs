@@ -11,7 +11,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
+  globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
   lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials,
 } from './lib.mjs';
 
@@ -321,6 +321,46 @@ export function verify(file) {
     ok(composed(n)['ifcxparam::ref'] && n.attributes['ifcxparam::derived'], `ifc attributes on ${n.path}, which is neither a type node nor an evaluated instance`);
   }
 
+  // A record is a snapshot. Resolve host fields from the composed parent before comparing it.
+  const parents = new Map();
+  for (const parent of data) for (const path of Object.values(parent.children ?? {})) {
+    if (parents.has(path) && parents.get(path) !== parent) parents.set(path, null);
+    else parents.set(path, parent);
+  }
+  function currentContext(n, doc, rec) {
+    const bound = { ...rec.context };
+    const parent = parents.get(n.path);
+    const attrs = parent && composed(parent);
+    const outer = pinned(attrs);
+    const stamp = attrs?.['ifcxparam::derived'];
+    const site = generatedUses.has(n.path) && generated.find(([, , path]) => path === n.path);
+    const use = site && generatedOps(outer).ops.get(site[1].split(':')[0])?.op;
+    for (const [name, decl] of Object.entries(doc.context ?? {})) {
+      if (decl.from !== 'parent') continue;
+      delete bound[name];
+      if (!ok(parent !== null, `ambiguous host of ${n.path}`) || !parent) continue;
+      if (site) {
+        if (!use?.context?.includes(name) || !own(stamp?.context, name)) continue;
+      } else if (decl.class && !decl.class.includes(attrs['bsi::ifc::class']?.code)) continue;
+      const fields = {};
+      for (const [field, spec] of Object.entries(decl.provides ?? {})) {
+        if (site) {
+          const source = own(outer?.context, name);
+          if (source?.from === 'parent' && typeof spec.type === 'string' && own(source.provides, field)?.type === spec.type) {
+            fields[field] = own(stamp.context[name], field);
+          }
+          continue;
+        }
+        const { output, attribute } = spec.from ?? { output: field };
+        if (output && Object.hasOwn(stamp?.outputs ?? {}, output)) {
+          if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = stamp.outputs[output];
+        } else if (attribute && Object.hasOwn(attrs, attribute)) fields[field] = attrs[attribute];
+      }
+      bound[name] = fields;
+    }
+    return readContext(doc, bound);
+  }
+
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
   for (const n of data) {
@@ -411,7 +451,9 @@ export function verify(file) {
     const pk = resolvePackages(doc, ` for ${n.path}`);
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
-    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
+    const context = currentContext(n, doc, rec);
+    ok(same(context, rec.context ?? {}), `stale context of ${n.path}`);
+    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
     expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre), bakeProfileDigest: bakeProfileDigest(doc, profile) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     ok(rec.bakeProfileDigest === bakeProfileDigest(doc, profile), `bakeProfileDigest ${n.path}: baked under the project's bake profile`);
@@ -430,7 +472,10 @@ export function verify(file) {
     const rejected = checkValues(doc, given);
     if (!ok(!rejected, `values of ${n.path} pass the ${rejected} check`)) return;
     attempt(`re-evaluation of ${n.path}`, () => {
-      const { ev, evWith, run } = evaluator(doc, given, pk.packages, rec.context || {});
+      const { ev, evWith, run } = evaluator(doc, given, pk.packages, context);
+      const outputs = doc.interface?.outputs;
+      const published = outputs && Object.fromEntries(Object.entries(outputs).map(([id, o]) => [id, ev(o.expr)]));
+      ok(same(rec.outputs, published), `outputs of ${n.path}`);
       // A failed `error` check ends evaluation: such an occurrence has no geometry to bake. A warning does not.
       ok(run((id, err) => ok(false, `check ${id} of ${n.path}: ${err.message}`)).geometry, `error checks of ${n.path} allow geometry`);
       checkProps(doc, A, ev, n.path, n.attributes);

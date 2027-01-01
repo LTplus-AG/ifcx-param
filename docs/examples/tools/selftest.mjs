@@ -341,6 +341,9 @@ const cases = [
     const w = windowOcc(f); const t = node(f, w.inherits.windowType); const h = node(f, w.children['handle:sash1']);
     h.attributes[P + 'ref'] = { ...t.attributes[P + 'ref'] }; h.attributes[P + 'derived'].dependencies.definition = t.attributes[P + 'ref'].digest;
     w.attributes[P + 'derived'].dependencies.uses['handle:sash1'] = t.attributes[P + 'ref'].digest; restamp(f, { source: true }); }],
+  ['casement: changed wall width leaves the window context stale', 'caught', (f) => {
+    plainHost(f).attributes['bsi::ifc::prop::Width'] = 0.45;
+  }, /stale context/],
   ['casement: a plain host cut that names no opening, sourceHash refreshed', 'caught', (f) => {
     const r = plainHost(f).attributes[P + 'derived']; r.cuts.push({ child: 'missing', void: 'Void' });
     r.sourceHash = digestOf({ v: 'ifcx-param-source/1', base: r.outputDigest.BodyBase, cuts: r.cuts }); }, /resolves to an opening/],
