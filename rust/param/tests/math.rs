@@ -15,7 +15,7 @@ mod corpus;
 use corpus::{corpus, noted, step, Case, Func, Group, SplitMix64};
 use ifcx_param::math;
 
-const VECTORS: &str = include_str!("vectors/math.txt");
+const VECTORS: &str = include_str!("../../../spec/vectors/math.txt");
 
 /// FNV-1a over the reference outputs for the whole corpus, NaN as one value.
 /// A change here means some result changed on this target.
@@ -134,7 +134,7 @@ fn vectors_match_bit_for_bit() {
 fn vector_file_is_current() {
     assert!(
         VECTORS == render_vectors(),
-        "tests/vectors/math.txt differs from the corpus selection; see the module docs"
+        "spec/vectors/math.txt differs from the corpus selection; see the module docs"
     );
 }
 
@@ -232,8 +232,8 @@ fn stress_matches_oracle() {
 }
 
 #[test]
-#[ignore = "writes tests/vectors/math.txt"]
+#[ignore = "writes spec/vectors/math.txt"]
 fn write_vectors() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/vectors/math.txt");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/vectors/math.txt");
     std::fs::write(path, render_vectors()).expect("write vector file");
 }
