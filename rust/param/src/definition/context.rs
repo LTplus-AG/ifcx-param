@@ -780,18 +780,26 @@ mod tests {
 
     #[test]
     fn occurrence_order_reuses_the_context_kinds() {
-        KINDS.with(|n| n.set(0));
-        let doc = Document::load(
-            r#"{"form":"source","kind":"definition","id":"example.org/test/window",
-            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcWindow","inputs":{},
-            "context":{"wall":{"from":"parent"},"host":{"from":"parent"}}}"#,
-        )
-        .unwrap();
-        for _ in 0..16 {
-            assert!(doc.definition().reads_host());
-            assert!(!doc.definition().reads_view_cut());
+        for size in [2, 4] {
+            let declarations = (0..size)
+                .map(|i| format!(r#""host{i}":{{"from":"parent"}}"#))
+                .collect::<Vec<_>>()
+                .join(",");
+            KINDS.with(|n| n.set(0));
+            let doc = Document::load(&format!(
+                r#"{{"form":"source","kind":"definition","id":"example.org/test/window",
+                "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcWindow","inputs":{{}},
+                "context":{{{declarations}}}}}"#
+            ))
+            .unwrap();
+            for _ in 0..16 {
+                assert!(doc.definition().reads_host());
+                assert!(!doc.definition().reads_view_cut());
+            }
+            // load_source_in visits the declarations once in the source and
+            // once in its canonical form. Occurrence queries add no visits.
+            assert_eq!(KINDS.with(Cell::get), 2 * size);
         }
-        assert_eq!(KINDS.with(Cell::get), 2);
     }
 
     #[test]
