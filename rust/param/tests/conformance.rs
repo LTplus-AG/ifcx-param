@@ -46,7 +46,7 @@ const VECTORS: &[Vectors] = vectors![
     ("hashes.json", Hashes, 276, 276),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
-    ("limits.json", Limits, 146, 146),
+    ("limits.json", Limits, 147, 147),
     ("load.json", Load, 145, 145),
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 139, 139),
@@ -1534,12 +1534,17 @@ fn drawn_vectors_have_no_other_load_errors() {
             let errors = result.unwrap_err();
             assert_eq!(errors.total(), 1, "{:?}: {errors:?}", case["id"]);
             assert_eq!(errors.len(), 1, "{errors:?}");
-            assert_eq!(errors[0].code, Some("limitDrawn"), "{errors:?}");
-            assert_eq!(errors[0].path.as_deref(), Some("#"));
+            let (code, path) = if case["id"] == Value::String("drawn-elsewhere-at".into()) {
+                ("load", "#/representations/1/ops/62/of")
+            } else {
+                ("limitDrawn", "#")
+            };
+            assert_eq!(errors[0].code, Some(code), "{errors:?}");
+            assert_eq!(errors[0].path.as_deref(), Some(path));
         }
         checked += 1;
     }
-    assert!(checked >= 5);
+    assert!(checked >= 6);
 }
 
 #[test]
