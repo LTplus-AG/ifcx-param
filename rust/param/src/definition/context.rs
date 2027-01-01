@@ -490,30 +490,51 @@ fn lacks(here: &Declared, there: Option<&Declared>) -> Option<String> {
     field.map(|(f, _)| format!("the nested definition reads {f}, which is not provided here"))
 }
 
+/// The two context queries used to order and prepare occurrences.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Kinds {
+    host: bool,
+    view_cut: bool,
+}
+
+impl Kinds {
+    pub(super) fn of(contexts: &BTreeMap<String, Declared>) -> Self {
+        let mut kinds = Self::default();
+        for c in contexts.values() {
+            #[cfg(test)]
+            tests::KINDS.with(|n| n.set(n.get() + 1));
+            kinds.host |= c.parent;
+            kinds.view_cut |= !c.parent;
+        }
+        kinds
+    }
+}
+
 impl Definition {
     /// Whether an occurrence has to be evaluated after the node it is a child of: whether a declared context is
     /// its host (`spec/context.md`, Host).
     pub fn reads_host(&self) -> bool {
-        self.contexts.values().any(|c| c.parent)
+        self.kinds.host
     }
 
     /// Whether the effective bake profile has the `cutHeight` of the project's: whether a declared context is a
     /// view cut.
     pub fn reads_view_cut(&self) -> bool {
-        self.contexts.values().any(|c| !c.parent)
+        self.kinds.view_cut
     }
 
     /// The context of an occurrence of this definition with `around` around it (`spec/context.md`, Host and
     /// View cut). A host whose class a declaration does not list binds nothing. A field is the host's output of
     /// the name given, else its attribute, and the binding lacks one that is neither or has another type.
     pub fn context_from(&self, around: &Surroundings<'_>) -> Result<Context, Failure> {
-        self.bind_host(around, &mut Meter::new(None, None))
+        self.bind_host(around, &mut Meter::new(None, None), |_| None)
     }
 
-    pub(super) fn bind_host(
+    pub(super) fn bind_host<'a>(
         &self,
         around: &Surroundings<'_>,
         meter: &mut Meter<'_>,
+        lookup: impl Fn(&str) -> Option<&'a Value>,
     ) -> Result<Context, Failure> {
         self.context_space(meter, "#")?;
         let mut bound = BTreeMap::new();
@@ -544,12 +565,13 @@ impl Definition {
                         }
                     }
                     value
-                } else if let Some(value) = d
-                    .attribute
-                    .as_ref()
-                    .and_then(|a| host.attributes.get(a.as_str()))
-                {
-                    *value
+                } else if let Some(value) = d.attribute.as_ref().and_then(|a| {
+                    host.attributes
+                        .get(a.as_str())
+                        .copied()
+                        .or_else(|| lookup(a))
+                }) {
+                    value
                 } else {
                     continue;
                 };
@@ -750,9 +772,26 @@ mod tests {
     use std::cell::Cell;
 
     thread_local! {
+        pub(super) static KINDS: Cell<usize> = const { Cell::new(0) };
         pub(super) static CLASSES: Cell<usize> = const { Cell::new(0) };
         pub(super) static NAMED: Cell<usize> = const { Cell::new(0) };
         pub(super) static CHECKED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn occurrence_order_reuses_the_context_kinds() {
+        KINDS.with(|n| n.set(0));
+        let doc = Document::load(
+            r#"{"form":"source","kind":"definition","id":"example.org/test/window",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcWindow","inputs":{},
+            "context":{"wall":{"from":"parent"},"host":{"from":"parent"}}}"#,
+        )
+        .unwrap();
+        for _ in 0..16 {
+            assert!(doc.definition().reads_host());
+            assert!(!doc.definition().reads_view_cut());
+        }
+        assert_eq!(KINDS.with(Cell::get), 2);
     }
 
     #[test]

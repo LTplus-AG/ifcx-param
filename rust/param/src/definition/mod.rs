@@ -379,6 +379,7 @@ pub struct Definition {
     /// The contexts it declares (1.1), and what its expressions and uses name of them.
     contexts: BTreeMap<String, context::Declared>,
     named: context::Named,
+    kinds: context::Kinds,
     /// `interface.outputs` (1.1) in id order; none where the document declares none.
     interface_outputs: Option<Published>,
     /// The bounds of the static recurrence (`spec/limits.md`) a parent's own add: Uses(d) and
@@ -1715,6 +1716,7 @@ impl Loader<'_> {
             ports,
             declares_ports,
             named: context::named(doc, &self.contexts),
+            kinds: context::Kinds::of(&self.contexts),
             contexts: self.contexts,
             interface_outputs,
             // A nested definition's expressions evaluate in this instance.

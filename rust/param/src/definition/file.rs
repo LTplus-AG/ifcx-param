@@ -196,16 +196,17 @@ impl FileRun {
     /// Preflight the context against both limits before copying fields from the host.
     /// The evaluation charges it to its own meter, so only a failed reservation stays charged.
     #[cfg(feature = "layer")]
-    pub(crate) fn bind_host(
+    pub(crate) fn bind_host<'a>(
         &mut self,
         path: &str,
         def: &Definition,
         around: &super::Surroundings<'_>,
+        lookup: impl Fn(&str) -> Option<&'a Value>,
     ) -> Result<Context, InstanceFailure> {
         let left = &self.meter.left[FileLimit::ValueBytes as usize];
         let before = left.get();
         let mut meter = super::eval::Meter::new(Some(&self.meter), None);
-        let result = def.bind_host(around, &mut meter);
+        let result = def.bind_host(around, &mut meter, lookup);
         if result.is_ok() {
             left.set(before);
         }
