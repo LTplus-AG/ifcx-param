@@ -2641,9 +2641,9 @@ mod limits {
     //! since this crate gives other codes or none; an evaluation or validation case must still
     //! lower and type, and a `typing` case that does not lower or a type left pending fails.
     //! A load case whose own `scope` fails to declare waits too, and any other case then fails,
-    //! since it can never evaluate. A document case loads, at load only (see `document`), a
-    //! source document counted again in canonical form; one that expects an evaluation error
-    //! waits. A case's `part` says which number of the limit its `count` is, and changes no
+    //! since it can never evaluate. The curve budget cases evaluate the plan. Other document
+    //! cases load only, with source documents counted again in canonical form. A case that
+    //! expects an evaluation error there waits. A case's `part` says which number of the limit its `count` is, and changes no
     //! outcome.
 
     use super::*;
@@ -2715,7 +2715,9 @@ mod limits {
         };
         let typing = get(case, "typing") == Some(&Value::Bool(true));
         let expression = get(case, "text").or_else(|| get(case, "value"));
-        if matches!(own, "limitOutput" | "limitRecordText") && get(case, "document").is_some() {
+        if matches!(own, "limitOutput" | "limitRecordText" | "limitListBytes")
+            && get(case, "document").is_some()
+        {
             return curve_budget(case, want);
         }
         let verdict = match (own, expression, &want) {
@@ -2806,7 +2808,8 @@ mod limits {
         Broken(String),
     }
 
-    // The curve-point and record-text budgets both apply in step 6, before baking.
+    // List expressions charge before a curve record charges its text and points in step 6.
+    // Also check the actual baked count for the successful output boundary.
     fn curve_budget(case: &Value, want: Want<'_>) -> Outcome {
         let text = match document_text(case) {
             Ok(text) => text,
@@ -2820,6 +2823,18 @@ mod limits {
             .definition()
             .evaluate(&BTreeMap::new(), &["FootPrint".into()]);
         match (got, want) {
+            (Ok(evaluation), Want::Ok) if string(get(case, "code")) == Some("limitOutput") => {
+                let baked = match evaluation.bake(&mut NoBooleans) {
+                    Ok(baked) => baked,
+                    Err(e) => return Outcome::Fail(format!("curve bake: {e}")),
+                };
+                let count: usize = baked.children().values().map(|c| c.mesh.points.len()).sum();
+                if get(case, "count") == Some(&Value::Number(count as f64)) {
+                    Outcome::Pass
+                } else {
+                    Outcome::Fail(format!("unexpected baked point count: {count}"))
+                }
+            }
             (Ok(_), Want::Ok) => Outcome::Pass,
             (
                 Err(crate::definition::Failure::Limit { code }),
