@@ -18,7 +18,7 @@ and `check-reference.mjs`, `check-products.mjs`, `check-lowering.mjs` and `check
 | `types.mjs` | The static type of a lowered expression, and the load rules of `ifc` attributes: settable on the class, a literal enumeration value a member, the value of its attribute's kind, a literal within its IFC bound. |
 | `settable-attributes.json` | A copy of the [settable-attribute list](../../../spec/settable-attributes.json) for `types.mjs`; `check-settable.mjs` keeps it equal. |
 | `lower.mjs` | Tokenizer and parser, lowering by position, the load rules below. |
-| `booleans.mjs` | The load rules on the `of` of a `difference` or `union`, and the ids of the ops consumed. `lower.mjs` has no nested definitions, so it does not look into a `use`. |
+| `booleans.mjs` | The load rules on `of`, including [`limitDrawn`](../../../spec/limits.md#counting-placed-ops) for placements, and the ids of the ops consumed. `lower.mjs` has no nested definitions, so it does not look into a `use`. |
 | `frames.mjs` | The `frameAxis` tests of a frame: a direction has a length, and two are at right angles within the bound. `spec/tools/geometry.mjs` takes them from here. |
 | `ports.mjs` | The closed sets of a port's `domain`, `flow`, `system` and `voltageType`, of `keyKind` and of an input's `part`, a copy that `spec/tools/check.mjs` keeps equal to the wire schema's, and `portPhases`, `portSize` and `portVoltageType`; the rule that a required `size` has no `when`; the preimage of a record's `portsDigest` and the check of its ports that needs no definition. |
 | `ifc-property.mjs` | The load rules of `ifcProperty`: its shape, and that no two values of one node name the same standard property. |
