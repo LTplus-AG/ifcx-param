@@ -107,9 +107,16 @@ pub fn sorted(cuts: &[Cut]) -> Vec<Cut> {
 /// What differs between `stored`, the `cuts` of a host's record, and `composed`, the voids of its openings as
 /// the file has them, in the order of `cuts`. The host is cut pending unless this is empty.
 pub fn differences(stored: &[Cut], composed: &[Cut]) -> Vec<Difference> {
-    let by_name = |cuts: &[Cut]| -> BTreeMap<(String, String), Cut> {
-        let named = |c: &Cut| ((c.child.clone(), c.void.clone()), c.clone());
-        cuts.iter().map(named).collect()
+    let mut repeated = BTreeSet::new();
+    let mut by_name = |cuts: &[Cut]| {
+        let mut map = BTreeMap::new();
+        for cut in cuts {
+            let key = (cut.child.clone(), cut.void.clone());
+            if map.insert(key.clone(), cut.clone()).is_some() {
+                repeated.insert(key);
+            }
+        }
+        map
     };
     let (was, is) = (by_name(stored), by_name(composed));
     let mut all = was.clone();
@@ -120,6 +127,7 @@ pub fn differences(stored: &[Cut], composed: &[Cut]) -> Vec<Difference> {
     let change = |cut: Cut| {
         let name = (cut.child, cut.void);
         let change = match (was.get(&name), is.get(&name)) {
+            _ if repeated.contains(&name) => Change::Changed,
             (None, _) => Change::Added,
             (_, None) => Change::Removed,
             (Some(a), Some(b)) if a.digest == b.digest && a.transform == b.transform => {

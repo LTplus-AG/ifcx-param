@@ -156,7 +156,7 @@ fn preimage_for(
             "context".to_string(),
             context_read(
                 source_preimage,
-                &|k| seen(k) || (mirrored && k == "handedness"),
+                &|k| seen(k) || (mirrored && matches!(k, "handedness" | "$mirrorX")),
                 &reads.names,
             ),
         ),

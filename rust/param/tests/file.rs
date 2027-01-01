@@ -667,3 +667,40 @@ fn a_placement_pays_for_what_it_reads_again() {
         }
     }
 }
+
+#[test]
+fn a_passed_context_counts_at_each_use_before_copying() {
+    let members =
+        r#""inputs":{},"context":{"h":{"from":"parent","provides":{"s":{"type":"string"}}}},"#;
+    let doc =
+        |name, ops| definition(name, members, ops).replace("ifcx-param/1.0", "ifcx-param/1.1");
+    let leaf = doc("leaf", BLOCK);
+    let op = format!(
+        r#"{{"op":"use","id":"u","ref":{{"definition":"example.org/test/leaf@1.0.0","digest":"{ZEROS}"}},"context":["h"]}}"#
+    );
+    let bundle = [("leaf", leaf)];
+    let root = load(&doc("root", &op), &bundle).expect("loads");
+    let mut context = Context::default();
+    context.bound.insert("h".into(), object(r#"{"s":"abc"}"#));
+    let given = BTreeMap::new();
+    let check = |bytes| {
+        let mut run = limits(|l| l.value_bytes = bytes);
+        let instance = Instance {
+            path: "p",
+            definition: root.definition(),
+            given: Given::Values(&given, &context),
+        };
+        let result = run
+            .evaluate(vec![instance], &[], &resolver(&bundle), &mut NoKernel)
+            .next()
+            .unwrap()
+            .1;
+        (result.map(|_| ()), run.stopped().map(|s| s.limit))
+    };
+    // Twice: a name (32+1) and its field (32+1+1+3). The use key "u" adds three.
+    assert_eq!(check(143), (Ok(()), None));
+    assert_eq!(
+        check(142),
+        (Err(InstanceFailure::Stopped), Some(FileLimit::ValueBytes))
+    );
+}

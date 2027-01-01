@@ -943,3 +943,78 @@ fn an_occurrence_that_reads_its_host_has_one() {
     let found = refused(&storey("IfcWall", &ring), &bundle);
     assert!(found.ends_with("it is its own host"), "{found}");
 }
+
+#[test]
+fn generated_children_cannot_replace_the_baked_body() {
+    let original = window();
+    let shared = original.replace(r#""id":"left""#, r#""id":"Body""#);
+    let element = original.replacen(
+        r#""ops":["#,
+        r#""ops":[{"class":"IfcMember","id":"Body","op":"element"},"#,
+        1,
+    );
+    for doc in [shared.replace("ifcx-param/1.1", "ifcx-param/1.0"), element] {
+        let bundle = Bundle::of(&[&doc, HANDLE]);
+        let ty = window_type("type", &doc, "");
+        let occurrence = r#"{"path":"window","type":"type","values":{"mark":"W"}}"#;
+        let why = refused(&input(&ty, occurrence), &bundle);
+        assert!(why.contains("window duplicate child name Body"), "{why}");
+    }
+}
+
+#[test]
+fn a_door_reads_the_computed_width_but_never_an_angle_as_a_length() {
+    let lining = lining();
+    let property = hosting(
+        "wall",
+        r#""class":"IfcWall","inputs":{"w":{"type":"length","scope":"instance","default":{"q":"360","u":"mm"}}},
+        "properties":{"org.example::prop::Width":"= w"},
+        "representations":[{"identifier":"Body","ops":[{"id":"b","op":"block","x":"= [0 m, 5 m]","y":"= [0 m, w]","z":"= [0 m, 3 m]"}]}]"#,
+    );
+    let angle = hosting(
+        "wall",
+        r#""class":"IfcWall","inputs":{},
+        "interface":{"outputs":{"thickness":{"type":"angle","expr":"= 0.3 rad"}}},
+        "representations":[{"identifier":"Body","ops":[{"id":"b","op":"block","x":"= [0 m, 5 m]","y":"= [0 m, 1 m]","z":"= [0 m, 3 m]"}]}]"#,
+    );
+    let build = |wall: &str| {
+        let input = storey("IfcWall", &hosted(wall, &lining, "", UP));
+        let layer = write(
+            &input,
+            &Bundle::of(&[wall, &lining]),
+            FileLimits::default(),
+            &mut NoKernel,
+        )
+        .expect("layer");
+        (json(&layer.json), layer.issues)
+    };
+    let (file, issues) = build(&property);
+    assert_eq!(codes(&issues), "");
+    assert_eq!(
+        context(&file, "a-door"),
+        r#"{"cut":{"height":0.75},"host":{"thickness":0.36}}"#
+    );
+    assert_eq!(codes(&build(&angle).1), "a-door contextField");
+}
+
+#[test]
+fn a_view_cut_requires_a_proper_turn_about_z() {
+    let (wall, lining) = (wall(), lining());
+    let bundle = Bundle::of(&[&wall, &lining]);
+    for (xy, bound) in [
+        ("[1, 0.2, 0, 0], [0, 1, 0, 0]", false),
+        ("[-1, 0, 0, 0], [0, 1, 0, 0]", false),
+        ("[2, 0, 0, 0], [0, 2, 0, 0]", false),
+        ("[0.6, 0.8, 0, 0], [-0.8, 0.600000000000001, 0, 0]", true),
+    ] {
+        let occurrences =
+            hosted(&wall, &lining, "", UP).replacen("[1, 0, 0, 0], [0, 1, 0, 0]", xy, 1);
+        let input = storey("IfcWall", &occurrences);
+        let layer = write(&input, &bundle, FileLimits::default(), &mut NoKernel).expect("layer");
+        assert_eq!(
+            context(&json(&layer.json), "a-door").contains("height"),
+            bound,
+            "{xy}"
+        );
+    }
+}

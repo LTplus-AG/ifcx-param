@@ -110,14 +110,20 @@ fn refusal(e: &crate::cut::BaseUnknown) -> Value {
 }
 
 fn recuts(case: &Value) -> Result<(), String> {
-    let names = |cuts: &[Cut]| {
-        let name = |c: &Cut| {
+    // Preserve the order returned by the recut. The stamp serializer would sort it again.
+    let entries = |cuts: &[Cut]| {
+        let entry = |c: &Cut| {
+            let rows = c
+                .transform
+                .map(|row| Value::Array(row.map(Value::Number).into()));
             object([
                 ("child", string_value(&c.child)),
                 ("void", string_value(&c.void)),
+                ("digest", string_value(&c.digest)),
+                ("transform", Value::Array(rows.into())),
             ])
         };
-        Value::Array(cuts.iter().map(name).collect())
+        Value::Array(cuts.iter().map(entry).collect())
     };
     let got = match recut(
         known(case),
@@ -131,8 +137,8 @@ fn recuts(case: &Value) -> Result<(), String> {
             };
             object([
                 ("from", string_value(from)),
-                ("voids", names(&voids)),
-                ("cuts", names(&cuts)),
+                ("voids", entries(&voids)),
+                ("cuts", entries(&cuts)),
             ])
         }
         Err(e) => refusal(&e),

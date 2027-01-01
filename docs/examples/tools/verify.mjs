@@ -11,7 +11,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
+  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
   lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials,
 } from './lib.mjs';
 
@@ -223,6 +223,22 @@ export function verify(file) {
   const generatedPaths = new Set(generated.map(([, , p]) => p));
   // Those a shared `use` made: an `element` op's child has no pin of its own.
   const generatedUses = new Set(generated.filter(([parent, name]) => generatedOps(pinned(composed(parent))).ops.get(name.split(':')[0]).op.op === 'use').map(([, , p]) => p));
+  const elements = new Set([...generatedPaths].filter((p) => !generatedUses.has(p)));
+  // A record owns the baked edges below its elements. A shared use starts another record.
+  function bakedOutputs(root) {
+    const edges = new Map();
+    const seen = new Set();
+    const visit = (parent, prefix) => {
+      if (!parent || seen.has(parent.path)) return;
+      seen.add(parent.path);
+      for (const [name, path] of Object.entries(parent.children || {})) {
+        if (baked.has(path)) edges.set(prefix + name, path);
+        else if (elements.has(path)) visit(nodes.get(path), prefix + name + '/');
+      }
+    };
+    visit(root, '');
+    return edges;
+  }
   // The pin of what a `use` of `doc` places, whose instance has `values`: its `ref`, or its slot value's.
   const slotValue = (doc, values, id) => own(values, id) ?? (doc.inputs[id]?.default && stored(doc.inputs[id].default));
   const usePin = (doc, values, op) => { const { definition, digest } = op.ref ?? slotValue(doc, values, op.slot) ?? {}; return digest && { definition, digest }; };
@@ -299,20 +315,61 @@ export function verify(file) {
     plainHost: { label: 'plain host', members: [['sourceHash', 'outputDigest', 'cuts', 'baseKnown', 'evaluator'], []], check: checkPlainHost },
   };
 
-  // ifcxparam::ifc belongs on a type node or on a pinned instance with a record; anywhere
-  // else it is an extra key.
+  // Element attributes are checked with the owning instance.
   for (const n of data) {
-    if (n.attributes?.['ifcxparam::ifc'] === undefined || typeNodes.has(n.path)) continue;
+    if (n.attributes?.['ifcxparam::ifc'] === undefined || typeNodes.has(n.path) || elements.has(n.path)) continue;
     ok(composed(n)['ifcxparam::ref'] && n.attributes['ifcxparam::derived'], `ifc attributes on ${n.path}, which is neither a type node nor an evaluated instance`);
+  }
+
+  // A record is a snapshot. Resolve host fields from the composed parent before comparing it.
+  const parents = new Map();
+  for (const parent of data) for (const path of Object.values(parent.children ?? {})) {
+    if (parents.has(path) && parents.get(path) !== parent) parents.set(path, null);
+    else parents.set(path, parent);
+  }
+  function currentContext(n, doc, rec) {
+    const bound = { ...rec.context };
+    const parent = parents.get(n.path);
+    const attrs = parent && composed(parent);
+    const outer = pinned(attrs);
+    const stamp = attrs?.['ifcxparam::derived'];
+    const site = generatedUses.has(n.path) && generated.find(([, , path]) => path === n.path);
+    const use = site && generatedOps(outer).ops.get(site[1].split(':')[0])?.op;
+    for (const [name, decl] of Object.entries(doc.context ?? {})) {
+      if (decl.from !== 'parent') continue;
+      delete bound[name];
+      if (!ok(parent !== null, `ambiguous host of ${n.path}`) || !parent) continue;
+      if (site) {
+        if (!use?.context?.includes(name) || !own(stamp?.context, name)) continue;
+      } else if (decl.class && !decl.class.includes(attrs['bsi::ifc::class']?.code)) continue;
+      const fields = {};
+      for (const [field, spec] of Object.entries(decl.provides ?? {})) {
+        if (site) {
+          const source = own(outer?.context, name);
+          if (source?.from === 'parent' && typeof spec.type === 'string' && own(source.provides, field)?.type === spec.type) {
+            fields[field] = own(stamp.context[name], field);
+          }
+          continue;
+        }
+        const { output, attribute } = spec.from ?? { output: field };
+        if (output && Object.hasOwn(stamp?.outputs ?? {}, output)) {
+          if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = stamp.outputs[output];
+        } else if (attribute && Object.hasOwn(attrs, attribute)) fields[field] = attrs[attribute];
+      }
+      bound[name] = fields;
+    }
+    return readContext(doc, bound);
   }
 
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
   for (const n of data) {
     const rec = n.attributes?.['ifcxparam::derived'];
+    if (!Array.isArray(rec?.cuts) && openings(n).length) ok(false, `cut pending: ${n.path} has openings but no stamp`);
     if (rec) {
-      for (const c of Object.keys(rec.outputDigest || {})) listedBaked.add(n.children?.[c]);
-      attempt(`derived record ${n.path}`, () => checkRecord(n, rec));
+      const edges = bakedOutputs(n);
+      for (const c of Object.keys(rec.outputDigest || {})) listedBaked.add(edges.get(c));
+      attempt(`derived record ${n.path}`, () => checkRecord(n, rec, edges));
       continue;
     }
     // A pinned node other than a type node has a record. A failed first evaluation writes none
@@ -326,7 +383,7 @@ export function verify(file) {
   // A baked node no record lists is not a failure: it may await compaction.
   for (const p of baked.keys()) if (!listedBaked.has(p)) lines.push(`note: baked node ${p} is listed by no derived record`);
 
-  function checkRecord(n, rec) {
+  function checkRecord(n, rec, edges) {
     const A = composed(n);
     const role = ROLES[!A['ifcxparam::ref'] ? 'plainHost'
       : Object.hasOwn(rec, 'cuts') || Object.hasOwn(rec, 'baseKnown') ? 'parametricHost' : 'instance'];
@@ -337,21 +394,38 @@ export function verify(file) {
       && Object.keys(rec).every((k) => (required.includes(k) || optional.includes(k)) && releaseAllows(language, RECORD_SINCE[k] ?? '1.0')),
     `${role.label} record members ${n.path}`);
     // Every baked child edge has an outputDigest entry and every entry names a baked child edge.
-    const bakedEdges = Object.entries(n.children || {}).filter(([, p]) => baked.has(p)).map(([k]) => k).sort();
+    const bakedEdges = [...edges.keys()].sort();
     ok(same(bakedEdges, Object.keys(rec.outputDigest || {}).sort()), `${n.path} outputDigest lists exactly its baked children`);
-    for (const [child, d] of Object.entries(rec.outputDigest || {})) ok(baked.get(n.children?.[child]) === d, `${n.path} outputDigest.${child}`);
+    for (const [child, d] of Object.entries(rec.outputDigest || {})) ok(baked.get(edges.get(child)) === d, `${n.path} outputDigest.${child}`);
     // The record as a reader without the definition checks it; checkInstance compares it with one.
     const fault = recordError(rec);
     ok(!fault, `the record of ${n.path}: ${fault?.code} at ${fault?.pointer || 'the record'}`);
     role.check(n, rec, A);
   }
-  // The cuts of a host record, plain or parametric: baseKnown is a boolean that needs a BodyBase edge
-  // when true, and each cut names an opening node with a baked Void and a transform that match it.
+  // Find the openings from the child edges, independently of what the stamp lists.
+  function openings(host) {
+    const identity = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    const cuts = [];
+    for (const child of new Set(Object.values(host.children ?? {}))) {
+      const occ = nodes.get(child);
+      for (const [name, path] of Object.entries(occ?.children ?? {})) {
+        if (!(name === 'Void' || name.startsWith('Void.')) || !baked.has(path)) continue;
+        const placement = occ.attributes?.['usd::xformop'];
+        const transform = placement === undefined ? identity : placement?.transform;
+        cuts.push({ child, void: name, digest: baked.get(path), transform });
+      }
+    }
+    const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    return cuts.sort((a, b) => order(a.child, b.child) || order(a.void, b.void));
+  }
   function checkCuts(n, rec) {
     ok(Array.isArray(rec.cuts) && typeof rec.baseKnown === 'boolean' && (!rec.baseKnown || Object.keys(baseOf(rec)).length > 0), `host cuts, baseKnown and BodyBase ${n.path}`);
-    for (const c of Array.isArray(rec.cuts) ? rec.cuts : []) {
-      const occ = nodes.get(c.child); const bakedVoid = baked.get(occ?.children?.[c.void]); const transform = occ?.attributes?.['usd::xformop']?.transform;
-      ok(occ && bakedVoid !== undefined && transform !== undefined && bakedVoid === c.digest && same(transform, c.transform), `cut ${c.child} of ${n.path} resolves to an opening with a baked ${c.void} and a transform that match it`);
+    const expected = openings(n);
+    const stamp = Array.isArray(rec.cuts) ? rec.cuts : [];
+    ok(stamp.length === expected.length, `cut pending: ${n.path} must list every opening exactly once`);
+    for (const [i, c] of stamp.entries()) {
+      const current = expected[i];
+      ok(current?.transform !== undefined && same(current, c), `cut ${c.child} of ${n.path} resolves to an opening with a baked ${c.void} and a transform that match it`);
     }
   }
   // Plain host: {v, base, cuts}.
@@ -395,7 +469,9 @@ export function verify(file) {
     const pk = resolvePackages(doc, ` for ${n.path}`);
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
-    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [], ...(cutHost && { base: baseOf(rec) }) });
+    const context = currentContext(n, doc, rec);
+    ok(same(context, rec.context ?? {}), `stale context of ${n.path}`);
+    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context, cuts: rec.cuts || [], ...(cutHost && { base: baseOf(rec) }) });
     expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre), bakeProfileDigest: bakeProfileDigest(doc, profile) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     ok(rec.bakeProfileDigest === bakeProfileDigest(doc, profile), `bakeProfileDigest ${n.path}: baked under the project's bake profile`);
@@ -408,13 +484,16 @@ export function verify(file) {
       if (ok(!named && !namesOp(ids, name), `child ${name} of ${n.path} has the name of a derived child and is none`)) lines.push(`note: child ${name} of ${n.path} is not a derived one`);
     }
     // Children named after the effective bake profile's identifiers only (Void is v1.1).
-    ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);
+    ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split('/').at(-1).split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);
     // Re-evaluate the scalar outputs with the context the record states, after the range and step
     // checks of step 4: a rejected value has no outputs to compare.
     const rejected = checkValues(doc, given);
     if (!ok(!rejected, `values of ${n.path} pass the ${rejected} check`)) return;
     attempt(`re-evaluation of ${n.path}`, () => {
-      const { ev, evWith, run } = evaluator(doc, given, pk.packages, rec.context || {});
+      const { ev, evWith, run } = evaluator(doc, given, pk.packages, context);
+      const outputs = doc.interface?.outputs;
+      const published = outputs && Object.fromEntries(Object.entries(outputs).map(([id, o]) => [id, ev(o.expr)]));
+      ok(same(rec.outputs, published), `outputs of ${n.path}`);
       // A failed `error` check ends evaluation: such an occurrence has no geometry to bake. A warning does not.
       ok(run((id, err) => ok(false, `check ${id} of ${n.path}: ${err.message}`)).geometry, `error checks of ${n.path} allow geometry`);
       checkProps(doc, A, ev, n.path, n.attributes);
@@ -456,6 +535,11 @@ export function verify(file) {
       const have = generated.filter(([parent]) => parent === n);
       ok(same(have.map(([, name]) => name).sort(), [...want.keys()].sort()), `generated children of ${n.path} are the ones the definition produces`);
       for (const [, name, p] of have) ok(nodes.has(p), `generated child ${name} of ${n.path} resolves to a node`);
+      for (const [, name, p] of have.filter(([, name]) => !isUse(name))) {
+        const { op } = ops.get(name.split(':')[0]);
+        const spec = { class: op.class, ifc: op.ifc && { occurrence: op.ifc } };
+        ok(same(nodes.get(p)?.attributes?.['ifcxparam::ifc'], evalIfc(spec, 'occurrence', ev)), `ifc attributes of element ${name} of ${n.path}`);
+      }
       for (const [, name, p] of have.filter(([, name]) => isUse(name))) {
         const cref = nodes.get(p)?.attributes?.['ifcxparam::ref']; const pin = want.get(name);
         ok(pin && cref?.digest === pin.digest && cref?.definition === pin.definition, `generated child ${name} pins its use's definition`);

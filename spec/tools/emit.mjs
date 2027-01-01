@@ -317,7 +317,7 @@ export function bodyKeyPreimage(doc, opts, representation) {
     if (Object.hasOwn(graph, n)) todo.push(...graph[n], ...names(doc.derived?.[n] ?? doc.datums?.[n], new Set()));
   }
   // The body of a mirrored generated child is reflected, whether or not it reads the side it is on.
-  const mirrored = opts.useSite !== undefined && opts.context?.handedness === 'mirrored';
+  const mirrored = opts.useSite !== undefined && opts.context?.$mirrorX === true;
   const slots = {};
   const addSlot = (path, value) => {
     const candidate = opts.documents?.[value.definition];
@@ -340,8 +340,8 @@ export function bodyKeyPreimage(doc, opts, representation) {
   const pick = (o, f) => Object.fromEntries(Object.entries(o).filter(([k]) => f(k)));
   const read = (k) => seen.has(k);
   // Of each context that the representation names, the fields that it names.
-  const context = Object.fromEntries(Object.entries(pick(pre.context, (k) => read(k) || (k === 'handedness' && mirrored)))
-    .map(([k, v]) => [k, k === 'handedness' ? v : pick(v, (f) => read(`${k}.${f}`))]));
+  const context = Object.fromEntries(Object.entries(pick(pre.context, (k) => read(k) || ((k === 'handedness' || k === '$mirrorX') && mirrored)))
+    .map(([k, v]) => [k, (k === 'handedness' || k === '$mirrorX') ? v : pick(v, (f) => read(`${k}.${f}`))]));
   // A root table and a use op may share a name, so only a nested package key goes by its site.
   return {
     v: 'ifcx-param-body/1', language: pre.language, definition: pre.definition, uses: pick(pre.uses, underSite),

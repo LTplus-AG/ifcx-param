@@ -75,7 +75,7 @@ For each field the reader takes the first of these that the host has:
 1. the member of the `outputs` of its current derived record that `output` names;
 2. its composed attribute that `attribute` names.
 
-When that is not of the field's type, in [stored form](value-resolution.md), the binding lacks the field. Geometry is never measured.
+When that is not of the field's type (for an output, compare the declared type before converting to [stored form](value-resolution.md)), the binding lacks the field. Geometry is never measured.
 
 An instance that reads its host is evaluated after it. When the host is an instance and has no current result, because
 it is pending, failed or not evaluable, the instance is pending and keeps what is stored
@@ -85,7 +85,9 @@ host, directly or through others, it is not evaluable.
 ## View cut
 
 A view cut is bound when the bake profile of the project has a `cutHeight`, the occurrence is within a storey, and it and every node
-between them stand upright: their placements turn about z alone and neither scale nor mirror z. `height` is then
+between them stand upright: their placements turn about z alone and neither scale nor mirror z.
+The matrix is affine with z unchanged by its linear part. For first xy row `[c, s]`, the second is `[-s, c]`
+and `c*c + s*s = 1`, each within 1e-12 absolute to allow for rounding of composed, stored rotations. `height` is then
 
 `cutHeight - z`, with `z` the sum of the z translations of the placements from the child of the storey down to the occurrence,
 added in that order.
@@ -111,7 +113,8 @@ unbound here is unbound there, and a field lacking here lacks there. A context n
 Load errors, at the entry of the list: a name that is no context declared here, or that is a view cut, whose height is measured from
 another origin; a name listed twice; and for a `ref`, a nested definition that has no `from: "parent"` context of the name, or has a field in it that is not provided
 here with the same type, or is of an enum, since each definition has enums of its own. A `slot` is not known
-at load: a field that its candidate declares and that does not arrive with its type lacks there.
+at load: only a host declaration can receive a binding. A view cut stays unbound even with the same name.
+A field that does not arrive with its declared type is missing, including an enum local to another definition.
 
 ## Outputs of a host
 

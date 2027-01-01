@@ -85,7 +85,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. A record a boolean holds counts too, each copy again, and so does the union a composed operand stands for ([Counting records](#counting-records)). |
 | Frames | `limitFrames` | evaluation | 64 on one record or placed shared child; 250,000 per instance | The [frames](hashes-records.md#procedural-records) that place a record or a placed shared child: one for the `at` of its op and of each op around it, enclosing uses included. Per instance: those of all records that `limitRecords` counts, copies included, and of all placed shared children ([Counting frames](#counting-frames)) (Annex C item 158). |
 | Text of records | `limitRecordText` | evaluation | 33,554,432 bytes (32 MiB) per instance | For each record that `limitRecords` counts, copies included: the RFC 8785 bytes of the values of its `path`, `material` and `part`, as the [record form](hashes-records.md#procedural-records) writes them. A member the record lacks counts nothing ([Counting record text](#counting-record-text)) (Annex C item 159). |
-| Values and use sites | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | What the [`sourceHash`](hashes-records.md#sourcehash) preimages of the instance and of the shared children it places hold as RFC 8785 bytes in two places: the `values` of each shared child, defaults and nested slot values included, and each key of `uses` and `packages` ([Counting values and use sites](#counting-values-and-use-sites)) (Annex C items 144 and 160). |
+| Values and use sites | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | What the [`sourceHash`](hashes-records.md#sourcehash) preimages of the instance and of the shared children it places hold as RFC 8785 bytes in two places, plus [context bindings](#counting-values-and-use-sites) from 1.1: the `values` of each shared child, defaults and nested slot values included, and each key of `uses` and `packages` ([Counting values and use sites](#counting-values-and-use-sites)) (Annex C items 144 and 160). |
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). The cut of a host (1.1) has the same two bounds for itself: its vertices are the points of the parts and voids, once, of the operands of its calls and of their results, all but the results counted before the first call; its bytes are those of the cut `Body` children ([The cut](cuts.md#the-cut)). |
 | Pairs of a cut | `limitCutPairs` | evaluation | 20,000,000 per host | The cut of a host (1.1): the triangles of its parts, summed, times those of its voids, summed, before any is compared ([The cut](cuts.md#the-cut)) (Annex C item 209). |
 
@@ -281,6 +281,12 @@ before it evaluates the next.
 
 `limitValueBytes` counts as an instance evaluates, before what it counts is written:
 
+* **declared contexts (1.1)**: at the root and at each expanded use, before binding, count 32 bytes plus
+  the UTF-8 length of each declared context name. For each field count 32 plus the UTF-8 lengths of its
+  context and field names, even if missing, since each installs a value or a deferred error. Add the UTF-8
+  length of each supplied string or enum member before copying it. A passed field counts only if its type
+  matches. The reserved `handedness` has no charge. A writer checks the same budget before gathering the
+  host fields. The binding counts once, including when the parent and child share an instance.
 * **a key of `uses`**, the use site in quotes: for each `use` that is expanded, shared or not, hidden or not,
   after its bindings, value tests and [table checks](value-resolution.md#tables-that-check-themselves);
 * **the `values` of a shared child**: next, before the child is evaluated;

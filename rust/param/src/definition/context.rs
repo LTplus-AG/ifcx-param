@@ -8,7 +8,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::eval::{json, Failure, Run};
+use super::eval::{json, Failure, Meter, Run};
 use super::{
     expr_error, invalid, is_expr, length, token, utf16_order, Definition, Loader, Member, NameKind,
 };
@@ -77,6 +77,8 @@ pub struct Context {
     pub cut_height: Option<f64>,
     /// Whether this evaluation is a generated child (`use`), which always records handedness.
     pub generated: bool,
+    /// A generated child's stored `$mirrorX` flag, independent of expression handedness.
+    pub mirror_x: bool,
     /// The digest of each `BodyBase` child of a cut host by its name (`spec/cuts.md`, The stamp), `None` unless
     /// this is a cut host with a known base.
     pub base: Option<BTreeMap<String, String>>,
@@ -104,6 +106,8 @@ pub struct HostNode<'a> {
     pub class: Option<&'a str>,
     /// The `outputs` of its current derived record, `None` for a plain host.
     pub outputs: Option<&'a Value>,
+    /// The host definition for type checking its outputs. Without it the caller supplies checked values.
+    pub definition: Option<&'a Definition>,
     /// Its composed attributes.
     pub attributes: BTreeMap<&'a str, &'a Value>,
 }
@@ -484,7 +488,16 @@ impl Definition {
     /// The context of an occurrence of this definition with `around` around it (`spec/context.md`, Host and
     /// View cut). A host whose class a declaration does not list binds nothing. A field is the host's output of
     /// the name given, else its attribute, and the binding lacks one that is neither or has another type.
-    pub fn context_from(&self, around: &Surroundings<'_>) -> Context {
+    pub fn context_from(&self, around: &Surroundings<'_>) -> Result<Context, Failure> {
+        self.bind_host(around, &mut Meter::new(None, None))
+    }
+
+    pub(super) fn bind_host(
+        &self,
+        around: &Surroundings<'_>,
+        meter: &mut Meter<'_>,
+    ) -> Result<Context, Failure> {
+        self.context_space(meter, "#")?;
         let mut bound = BTreeMap::new();
         for (name, c) in &self.contexts {
             if !c.parent {
@@ -499,33 +512,84 @@ impl Definition {
             if !c.class.is_empty() && !host.class.is_some_and(listed) {
                 continue;
             }
-            let fields = c.provides.iter().filter_map(|(f, d)| {
-                let output = (d.output.as_ref()).and_then(|o| host.outputs?.get_member(o));
-                let attribute = || host.attributes.get(d.attribute.as_deref()?).copied();
-                Some((f.clone(), output.or_else(attribute)?.clone()))
-            });
-            bound.insert(name.clone(), fields.collect());
+            let mut fields = BTreeMap::new();
+            for (f, d) in &c.provides {
+                let output = d
+                    .output
+                    .as_ref()
+                    .and_then(|o| Some((o, host.outputs?.get_member(o)?)));
+                let value = if let Some((id, value)) = output {
+                    if let Some(def) = host.definition {
+                        let ty = def.interface_outputs.as_ref().and_then(|o| o.types.get(id));
+                        if ty != Some(&d.ty) {
+                            continue;
+                        }
+                    }
+                    value
+                } else if let Some(value) = d
+                    .attribute
+                    .as_ref()
+                    .and_then(|a| host.attributes.get(a.as_str()))
+                {
+                    *value
+                } else {
+                    continue;
+                };
+                // Context fields are scalar. Never copy an unrelated compound attribute.
+                match value {
+                    Value::String(s) => meter.values("#", |_| s.len() as u64)?,
+                    Value::Number(_) | Value::Bool(_) => {}
+                    _ => continue,
+                }
+                fields.insert(f.clone(), value.clone());
+            }
+            bound.insert(name.clone(), fields);
         }
-        Context {
+        Ok(Context {
             bound,
             cut_height: around.cut_height,
             ..Context::default()
+        })
+    }
+
+    /// Includes missing fields: read_contexts installs a deferred error for each of them.
+    fn context_space(&self, meter: &mut Meter<'_>, path: &str) -> Result<(), Failure> {
+        for (name, c) in &self.contexts {
+            let entry = 32 + name.len() as u64;
+            meter.values(path, |_| entry)?;
+            for field in c.provides.keys() {
+                meter.values(path, |_| entry + field.len() as u64)?;
+            }
         }
+        Ok(())
     }
 
     /// The bindings of the declared contexts in `bound`, each with the fields that hold a value of
     /// their type.
-    pub(super) fn bindings(&self, bound: &BTreeMap<String, BTreeMap<String, Value>>) -> Bindings {
-        let declared = self.contexts.iter();
-        declared
-            .filter_map(|(name, c)| {
-                let given = bound.get(name)?;
-                let fields = (c.provides.iter()).filter_map(|(f, d)| {
-                    Some((f.clone(), self.field_value(&d.ty, given.get(f)?)?))
-                });
-                Some((name.clone(), fields.collect()))
-            })
-            .collect()
+    pub(super) fn bindings(
+        &self,
+        context: &Context,
+        meter: &mut Meter<'_>,
+    ) -> Result<Bindings, Failure> {
+        self.context_space(meter, "#")?;
+        let mut bound = Bindings::new();
+        for (name, c) in &self.contexts {
+            let Some(given) = context.bound.get(name) else {
+                continue;
+            };
+            let mut fields = BTreeMap::new();
+            for (f, d) in &c.provides {
+                let Some(value) = given.get(f) else { continue };
+                if let Value::String(s) = value {
+                    meter.values("#", |_| s.len() as u64)?;
+                }
+                if let Some(v) = self.field_value(&d.ty, value) {
+                    fields.insert(f.clone(), v);
+                }
+            }
+            bound.insert(name.clone(), fields);
+        }
+        Ok(bound)
     }
 
     /// The binding of the context `name` that `v` at `at` writes as an object of typed literals, each in its stored
@@ -572,12 +636,40 @@ impl Definition {
     }
 
     /// The bindings of a nested definition that a `use` of this one passes `names` to.
-    pub(super) fn pass(nested: &Definition, names: &[String], from: &Bindings) -> Bindings {
-        let bound = names.iter().filter_map(|name| {
-            let fields = from.get(name)?.iter().map(|(f, v)| (f.clone(), json(v)));
-            Some((name.clone(), fields.collect()))
-        });
-        nested.bindings(&bound.collect())
+    pub(super) fn pass(
+        &self,
+        nested: &Definition,
+        names: &[String],
+        from: &Bindings,
+        meter: &mut Meter<'_>,
+        path: &str,
+    ) -> Result<Bindings, Failure> {
+        nested.context_space(meter, path)?;
+        let mut bound = Bindings::new();
+        for name in names {
+            let Some(target) = nested.contexts.get(name).filter(|c| c.parent) else {
+                continue;
+            };
+            let Some(given) = from.get(name) else {
+                continue;
+            };
+            let source = &self.contexts[name];
+            let mut fields = BTreeMap::new();
+            for (f, d) in &target.provides {
+                if source.provides.get(f).is_none_or(|src| src.ty != d.ty)
+                    || matches!(d.ty, Type::Enum(_))
+                {
+                    continue;
+                }
+                let Some(value) = given.get(f) else { continue };
+                if let Val::String(s) = value {
+                    meter.values(path, |_| s.len() as u64)?;
+                }
+                fields.insert(f.clone(), value.clone());
+            }
+            bound.insert(name.clone(), fields);
+        }
+        Ok(bound)
     }
 
     /// Puts what the contexts give in `values`: whether each is bound, and each field. A read of a field of
@@ -609,6 +701,9 @@ impl Definition {
         if context.generated || self.reads_handedness {
             let side = Value::String(context.handedness.as_str().into());
             out.insert("handedness".into(), side);
+        }
+        if context.generated && context.mirror_x {
+            out.insert("$mirrorX".into(), Value::Bool(true));
         }
         Value::Object(out)
     }

@@ -104,7 +104,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   // In an expression a datum is its signed offset (spec/datums.md). A frame datum and a plane in one are 1.3.
   const datum = (d, name) => {
     if (d.frame !== undefined || d.in !== undefined) throw new Error('evaluator does not implement datum ' + name);
-    const { path, offset } = datumOffset(name, d, get, ev);
+    const { path, offset } = datumOffset(name, d, get, ev, finite);
     try { return finite(offset()); } catch (e) {
       if (e instanceof EvaluationError) e.path ??= path;
       throw e;
@@ -124,7 +124,10 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     const a = n.args;
     const combine = (sign) => { const x = dim(a[0]); const y = dim(a[1]); return x && y && combineDims(x, y, sign); };
     if (n.op === 'lit') return a.length === 2 ? a[1] : typeof a[0] === 'number' ? {} : null;
-    if (n.op === 'ref') return own(DECLARED_DIM, declared(n)) || null;
+    if (n.op === 'ref') {
+      if (a.length === 1 && has(doc.datums || {}, a[0])) return { m: 1 };
+      return own(DECLARED_DIM, declared(n)) || null;
+    }
     if (n.op === '*') return combine(1);
     if (n.op === '/') return combine(-1);
     if (n.op === 'div' || n.op === 'mod') return {};

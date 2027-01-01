@@ -4,7 +4,7 @@ Normative for v1.1. What an opening takes away from its host, how a host keeps t
 contract behind [Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting) and
 [ADR 0009](../docs/adr/0009-object-interface-anchors-ports-voids.md). Cases are in [vectors/cuts.json](vectors/cuts.json).
 
-A **host** is a node with a derived record that has `cuts`. An **opening** of it is a child with a stored `Void`. Different parties may write the
+An **opening** is a child with a stored `Void`. Its parent is a **host**, as is a node with a derived record that has `cuts`. Different parties may write the
 two, so neither can rely on the other having been written in the same step.
 
 ## Voids
@@ -31,6 +31,18 @@ of a void is always one operand.
 **`cutOut`.** A definition declares a void instead of a `cutOut` envelope. A `cutOut` in a definition that declares a void is a load error at its
 `kind`. A 1.1 definition with a `cutOut` and no void loads and cuts nothing, as in 1.0; a tool advises to declare the void.
 
+## The first opening
+
+A reader finds openings from the composed child edges, even on a wall with no record or with a record without `cuts`.
+For comparison a missing stamp has no entries. The first opening is therefore **added** and the host is **cut pending**.
+This does not establish that the stored body was never cut. The first writer with authority to recut uses the same
+rule for `baseKnown` as for any recut.
+
+A reader that recognises the opening or stamp but does not implement 1.1 cutting reports the cut as **unverified**
+([ADR 0006](../docs/adr/0006-always-baked-geometry.md)). It must warn that the stored body may lack the opening.
+It cannot claim the wall is current or export it as current. A reader that can compare and finds the first opening
+reports **cut pending**. In either case it keeps the stored body visible with the warning until it can verify the cut.
+
 ## The stamp
 
 The stamp of a host says what its stored `Body` was cut from:
@@ -53,6 +65,8 @@ A reader compares `cuts` with the openings as composed, and evaluates nothing. T
 
 * A void that only the openings have is **added**, one that only `cuts` has is **removed**, and one in both whose `digest` or `transform` differs
   is **changed**. Numbers of a `transform` are compared as doubles, so `-0` equals `0`, and there is no tolerance.
+* Each pair of `child` and `void` occurs once. A repeated pair on either side counts as **changed** once,
+  even when the entries agree. No entry can hide an earlier one.
 * A host with any of these is **cut pending**.
 
 Comparing paths alone is not enough: an opening that got wider or moved keeps its path.

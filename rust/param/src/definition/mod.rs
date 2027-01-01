@@ -385,7 +385,7 @@ pub struct Definition {
     contexts: BTreeMap<String, context::Declared>,
     named: context::Named,
     /// `interface.outputs` (1.1) in id order; none where the document declares none.
-    interface_outputs: Option<Vec<Output>>,
+    interface_outputs: Option<Published>,
     /// The bounds of the static recurrence (`spec/limits.md`) a parent's own add: Uses(d) and
     /// Cost(d).
     uses: u64,
@@ -626,6 +626,13 @@ struct Scoped {
     scope: Scope,
     keyless: Option<String>,
     repeat: Option<String>,
+}
+
+/// The declaration types are needed even after quantities have been stored as SI numbers.
+#[derive(Debug, Clone, Default)]
+struct Published {
+    ordered: Vec<Output>,
+    types: BTreeMap<String, Type>,
 }
 
 /// A property or an `ifc` attribute.
@@ -3291,8 +3298,8 @@ impl Loader<'_> {
     }
 
     /// `interface.outputs` (1.1, `spec/context.md`, Outputs) in id order, each an expression of a value type.
-    fn interface_outputs(&mut self, v: &Value) -> Vec<Output> {
-        let mut out = Vec::new();
+    fn interface_outputs(&mut self, v: &Value) -> Published {
+        let mut out = Published::default();
         let Some(m) = self.keep(obj(v, "/interface/outputs")) else {
             return out;
         };
@@ -3308,7 +3315,8 @@ impl Loader<'_> {
             };
             let pointer = format!("{path}/expr");
             if let Some(node) = self.expr(d.get("expr"), &pointer, &ty) {
-                out.push(Output {
+                out.types.insert(id.clone(), ty);
+                out.ordered.push(Output {
                     property: Some(id.clone()),
                     path: format!("#{pointer}"),
                     pointer,
@@ -3342,7 +3350,7 @@ impl Loader<'_> {
         &mut self,
         v: Option<&Value>,
         inputs: &BTreeMap<String, Input>,
-    ) -> (Envelopes, Vec<Port>, Option<Vec<Output>>) {
+    ) -> (Envelopes, Vec<Port>, Option<Published>) {
         let mut envelopes = Vec::new();
         let mut ports = Vec::new();
         let mut outputs = None;
