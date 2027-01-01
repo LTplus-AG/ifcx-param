@@ -73,7 +73,7 @@ const RECORD = {
   outputDigest: [0, (v) => digests(v) && Object.keys(v).every((k) => /^[^/]+$/.test(k))],
   evaluator: [0, (v) => text(v) && /^\S+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/u.test(v)],
   language: [0, (v) => releaseOf(v) !== undefined],
-  context: [0, (v) => map(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => (k === 'handedness' ? x === 'normal' || x === 'mirrored' : map(x)))],
+  context: [0, (v) => map(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => (k === '$mirrorX' ? x === true : k === 'handedness' ? x === 'normal' || x === 'mirrored' : map(x)))],
   outputs: [1, map],
   cuts: [1, (v) => Array.isArray(v) && v.every((c) => only(c, ['child', 'void', 'digest', 'transform']) && text(c.child) && text(c.void) && digest(c.digest)
     && vector4(c.transform) && c.transform.every((r) => vector4(r) && r.every(Number.isFinite)))],
