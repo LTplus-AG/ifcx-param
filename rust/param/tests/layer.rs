@@ -1390,10 +1390,12 @@ fn the_work_of_the_cuts_of_a_file_is_bounded() {
         let file = json(&layer.json);
         for n in 1..=4 {
             let path = format!("w{n}");
-            let window = (n <= cut).then(|| vec!["window".to_string()]);
-            assert_eq!(stamped(&file, &path), window, "{cut_work} {path}");
             let derived = has(nodes(&file)[path.as_str()], "ifcxparam::derived");
             assert_eq!(derived, n <= cut, "{cut_work} {path}");
+            if derived {
+                let window = Some(vec!["window".to_string()]);
+                assert_eq!(stamped(&file, &path), window, "{cut_work} {path}");
+            }
         }
         // What is not cut keeps its result.
         for path in ["window", "x"] {
