@@ -47,7 +47,7 @@ const VECTORS: &[Vectors] = vectors![
     ("hashes.json", Hashes, 305, 305),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
-    ("limits.json", Limits, 180, 180),
+    ("limits.json", Limits, 181, 181),
     ("load.json", Load, 185, 185),
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 139, 139),
@@ -1525,6 +1525,45 @@ fn every_hash_vector_bytes_member_is_checked() {
         digests > 50,
         "hashes.json looks truncated: {digests} digests"
     );
+}
+
+// #170. The runner looks for a matching code anywhere in the report.
+// These vectors must isolate one failure, including the last walk that
+// would otherwise find a misplaced operand.
+#[test]
+fn drawn_vectors_have_no_other_load_errors() {
+    let vectors = VECTORS.iter().find(|v| v.file == "limits.json").unwrap();
+    let Value::Object(file) = parse(vectors.source).unwrap() else {
+        panic!()
+    };
+    let Value::Array(cases) = &file["cases"] else {
+        panic!()
+    };
+    let mut checked = 0;
+    for case in cases {
+        let Value::Object(case) = case else { panic!() };
+        if case["code"] != Value::String("limitDrawn".into()) {
+            continue;
+        }
+        let text = canonical_string(&case["document"]).unwrap();
+        let result = Document::load(&text);
+        if case["outcome"] == Value::String("ok".into()) {
+            result.unwrap();
+        } else {
+            let errors = result.unwrap_err();
+            assert_eq!(errors.total(), 1, "{:?}: {errors:?}", case["id"]);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            let (code, path) = if case["id"] == Value::String("drawn-elsewhere-at".into()) {
+                ("load", "#/representations/1/ops/62/of")
+            } else {
+                ("limitDrawn", "#")
+            };
+            assert_eq!(errors[0].code, Some(code), "{errors:?}");
+            assert_eq!(errors[0].path.as_deref(), Some(path));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 6);
 }
 
 #[test]

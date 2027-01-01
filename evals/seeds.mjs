@@ -228,7 +228,7 @@ export const UNSEEDED = {
   ],
   'raised by a definition only through a `use` of another one that has a table with input columns': ['rowNoMatch'],
   'needs a kernel, which this evaluator does not hold': ['kernelBoolean'],
-  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitFrames', 'limitRecordText', 'limitValueBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth'],
+  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitFrames', 'limitRecordText', 'limitValueBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth', 'limitDrawn'],
   'no failure of the document': ['unsupported', 'stale', 'checkFailed'],
 };
 
