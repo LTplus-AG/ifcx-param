@@ -50,6 +50,12 @@
       "digest": "sha256-1385b6ea2edeb86cafe03ba1ef70888e81c2c7bb7a69daeb011a3659005c0c01"
     },
     {
+      "name": "contexts",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"context\":{\"cut\":{\"kind\":\"viewCut\",\"provides\":{\"height\":{\"type\":\"length\"}}},\"host\":{\"class\":[\"IfcWall\"],\"description\":{\"en\":\"The wall it is in\"},\"from\":\"parent\",\"label\":{\"en\":\"Wall\"},\"provides\":{\"rating\":{\"type\":\"integer\"},\"spare\":{\"type\":\"integer\"},\"thickness\":{\"from\":{\"attribute\":\"bsi::ifc::prop::Width\",\"output\":\"thickness\"},\"type\":\"length\"},\"unread\":{\"type\":\"string\"}}}},\"derived\":{\"depth\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[\"host\",\"thickness\"],\"op\":\"ref\"},{\"args\":[0.1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"if\"},\"type\":\"length\"}},\"form\":\"canonical\",\"id\":\"example.org/test/reveal\",\"inputs\":{\"width\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"interface\":{\"outputs\":{\"depth\":{\"expr\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"label\":{\"en\":\"Depth\"},\"type\":\"length\"},\"rated\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[{\"args\":[\"host\",\"rating\"],\"op\":\"ref\"},{\"args\":[30],\"op\":\"lit\"}],\"op\":\">\"}],\"op\":\"&&\"},\"type\":\"boolean\"}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"properties\":{\"bsi::ifc::prop::FireRating\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[5,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">\"},{\"args\":[\"host\",\"spare\"],\"op\":\"ref\"},{\"args\":[\"host\",\"rating\"],\"op\":\"ref\"}],\"op\":\"if\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"if\"}}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"mark\",\"op\":\"block\",\"when\":{\"args\":[{\"args\":[\"cut\"],\"op\":\"ref\"}],\"op\":\"isBound\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-545e123e12f8087844853a610897f7e14310c61100246c29c2fe7f93411f6ba0"
+    },
+    {
       "name": "mesh placer",
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-placer\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"a\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7\"],\"op\":\"lit\"},\"id\":\"b\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"c\",\"op\":\"mesh\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -3220,6 +3226,100 @@
           },
           "partition": {},
           "properties": {}
+        }
+      }
+    },
+    {
+      "name": "contexts, none bound",
+      "definition": "example.org/test/reveal@1.0.0",
+      "digest": "sha256-545e123e12f8087844853a610897f7e14310c61100246c29c2fe7f93411f6ba0",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body"],
+        "cutHeight": 1.1
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [0, 1],
+                "y": [0, 0.1],
+                "z": [0, 1]
+              }
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "records": [0],
+          "inherits": {}
+        }
+      },
+      "outputs": {
+        "depth": 0.1,
+        "rated": false
+      }
+    },
+    {
+      "name": "contexts, a host and a view cut",
+      "definition": "example.org/test/reveal@1.0.0",
+      "digest": "sha256-545e123e12f8087844853a610897f7e14310c61100246c29c2fe7f93411f6ba0",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body"],
+        "cutHeight": 1.1
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [0, 1],
+                "y": [0, 0.3],
+                "z": [0, 1]
+              }
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [],
+              "block": {
+                "x": [0, 1],
+                "y": [0, 1],
+                "z": [0, 1]
+              }
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "records": [0, 1],
+          "inherits": {}
+        }
+      },
+      "outputs": {
+        "depth": 0.3,
+        "rated": true
+      },
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        },
+        "cut": {
+          "height": 1.1
         }
       }
     },

@@ -311,6 +311,23 @@ pub struct Composition<'n> {
     pub(crate) other_name: bool,
 }
 
+/// Composes the node at `path` among `nodes`, whatever it is. `None` for one that is not among them or
+/// whose edges go too deep.
+#[cfg(feature = "layer")]
+pub(crate) fn composed<'n>(
+    nodes: &'n BTreeMap<String, Node>,
+    path: &'n str,
+) -> Option<Composed<'n>> {
+    nodes.get(path)?;
+    let mut composer = Composer {
+        nodes,
+        done: BTreeMap::new(),
+        missing: BTreeMap::new(),
+    };
+    composer.compose(path, 0).ok()?;
+    composer.done.remove(path).map(|(c, _)| c)
+}
+
 impl<'n> Composition<'n> {
     /// Composes the occurrence at `instance` among `nodes`, and the node its `*Type` edge targets.
     pub fn new(

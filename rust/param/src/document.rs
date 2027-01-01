@@ -203,6 +203,11 @@ impl Document {
         if !datums.is_empty() {
             out.insert("datums".into(), Value::Object(datums));
         }
+        if let Some(declared @ Value::Object(m)) = doc.get_member("context") {
+            if !m.is_empty() {
+                out.insert("context".into(), declared.clone());
+            }
+        }
         let written = doc.get_member("properties");
         let properties = self.definition.property_types().map(|(key, ty)| {
             let mut property = match written.and_then(|all| all.get_member(key)) {
@@ -388,7 +393,7 @@ impl Flex {
 
     /// `{"derived", "checks", "diagnostics", "unsupported"}`, with [`Flex::datums`] as `datums` and [`Flex::ui`] as `ui`, and with `sourceHash` and
     /// `records` (the record set, `spec/hashes-records.md`), its material `partition`, the `properties`
-    /// and, when the definition declares any, the `ports` and `ifc` ([`Evaluation::ifc`]) when the
+    /// and, when the definition declares any, the `ports`, the `outputs` and `ifc` ([`Evaluation::ifc`]) when the
     /// instance evaluated. Each check is `"pass"` or `"fail"`, as a flex case expects them.
     pub fn to_json(&self) -> Value {
         let mut out = match report(&self.diagnostics()) {
@@ -439,6 +444,9 @@ impl Flex {
             if let Some(ports) = e.ports() {
                 out.insert("ports".into(), cut.value("/ports", ports));
             }
+            if let Some(outputs) = e.outputs() {
+                out.insert("outputs".into(), cut.value("/outputs", outputs));
+            }
             if let Some(Value::Object(mut ifc)) = e.ifc() {
                 for (member, attributes) in &mut ifc {
                     *attributes = cut.value(&format!("/ifc/{member}"), attributes);
@@ -473,7 +481,7 @@ impl Flex {
 
 /// A shared child owns its record set, and so does that of an `element`, which has a `class` and no
 /// `sourceHash`. The instance walk already bounded nesting by limitUseDepth.
-/// `values` adds the properties, the ports and the IFC attributes.
+/// `values` adds the properties, the ports, the outputs and the IFC attributes.
 fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: bool) {
     match e.element() {
         Some(element) => {
@@ -490,6 +498,9 @@ fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: 
         out.insert("properties".into(), Value::Object(e.properties().clone()));
         if let Some(ports) = e.ports() {
             out.insert("ports".into(), ports.clone());
+        }
+        if let Some(outputs) = e.outputs() {
+            out.insert("outputs".into(), outputs.clone());
         }
         if let Some(ifc) = e.ifc() {
             out.insert("ifc".into(), ifc);

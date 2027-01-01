@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
-  bakeProfilePreimage, inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, si, evaluator,
+  bakeProfilePreimage, inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, readContext, si, evaluator,
 } from '../../docs/examples/tools/lib.mjs';
 import { emitInstance, emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
 import { load } from './schemas.mjs';
@@ -375,6 +375,30 @@ const planes = lower({
   representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: '= [mid, flip]', y: unit, z: unit }] }],
 }).doc;
 
+// A definition with contexts: its body reads a field of the host through a derived value and whether a plan cut is known,
+// a property two more, one in a branch that is not taken, and nothing the last.
+const reveal = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/reveal', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: { width: { type: 'length', default: { q: '1', u: 'm' } } },
+  context: {
+    host: { from: 'parent', class: ['IfcWall'], label: { en: 'Wall' }, description: { en: 'The wall it is in' }, provides: { thickness: { type: 'length', from: { output: 'thickness', attribute: 'bsi::ifc::prop::Width' } },
+      rating: { type: 'integer' }, spare: { type: 'integer' }, unread: { type: 'string' } } },
+    cut: { kind: 'viewCut', provides: { height: { type: 'length' } } },
+  },
+  derived: { depth: { type: 'length', expr: '= if(isBound(host), host.thickness, 0.1 m)' } },
+  interface: { outputs: { depth: { type: 'length', expr: '= depth', label: { en: 'Depth' } }, rated: { type: 'boolean', expr: '= isBound(host) && host.rating > 30' } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: '= [0 m, width]', y: '= [0 m, depth]', z: unit }, { id: 'mark', op: 'block', when: '= isBound(cut)', x: unit, y: unit, z: unit }] }],
+  properties: { 'bsi::ifc::prop::FireRating': { expr: '= if(isBound(host), if(width > 5 m, host.spare, host.rating), 0)' } },
+}).doc;
+// One that passes its host on.
+const lining = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/lining', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: {}, context: reveal.context,
+  representations: [{ identifier: 'Body', ops: [{ id: 'reveal', op: 'use', shared: true, ref: ref(reveal), context: ['host'] }] }],
+}).doc;
+const HOST = { thickness: 0.3, rating: 60, unread: 'a' };
+const CUT = { representations: ['Body'], cutHeight: 1.1 };
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -417,6 +441,8 @@ const evaluation = [
   evalCase('a port member and properties with a when (Annex C item 165)', whens),
   evalCase('an input and properties with an ifcProperty (Annex C item 177)', standard),
   evalCase('datums of each form, without their labels', planes),
+  evalCase('contexts and outputs, without their labels', reveal),
+  evalCase('a use that passes its host on', lining),
 ];
 
 const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });
@@ -493,7 +519,7 @@ const sourceCase = (name, doc, opts) => ({
   ...(opts.base !== undefined ? { base: opts.base } : {}),
   ...(opts.stated ? { bakeProfile: opts.profile } : {}),
   given: opts.values,
-  ...vec(sourcePreimage(doc, opts)),
+  ...vec(sourcePreimage(doc, opts.context ? { ...opts, context: readContext(doc, opts.context) } : opts)),
 });
 const handleOpts = (values) => ({ values, profile });
 const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
@@ -712,6 +738,15 @@ const source = [
   sourceCase('a nested enum input bound to an enum of the parent', wicket, { values: { side: 'right' }, profile: { representations: ['Body'] }, uses: { leaf: evalOf(flap) } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
     { values: { projection: 0.065 }, profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
+  sourceCase('contexts, none bound', reveal, { values: {}, profile: CUT }),
+  sourceCase('contexts, the host bound, with a field that nothing reads', reveal, { values: {}, profile: CUT, context: { host: HOST } }),
+  sourceCase('contexts, the host bound, that field changed', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, unread: 'b' } } }),
+  sourceCase('contexts, the host bound, a field of another type counted as lacking', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, spare: 'x' } } }),
+  sourceCase('contexts, the host bound, with the field that only an untaken branch names', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, spare: 1 } } }),
+  sourceCase('contexts, a view cut that only isBound names', reveal, { values: {}, profile: CUT, context: { cut: { height: 1.1 } } }),
+  sourceCase('contexts, a bake profile without a cut height', reveal, { values: {}, profile: { representations: ['Body'] } }),
+  sourceCase('a use that passes the host on names every field', lining, { values: {}, profile: CUT, context: { host: HOST, cut: { height: 1.1 } }, uses: { reveal: evalOf(reveal) } }),
+  sourceCase('generated child with the host passed on', reveal, { values: {}, profile: { representations: ['Body'] }, context: { handedness: 'normal', host: HOST }, useSite: 'reveal' }),
   latchCase('a slot default that sets a length', FINISH),
   latchCase('a slot key that sets the length of the slot default', leverKey({ leverLength: 0.11 })),
   latchChild('generated child at its default material, the length from a slot default', 'handle', { leverLength: 0.11 }),
@@ -755,10 +790,13 @@ const outputs = [
 
 // bakeProfileDigest: the bake profile of a project, and the effective one of an instance of a definition, by
 // which a reader without an evaluator tells an object baked under another (hashes-records.md, Bake profile digest).
-const profileCase = (name, doc, representations) => ({ name, definition: pin(doc), bakeProfile: { representations }, ...vec(bakeProfilePreimage(doc, { representations })) });
+const profileCase = (name, doc, representations, more = {}) => ({ name, definition: pin(doc), bakeProfile: { representations, ...more }, ...vec(bakeProfilePreimage(doc, { representations, ...more })) });
 const profiles = [
   profileCase('basin, Body and Clearance (catalog-products.ifcx)', basin, profile.representations),
   profileCase('basin, Body only', basin, ['Body']),
+  profileCase('basin, Body only, with a cut height: it declares no view cut', basin, ['Body'], { cutHeight: 1.1 }),
+  profileCase('a definition with a view cut, without a cut height', reveal, ['Body']),
+  profileCase('a definition with a view cut, with a cut height', reveal, ['Body'], { cutHeight: 1.1 }),
   profileCase('basin, no Body in the list: it is always baked', basin, ['Clearance']),
   profileCase('basin, an empty list', basin, []),
   profileCase('basin, another order and one name twice', basin, ['Clearance', 'Body', 'Clearance']),
@@ -899,7 +937,7 @@ const bodyCase = (name, doc, opts, rep) => ({
   ...(opts.context ? { context: opts.context } : {}),
   ...(opts.cuts ? { cuts: opts.cuts } : {}),
   given: opts.values,
-  ...vec(bodyKeyPreimage(doc, opts, rep)),
+  ...vec(bodyKeyPreimage(doc, opts.context ? { ...opts, context: readContext(doc, opts.context) } : opts, rep)),
 });
 const bodyKey = [
   bodyCase('basin B600 Body', basin, { values: B6, profile }, 'Body'),
@@ -913,6 +951,8 @@ const bodyKey = [
     { values: { material: { ref: 'material-brass' } }, profile: { representations: ['Body'] }, context: { handedness }, useSite: 'handle' }, 'Body')),
   bodyCase('booleans Body, values only an operand reads', booleans, { values: STEEL, profile }, 'Body'),
   bodyCase('planes Body, values only datums read', planes, { values: {}, profile }, 'Body'),
+  bodyCase('contexts Body, a field that only a property reads', reveal, { values: {}, profile: CUT, context: { host: HOST, cut: { height: 1.1 } } }, 'Body'),
+  bodyCase('contexts Body, that field changed', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, rating: 30 }, cut: { height: 1.2 } } }, 'Body'),
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.
@@ -995,6 +1035,17 @@ const scenarios = [
     ['sourceHash', 'generated child whose material the use binds', 'generated child of a mirrored use', 'differ'],
     ['bodyKey', 'normal generated child, whose body does not read handedness', 'mirrored generated child, whose body does not read handedness', 'differ'],
   ] },
+  { name: 'a bake profile digest follows a cut height only for a definition with a view cut (1.1)', compare: [
+    ['bakeProfileDigest', 'basin, Body only', 'basin, Body only, with a cut height: it declares no view cut', 'same'],
+    ['bakeProfileDigest', 'a definition with a view cut, without a cut height', 'a definition with a view cut, with a cut height', 'differ'],
+  ] },
+  { name: 'a host changes what reads it (1.1)', compare: [
+    ['sourceHash', 'contexts, none bound', 'contexts, the host bound, with a field that nothing reads', 'differ'],
+    ['sourceHash', 'contexts, the host bound, with a field that nothing reads', 'contexts, the host bound, that field changed', 'same'],
+    ['sourceHash', 'contexts, the host bound, with a field that nothing reads', 'contexts, the host bound, a field of another type counted as lacking', 'same'],
+    ['sourceHash', 'contexts, the host bound, with a field that nothing reads', 'contexts, the host bound, with the field that only an untaken branch names', 'differ'],
+    ['bodyKey', 'contexts Body, a field that only a property reads', 'contexts Body, that field changed', 'same'],
+  ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 as a cut host with one opening', 'differ'],
@@ -1021,7 +1072,8 @@ const recordExample = (name, doc, values, prof, pkgs, more = {}) => {
     class: cls, ...(material && { material }), frames: [...(frames.filter((f) => f.mirror).length % 2 ? [{ mirror: { x: 0 } }] : []), ...frames],
     ...node(own), properties, ...(Object.keys(ifc).length && { ifc: { occurrence: ifc } }),
   });
-  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, ...node(emitInstance(doc, values, prof, pkgs)), ...more };
+  const emitted = emitInstance(doc, values, prof, pkgs, more.context);
+  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, ...node(emitted), ...(emitted.outputs && { outputs: emitted.outputs }), ...more };
 };
 const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
 // The evaluator calls Math.sin, cos, tan and atan2 directly, so the generator records through them
@@ -1062,6 +1114,8 @@ try {
     recordExample('placed and mirrored ops, one switched off and none repeated', placedOps, { ...STEEL, both: false, n: 0 }, profile),
     recordExample('elements', steps, { ...STEEL, oak: { ref: 'oak' } }, profile),
     recordExample('elements, one switched on and a property with it, Body only', steps, { ...STEEL, oak: { ref: 'oak' }, n: 1, tagged: true }, { representations: ['Body'] }),
+    recordExample('contexts, none bound', reveal, {}, CUT),
+    recordExample('contexts, a host and a view cut', reveal, {}, CUT, {}, { context: { host: HOST, cut: { height: 1.1 } } }),
     recordExample('cutOut envelopes', downlight, {}, profile),
     recordExample('supplied meshes, one placed twice', meshPlacer, {}, profile),
   ];
@@ -1072,7 +1126,7 @@ const records = {
   documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
     docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
     docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight)),
-    docCase('placed ops', jcs(placedOps)), docCase('elements', jcs(steps)), docCase('mesh placer', jcs(meshPlacer))],
+    docCase('placed ops', jcs(placedOps)), docCase('elements', jcs(steps)), docCase('contexts', jcs(reveal)), docCase('mesh placer', jcs(meshPlacer))],
   // The supplied meshes the examples place, which are their pin list too.
   meshes: placed.slice(0, 2).map(([id, mesh]) => { const { bytes, digest } = vec(mesh); return { name: `mesh ${id}`, bytes, digest }; }),
   trig: [...trigUsed.values()],
@@ -1098,7 +1152,7 @@ const REQUIRED = {
 // Each document a vector reads, by document digest: its pin, and its evaluation digest (a
 // definition's) or its package evaluation digest (a package's).
 const READ = new Map([
-  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, flap, wicket, meshPlacer, meshHider, fitting,
+  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, flap, wicket, reveal, meshPlacer, meshHider, fitting,
     meshPair, meshSharer, meshHolder, meshCover, meshOuter]
     .map((d) => [sha(jcs(d)), { doc: d, pin: pin(d), digest: evalOf(d) }]),
   ...[dims, dims101].map((p) => [sha(jcs(p)), { pin: pin(p), digest: digestOf(packageEvaluationProjection(p)) }]),
@@ -1199,7 +1253,8 @@ function selfCheck(h, r) {
         const doc = [...READ.values()].find((d) => d.pin === c.definition)?.doc;
         const declared = [...(doc?.representations ?? []).map((x) => x.identifier), ...(Object.keys(doc?.interface?.envelopes ?? {}).length ? ['Clearance'] : [])];
         const representations = ['Annotation', 'Axis', 'Body', 'Clearance', 'FootPrint'].filter((x) => x === 'Body' || (declared.includes(x) && c.bakeProfile.representations.includes(x)));
-        ok(isDeepStrictEqual(c.preimage, { v: 'ifcx-param-profile/1', bakeProfile: { representations } }), `${s} "${c.name}": the effective profile`);
+        const cut = Object.values(doc?.context ?? {}).some((x) => x.kind === 'viewCut') && c.bakeProfile.cutHeight !== undefined ? { cutHeight: c.bakeProfile.cutHeight } : {};
+        ok(isDeepStrictEqual(c.preimage, { v: 'ifcx-param-profile/1', bakeProfile: { representations, ...cut } }), `${s} "${c.name}": the effective profile`);
       }
       if (s === 'sourceHash' && c.base !== undefined) ok(c.preimage?.base === c.base, `${s} "${c.name}": preimage base disagrees with case base`);
       // Every pin in a slot value, nested ones included, is reduced to its id (ruled 2026-12-07).

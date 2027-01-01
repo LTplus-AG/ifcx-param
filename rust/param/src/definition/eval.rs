@@ -355,6 +355,8 @@ pub struct Evaluation {
     body_keys: BTreeMap<String, (Value, String)>,
     /// Each port whose `when` holds to its evaluated form, when the definition declares ports.
     pub(super) ports: Option<Value>,
+    /// The evaluated `interface.outputs` by id, when the definition declares them.
+    pub(super) published: Option<Value>,
     properties: BTreeMap<String, Value>,
     /// The attributes evaluated of each member of `ifc` that belongs on the instance, by name.
     ifc: BTreeMap<&'static str, BTreeMap<String, Value>>,
@@ -430,6 +432,7 @@ impl Evaluation {
             source_hash: String::new(),
             body_keys: BTreeMap::new(),
             ports: None,
+            published: None,
             properties,
             ifc: members,
             language: String::new(),
@@ -534,6 +537,12 @@ impl Evaluation {
     /// `None` when the definition declares no ports.
     pub fn ports(&self) -> Option<&Value> {
         self.ports.as_ref()
+    }
+
+    /// The value of each of `interface.outputs` (1.1) in its stored form, by its id, as the derived record
+    /// holds them for the objects that read this one as their host. `None` when the definition declares none.
+    pub fn outputs(&self) -> Option<&Value> {
+        self.published.as_ref()
     }
 
     /// Each declared property's value in its stored form, by its key: a quantity in SI. One whose
@@ -825,11 +834,11 @@ impl Definition {
         &self,
         given: &BTreeMap<String, Value>,
         profile: &[String],
+        context: &super::Context,
         resolver: &dyn Resolve,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
-        let context = super::Context::default();
-        self.flex_into(given, Form::Literal, profile, &context, resolver, trace)
+        self.flex_into(given, Form::Literal, profile, context, resolver, trace)
     }
 
     /// As [`Definition::flex_in`], filling `trace`.
@@ -932,6 +941,8 @@ impl Definition {
             "handedness",
             Val::String(context.handedness.as_str().into()),
         );
+        let bound = self.bindings(&context.bound);
+        self.read_contexts(&mut resolved, &bound);
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
@@ -991,6 +1002,7 @@ impl Definition {
             profile: Vec::new(),
             within: String::new(),
             handedness: context.handedness,
+            bound,
             mirrored,
             indices: Vec::new(),
             child_order: Vec::new(),
@@ -1033,6 +1045,7 @@ impl Definition {
         context: &super::Context,
     ) -> Result<Evaluation, Failure> {
         run.derive(trace)?;
+        run.required_contexts()?;
         run.checks(&mut trace.checks)?;
         let profile = self.effective_profile(&run.requested);
         run.profile.clone_from(&profile);
@@ -1051,6 +1064,12 @@ impl Definition {
         // properties and `ifc.occurrence`. The ports are kept for the derived record, the
         // properties for a tool and the attributes for the layer writer. A failure fails the
         // instance.
+        let mut published = BTreeMap::new();
+        for out in self.interface_outputs.iter().flatten() {
+            if let (Some(v), Some(id)) = (run.output(out)?, &out.property) {
+                published.insert(id.clone(), v);
+            }
+        }
         let mut ports = BTreeMap::new();
         for port in &self.ports {
             if let Some(p) = run.port(port)? {
@@ -1082,13 +1101,7 @@ impl Definition {
             envelopes,
         };
         let partition = partition(&records);
-        let context_val = match context.generated || self.reads_handedness {
-            true => obj([(
-                "handedness",
-                Value::String(context.handedness.as_str().into()),
-            )]),
-            false => obj([]),
-        };
+        let context_val = self.context_value(context, &run.bound);
         let cuts_val = super::context::cuts_value(&context.cuts)?;
         run.finish_packages();
         let mut source_map = BTreeMap::from([
@@ -1116,7 +1129,10 @@ impl Definition {
                         .collect(),
                 ),
             ),
-            ("bakeProfile".to_string(), Self::profile_value(&profile)),
+            (
+                "bakeProfile".to_string(),
+                self.profile_value(&profile, context.cut_height),
+            ),
             (
                 "values".to_string(),
                 Value::Object(std::mem::take(&mut run.stored)),
@@ -1149,6 +1165,7 @@ impl Definition {
             source_hash,
             body_keys,
             ports: self.declares_ports.then_some(Value::Object(ports)),
+            published: (self.interface_outputs.is_some()).then_some(Value::Object(published)),
             properties,
             ifc,
             language: self.language.clone(),
@@ -1642,6 +1659,8 @@ pub(super) struct Run<'d> {
     /// What `handedness` reads in this run. A `use` in an odd number of mirror planes of it passes
     /// the other side.
     pub(super) handedness: super::context::Handedness,
+    /// What the declared contexts are bound to in this run.
+    pub(super) bound: super::context::Bindings,
     /// Whether the frames around this run are mirrored: those of a mirrored generated child, whose
     /// geometry and ports are reflected through x = 0, or of a non-shared `use` under a `mirror`.
     pub(super) mirrored: bool,

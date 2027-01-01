@@ -167,7 +167,8 @@ impl ParamDocument {
     /// Evaluates with `values`, a JSON object of input ids to values over the defaults, under
     /// the bake profile `representations` and the context `handedness` (`normal` when absent),
     /// and returns the result as JSON text. Throws, as a string, when `values` is not a JSON
-    /// object or `handedness` is neither `normal` nor `mirrored`.
+    /// object or `handedness` is neither `normal` nor `mirrored`. `context` binds the contexts the definition
+    /// declares, a JSON object as `Document::context` takes it; `handedness` goes over its own.
     ///
     /// `part` is `values` or `geometry` for that part only, as `Flex::values_json` and
     /// `Flex::geometry_json` give it, with each list and map at about `max_bytes` at most, and
@@ -179,9 +180,10 @@ impl ParamDocument {
         handedness: Option<String>,
         part: Option<String>,
         max_bytes: Option<usize>,
+        context: Option<String>,
     ) -> Result<String, String> {
         let values = object("values", values)?;
-        let context = context(handedness)?;
+        let context = bound(&self.0, handedness, context)?;
         let max = max_bytes.unwrap_or(usize::MAX);
         let before = LIVE.allocated();
         let flex = (self.0).flex_in(&values, &representations, &context, self.1.start());
@@ -208,6 +210,7 @@ impl ParamDocument {
     /// `{"attributes"?, "inherits"?}`. Gives the report `{"diagnostics", "unsupported"}` as JSON text, each list of it
     /// at about `max_bytes` at most: the errors found, or why the instance has no result. Throws, as a string, when
     /// `values` or `nodes` is not such an object.
+    #[allow(clippy::too_many_arguments)]
     pub fn check_children(
         &self,
         path: &str,
@@ -216,9 +219,10 @@ impl ParamDocument {
         representations: Vec<String>,
         handedness: Option<String>,
         max_bytes: Option<usize>,
+        context: Option<String>,
     ) -> Result<String, String> {
         let values = object("values", values)?;
-        let context = context(handedness)?;
+        let context = bound(&self.0, handedness, context)?;
         let nodes = nodes_of(nodes)?;
         let max = max_bytes.unwrap_or(usize::MAX);
         let flex = (self.0).flex_in(&values, &representations, &context, self.1.start());
@@ -341,15 +345,22 @@ fn object(name: &str, text: &str) -> Result<BTreeMap<String, Value>, String> {
     }
 }
 
-/// The context of an evaluation with this `handedness`, `normal` when absent.
-fn context(handedness: Option<String>) -> Result<Context, String> {
-    Ok(Context {
-        handedness: match handedness.as_deref() {
-            None => Handedness::Normal,
-            Some(s) => Handedness::parse(s).ok_or("handedness: not normal or mirrored")?,
-        },
-        ..Context::default()
-    })
+/// The evaluation context of `document` that `context`, a JSON object, and `handedness` over it give.
+fn bound(
+    document: &Document,
+    handedness: Option<String>,
+    context: Option<String>,
+) -> Result<Context, String> {
+    let given = match context {
+        Some(text) => Value::Object(object("context", &text)?),
+        None => Value::Null,
+    };
+    let bound = document.context(&given);
+    let mut bound = bound.map_err(|at| format!("context: {at} binds nothing"))?;
+    if let Some(side) = handedness {
+        bound.handedness = Handedness::parse(&side).ok_or("handedness: not normal or mirrored")?;
+    }
+    Ok(bound)
 }
 
 /// The nodes of a file by path, from a JSON object of `{"attributes"?, "inherits"?}`.

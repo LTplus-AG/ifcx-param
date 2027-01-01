@@ -89,8 +89,8 @@ record](#derived-record).
 The preimage is `{"v": "ifcx-param-inputs/1", "attributes": A}`. `A` holds, from the composed
 node, `ifcxparam::ref`, `ifcxparam::row`, and the value and slot keys of the pinned definition's
 `definitionKey` that name a declared input of their kind (a slot key a slot input, a value key any
-other input); from v1.1 also the `bind::` keys of its declared
-contexts ([Context](../docs/spec-sketch.md#context)). Absent keys are omitted, each value is the
+other input); from v1.2 also the `bind::` keys of its declared
+contexts ([Context](context.md#later-releases)). Absent keys are omitted, each value is the
 composed attribute value whole, and no other key enters `A`. Any other key with the value, slot or
 bind prefix is a validation error. The composed node is the type node's attributes with the
 occurrence's own over them ([Composition](value-resolution.md#composition)).
@@ -115,13 +115,14 @@ profile](#bake-profile-digest) of its own, so that a reader finds the objects in
 
 `bakeProfileDigest` is the digest of `{"v": "ifcx-param-profile/1", "bakeProfile": <the effective profile>}`,
 the profile as in the `sourceHash` preimage: `{"representations": [...]}` with `Body` and each listed
-identifier the definition declares, sorted ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)). It is that of
+identifier the definition declares, sorted, and from v1.1 `cutHeight`, in metres, when the project's profile has one and the definition declares a view cut ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)). It is that of
 the definition the instance pins, so a generated child has its own (Annex C item 71).
 
 A reader without an evaluator sees by it that an object was baked under another bake profile, which may
 have arrived in another layer. It takes the profile from the project node, or `{"representations": ["Body"]}`
 when there is none, and the identifiers from the pinned definition: those of its
-`representations`, and `Clearance` when `interface.envelopes` has a member. It compares the digest of that
+`representations`, and `Clearance` when `interface.envelopes` has a member. The `cutHeight` of the project's profile counts for a definition that declares a
+[view cut](context.md#view-cut) (1.1), and for no other. It compares the digest of that
 profile with the record's. When they differ, the instance is
 [stale](../docs/spec-sketch.md#instance-status): the reader shows the stored geometry and says that it was
 baked under another profile. That is no validation error, and only a new bake gives another record. An exporter
@@ -145,9 +146,9 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `definition` | the root definition's evaluation digest |
 | `uses` | each expanded `use` site to the evaluation digest resolved there, not deduplicated; which sites is [H3](#decisions) |
 | `packages` | each lookup table evaluation reads to its package evaluation digest, keyed by the table name, prefixed for a nested table by its use site and `/` (Annex C item 48) |
-| `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
+| `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list, with `cutHeight` where the definition declares a [view cut](context.md#view-cut) (1.1) ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
 | `values` | every declared input of the root after defaults, as below |
-| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; and every [declared context](../docs/spec-sketch.md#context) and field an expression names, in every branch and every member, evaluated or not, so the set does not depend on values (Annex C item 61) |
+| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; and every [declared context](context.md#hashes-and-records) that is bound (1.1), with the fields an expression or the `context` of a `use` names, in every branch and every member, evaluated or not, so which are named does not depend on values (Annex C item 61) |
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
 | `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
 
@@ -284,7 +285,8 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; `domain`, `flow` and `system` in their [closed sets](../docs/spec-sketch.md#closed-sets-of-a-port), `voltageType` one of `AC`, `DC` and `ACDC`, `size` and `height` above zero; a record with a port value outside these is invalid; an optional field the definition omits, or whose own `when` is false, is absent |
 | `portsDigest` | the digest of `ports` ([Port digest](#port-digest)) |
 | `context` | the `sourceHash` `context` object, present exactly when it is not empty |
-| `outputs` (1.1), `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
+| `outputs` (1.1) | each [output](context.md#outputs-of-a-host) to its value in stored form, present exactly when the definition declares `interface.outputs`; in no hash |
+| `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
 
 ### Record shape
 

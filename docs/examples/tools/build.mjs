@@ -380,7 +380,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
     sourceHash: sourceHash(window_, { values: wVals, context: { host: { thickness: th } }, uses, profile }, 'window occurrence'),
     dependencies: dependencies(window_, { 'handle:sash1': handle.digest, 'handle:sash2': handle.digest }),
     outputDigest: { 'Body.frameMaterial': bFrame.outputDigest, 'Body.glazingMaterial': bGlass.outputDigest, Void: bVoid.outputDigest },
-    context: { host: { thickness: th } }, outputs: {},
+    context: { host: { thickness: th } },
     ...stamp(window_, profile),
   };
   say(`  window occurrence inputsHash ${occAttrs['ifcxparam::derived'].inputsHash}`);

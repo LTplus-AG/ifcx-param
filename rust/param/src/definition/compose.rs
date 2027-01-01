@@ -309,7 +309,7 @@ impl Loader<'_> {
         if !m.contains_key("id") {
             self.report(invalid(&p("id"), "missing: a use needs an id"));
         }
-        if m.contains_key("context") {
+        if m.contains_key("context") && after("1.1", self.release) {
             let e = self.beyond("1.1", &p("context"), "member \"context\"");
             self.report(e);
         }
@@ -390,12 +390,23 @@ impl Loader<'_> {
                 None
             }
         };
+        let context = match (m.get("context"), &target) {
+            (Some(names), Some(target)) if !after("1.1", self.release) => {
+                let nested = match target {
+                    Target::Ref(d) => Some(Arc::clone(d)),
+                    Target::Slot(_) => None,
+                };
+                self.passed_contexts(names, &p("context"), nested.as_deref())
+            }
+            _ => Some(Vec::new()),
+        };
+        let values = values.zip(context);
         let id = match m.get("id") {
             Some(Value::String(id)) => Some(id.clone()),
             _ => None,
         };
         match (common, target, values, id) {
-            (Some((when, at)), Some(target), Some(values), Some(id)) => Some(Op {
+            (Some((when, at)), Some(target), Some((values, context)), Some(id)) => Some(Op {
                 path: format!("#{path}"),
                 when,
                 at,
@@ -405,6 +416,7 @@ impl Loader<'_> {
                     id,
                     target,
                     values,
+                    context,
                     shared: m.get("shared") == Some(&Value::Bool(true)),
                     within: self.arounds[self.place.entry].within.clone(),
                 },

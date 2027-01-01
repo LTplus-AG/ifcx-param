@@ -580,11 +580,11 @@ fn members_follow_the_schema() {
     );
     let with_body = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
     assert!(Definition::load(&with_body(&format!(r#""interface": {{{label}}}"#))).is_ok());
-    let outputs = with_body(r#""interface": {"outputs": {}}"#);
-    assert_eq!(invalid_at(&outputs), "/interface/outputs");
+    let voids = with_body(r#""interface": {"voids": {}}"#);
+    assert_eq!(invalid_at(&voids), "/interface/voids");
     assert_eq!(
-        unsupported(&outputs.replace("ifcx-param/1.0", "ifcx-param/1.1")),
-        "/interface/outputs"
+        unsupported(&voids.replace("ifcx-param/1.0", "ifcx-param/1.1")),
+        "/interface/voids"
     );
     let envelope = format!(
         r#""interface": {{"envelopes": {{"e": {}}}}}"#,
@@ -1620,14 +1620,14 @@ fn load_rulings() {
             "invalid /representations/0/ops/1/at/refDirection",
         ]
     );
-    // A reader of a name an unsupported member declares is not reported either.
+    // A reader of a context that a later release adds is not reported either.
     let context = definition(&format!(
         r#""context": {{"site": {{"kind": "level"}}}}, "derived": {{"d": {{"type": "length", "expr": {}}}}}, {}"#,
         r("site"),
         body(&unit_block(""))
     ))
     .replace("ifcx-param/1.0", "ifcx-param/1.1");
-    assert_eq!(load_errors(&context), ["unsupported /context"]);
+    assert_eq!(load_errors(&context), ["invalid /context/site/kind"]);
     // A broken enum read through its literal, a broken material input and a broken read in
     // `connectionTypes` are each reported once, at the declaration.
     let bad_enum = definition(&format!(

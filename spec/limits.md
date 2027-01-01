@@ -147,7 +147,8 @@ diagnostic: instances already evaluated keep their results; the instance being e
 partial results and, like the remaining ones, keeps its stored geometry and is
 [pending](../docs/spec-sketch.md#instance-status). Top-level instances evaluate in the order of
 their node paths, sorted by code units as [preimage members](hashes-records.md#preimages) are, so
-which instances remain is fixed. Within a top-level instance, generated children keep their evaluation
+which instances remain is fixed. From v1.1 one that [reads its host](context.md#host) comes after the host: at its turn in that order its host is evaluated first,
+where it is an instance that has not been, and before that the host's own where that reads one. Within a top-level instance, generated children keep their evaluation
 order, index order for a `repeat`. A shared child's generated children are evaluated in index
 order at its first use site in definition order within each top-level instance; a later use site there
 reuses them only when everything the child reads is identical to the first site's: values, slot
@@ -386,7 +387,7 @@ brings it, and there by its own row.
   reaches has no body key: its own slots count nothing, and the shared children it places count as any
   other. All of it is Annex C item 141.
 * Cost(d) is the AST nodes of every expression of d outside its representations and envelopes
-  (such as derived values, checks, inputs' `ui`, anchors, ports, properties, `ifc` attributes), plus Cost(o) of each
+  (such as derived values, checks, inputs' `ui`, anchors, ports, properties, `ifc` attributes, and from v1.1 datums and outputs), plus Cost(o) of each
   envelope's solid op o, plus, for each representation entry, the nodes of its `when` and Cost of
   its ops. An entry and a port each count at least 1, also one that holds nothing to count
   (Annex C item 114).
@@ -642,7 +643,7 @@ The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitReco
 `limitUseCount`, `limitNodeOps`, `limitSlotBytes`, `limitCost` and `limitBooleanDepth` in step 4, and of `limitString` on a
 string read from a slot value and on a material.
 The [intake vectors](#intake-vectors) hold the cases of the intake limits.
-The `flatten` cases of `limitListLength` are of its load part. No boundary vectors exist yet for its
+The `flatten` cases of `limitListLength` are of its load part. `flatten-context` reads a field of a context and `flatten-datum` a datum (1.1), in documents. No boundary vectors exist yet for its
 evaluation part, which no construct before 1.2 reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, slotDefaultErrors, sourcePreimage, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, slotDefaultErrors, readContext, sourcePreimage, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
 import { ifcErrors } from './types.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
@@ -139,6 +139,7 @@ function restamp(f, { source = false } = {}) {
   }
 }
 const throws = (fn) => { try { fn(); return false; } catch { return true; } };
+const raises = (code, fn) => { try { fn(); return false; } catch (e) { return e.code === code; } };
 // A load error whose message matches re, so a case tests the rule it names.
 const rejects = (d, re) => { try { lower(d); return false; } catch (e) { return re.test(e.message); } };
 // Remove the occurrences of one type row and the baked nodes only they listed.
@@ -462,6 +463,9 @@ for (const [name, want, edit, note, base] of cases) {
 const basin = getDoc(docNode(original, 'example.org/sanitary/wall-basin'));
 const handle = JSON.parse(readFileSync(`${EX}/lever-handle.json`, 'utf8'));
 const ref = (name) => ({ op: 'ref', args: [name] });
+// A host that provides its thickness, and the read of it.
+const HOST = { from: 'parent', provides: { thickness: { type: 'length' } } };
+const THICKNESS = { op: 'ref', args: ['host', 'thickness'] };
 const rose = handle.representations[0].ops.find((o) => o.id === 'rose');
 const supply = structuredClone(basin.interface.ports.supply); delete supply.nominalSize;
 const source = (f) => lower(JSON.parse(readFileSync(`${EX}/${f}`, 'utf8'))).doc;
@@ -661,11 +665,11 @@ const direct = [
     const ev = evaluator({ inputs: {} }, {}).ev;
     return ev({ op: 'max', args: [lit(1), lit(3), lit(2)] }) === 3 && ev({ op: 'min', args: [lit(2), lit(1), lit(3)] }) === 1
       && throws(() => ev({ op: 'max', args: [lit(1)] })) && throws(() => ev({ op: 'min', args: [] })); }],
-  ['a context bound to null is unbound; a bare name reads a scalar context', () => {
-    const doc = { inputs: {}, context: { host: {}, hand: {} } };
+  ['a context bound to null is unbound, and one bound to no field is bound', () => {
+    const doc = { inputs: {}, context: { host: HOST } };
     const ev = (ctx, n) => evaluator(doc, {}, {}, ctx).ev(n);
-    return ev({ host: null }, { op: 'isBound', args: [ref('host')] }) === false && throws(() => ev({ host: null }, { op: 'ref', args: ['host', 'thickness'] }))
-      && ev({ hand: 'normal' }, ref('hand')) === 'normal' && throws(() => ev({}, ref('hand'))); }],
+    return ev({ host: null }, { op: 'isBound', args: [ref('host')] }) === false && ev({ host: {} }, { op: 'isBound', args: [ref('host')] }) === true
+      && raises('contextUnbound', () => ev({ host: null }, THICKNESS)) && raises('contextField', () => ev({ host: {} }, THICKNESS)) && throws(() => ev({ host: {} }, ref('host'))); }],
   ['a generated child edge that is not a path fails verification without a crash', () => [42, 'zz'].every((p) => {
     const f = structuredClone(window); f.data.find((n) => n.children?.['handle:sash1']).children['handle:sash1'] = p; return verify(f).fails > 0; })],
   ['a second entry for a node path fails verification, even when the later entry is valid', () => {
@@ -694,13 +698,20 @@ const direct = [
     return isLit(d.a.expr) && isLit(d.b.expr, true) && isLit(d.c.expr, true) && isLit(d.t.expr, true) && isLit(d.u.expr)
       && throws(() => lowered({ derived: { x: { type: 'integer', expr: '= 9007199254740993' } } })); }],
   ['a field path reads bound context, with any -0 in it as +0; an unbound or undeclared path is an error', () => {
-    const doc = { inputs: {}, context: { host: {} } };
+    const doc = { inputs: {}, context: { host: HOST } };
     const host = (ctx, path) => evaluator(doc, {}, {}, ctx).ev({ op: 'ref', args: path });
-    return host({ host: { thickness: 0.3 } }, ['host', 'thickness']) === 0.3 && throws(() => host({}, ['host', 'thickness']))
-      && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness']))
-      // A -0 in a context, at any depth, reads as +0 (types-numerics.md T3).
-      && Object.is(host({ host: { t: -0 } }, ['host', 't']), 0) && Object.is(host({ host: { t: [1, -0] } }, ['host', 't'])[1], 0)
-      && Object.is(host({ host: { a: { b: -0 } } }, ['host', 'a', 'b']), 0) && Object.is(host({ host: { a: { b: -0 } } }, ['host']).a.b, 0); }],
+    return host({ host: { thickness: 0.3 } }, ['host', 'thickness']) === 0.3 && raises('contextUnbound', () => host({}, ['host', 'thickness']))
+      && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness'])) && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'thickness', 'x']))
+      // A value of another type is one the binding lacks.
+      && raises('contextField', () => host({ host: { thickness: '0.3' } }, ['host', 'thickness']))
+      // A -0 in a context reads as +0 (types-numerics.md T3).
+      && Object.is(host({ host: { thickness: -0 } }, ['host', 'thickness']), 0); }],
+  ['the context of the sourceHash preimage has each bound context that is named, with the fields named', () => {
+    const d = (expr, more = {}) => ({ inputs: {}, context: { host: { from: 'parent', provides: { a: { type: 'length' }, b: { type: 'integer' } } }, cut: { kind: 'viewCut' } }, derived: { x: { expr } }, ...more });
+    const bound = { host: { a: 1, b: 2, c: 3 }, cut: {} }; const same = (doc, ctx, want) => jcs(readContext(doc, ctx)) === jcs(want);
+    const field = { op: 'ref', args: ['host', 'a'] }; const is = (n) => ({ op: 'isBound', args: [ref(n)] });
+    return same(d(field), bound, { host: { a: 1 } }) && same(d(is('host')), bound, { host: {} }) && same(d(is('host')), {}, {}) && same(d(field), { host: { b: 2 } }, { host: {} })
+      && same(d(field), { ...bound, handedness: 'mirrored' }, { host: { a: 1 }, handedness: 'mirrored' }) && same(d(is('cut'), { representations: [{ ops: [{ op: 'use', context: ['host'] }] }] }), bound, { host: { a: 1, b: 2 }, cut: {} }); }],
   ['a flex case expecting geometry while an error check fails disagrees', () => {
     const b = structuredClone(basin); delete b.flex[1].expect.geometry; return runFlex(b)[1].problems.length === 1; }],
   ['numerals have no leading zero, exponent, bare fraction or trailing point; unary minus folds with or without whitespace', () => {
@@ -1117,9 +1128,9 @@ const direct = [
     && RELEASES.every((r) => lowered({ language: `ifcx-param/${r}` }).language === `ifcx-param/${r}`)],
   ['in a v1.0 document a context member, on the definition or on a use op, and a field path are load errors; in v1.1 they load', () => {
     const v10 = { language: 'ifcx-param/1.0' }; const v11 = { language: 'ifcx-param/1.1' };
-    const ctx = { context: { host: { from: 'parent' } } };
-    const use = { representations: [{ identifier: 'Body', ops: [{ op: 'use', id: 'u', slot: 's', context: ['host'] }] }] };
-    const field = { derived: { t: { type: 'length', expr: '= host.thickness' } } };
+    const ctx = { context: { host: HOST } };
+    const use = { ...ctx, representations: [{ identifier: 'Body', ops: [{ op: 'use', id: 'u', slot: 's', context: ['host'] }] }] };
+    const field = { ...ctx, derived: { t: { type: 'length', expr: '= host.thickness' } } };
     return [ctx, use, field].every((d) => throws(() => lowered({ ...v10, ...d })) && !throws(() => lowered({ ...v11, ...d })))
       && lowered({ ...v10, derived: { m: { type: 'boolean', expr: '= handedness == "mirrored"' } } }).derived.m.expr.op === '=='; }],
   ['a shared use in a repeat body, at any depth, needs v1.1; an element there, nested or not, needs v1.3', () => {
@@ -1150,7 +1161,7 @@ const direct = [
       ['1.1', { interface: { outputs: { t: { type: 'length', expr: '= 1 m' } } } }],
       ['1.1', { interface: { voids: { v: b } } }],
       ['1.1', body({ op: 'line', id: 'l', from: '= [0 m, 0 m]', to: '= [1 m, 0 m]', class: 'cut' })],
-      ['1.1', body({ op: 'use', id: 'u', slot: 's', context: '= [1]' })],
+      ['1.1', { context: { host: HOST }, ...body({ op: 'use', id: 'u', slot: 's', context: ['host'] }) }],
       ['1.1', { derived: { n: { type: 'boolean', expr: { op: 'isBound', args: [ref('cut')] } } } }],
       ['1.2', { inputs: { p: { type: 'path', optional: true } } }],
       ['1.2', { derived: { n: { type: 'length', expr: '= length(1)' } } }],

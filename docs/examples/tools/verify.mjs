@@ -41,12 +41,12 @@ export function duplicateKey(text) {
 const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
 const isInputKey = (k) => INPUT_KEY_PREFIXES.some((p) => k.startsWith(p));
 // A value, slot or bind key split into its kind and id; `named` says whether it names a declared
-// input of `doc`, or with `allowBind` a declared context for a bind key.
-function inputKey(k, doc, allowBind) {
+// input of `doc`. A bind key names none: what it binds is 1.2 (`spec/context.md`, Later releases).
+function inputKey(k, doc) {
   const p = parseInputKey(k);
   if (!p) return { named: false };
   const { kind, key, id } = p;
-  const declared = kind === 'bind' ? allowBind && Object.hasOwn(doc.context || {}, id) : Object.hasOwn(doc.inputs, id);
+  const declared = kind !== 'bind' && Object.hasOwn(doc.inputs, id);
   return { kind, id, named: key === definitionKey(doc.id) && declared };
 }
 // Input values as written on a node (`values`) and the scalar ones the evaluator gets (`given`):
@@ -371,11 +371,11 @@ export function verify(file) {
     ok(rec.language === doc.language, `record language is the definition's ${n.path}`);
     ok(Object.hasOwn(rec, 'ports') === Object.hasOwn(doc.interface || {}, 'ports'), `record ports present exactly when the definition declares ports ${n.path}`);
     const key = definitionKey(doc.id);
-    // Value, slot and bind keys name the pinned definition's declared inputs and contexts only; a
-    // slot key names a slot input and a value key any other.
+    // Value and slot keys name the pinned definition's declared inputs only, a slot key a slot input and a
+    // value key any other, and there is no bind key.
     for (const k of Object.keys(A).filter(isInputKey)) {
-      const { kind, id, named } = inputKey(k, doc, true);
-      ok(named && (kind === 'bind' || (kind === 'slot') === !!doc.inputs[id].type?.slot), `${k} names a declared ${kind === 'bind' ? 'context' : 'input'} of ${doc.id} on ${n.path}`);
+      const { kind, id, named } = inputKey(k, doc);
+      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${n.path}`);
     }
     const values = instanceValues(n, doc); const given = scalars(doc, values);
     if (generatedUses.has(n.path)) checkChildValues(n, doc, values);
@@ -498,7 +498,7 @@ export function verify(file) {
     ok(`${doc.id}@${doc.version}` === A['ifcxparam::ref'].definition, `pinned id and version match the document of type node ${p}`);
     const key = definitionKey(doc.id);
     if (A['ifcxparam::row'] !== undefined) ok(A['bsi::ifc::prop::TypeName'] === A['ifcxparam::row'], `TypeName is the row id ${p}`);
-    for (const k of Object.keys(A).filter(isInputKey)) ok(inputKey(k, doc, false).named, `${k} names a declared input of ${doc.id} on ${p}`);
+    for (const k of Object.keys(A).filter(isInputKey)) ok(inputKey(k, doc).named, `${k} names a declared input of ${doc.id} on ${p}`);
     attempt(`ifc attributes of type node ${p}`, () => {
       const { ev } = evaluator(doc, nodeValues(doc, A).given, resolvePackages(doc, ` for ${p}`).packages);
       ok(same(A['ifcxparam::ifc'], evalIfc(doc, 'type', ev)), `ifc attributes ${p} are the evaluated ifc.type`);

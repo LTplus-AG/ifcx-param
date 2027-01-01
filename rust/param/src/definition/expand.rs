@@ -685,6 +685,12 @@ impl<'d> Run<'d> {
         // use costs its bindings and slot value, not its definition's inputs.
         let mut values = Values::over(&def.defaults);
         values.value("handedness", Val::String(handedness.as_str().into()));
+        let passed_on = match &op.kind {
+            OpKind::Use { context, .. } => context.as_slice(),
+            _ => &[],
+        };
+        let bound_to = Definition::pass(def, passed_on, &self.bound);
+        def.read_contexts(&mut values, &bound_to);
         let mut materials = BTreeMap::new();
         let nested = |input: &str| under(&site, &format!("#/inputs/{}", token(input)));
         let default = |input: &str| format!("#/inputs/{}/default", token(input));
@@ -870,6 +876,7 @@ impl<'d> Run<'d> {
                 profile: Vec::new(),
                 within: String::new(),
                 handedness,
+                bound: bound_to,
                 mirrored: frames.mirrored(),
                 indices: Vec::new(),
                 child_order: Vec::new(),
@@ -897,8 +904,11 @@ impl<'d> Run<'d> {
                 composed: BTreeSet::new(),
             };
             let child_context = super::context::Context {
+                // A view cut is not passed on.
+                cut_height: None,
                 handedness,
                 generated: true,
+                bound: BTreeMap::new(),
                 base: None,
                 cuts: Vec::new(),
             };
@@ -925,6 +935,7 @@ impl<'d> Run<'d> {
             profile: self.profile.clone(),
             within: String::new(),
             handedness,
+            bound: bound_to,
             mirrored: frames.mirrored(),
             indices: Vec::new(),
             child_order: Vec::new(),
@@ -1022,6 +1033,7 @@ impl<'d> Run<'d> {
     /// entries with the key being expanded, each entry's `when` first.
     fn entries(&mut self, out: &mut Vec<Record>) -> Result<(), Failure> {
         self.derive(&mut Trace::default())?;
+        self.required_contexts()?;
         self.checks(&mut BTreeMap::new())?;
         let def = self.def;
         for entry in &def.entries {

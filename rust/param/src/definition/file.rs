@@ -145,6 +145,9 @@ pub struct Instance<'a> {
 pub enum Given<'a> {
     /// The composed occurrence, as [`Definition::evaluate_node_with`] takes it.
     Node(&'a Composition<'a>),
+    /// The composed occurrence and its context, as [`Definition::evaluate_node_within`] takes them. A caller
+    /// evaluates the host first ([`Definition::reads_host`]).
+    NodeWithin(&'a Composition<'a>, &'a Context),
     /// Resolved values and their context, as [`Definition::evaluate_in`] takes them.
     Values(&'a BTreeMap<String, Value>, &'a Context),
 }
@@ -313,7 +316,13 @@ impl FileRun {
         let host = Host::new(resolver);
         let definition = instance.definition;
         let evaluation = match instance.given {
-            Given::Node(node) => definition.evaluate_node_traced(node, profile, &host, &mut trace),
+            Given::Node(node) => {
+                let context = Context::default();
+                definition.evaluate_node_traced(node, profile, &context, &host, &mut trace)
+            }
+            Given::NodeWithin(node, context) => {
+                definition.evaluate_node_traced(node, profile, context, &host, &mut trace)
+            }
             Given::Values(values, context) => definition
                 .run(values, None, profile, context, &host, &mut trace)
                 .map_err(NodeFailure::Evaluation),

@@ -396,6 +396,15 @@ test('param_flex evaluates with values, a row and a context over the defaults', 
   const side = source({ properties: { 'org.example::prop::Side': '= handedness' } });
   const sides = [{}, { handedness: 'mirrored' }].map((context) => ok(t.param_flex({ doc: side, context })).properties['org.example::prop::Side']);
   assert.deepEqual(sides, ['normal', 'mirrored']);
+
+  const reveal = {
+    ...source({ interface: { outputs: { depth: { type: 'length', expr: '= host.thickness' } } } }),
+    language: 'ifcx-param/1.1',
+    context: { host: { from: 'parent', class: ['IfcWall'], provides: { thickness: { type: 'length' } } } },
+  };
+  const hosted = (thickness) => t.param_flex({ doc: reveal, context: { host: { thickness } } });
+  assert.deepEqual(ok(hosted({ q: '300', u: 'mm' })).outputs, { depth: 0.3 });
+  assert.equal(hosted(300).ok, false, 'a bare number is no typed literal');
 });
 
 test('param_flex refuses what the definition does not take', () => {

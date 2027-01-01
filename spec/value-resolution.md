@@ -9,8 +9,8 @@ are reported and the diagnostic format are in [Evaluation order and diagnostics]
 Points the maintainer decided on 2026-12-07 are under [Decisions](#decisions).
 
 Value resolution is the first part of [step 4](../docs/spec-sketch.md#steps): it runs after the
-definition has loaded and before the reserved `handedness` context and, from v1.1, the declared
-contexts are bound.
+definition has loaded and before the reserved `handedness` context and, from v1.1, the [declared
+contexts](context.md#binding) are bound.
 
 ## Terms
 

@@ -37,11 +37,11 @@ dictionaries with the same keys (`sourceHash`). The package has type hints for a
 | `load(doc, documents, meshes=, max_bytes=)` | `load` |
 | `digest(doc)` | `digest` |
 | `Document.form`, `canonical`, `describe()`, `source()` | the same |
-| `Document.flex(values, representations=, handedness=, part=, max_bytes=)` | `flex` |
+| `Document.flex(values, representations=, handedness=, context=, part=, max_bytes=)` | `flex` |
 | `Document.case_count`, `run_case(index, max_bytes=)` | `caseCount`, `runCase` |
 | `Document.type_node(row, values, catalog=, part=, max_bytes=)` | `typeNode` |
 | `Document.check_package(package, max_bytes=)` | `checkPackage` |
-| `Document.bake(values, representations=, handedness=)` | none |
+| `Document.bake(values, representations=, handedness=, context=)` | none |
 | `write_layer(layer, documents, meshes=)` | none |
 
 A number that is whole comes back as an `int`, since the canonical JSON of the evaluator writes `1.0` as `1`. A

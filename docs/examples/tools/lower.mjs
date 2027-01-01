@@ -245,7 +245,7 @@ const DATUM = { plane: 'S', offset: 'S', midpoint: 'S', mirror: 'S', about: 'S',
 export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'height', 'voltage', 'voltageType', 'phases', 'crossSection'];
 const PORT = { frame: FRAME, domain: 'S', flow: 'S', system: 'S', ...Object.fromEntries(PORT_VALUES.map((k) => [k, 'guarded'])) };
 const OP = { id: 'S', op: 'S', class: 'S', style: 'S', emit: 'S', of: 'S', kind: 'S', shared: 'S', slot: 'S', ref: 'S',
-  index: 'S', closed: 'S', keyKind: 'S', part: 'S', identifier: 'S', targetView: 'S', max: 'L',
+  index: 'S', closed: 'S', keyKind: 'S', context: 'S', part: 'S', identifier: 'S', targetView: 'S', max: 'L',
   at: FRAME, plane: MIRROR_PLANE, values: 'ids', properties: 'props', ifc: {},
   body: 'op', cases: 'opMap', ops: 'ops', representations: 'reps' };
 OP.profile = OP;
@@ -624,7 +624,30 @@ export function childNameErrors(d) {
     return entry.targetView.includes('/') || (isId(part) && known.has(key(element, entry, view))) ? [`${path}/targetView`] : [];
   });
 }
-function loadChecks(d, checkNames) {
+// The members of a context declaration past `from` and `kind` (spec/context.md, Declaration).
+function contextDeclaration(c, where, enums) {
+  const host = Object.hasOwn(c, 'from');
+  if (Object.hasOwn(c, 'required') && typeof c.required !== 'boolean') throw new Error(`${where}.required is not a boolean`);
+  if (Object.hasOwn(c, 'class')) {
+    if (!host) throw new Error(`${where}: only a parent has a class`);
+    if (!Array.isArray(c.class) || !c.class.length || c.class.some((x, i) => typeof x !== 'string' || c.class.indexOf(x) !== i)) throw new Error(`${where}.class is a list of distinct classes`);
+  }
+  if (Object.hasOwn(c, 'provides') && !isPlainObject(c.provides)) throw new Error(`${where}.provides is a map of field to a declaration`);
+  for (const [f, x] of Object.entries(c.provides || {})) {
+    const at = `${where}.provides.${f}`;
+    if (!isId(f) || !isPlainObject(x)) throw new Error(`${at} is not an object under an id`);
+    closed(x, ['type', 'from'], at);
+    const t = x.type;
+    if (!(typeof t === 'string' ? Object.hasOwn(VALUE_TYPES, t) : isPlainObject(t) && Object.keys(t).join() === 'enum' && Object.hasOwn(enums, t.enum))) throw new Error(`${at}: ${JSON.stringify(t)} is not a value type`);
+    if (c.kind === 'viewCut' && (f !== 'height' || t !== 'length')) throw new Error(`${at}: a viewCut provides only height, a length`);
+    if (!Object.hasOwn(x, 'from')) continue;
+    if (c.kind === 'viewCut') throw new Error(`${at}.from: the project gives the height of a viewCut`);
+    if (!isPlainObject(x.from) || !Object.keys(x.from).length) throw new Error(`${at}.from names an output, an attribute or both`);
+    closed(x.from, ['output', 'attribute'], `${at}.from`);
+    for (const [k, v] of Object.entries(x.from)) if (typeof v !== 'string' || !v) throw new Error(`${at}.from.${k} is not a name`);
+  }
+}
+function loadChecks(d, checkNames, checkFields) {
   for (const at of childNameErrors(d)) throw new Error(`${at} gives a baked child name with a / or that of a part of another entry`);
   // A context declaration is an object with exactly one of `from` and `kind`, a string;
   // `handedness` is reserved. `flex` is a list.
@@ -634,6 +657,7 @@ function loadChecks(d, checkNames) {
     if (!isPlainObject(c)) throw new Error(`context.${n} is not an object`);
     const source = ['from', 'kind'].filter((k) => Object.hasOwn(c, k));
     if (source.length !== 1 || typeof c[source[0]] !== 'string') throw new Error(`context.${n} needs exactly one of from and kind, a string`);
+    contextDeclaration(c, `context.${n}`, d.enums || {});
   }
   if (Object.hasOwn(d, 'flex') && !Array.isArray(d.flex)) throw new Error('flex is a list of cases');
   // `form` and `kind` take their listed values; a package is canonical and names its definition;
@@ -774,6 +798,14 @@ function loadChecks(d, checkNames) {
   const visitAst = (n, fieldless, scope, parent, depth = 1) => {
     if (depth > AST_DEPTH) throw tooDeep();
     if (checkNames && n.op === 'ref' && !scope.has(n.args[0])) throw new Error(`name ${n.args[0]} is not declared or bound here`);
+    // A context is read by its fields, and by its name in isBound alone (spec/context.md, Fields).
+    if (checkFields && n.op === 'ref' && Object.hasOwn(d.context || {}, n.args[0]) && !scope.has(`lambda ${n.args[0]}`)) {
+      const [name, field, ...rest] = n.args;
+      // That of `joins` (1.2) is a list.
+      if (field === undefined && parent !== 'isBound' && d.context[name].kind !== 'joins') throw new Error(`${name} is a context, and not a value`);
+      if (field !== undefined && !Object.hasOwn(d.context[name].provides || {}, field)) throw new Error(`${name} provides no ${field}`);
+      if (rest.length) throw new Error(`${name}.${field} has no field ${rest[0]}`);
+    }
     if (n.op === 'ref' && n.args.length > 1 && fieldless.has(n.args[0])) throw new Error(`${n.args[0]} has no field ${n.args[1]}; only a context has fields`);
     if (n.op === 'lambda' && parent !== 'map' && parent !== 'lambda') throw new Error('a lambda is allowed only as an argument of map');
     // Enum names are not in `scope`, so one there is a lambda variable, which shadows the enum:
@@ -790,7 +822,7 @@ function loadChecks(d, checkNames) {
       if (t.columns && n.args[3].args[0] !== 'exact' && !(t.keys?.length === 1 && ordered(col(t.keys[0])?.type))) throw new Error('nearest and range need one numeric key column');
     }
     const inner = n.op === 'lambda' ? new Set([...fieldless].filter((x) => x !== n.args[0])) : fieldless;
-    const innerScope = n.op === 'lambda' ? new Set([...scope, n.args[0]]) : scope;
+    const innerScope = n.op === 'lambda' ? new Set([...scope, n.args[0], `lambda ${n.args[0]}`]) : scope;
     if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visitAst(a, inner, innerScope, n.op, depth + 1);
   };
   const opIds = new Set(); const opOf = {};
@@ -806,6 +838,10 @@ function loadChecks(d, checkNames) {
       if ((x.op === 'use' || x.op === 'element') && typeof x.id !== 'string') throw new Error(`a ${x.op} op needs an id`);
       if (x.op === 'element' && typeof x.class !== 'string') throw new Error(`the element ${x.id} needs a class`);
       if (x.op === 'use' && Object.hasOwn(x, 'ref') === Object.hasOwn(x, 'slot')) throw new Error(`use ${x.id} takes exactly one of ref and slot`);
+      if (x.op === 'use' && Object.hasOwn(x, 'context')) {
+        const host = (n) => own(d.context, n)?.from === 'parent';
+        if (!Array.isArray(x.context) || x.context.some((n, i) => !host(n) || x.context.indexOf(n) !== i)) throw new Error(`the context of use ${x.id} lists hosts that the definition declares, each once`);
+      }
       if (keyless && (x.op === 'use' || x.op === 'element')) throw new Error('a repeat whose body holds a use or element needs a key');
       if (x.op === 'repeat' && (x.index === 'handedness' || shared.has(x.index))) throw new Error(`repeat index ${x.index} is a name of the shared namespace`);
       if (x.op === 'repeat' && Object.hasOwn(x, 'index')) {
@@ -855,7 +891,8 @@ function loadChecks(d, checkNames) {
 }
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
 // self-test, whose fixtures name undeclared inputs freely, turns it off.
-export function lower(doc, { checkNames = true } = {}) {
+// `checkFields: false` leaves the fields of a context path unread, for the vectors of the lowering itself.
+export function lower(doc, { checkNames = true, checkFields = true } = {}) {
   if (jsonDepth(doc) > DOCUMENT_DEPTH) throw coded('limitJsonDepth', `document nesting deeper than ${DOCUMENT_DEPTH}`);
   boundNames(doc);
   const enums = doc.enums || {};
@@ -981,7 +1018,7 @@ export function lower(doc, { checkNames = true } = {}) {
     else out[k] = checkStructural(v, k);
   }
   for (const [id, c] of Object.entries(out.checks || {})) if (!['error', 'warning'].includes(c.severity)) throw new Error(`check ${id}: severity must be error or warning`);
-  const warnings = loadChecks(out, checkNames);
+  const warnings = loadChecks(out, checkNames, checkFields);
   out.form = 'canonical';
   // limitJsonDepth counts a source document in canonical form (spec/limits.md).
   if (jsonDepth(out) > DOCUMENT_DEPTH) throw coded('limitJsonDepth', `document nesting deeper than ${DOCUMENT_DEPTH}`);

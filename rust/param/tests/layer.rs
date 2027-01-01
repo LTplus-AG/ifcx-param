@@ -768,3 +768,178 @@ fn an_invalid_input_writes_nothing() {
     let expected = "the writer writes ifcxparam::ref /occurrences/0/attributes";
     assert_eq!(refused(&input(&ty, own), &bundle), expected);
 }
+
+/// A definition of 1.1 in canonical form.
+fn hosting(name: &str, members: &str) -> String {
+    let source = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
+        "version": "1.0.0", "language": "ifcx-param/1.1", {members}}}"#
+    );
+    let document = Document::load(&source).unwrap_or_else(|errors| panic!("{errors:?}"));
+    document.canonical().to_string()
+}
+
+/// A wall that gives its thickness, as thick as its value.
+fn wall() -> String {
+    hosting(
+        "wall",
+        r#""class": "IfcWall",
+        "inputs": {"w": {"type": "length", "scope": "instance", "default": {"q": "300", "u": "mm"}}},
+        "interface": {"outputs": {"thickness": {"type": "length", "expr": "= w"}}},
+        "representations": [{"identifier": "Body", "ops": [{"id": "b", "op": "block",
+            "x": "= [0 m, 5 m]", "y": "= [0 m, w]", "z": "= [0 m, 3 m]"}]}]"#,
+    )
+}
+
+/// A door lining as deep as its wall, which marks a plan cut.
+fn lining() -> String {
+    hosting(
+        "lining",
+        r#""class": "IfcDoor", "inputs": {},
+        "context": {
+            "host": {"from": "parent", "class": ["IfcWall"], "required": true, "provides": {"thickness": {"type": "length",
+                "from": {"output": "thickness", "attribute": "org.example::prop::Width"}}}},
+            "cut": {"kind": "viewCut", "provides": {"height": {"type": "length"}}}},
+        "representations": [{"identifier": "Body", "ops": [{"id": "b", "op": "block",
+            "x": "= [0 m, 1 m]", "y": "= [0 m, host.thickness]", "z": "= [0 m, if(isBound(cut), cut.height, 2 m)]"}]}]"#,
+    )
+}
+
+/// A placement at `z`, under the matrix row `up` for z.
+fn at(z: f64, up: &str) -> String {
+    format!(r#"{{"transform": [[1, 0, 0, 0], [0, 1, 0, 0], {up}, [0, 0, {z}, 1]]}}"#,)
+}
+
+const UP: &str = "[0, 0, 1, 0]";
+
+/// A storey at 3 m with a plain wall and, in `occurrences`, what is in the two.
+fn storey(plain: &str, occurrences: &str) -> Value {
+    let class = |code: &str| {
+        let uri = "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/";
+        format!(r#""bsi::ifc::class": {{"code": "{code}", "uri": "{uri}{code}"}}"#)
+    };
+    let example = json(EXAMPLE);
+    let placed = canon(member(&example, &["schemas", "usd::xformop"]));
+    json(&format!(
+        r#"{{"header": {{"id": "test", "dataVersion": "1.0.0", "author": "test", "timestamp": "2027-01-01T00:00:00Z"}},
+        "project": "project", "bakeProfile": {{"representations": ["Body"], "cutHeight": 1.5}},
+        "nodes": [
+            {{"path": "project", "attributes": {{{project}}}, "children": {{"Storey": "storey"}}}},
+            {{"path": "storey", "attributes": {{{storey}, "usd::xformop": {high}}},
+                "children": {{"Wall": "wall", "Plain": "plain"}}}},
+            {{"path": "plain", "attributes": {{{plain}, "org.example::prop::Width": 0.24}},
+                "children": {{"Door": "a-plain-door"}}}}
+        ],
+        "types": [], "occurrences": [{occurrences}],
+        "schemas": {{"usd::xformop": {placed},
+            "org.example::prop::Width": {{"value": {{"dataType": "Real", "quantityKind": "Length"}}}}}}}}"#,
+        project = class("IfcProject"),
+        storey = class("IfcBuildingStorey"),
+        high = at(3.0, UP),
+        plain = class(plain),
+    ))
+}
+
+/// The wall with `values` and the two doors, the one in the wall placed by `up`.
+fn hosted(wall: &str, lining: &str, values: &str, up: &str) -> String {
+    format!(
+        r#"{{"path": "a-door", "ref": {door}, "attributes": {{"usd::xformop": {low}}}}},
+        {{"path": "a-plain-door", "ref": {door}}},
+        {{"path": "wall", "ref": {}, "values": {{{values}}}, "attributes": {{"usd::xformop": {raised}}}, "children": {{"Door": "a-door"}}}}"#,
+        pin("wall", wall),
+        door = pin("lining", lining),
+        low = at(0.25, up),
+        raised = at(0.5, UP),
+    )
+}
+
+/// The `context` of the record of the occurrence at `path`.
+fn context(file: &Value, path: &str) -> String {
+    let record = member(nodes(file)[path], &["attributes", "ifcxparam::derived"]);
+    canon(member(record, &["context"]))
+}
+
+/// An occurrence reads the outputs of its host, which is evaluated before it although its path is after, or the
+/// attribute of a plain one, and the plan cut in its own frame (`spec/context.md`, Host and View cut).
+#[test]
+fn a_hosted_occurrence_reads_its_host_and_the_plan_cut() {
+    let (wall, lining) = (wall(), lining());
+    let bundle = Bundle::of(&[&wall, &lining]);
+    let input = storey("IfcWall", &hosted(&wall, &lining, "", UP));
+    let (file, issues) = written("hosted", &input, &bundle);
+    assert_eq!(codes(&issues), "");
+    // The storey's own height does not count.
+    let want = r#"{"cut":{"height":0.75},"host":{"thickness":0.3}}"#;
+    assert_eq!(context(&file, "a-door"), want);
+    let want = r#"{"cut":{"height":1.5},"host":{"thickness":0.24}}"#;
+    assert_eq!(context(&file, "a-plain-door"), want);
+    let nodes = nodes(&file);
+    let record = |path: &str| member(nodes[path], &["attributes", "ifcxparam::derived"]);
+    let outputs = member(record("wall"), &["outputs"]);
+    assert_eq!(canon(outputs), r#"{"thickness":0.3}"#);
+    assert!(get(record("a-door"), "outputs").is_none());
+    // Only the definition with a view cut has the cut height in its bake profile.
+    let profile = |path: &str| text(member(record(path), &["bakeProfileDigest"]));
+    assert_eq!(profile("a-door"), profile("a-plain-door"));
+    assert_ne!(profile("a-door"), profile("wall"));
+}
+
+/// A tilted placement leaves the view cut unbound, and a host of a class that is not listed the host.
+#[test]
+fn a_context_that_the_file_does_not_give_is_unbound() {
+    let (wall, lining) = (wall(), lining());
+    let bundle = Bundle::of(&[&wall, &lining]);
+    let tilted = hosted(&wall, &lining, "", "[0, 0.5, 1, 0]");
+    let (file, issues) = written("hosted-tilted", &storey("IfcWall", &tilted), &bundle);
+    assert_eq!(codes(&issues), "");
+    assert_eq!(context(&file, "a-door"), r#"{"host":{"thickness":0.3}}"#);
+    let upright = hosted(&wall, &lining, "", UP);
+    let (file, issues) = written("hosted-slab", &storey("IfcSlab", &upright), &bundle);
+    assert_eq!(codes(&issues), "a-plain-door contextUnbound");
+    assert_eq!(issues[0].diagnostic.path.as_deref(), Some("#/context/host"));
+    let marker = member(
+        nodes(&file)["a-plain-door"],
+        &["attributes", "ifcxparam::stale"],
+    );
+    assert_eq!(
+        canon(marker),
+        r#"{"reason":"contextUnbound","status":"failed"}"#
+    );
+}
+
+/// An occurrence whose host has no result is pending, and not evaluated with the attributes of the host.
+#[test]
+fn an_occurrence_waits_for_its_host() {
+    let (wall, lining) = (wall(), lining());
+    let bundle = Bundle::of(&[&wall, &lining]);
+    let flat = hosted(&wall, &lining, r#""w": {"q": "0", "u": "m"}"#, UP);
+    let (file, issues) = written("hosted-waiting", &storey("IfcWall", &flat), &bundle);
+    let found: Vec<_> = issues
+        .iter()
+        .map(|i| (i.node.as_deref().unwrap_or_default(), i.diagnostic.pending))
+        .collect();
+    assert_eq!(found, [("wall", false), ("a-door", true)]);
+    let nodes = nodes(&file);
+    assert!(!has(nodes["a-door"], "ifcxparam::stale"));
+    assert!(has(nodes["a-plain-door"], "ifcxparam::derived"));
+}
+
+#[test]
+fn an_occurrence_that_reads_its_host_has_one() {
+    let (wall, lining) = (wall(), lining());
+    let bundle = Bundle::of(&[&wall, &lining]);
+    let twice = canon(&storey("IfcWall", &hosted(&wall, &lining, "", UP))).replace(
+        r#""Door":"a-plain-door""#,
+        r#""Door":"a-plain-door","Two":"a-door""#,
+    );
+    assert_eq!(
+        refused(&json(&twice), &bundle),
+        "a-door it reads its host, and is a child of two nodes"
+    );
+    let pin = pin("lining", &lining);
+    let ring = format!(
+        r#"{{"path": "a", "ref": {pin}, "children": {{"B": "b"}}}}, {{"path": "b", "ref": {pin}, "children": {{"A": "a"}}}}"#
+    );
+    let found = refused(&storey("IfcWall", &ring), &bundle);
+    assert!(found.ends_with("it is its own host"), "{found}");
+}

@@ -71,7 +71,13 @@ const CASE: Shape = Shape::Object(
         ("definition", Shape::Str),
         (
             "flex",
-            Shape::Object(&[("values", Shape::Map(&Shape::Any))], &["values"]),
+            Shape::Object(
+                &[
+                    ("values", Shape::Map(&Shape::Any)),
+                    ("context", Shape::Map(&Shape::Any)),
+                ],
+                &["values"],
+            ),
         ),
         (
             "row",
@@ -203,6 +209,7 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
             Ok(doc) => doc.definition().evaluate_node_traced(
                 &composition,
                 &["Body".to_string()],
+                &crate::definition::Context::default(),
                 &Host::new(&Bundle::of(file)?),
                 &mut trace,
             ),
@@ -437,15 +444,18 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
         Ok(doc) => doc,
         Err(outcome) => return Ok(outcome),
     };
-    let given = owned(get(case, "flex").and_then(|f| get(f, "values")));
+    let member = |name| get(case, "flex").and_then(|f| get(f, name));
+    let given = owned(member("values"));
+    let context = doc.context(member("context").unwrap_or(&Value::Null));
+    let context = context.map_err(|at| format!("/flex/context{at} binds nothing"))?;
     let mut trace = Trace {
         values: Some(BTreeMap::new()),
         uses: Some(BTreeMap::new()),
         ..Trace::default()
     };
-    let result = doc
-        .definition()
-        .flex_traced(&given, &["Body".to_string()], &bundle, &mut trace);
+    let result =
+        doc.definition()
+            .flex_traced(&given, &["Body".to_string()], &context, &bundle, &mut trace);
     let expect = get(case, "expect").unwrap_or(&Value::Null);
     let status = string(get(expect, "status")).unwrap_or_default();
     let values = Value::Object(trace.values.take().unwrap_or_default());

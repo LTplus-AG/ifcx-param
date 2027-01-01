@@ -22,6 +22,15 @@ evaluates to the same bytes as before.
   node with a class, geometry, properties and attributes of its own. It is in `Evaluation::children` and in `sharedChildren`, with
   `class` and `material` and no `sourceHash`, and the derived record of the instance lists its baked nodes, `flight/Body`. New
   in the API: `Evaluation::element` and `ElementChild`. `Evaluation::source_hash` and `Evaluation::document_digest` are empty for such a child.
+* `context` and `interface.outputs` ([contexts](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/context.md)): a hosted
+  product reads the thickness of its wall and the height of a plan cut, and a host gives values to what it hosts. The layer writer
+  evaluates a host before what reads it, and refuses an input where an occurrence that reads its host is a child of two
+  nodes. New in the API: `Document::context`, `Definition::context_from` with `Surroundings` and `HostNode`,
+  `Definition::reads_host`, `Definition::reads_view_cut`, `Definition::evaluate_node_within`,
+  `Definition::bake_profile_digest_at`, `Evaluation::outputs`, and `context` and `outputs` in the JSON of a
+  description and of a flex.
+  **Breaking:** `definition::Context` has the new members `bound` and `cut_height`, so a literal of it needs
+  `..Context::default()`, and `Given` has the new variant `NodeWithin`, so a `match` on it needs an arm.
 
 ## 0.6.0 (2026-12-23)
 

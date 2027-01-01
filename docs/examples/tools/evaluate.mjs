@@ -65,8 +65,9 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     tables[name] = own(packages, name);
     if (!tables[name]) throw new Error(`lookup package for table ${name} is not resolved`);
   }
-  // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3).
-  context = normDeep(context);
+  // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3). Of a
+  // binding only the fields that are declared and of their type are left.
+  context = boundContext(doc, normDeep(context));
   const values = {};
   for (const [id, inp] of Object.entries(doc.inputs)) {
     if (inp.type === 'material') continue;
@@ -96,7 +97,6 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       return derived[name];
     }
     if (has(doc.datums || {}, name)) { if (!has(datums, name)) datums[name] = outside(() => datum(doc.datums[name], name)); return datums[name]; }
-    if (has(doc.context || {}, name)) return field([name]);
     // The reserved handedness context reads as a bare name, normal unless a mirroring use set it.
     if (name === 'handedness') return own(context, 'handedness') ?? 'normal';
     throw new Error('unbound name ' + name);
@@ -110,15 +110,15 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       throw e;
     }
   };
-  // A field path reads a bound context: host.thickness; a bare name reads the whole binding.
-  // A context bound to null is unbound.
-  const field = ([name, ...path]) => {
-    if (!has(doc.context || {}, name)) throw new Error(`${name} is not a declared context`);
+  // A field path reads a bound context: host.thickness. A context bound to null is unbound.
+  const field = ([name, f, ...rest]) => {
+    if (!has(doc.context || {}, name) || !has(doc.context[name].provides || {}, f) || rest.length) throw new Error(`${[name, f, ...rest].join('.')} is not a declared field`);
     if (own(context, name) == null) fail('unbound context ' + name, 'contextUnbound');
-    return path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`, 'contextField'); return v[f]; }, context[name]);
+    if (!has(context[name], f)) fail(`no field ${f} in ${name}`, 'contextField');
+    return capped(context[name][f]);
   };
-  // The declared type of an input or derived value named by a one-name ref.
-  const declared = (n) => (n.args.length === 1 ? (own(doc.inputs, n.args[0]) || own(doc.derived, n.args[0]))?.type : undefined);
+  // The declared type of an input, a derived value or a context field that a ref names.
+  const declared = (n) => (n.args.length === 1 ? (own(doc.inputs, n.args[0]) || own(doc.derived, n.args[0])) : own(own(doc.context, n.args[0])?.provides, n.args[1]))?.type;
   // The static dimension where this tool can tell from literals and declared types; null otherwise.
   const dim = (n) => {
     const a = n.args;
@@ -309,8 +309,14 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const checks = {}; const errors = {};
   // Derived values are evaluated on demand: one that nothing reads cannot fail the run. An error in
   // a check's expression fails that check with severity error; the other checks are still evaluated.
+  // A required context that is unbound fails the run before the checks (spec/evaluation.md, Canonical order).
   const run = (onToolError) => {
     let geometry = true;
+    const unbound = unboundContext(doc, context);
+    if (unbound !== undefined) {
+      for (const id of Object.keys(doc.derived || {})) try { get(id); } catch (e) { if (!(e instanceof EvaluationError)) throw e; }
+      return { values, derived, checks, errors, geometry: false, read: get, error: { code: 'contextUnbound', path: `/context/${unbound}` } };
+    }
     for (const [id, c] of Object.entries(doc.checks || {})) {
       let severity = c.severity;
       try { checks[id] = ev(c.expr) ? 'pass' : 'fail'; } catch (e) {
@@ -329,8 +335,26 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   };
   return { ev, evWith, run };
 }
+// What a run reads of `context`: each binding with the fields that are declared and hold a value of their type
+// (spec/context.md, Binding).
+export const boundContext = (doc, context) => Object.fromEntries(Object.entries(context).map(([name, v]) => {
+  const provides = own(doc.context, name)?.provides ?? {};
+  return [name, isPlainObject(v) ? Object.fromEntries(Object.entries(v).filter(([f, x]) => own(provides, f) && storedFits(doc, provides[f].type, x))) : v];
+}));
+const storedFits = (doc, t, v) => (isPlainObject(t) ? own(doc.enums, t.enum)?.some((m) => m.id === v)
+  : own(VALUE_TYPES, t)?.dim ? Number.isFinite(v) : t === 'integer' ? Number.isSafeInteger(v) : typeof v === t);
+// The first required context, by name, that `context` leaves unbound.
+export const unboundContext = (doc, context) => Object.entries(doc.context ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))
+  .find(([name, c]) => c.required === true && own(context, name) == null)?.[0];
+// The members of a flex case's `context` that bind nothing, each as its path.
+export const contextErrors = (doc, ctx = {}) => Object.entries(ctx).flatMap(([name, b]) => {
+  if (name === 'handedness') return ['normal', 'mirrored'].includes(b) ? [] : [name];
+  const provides = own(doc.context, name)?.provides ?? {};
+  if (!own(doc.context, name) || (b !== null && !isPlainObject(b))) return [name];
+  return Object.entries(b ?? {}).filter(([f, v]) => !own(provides, f) || literalError(doc, provides[f].type, v)).map(([f]) => `${name}/${f}`);
+});
 // A flex case's context in SI: each binding's fields through si().
-const flexContext = (ctx = {}) => Object.fromEntries(Object.entries(ctx).map(([k, b]) => [k,
+export const flexContext = (ctx = {}) => Object.fromEntries(Object.entries(ctx).map(([k, b]) => [k,
   b && typeof b === 'object' && !Array.isArray(b) ? Object.fromEntries(Object.entries(b).map(([f, v]) => [f, si(v)])) : b]));
 // Range and step of the given values (step 4 of Evaluation and errors): the error code, or null.
 // A step is measured from the range's lower bound, or from 0 without a range (rangeStepError in units.mjs).
@@ -451,6 +475,7 @@ export function runFlex(doc, packages = {}) {
         const code = Object.hasOwn(doc.inputs || {}, k) && literalError(doc, doc.inputs[k].type, v);
         return code ? [`value ${k}: ${code}`] : [];
       });
+      refused.push(...contextErrors(doc, c.context).map((at) => `context ${at}: binds nothing`));
       if (refused.length) { problems.push(...refused); return; }
       const given = Object.fromEntries(Object.entries(c.values).map(([k, v]) => [k, si(v)]));
       let raised = checkValues(doc, given); let geometry = !raised; let ports = {}; let properties = {}; let evaluated = false;
@@ -476,6 +501,7 @@ export function runFlex(doc, packages = {}) {
         // occurrence attribute is evaluated on its own; an evaluation error there is what
         // `error: "evaluation"` expects. `ifc.type` is evaluated for a type node only.
         geometry = r.geometry;
+        if (r.error) raised = 'evaluation';
         if (geometry) {
           const evaluation = () => { raised = 'evaluation'; };
           ports = evalPorts(doc, e.ev, (id, fn) => attempt(`port ${id}`, fn, evaluation)?.[0]);

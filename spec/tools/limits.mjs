@@ -41,6 +41,8 @@ const pkg = (name, members) => ({
 });
 const key = (d) => `${d.id}@${d.version}`;
 const V11 = { language: 'ifcx-param/1.1' };
+// A host that gives an integer.
+const HOST = { host: { from: 'parent', provides: { rating: { type: 'integer' } } } };
 const block = { op: 'block', id: 'box', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };
 const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
 const useOf = (d) => ({ op: 'use', id: 'u', ref: { definition: key(d), digest: ZERO } });
@@ -94,6 +96,9 @@ pair('limitJsonDepth', (n) => [['package-depth', { document: pkg(`package-depth-
     named('input', n, { inputs: { [long(n)]: { type: 'integer', default: 1 } } }),
     ['name-document', { document: doc('d'.repeat(n - 'example.org/limits/'.length), {}) }],
     named('datum', n, { ...V11, datums: { [long(n)]: { plane: 'x', at: '= 0 m' } } }),
+    named('context', n, { ...V11, context: { [long(n)]: { kind: 'viewCut' } } }),
+    named('context-field', n, { ...V11, context: { host: { from: 'parent', provides: { [long(n)]: { type: 'length' } } } } }),
+    named('output', n, { ...V11, interface: { outputs: { [long(n)]: { type: 'integer', expr: '= 1' } } } }),
     named('op', n, body({ ...block, id: long(n) })),
     named('property', n, { properties: { [wide(n)]: '= 1' } }),
     named('row', n, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { [long(n)]: { k: 1 } } } } }),
@@ -117,7 +122,10 @@ pair('limitAstNodes', (n) => [['ast-nodes', { document: doc(`ast-nodes-${n}`, { 
 } }) }],
 // The same with the `at` of a datum for the derived literal.
 ['ast-nodes-datum', { document: doc(`ast-nodes-datum-${n}`, { ...V11, derived: { a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` } },
-  datums: { left: { plane: 'x', at: '= 0 m' } } }) }]]);
+  datums: { left: { plane: 'x', at: '= 0 m' } } }) }],
+// And with the expression of an output.
+['ast-nodes-output', { document: doc(`ast-nodes-output-${n}`, { ...V11, derived: { a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` } },
+  interface: { outputs: { o: { type: 'integer', expr: '= 0' } } } }) }]]);
 pair('limitPow', (n) => [['pow', { text: `= pow(2, ${n})` }]]);
 // Digits: 1 and then n − 1 fraction zeros, as a numeral and as a q.
 pair('limitDigits', (n) => [
@@ -145,6 +153,12 @@ for (const n of [limitOf('limitListLength'), limitOf('limitListLength') + 1]) {
   for (const [id, text] of [['flatten', `= len(flatten([${zeros(5000)}, ${zeros(n - 5000)}]))`],
     ['flatten-nested', `= len(flatten([flatten([${zeros(3000)}]), ${zeros(n - 6000)}]))`]]) {
     add('limitListLength', `${id}-${n}`, n, { text, ...(past ? { typing: true } : {}) }, past ? err('limitListLength') : 'ok');
+  }
+  // In an expression that reads a field of a context, in a branch that is not taken where the context is unbound, and in one that reads a datum.
+  for (const [id, members, type, text] of [
+    ['context', { context: HOST }, 'integer', `= if(isBound(host), len(flatten([${zeros(5000)}, [host.rating, ${zeros(n - 5001).slice(1)}])), 0)`],
+    ['datum', { datums: { left: { plane: 'x', at: '= 1 m' } } }, 'length', `= left * len(flatten([${zeros(5000)}, ${zeros(n - 5000)}]))`]]) {
+    add('limitListLength', `flatten-${id}-${n}`, n, { document: doc(`flatten-${id}-${n}`, { ...V11, ...members, derived: { a: { type, expr: text } } }), ...(past ? { typing: true } : {}) }, past ? err('limitListLength') : 'ok');
   }
 }
 // Points: a comb, counter-clockwise: along y = 0, then back along a top edge zigzagging between 1 and 2.
@@ -210,6 +224,8 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['revolve-rectangle', ...solid('revolve', 'rectangle')],
     // A `when` of 12 nodes, and the 5 elements that its `flatten` gives.
     ['flatten', { ...block, id: 'x', when: '= len(flatten([[1, 2, 3], [4, 5]])) == 5' }, w('block') + 9 + 12 + 5, { language: 'ifcx-param/1.1' }],
+    // The same with a field of a context for one of the elements: a name is one node.
+    ['flatten-context', { ...block, id: 'x', when: '= len(flatten([[1, host.rating, 3], [4, 5]])) == 5' }, w('block') + 9 + 12 + 5, { ...V11, context: HOST }],
     // The same in the key of a repeat of 3, whose every iteration counts both.
     ['flatten-key', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, key: '= format(k + len(flatten([[1], [2, 3]])), "0")', body: [] }, w('repeat') + 1 + 3 * (12 + 3), { language: 'ifcx-param/1.1' }],
     // Three blocks beside a boolean of them, which counts its own weight and one for each name, and not its operands again.
@@ -226,6 +242,8 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
       representations: [{ identifier: 'Body', when: '= 1 == 1', ops: [{ ...block, id: 'p' }] }, { identifier: 'Body', ops: [] }] }, w('element', 'block') + 2 + 1 + 2 + 1 + 3 + 9, V11],
     // What holds no op and no expression counts 1: each iteration, the port, and the entry added below.
     ['repeat-empty', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, body: [] }, w('repeat') + 1 + 3],
+    // The expression of an output counts its nodes.
+    ['output', { op: 'group', id: 'x', ops: [] }, w('group') + 3, { ...V11, interface: { outputs: { o: { type: 'integer', expr: '= 1 + 1' } } } }],
     ['port', { op: 'group', id: 'x', ops: [] }, w('group') + 1, { interface: { ports: { p: { frame: {}, domain: 'CABLE', flow: 'SINK' } } } }],
   ];
   // The document past the limit names one more operand than the one at it, and nothing else differs.
@@ -461,7 +479,7 @@ const recount = {
         + (draws.get(x) ?? []).flatMap((named) => named.with).reduce((s, [o]) => s + costed(o), 0) + (inner ? x.max * Math.max(1, costed(key) + costed(inner)) : 0);
     };
     const each = (list) => Object.values(list ?? {}).reduce((s, x) => s + Math.max(1, costed(x)), 0);
-    return costed(d.derived) + each(d.representations) + each(d.interface?.ports);
+    return costed(d.derived) + each(d.representations) + each(d.interface?.ports) + costed(d.interface?.outputs);
   },
   // Booleans(d) by recursion over the ops these cases use, whose ids are unique in their document.
   limitBooleanDepth: (c) => {
@@ -512,7 +530,10 @@ const recount = {
   // not depend on the lowering it checks; it holds for this one shape.
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
   // Each element is a 0; those of the inner call, if there is one, count twice.
-  limitListLength: (c) => c.text.match(/0/g).length + (/flatten\(\[flatten\(\[\[([^\]]*)/.exec(c.text)?.[1].split(',').length ?? 0),
+  limitListLength: (c) => {
+    if (c.document) return [...c.document.derived.a.expr.matchAll(/\[([^[\]]+)\]/g)].reduce((s, [, l]) => s + l.split(',').length, 0);
+    return c.text.match(/0/g).length + (/flatten\(\[flatten\(\[\[([^\]]*)/.exec(c.text)?.[1].split(',').length ?? 0);
+  },
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
@@ -546,7 +567,12 @@ for (const c of cases) {
   // The example tools: lowering, then for an expression case, evaluation.
   let got = null;
   try {
-    if (c.document) docs.forEach((d) => lower(d));
+    if (c.document) {
+      for (const d of docs) {
+        const { doc: l } = lower(d);
+        if (c.typing) for (const v of Object.values(l.derived ?? {})) typeOf(v.expr, l);
+      }
+    }
     else {
       const l = lower({ inputs: c.scope?.inputs || {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
       typeOf(l.checks.vector.expr, l);

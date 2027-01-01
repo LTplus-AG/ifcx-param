@@ -80,6 +80,8 @@ class Description(_Class):
     #: Each datum (1.1): the ``axis`` it is normal to, its labels, and as ``input`` the input that an ``offset`` takes
     #: as its whole ``by``, a labelled dimension. Absent when the definition declares none.
     datums: NotRequired[dict[str, dict[str, Any]]]
+    #: The contexts that it declares (1.1), as written. Absent when it declares none.
+    context: NotRequired[dict[str, dict[str, Any]]]
     checks: dict[str, dict[str, Any]]
     #: Each with the ``type`` of its value, unless no declared type has its dimension.
     properties: dict[str, dict[str, Any]]
@@ -119,6 +121,8 @@ class FlexValues(Report):
     sourceHash: NotRequired[str]
     properties: NotRequired[dict[str, Any]]
     ports: NotRequired[dict[str, Any]]
+    #: The ``interface.outputs`` (1.1) by id, when the definition declares them.
+    outputs: NotRequired[dict[str, Any]]
     ifc: NotRequired[IfcAttributes]
 
 
@@ -147,6 +151,8 @@ class SharedChild(_Class):
     partition: dict[str, Any]
     properties: NotRequired[dict[str, Any]]
     ports: NotRequired[dict[str, Any]]
+    #: The ``interface.outputs`` (1.1) by id, when the definition declares them.
+    outputs: NotRequired[dict[str, Any]]
     ifc: NotRequired[IfcAttributes]
     #: Absent for the child of an ``element`` (1.1), which has ``class`` and, when it names one, ``material``.
     sourceHash: NotRequired[str]

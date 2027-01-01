@@ -5055,6 +5055,796 @@
       },
       "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"datums\":{\"flip\":{\"about\":\"mid\",\"mirror\":\"left\"},\"free\":{\"by\":{\"args\":[\"unread\"],\"op\":\"ref\"},\"offset\":\"mid\"},\"left\":{\"at\":{\"args\":[\"shift\"],\"op\":\"ref\"},\"plane\":\"x\"},\"mid\":{\"midpoint\":[\"left\",\"right\"]},\"right\":{\"by\":{\"args\":[\"width\"],\"op\":\"ref\"},\"offset\":\"left\"}},\"form\":\"canonical\",\"id\":\"example.org/test/planes\",\"inputs\":{\"shift\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"width\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[\"mid\"],\"op\":\"ref\"},{\"args\":[\"flip\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
       "digest": "sha256-b75fba72cb2aaf15d1d821983a21ef12d13fac8be06e23a9fe3d9ed5da6eb893"
+    },
+    {
+      "name": "contexts and outputs, without their labels",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/reveal",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          }
+        },
+        "context": {
+          "host": {
+            "from": "parent",
+            "class": ["IfcWall"],
+            "label": {
+              "en": "Wall"
+            },
+            "description": {
+              "en": "The wall it is in"
+            },
+            "provides": {
+              "thickness": {
+                "type": "length",
+                "from": {
+                  "output": "thickness",
+                  "attribute": "bsi::ifc::prop::Width"
+                }
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "spare": {
+                "type": "integer"
+              },
+              "unread": {
+                "type": "string"
+              }
+            }
+          },
+          "cut": {
+            "kind": "viewCut",
+            "provides": {
+              "height": {
+                "type": "length"
+              }
+            }
+          }
+        },
+        "derived": {
+          "depth": {
+            "type": "length",
+            "expr": {
+              "op": "if",
+              "args": [
+                {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["host"]
+                    }
+                  ]
+                },
+                {
+                  "op": "ref",
+                  "args": ["host", "thickness"]
+                },
+                {
+                  "op": "lit",
+                  "args": [
+                    0.1,
+                    {
+                      "m": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "interface": {
+          "outputs": {
+            "depth": {
+              "type": "length",
+              "expr": {
+                "op": "ref",
+                "args": ["depth"]
+              },
+              "label": {
+                "en": "Depth"
+              }
+            },
+            "rated": {
+              "type": "boolean",
+              "expr": {
+                "op": "&&",
+                "args": [
+                  {
+                    "op": "isBound",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["host"]
+                      }
+                    ]
+                  },
+                  {
+                    "op": ">",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["host", "rating"]
+                      },
+                      {
+                        "op": "lit",
+                        "args": [30]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["width"]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["depth"]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "mark",
+                "op": "block",
+                "when": {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["cut"]
+                    }
+                  ]
+                },
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "bsi::ifc::prop::FireRating": {
+            "expr": {
+              "op": "if",
+              "args": [
+                {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["host"]
+                    }
+                  ]
+                },
+                {
+                  "op": "if",
+                  "args": [
+                    {
+                      "op": ">",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "args": ["width"]
+                        },
+                        {
+                          "op": "lit",
+                          "args": [
+                            5,
+                            {
+                              "m": 1
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["host", "spare"]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["host", "rating"]
+                    }
+                  ]
+                },
+                {
+                  "op": "lit",
+                  "args": [0]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/reveal",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          }
+        },
+        "context": {
+          "host": {
+            "from": "parent",
+            "class": ["IfcWall"],
+            "provides": {
+              "thickness": {
+                "type": "length",
+                "from": {
+                  "output": "thickness",
+                  "attribute": "bsi::ifc::prop::Width"
+                }
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "spare": {
+                "type": "integer"
+              },
+              "unread": {
+                "type": "string"
+              }
+            }
+          },
+          "cut": {
+            "kind": "viewCut",
+            "provides": {
+              "height": {
+                "type": "length"
+              }
+            }
+          }
+        },
+        "derived": {
+          "depth": {
+            "type": "length",
+            "expr": {
+              "op": "if",
+              "args": [
+                {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["host"]
+                    }
+                  ]
+                },
+                {
+                  "op": "ref",
+                  "args": ["host", "thickness"]
+                },
+                {
+                  "op": "lit",
+                  "args": [
+                    0.1,
+                    {
+                      "m": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "interface": {
+          "outputs": {
+            "depth": {
+              "type": "length",
+              "expr": {
+                "op": "ref",
+                "args": ["depth"]
+              }
+            },
+            "rated": {
+              "type": "boolean",
+              "expr": {
+                "op": "&&",
+                "args": [
+                  {
+                    "op": "isBound",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["host"]
+                      }
+                    ]
+                  },
+                  {
+                    "op": ">",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["host", "rating"]
+                      },
+                      {
+                        "op": "lit",
+                        "args": [30]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["width"]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["depth"]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "mark",
+                "op": "block",
+                "when": {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["cut"]
+                    }
+                  ]
+                },
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "bsi::ifc::prop::FireRating": {
+            "op": "if",
+            "args": [
+              {
+                "op": "isBound",
+                "args": [
+                  {
+                    "op": "ref",
+                    "args": ["host"]
+                  }
+                ]
+              },
+              {
+                "op": "if",
+                "args": [
+                  {
+                    "op": ">",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["width"]
+                      },
+                      {
+                        "op": "lit",
+                        "args": [
+                          5,
+                          {
+                            "m": 1
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "ref",
+                    "args": ["host", "spare"]
+                  },
+                  {
+                    "op": "ref",
+                    "args": ["host", "rating"]
+                  }
+                ]
+              },
+              {
+                "op": "lit",
+                "args": [0]
+              }
+            ]
+          }
+        }
+      },
+      "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"context\":{\"cut\":{\"kind\":\"viewCut\",\"provides\":{\"height\":{\"type\":\"length\"}}},\"host\":{\"class\":[\"IfcWall\"],\"from\":\"parent\",\"provides\":{\"rating\":{\"type\":\"integer\"},\"spare\":{\"type\":\"integer\"},\"thickness\":{\"from\":{\"attribute\":\"bsi::ifc::prop::Width\",\"output\":\"thickness\"},\"type\":\"length\"},\"unread\":{\"type\":\"string\"}}}},\"derived\":{\"depth\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[\"host\",\"thickness\"],\"op\":\"ref\"},{\"args\":[0.1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"if\"},\"type\":\"length\"}},\"form\":\"canonical\",\"id\":\"example.org/test/reveal\",\"inputs\":{\"width\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"interface\":{\"outputs\":{\"depth\":{\"expr\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"type\":\"length\"},\"rated\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[{\"args\":[\"host\",\"rating\"],\"op\":\"ref\"},{\"args\":[30],\"op\":\"lit\"}],\"op\":\">\"}],\"op\":\"&&\"},\"type\":\"boolean\"}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"properties\":{\"bsi::ifc::prop::FireRating\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[5,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">\"},{\"args\":[\"host\",\"spare\"],\"op\":\"ref\"},{\"args\":[\"host\",\"rating\"],\"op\":\"ref\"}],\"op\":\"if\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"if\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"mark\",\"op\":\"block\",\"when\":{\"args\":[{\"args\":[\"cut\"],\"op\":\"ref\"}],\"op\":\"isBound\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
+      "digest": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e"
+    },
+    {
+      "name": "a use that passes its host on",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/lining",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {},
+        "context": {
+          "host": {
+            "from": "parent",
+            "class": ["IfcWall"],
+            "label": {
+              "en": "Wall"
+            },
+            "description": {
+              "en": "The wall it is in"
+            },
+            "provides": {
+              "thickness": {
+                "type": "length",
+                "from": {
+                  "output": "thickness",
+                  "attribute": "bsi::ifc::prop::Width"
+                }
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "spare": {
+                "type": "integer"
+              },
+              "unread": {
+                "type": "string"
+              }
+            }
+          },
+          "cut": {
+            "kind": "viewCut",
+            "provides": {
+              "height": {
+                "type": "length"
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "reveal",
+                "op": "use",
+                "shared": true,
+                "ref": {
+                  "definition": "example.org/test/reveal@1.0.0",
+                  "digest": "sha256-545e123e12f8087844853a610897f7e14310c61100246c29c2fe7f93411f6ba0"
+                },
+                "context": ["host"]
+              }
+            ]
+          }
+        ]
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/lining",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {},
+        "context": {
+          "host": {
+            "from": "parent",
+            "class": ["IfcWall"],
+            "provides": {
+              "thickness": {
+                "type": "length",
+                "from": {
+                  "output": "thickness",
+                  "attribute": "bsi::ifc::prop::Width"
+                }
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "spare": {
+                "type": "integer"
+              },
+              "unread": {
+                "type": "string"
+              }
+            }
+          },
+          "cut": {
+            "kind": "viewCut",
+            "provides": {
+              "height": {
+                "type": "length"
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "reveal",
+                "op": "use",
+                "shared": true,
+                "ref": {
+                  "definition": "example.org/test/reveal"
+                },
+                "context": ["host"]
+              }
+            ]
+          }
+        ]
+      },
+      "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"context\":{\"cut\":{\"kind\":\"viewCut\",\"provides\":{\"height\":{\"type\":\"length\"}}},\"host\":{\"class\":[\"IfcWall\"],\"from\":\"parent\",\"provides\":{\"rating\":{\"type\":\"integer\"},\"spare\":{\"type\":\"integer\"},\"thickness\":{\"from\":{\"attribute\":\"bsi::ifc::prop::Width\",\"output\":\"thickness\"},\"type\":\"length\"},\"unread\":{\"type\":\"string\"}}}},\"form\":\"canonical\",\"id\":\"example.org/test/lining\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"context\":[\"host\"],\"id\":\"reveal\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/reveal\"},\"shared\":true}]}]}",
+      "digest": "sha256-22370ad83ca291dfafae67f50bb0eab7256868b14f3c558dedbf58fbfe6d4c91"
     }
   ],
   "packages": [
@@ -7924,6 +8714,300 @@
       "digest": "sha256-49dbeccbe0b7b7c0e56a9604b543d31c84ebae45351083b6c5cb1cf642800875"
     },
     {
+      "name": "contexts, none bound",
+      "definition": "example.org/test/reveal@1.0.0",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-87a277394b312deb505d98ae55b807f98291e5b124344db5f8f0d212f69b0217"
+    },
+    {
+      "name": "contexts, the host bound, with a field that nothing reads",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-049d99a2d980c7885cec75dfd19f129d9df8b1661c3278ec9b86b741aa6d7626"
+    },
+    {
+      "name": "contexts, the host bound, that field changed",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "b"
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-049d99a2d980c7885cec75dfd19f129d9df8b1661c3278ec9b86b741aa6d7626"
+    },
+    {
+      "name": "contexts, the host bound, a field of another type counted as lacking",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a",
+          "spare": "x"
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-049d99a2d980c7885cec75dfd19f129d9df8b1661c3278ec9b86b741aa6d7626"
+    },
+    {
+      "name": "contexts, the host bound, with the field that only an untaken branch names",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a",
+          "spare": 1
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60,
+            "spare": 1
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"spare\":1,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-4da0f14fded09a209fda8e883d51ccd6ac9fe01691d5c45fff0947c70a287ca4"
+    },
+    {
+      "name": "contexts, a view cut that only isBound names",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "cut": {
+          "height": 1.1
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "cut": {}
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"cut\":{}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-589a83a5517a2ac93c755169a6e703c906e41a62f8bb933593bf1ce8bdf371f3"
+    },
+    {
+      "name": "contexts, a bake profile without a cut height",
+      "definition": "example.org/test/reveal@1.0.0",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-ad0c835766dfb8f1629ed1a22e0364826beab14727251f2766418b6c0a6a1752"
+    },
+    {
+      "name": "a use that passes the host on names every field",
+      "definition": "example.org/test/lining@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        },
+        "cut": {
+          "height": 1.1
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-22370ad83ca291dfafae67f50bb0eab7256868b14f3c558dedbf58fbfe6d4c91",
+        "uses": {
+          "reveal": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {},
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60,
+            "unread": "a"
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"thickness\":0.3,\"unread\":\"a\"}},\"cuts\":[],\"definition\":\"sha256-22370ad83ca291dfafae67f50bb0eab7256868b14f3c558dedbf58fbfe6d4c91\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{\"reveal\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-6163f5284dbb140b748840bef54cf02a32d31ff09cdef75e4472a5b17a79ed8f"
+    },
+    {
+      "name": "generated child with the host passed on",
+      "definition": "example.org/test/reveal@1.0.0",
+      "useSite": "reveal",
+      "context": {
+        "handedness": "normal",
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "handedness": "normal",
+          "host": {
+            "thickness": 0.3,
+            "rating": 60
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\",\"host\":{\"rating\":60,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-e4c0030c7e217ee623c163c5faa12a79ecfd4c62ef3f0c149ce0ef356ba0750f"
+    },
+    {
       "name": "a slot default that sets a length",
       "definition": "example.org/test/latch@1.0.0",
       "given": {
@@ -8477,6 +9561,54 @@
       },
       "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
       "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "basin, Body only, with a cut height: it declares no view cut",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"],
+        "cutHeight": 1.1
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "a definition with a view cut, without a cut height",
+      "definition": "example.org/test/reveal@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "a definition with a view cut, with a cut height",
+      "definition": "example.org/test/reveal@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"],
+        "cutHeight": 1.1
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-02fefe633802e5490d25065673d27ec99842f686f7b82c681049bf117209d6ca"
     },
     {
       "name": "basin, no Body in the list: it is always baked",
@@ -12623,6 +13755,78 @@
       },
       "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-b75fba72cb2aaf15d1d821983a21ef12d13fac8be06e23a9fe3d9ed5da6eb893\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"shift\":1,\"width\":1}}",
       "digest": "sha256-73c7d28dd16bb8460b209f523d88acf35ddd2af862a2d30664e267e9cd2017c3"
+    },
+    {
+      "name": "contexts Body, a field that only a property reads",
+      "definition": "example.org/test/reveal@1.0.0",
+      "representation": "Body",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        },
+        "cut": {
+          "height": 1.1
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3
+          },
+          "cut": {}
+        },
+        "cuts": []
+      },
+      "bytes": "{\"context\":{\"cut\":{},\"host\":{\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-a39cb7d7c2723075265541aa85d50acf0d0b97547fd94cfc439749435f3019e2"
+    },
+    {
+      "name": "contexts Body, that field changed",
+      "definition": "example.org/test/reveal@1.0.0",
+      "representation": "Body",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 30,
+          "unread": "a"
+        },
+        "cut": {
+          "height": 1.2
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3
+          },
+          "cut": {}
+        },
+        "cuts": []
+      },
+      "bytes": "{\"context\":{\"cut\":{},\"host\":{\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-a39cb7d7c2723075265541aa85d50acf0d0b97547fd94cfc439749435f3019e2"
     }
   ],
   "dependencies": [
@@ -12813,6 +14017,14 @@
     {
       "name": "a generated child and its mirror image (1.1)",
       "compare": [["sourceHash","generated child whose material the use binds","generated child of a mirrored use","differ"], ["bodyKey","normal generated child, whose body does not read handedness","mirrored generated child, whose body does not read handedness","differ"]]
+    },
+    {
+      "name": "a bake profile digest follows a cut height only for a definition with a view cut (1.1)",
+      "compare": [["bakeProfileDigest","basin, Body only","basin, Body only, with a cut height: it declares no view cut","same"], ["bakeProfileDigest","a definition with a view cut, without a cut height","a definition with a view cut, with a cut height","differ"]]
+    },
+    {
+      "name": "a host changes what reads it (1.1)",
+      "compare": [["sourceHash","contexts, none bound","contexts, the host bound, with a field that nothing reads","differ"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, that field changed","same"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, a field of another type counted as lacking","same"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, with the field that only an untaken branch names","differ"], ["bodyKey","contexts Body, a field that only a property reads","contexts Body, that field changed","same"]]
     },
     {
       "name": "body key against sourceHash",
