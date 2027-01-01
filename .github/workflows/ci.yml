@@ -157,8 +157,8 @@ jobs:
         with:
           workspaces: rust/cut-check
       - run: cargo fmt --manifest-path rust/cut-check/Cargo.toml -- --check
-      - run: cargo clippy --manifest-path rust/cut-check/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path rust/cut-check/Cargo.toml --locked -- --nocapture
+      - run: cargo clippy --manifest-path rust/cut-check/Cargo.toml --all-targets --locked -- -D warnings
 
   package:
     name: Package, API and minimum Rust

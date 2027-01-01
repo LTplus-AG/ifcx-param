@@ -356,7 +356,7 @@ fn polygon(
         0.0
     };
     // It may be a tenth larger somewhere in the depth of the wall.
-    let size = |random: &mut Random, most: f64| random.within(0.1, (most / 1.2).min(2.0).max(0.11));
+    let size = |random: &mut Random, most: f64| random.within(0.1, (most / 1.2).clamp(0.11, 2.0));
     if random.one_in(2) {
         let (w, h) = (size(random, high_x - low_x), size(random, high_z - 0.02));
         let x = random.within(low_x + w * 0.1, high_x - w * 1.1);
