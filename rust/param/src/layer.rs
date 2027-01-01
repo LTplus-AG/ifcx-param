@@ -209,6 +209,9 @@ pub fn write(
     // composition is dropped before the next is made, here and below.
     found.extend(writer.undescribed(&nodes, &documents));
     let parents = Parents::new(&input);
+    // Computed properties cannot write CLASS or XFORM, so elevations
+    // remain valid as each occurrence publishes its properties.
+    let mut elevations = BTreeMap::new();
     let order = (parents.order(&input, &documents)).map_err(one)?;
     for occurrence in &order {
         if source.exhausted() {
@@ -283,7 +286,7 @@ pub fn write(
                 host,
                 cut_height: input.cut_height,
                 elevation: (definition.reads_view_cut())
-                    .then(|| parents.elevation(&nodes, path))
+                    .then(|| parents.elevation(&nodes, path, &mut elevations))
                     .flatten(),
             },
         );
@@ -407,23 +410,42 @@ impl<'i> Parents<'i> {
     }
 
     /// How far the origin of the node at `path` lies above its storey ([`Surroundings::elevation`]).
-    fn elevation(&self, nodes: &BTreeMap<String, Node>, path: &str) -> Option<f64> {
+    fn elevation(
+        &self,
+        nodes: &BTreeMap<String, Node>,
+        path: &'i str,
+        cache: &mut BTreeMap<&'i str, Option<f64>>,
+    ) -> Option<f64> {
         let mut heights = Vec::new();
-        let mut at = nodes.get_key_value(path)?.0.as_str();
-        // A tree has no longer way up than it has nodes.
-        for _ in 0..nodes.len() {
+        let mut at = path;
+        let mut elevation = loop {
+            if let Some(&known) = cache.get(at) {
+                break known?;
+            }
+            // A second visit on the way up is a cycle. An unresolved
+            // chain stays unknown, including any prefix leading into it.
+            cache.insert(at, None);
+            #[cfg(test)]
+            elevation_tests::VISITS.with(|v| v.set(v.get() + 1));
             let node = composed(nodes, at)?;
             let class = node.attrs.get(CLASS).and_then(|c| c.get_member("code"));
             if class == Some(&text("IfcBuildingStorey")) {
-                return Some(heights.iter().rev().fold(0.0, |sum, z| sum + z));
+                cache.insert(at, Some(0.0));
+                break 0.0;
             }
-            heights.push(match node.attrs.get(XFORM) {
+            let z = match node.attrs.get(XFORM) {
                 Some(placement) => upright(placement)?,
                 None => 0.0,
-            });
-            at = nodes.get_key_value(self.of(at)?)?.0;
+            };
+            heights.push((at, z));
+            at = self.of(at)?;
+        };
+        // Add in storey-to-child order to preserve floating point rounding.
+        for (path, z) in heights.into_iter().rev() {
+            elevation += z;
+            cache.insert(path, Some(elevation));
         }
-        None
+        Some(elevation)
     }
 }
 
@@ -1752,5 +1774,63 @@ fn baked_members(out: &mut String, evaluation: &Evaluation, bake: &Bake) {
             out.push_str(",\"sourceHash\":");
             write_string(out, evaluation.source_hash());
         }
+    }
+}
+
+#[cfg(test)]
+mod elevation_tests {
+    use super::{parse, BTreeMap, Node, Parents, CLASS, XFORM};
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(super) static VISITS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn view_cuts_share_the_walk_to_the_storey() {
+        let parents = Parents(BTreeMap::from([
+            ("a", "level"),
+            ("b", "a"),
+            ("c", "b"),
+            ("d", "b"),
+            ("x", "y"),
+            ("y", "x"),
+            ("z", "x"),
+        ]));
+        let mut nodes = BTreeMap::new();
+        let mut storey = Node::default();
+        storey.attributes.insert(
+            CLASS.into(),
+            parse(r#"{"code":"IfcBuildingStorey"}"#).unwrap(),
+        );
+        nodes.insert(String::from("level"), storey);
+        for (name, z) in [
+            ("a", "1e16"),
+            ("b", "-1e16"),
+            ("c", "1"),
+            ("d", "2"),
+            ("x", "1"),
+            ("y", "1"),
+            ("z", "1"),
+        ] {
+            let mut node = Node::default();
+            let transform =
+                format!(r#"{{"transform":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,{z},1]]}}"#);
+            node.attributes
+                .insert(XFORM.into(), parse(&transform).unwrap());
+            nodes.insert(name.into(), node);
+        }
+        let mut cache = BTreeMap::new();
+        VISITS.with(|v| v.set(0));
+        for (name, expected) in [
+            ("c", Some(1.0)),
+            ("d", Some(2.0)),
+            ("b", Some(0.0)),
+            ("z", None),
+            ("y", None),
+        ] {
+            assert_eq!(parents.elevation(&nodes, name, &mut cache), expected);
+        }
+        assert_eq!(VISITS.with(Cell::get), nodes.len());
     }
 }
