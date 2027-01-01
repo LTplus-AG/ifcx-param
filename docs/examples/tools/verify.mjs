@@ -346,9 +346,9 @@ export function verify(file) {
     if (!parents.has(path)) parents.set(path, new Set());
     parents.get(path).add(parent);
   }
-  // Visit each ancestor once, since several routes can reach the same storey.
+  // Visit each ancestor once for all openings, since several routes can reach the same storey.
+  const heights = new Map();
   function openingHeight(n) {
-    const heights = new Map();
     const stack = [[n]];
     while (stack.length) {
       const [at, rise] = stack.pop();
