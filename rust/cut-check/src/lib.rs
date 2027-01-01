@@ -342,6 +342,25 @@ pub fn compare(
         .iter()
         .flat_map(|solid| solid.without(&others))
         .collect();
+    // The middle of each piece of the answer is in the result: a small one may be less than the volume is allowed to differ.
+    for piece in &pieces {
+        let corners: Vec<Point> = piece.corners().collect();
+        let middle = corners.iter().fold([0.0; 3], |sum, p| {
+            along(sum, *p, 1.0 / corners.len() as f64)
+        });
+        let deep = piece.planes();
+        let deep = deep.iter().map(|plane| -plane.height(middle));
+        if deep.fold(f64::INFINITY, f64::min) < CLEAR {
+            continue;
+        }
+        seen.points += 1;
+        let got = winding(&triangles, middle);
+        if (got - 1.0).abs() > 1e-3 {
+            return Err(format!(
+                "{middle:?}, the middle of a piece, should be in, its winding number is {got}"
+            ));
+        }
+    }
     let volume = |t: &[Point; 3]| {
         let [a, b, c] = t.map(|p| sub(p, low));
         dot(a, cross(b, c)) / 6.0
@@ -540,6 +559,34 @@ mod tests {
         out.points.extend(t);
         out.triangles.extend([[n, n + 1, n + 2], [n, n + 2, n + 1]]);
         out
+    }
+
+    /// A post of 3 x 30 x 8 cm between four openings touches nothing, and its volume is less than `area * MOVED`.
+    #[test]
+    fn a_small_piece_that_is_missing_is_found() {
+        let size = [5.0, 0.3, 3.0];
+        let wall = [Solid::block([0.0; 3], size)];
+        let void = |[x0, x1, z0, z1]: [f64; 4]| Solid::block([x0, -0.1, z0], [x1, 0.4, z1]);
+        let voids = [
+            [1.0, 2.0, 1.0, 1.58],
+            [1.0, 2.03, 1.58, 2.5],
+            [2.03, 3.0, 1.5, 2.5],
+            [2.0, 3.0, 1.0, 1.5],
+        ]
+        .map(void);
+        let without = with_hole(size, [1.0, 3.0, 1.0, 2.5]);
+        let post = mesh(&[Solid::block([2.0, 0.0, 1.5], [2.03, 0.3, 1.58])]);
+        let mut with = without.clone();
+        let first = with.points.len() as u32;
+        with.points.extend(post.points);
+        let own = post.triangles.iter().map(|t| t.map(|i| first + i));
+        with.triangles.extend(own);
+        // Whatever the points at random are.
+        for scene in 0..40 {
+            let check = |mesh: &Mesh| compare(mesh, &wall, &voids, &mut Random::new(1, scene));
+            check(&with).expect("the post is there");
+            check(&without).expect_err("the post is missing");
+        }
     }
 
     #[test]
