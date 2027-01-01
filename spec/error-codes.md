@@ -108,6 +108,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitUnitNames` | load | names in one unit string |
 | `limitExponent` | load | magnitude of a dimension exponent |
 | `limitCost` | load; evaluation, step 4, through a slot value | weighted cost |
+| `limitDrawn` | load | [placed ops and boolean operand names](limits.md#counting-placed-ops) per definition (1.1) |
 | `limitBooleanDepth` | load; evaluation, step 4, through a slot value | nesting of `difference` and `union` |
 | `limitTable` | load | table rows or cells |
 | `limitPoints` | load | points of one polygon |

@@ -1809,6 +1809,163 @@ fn the_work_of_the_cuts_leaves_no_host_uncut() {
     }
 }
 
+/// A kernel that rejects a boolean with an operand from 8 m below on and runs out of its budget at one from 7 m below on.
+#[derive(Default)]
+struct Deep(Boxes);
+
+impl Kernel for Deep {
+    fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        let points = others.iter().flat_map(|mesh| &mesh.points);
+        let low = points.map(|p| p[2]).fold(0.0, f64::min);
+        if low <= -8.0 {
+            return Err(KernelFailure::Rejected("no".into()));
+        }
+        if low <= -7.0 {
+            return Err(KernelFailure::Pending);
+        }
+        self.0.difference(first, others)
+    }
+
+    fn union(&mut self, all: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.0.union(all)
+    }
+}
+
+/// The opening [`opening`] draws, its body a boolean that [`Deep`] does not finish: for `low` -7 pending, for -8 failed.
+fn unfinished(name: &str, [from, to]: [&str; 2], low: i32) -> String {
+    hosting(
+        name,
+        &r#""class": "IfcWindow", "inputs": {},
+        "interface": {"voids": {"hole": {"id": "h", "op": "block",
+            "x": "= [0 m, 100 mm]", "y": "= [FROM, TO]", "z": "= [0 m, 100 mm]"}}},
+        "representations": [{"identifier": "Body", "ops": [
+            {"id": "a", "op": "block", "x": "= [0 m, 1 m]", "y": "= [0 m, 50 mm]", "z": "= [0 m, 1 m]"},
+            {"id": "t", "op": "block", "x": "= [0 m, 1 m]", "y": "= [0 m, 50 mm]", "z": "= [LOW m, 500 mm]"},
+            {"id": "d", "op": "difference", "of": ["a", "t"]}]}]"#
+            .replace("FROM", from)
+            .replace("TO", to)
+            .replace("LOW", &low.to_string()),
+    )
+}
+
+/// The `settle` cases of `spec/vectors/cuts.json`, written: a host with a pending opening is pending and names it, and one
+/// with an opening that failed is cut by the others.
+#[test]
+fn a_host_waits_for_its_pending_openings() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let deep = |name, low| unfinished(name, ["-10 mm", "310 mm"], low);
+    let (waiting, failing) = (deep("waiting", -7), deep("failing", -8));
+    let bundle = Bundle::of(&[&wall, &window, &vent, &waiting, &failing]);
+    let vectors = json(include_str!("../../../spec/vectors/cuts.json"));
+    let cases = items(get(&vectors, "settle"));
+    assert!(!cases.is_empty());
+    for case in cases {
+        let name = text(member(case, &["name"]));
+        let [own, outcome] = ["own", "outcome"].map(|key| entries(get(case, key)));
+        let hosts = member(case, &["hosts"]);
+        let mut all = Vec::new();
+        for (path, status) in own {
+            let openings = items(get(hosts, path));
+            let openings: Vec<&str> = openings.iter().map(text).collect();
+            let document = match text(status) {
+                "pending" => ("waiting", waiting.as_str()),
+                "failed" => ("failing", failing.as_str()),
+                _ if path.starts_with("wall") => ("wall", wall.as_str()),
+                _ if path == "vent" => ("vent", vent.as_str()),
+                _ => ("window", window.as_str()),
+            };
+            let x = match path.as_str() {
+                _ if path.starts_with("wall") => [0.0; 3],
+                "vent" => [0.4, 0.0, 0.4],
+                "b" => [3.0, 0.0, 1.0],
+                _ => [1.0, 0.0, 1.0],
+            };
+            all.push(placed(path, document, x, &openings));
+        }
+        let input = with_openings(&all, "");
+        let (file, issues) = written_by("", &input, &bundle, &mut Deep::default());
+        for (path, outcome) in outcome {
+            let status = text(member(outcome, &["status"]));
+            let here = |issue: &&Issue| issue.node.as_deref() == Some(path.as_str());
+            let here: Vec<&Issue> = issues.iter().filter(here).collect();
+            let at = format!("{name}, {path}: {}", codes(&issues));
+            let derived = has(nodes(&file)[path.as_str()], "ifcxparam::derived");
+            assert_eq!(derived, status == "result", "{at}");
+            assert_eq!(here.len(), usize::from(!derived), "{at}");
+            for issue in here {
+                assert_eq!(issue.diagnostic.pending, status == "pending", "{at}");
+                if let Some(opening) = get(outcome, "opening").map(text) {
+                    let message = format!("pending: the opening {opening} in it is pending");
+                    assert_eq!(issue.diagnostic.message, message, "{at}");
+                }
+            }
+            if let Some(cuts) = get(outcome, "cuts") {
+                let cuts: Vec<String> =
+                    items(Some(cuts)).iter().map(text).map(Into::into).collect();
+                assert_eq!(stamped(&file, path).unwrap_or_default(), cuts, "{at}");
+            }
+        }
+    }
+}
+
+/// The same where the cut of the opening is what is not finished, where the time of the caller ends, and for hosts that
+/// are not cut.
+#[test]
+fn a_host_waits_for_the_cut_of_its_opening() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let waiting = unfinished("waiting", ["-10 mm", "310 mm"], -7);
+    let body = solid(["5 m", "300 mm", "3 m"]);
+    let old = using("wall", &body, &[]).replace("ifcx-param/1.1", "ifcx-param/1.0");
+    let bundle = Bundle::of(&[&wall, &window, &vent, &waiting, &old]);
+    let nested = with_openings(
+        &[
+            placed("wall", ("wall", &wall), [0.0; 3], &["window"]),
+            placed("window", ("window", &window), [1.0, 0.0, 1.0], &["vent"]),
+            placed("vent", ("vent", &vent), [0.4, 0.0, 0.4], &[]),
+        ],
+        "",
+    );
+    let named = "pending: the opening window in it is pending";
+    let of_wall = |issues: &[Issue]| -> Vec<String> {
+        let issues = issues.iter().filter(|i| i.node.as_deref() == Some("wall"));
+        issues.map(|i| i.diagnostic.message.clone()).collect()
+    };
+    // The budget of the kernel ends at the window. The wall is not tried, which would be a call past the script.
+    let mut kernel = Scripted::new([Err(KernelFailure::Pending)]);
+    let (_, issues) = written_by("", &nested, &bundle, &mut kernel);
+    assert_eq!(of_wall(&issues), [named]);
+    let spent = Cell::new(false);
+    let watched = Watched(&bundle, &spent);
+    let layer = write(&nested, &watched, FileLimits::default(), &mut Slow(&spent));
+    assert_eq!(of_wall(&layer.expect("written").issues), [named]);
+    // A kernel that rejects the cut of the window leaves the wall whole, with its result.
+    let mut kernel = Scripted::new([Err(KernelFailure::Rejected("no".into()))]);
+    let (file, issues) = written_by("", &nested, &bundle, &mut kernel);
+    assert_eq!(codes(&issues), "window kernelBoolean");
+    assert!(has(nodes(&file)["wall"], "ifcxparam::derived"));
+
+    let input = with_openings(
+        &[
+            placed("wall", ("wall", &old), [0.0; 3], &["window"]),
+            placed("window", ("waiting", &waiting), [1.0, 0.0, 1.0], &[]),
+        ],
+        r#""Window":"window""#,
+    );
+    let (_, issues) = written_by("", &input, &bundle, &mut Deep::default());
+    assert_eq!(of_wall(&issues), [named]);
+    // A wall that is no occurrence has no result to withhold. It is named as one that is not cut.
+    let plain = issues.iter().find(|i| i.node.as_deref() == Some("plain"));
+    let message = &plain
+        .expect("an issue at the plain wall")
+        .diagnostic
+        .message;
+    assert!(message.contains("it is no occurrence"), "{message}");
+}
+
 /// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is.
 #[test]
 fn a_host_that_is_not_cut_is_named() {

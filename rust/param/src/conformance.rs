@@ -507,6 +507,7 @@ fn layout(kind: Kind) -> Layout {
                 "work",
                 "near",
                 "host",
+                "settle",
             ],
             &["spec"],
             |_, list, c| cuts::run(list, c),

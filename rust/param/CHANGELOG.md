@@ -14,7 +14,10 @@ evaluates to the same bytes as before.
 * The ops `place` and `mirror`
   ([placed ops](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/ops.md#placed-ops),
   [mirror planes](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/transforms-identity.md#mirror-planes)), and a shared `use`
-  in the body of a keyed `repeat`, which gives a generated child for each key. A record's `frames` can hold a plane,
+  in the body of a keyed `repeat`, which gives a generated child for each key.
+  The new load limit [`limitDrawn`](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-placed-ops)
+  allows 1,000,000 visits to ops and boolean operand names per definition across distinct placement targets.
+  A record's `frames` can hold a plane,
   `{"mirror": {"x": ...}}`: a reader of records that takes every entry for a frame with an `origin` has to handle it.
 * `datums` ([datums](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/datums.md)): named planes that ops are placed
   between. New in the API: `Flex::datums`, `datums` in the JSON of a flex and of `Document::describe`, both only for a definition
@@ -49,7 +52,8 @@ evaluates to the same bytes as before.
   Replace a literal by `let mut limits = FileLimits::default();` and set the fields that differ. `FileLimit` has the variant `CutWork`. An issue of the layer
   writer for an instance that a limit of the file left pending names the limit. `Definition::declares_voids` tells an opening. The layer writer cuts an occurrence by the voids of its children,
   those that are occurrences and those it generates, a host after the openings in it. What a cut reads and makes counts towards the vertices of the file. A
-  host that is not cut although it has an opening is an issue.
+  host that is not cut although it has an opening is an issue. A host with a pending opening is pending, with an issue that names the opening; one with an opening that
+  failed is cut by the others.
 * A stored `cuts` that is not in the order of the stamp, or has a pair of `child` and `void` twice, is `recordShape` at `/cuts` for `check_record`, and
   `cut::differences` gives the entry out of place as changed.
 

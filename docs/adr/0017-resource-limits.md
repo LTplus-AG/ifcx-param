@@ -91,6 +91,11 @@ the total, each path at most 4,096 characters
 that copies a name was tried and dropped: every new copy needed its own charge. The memory
 [watchdog](../../spec/limits.md#watchdogs-and-per-file-limits) covers what the limits leave open.
 
+In 1.1 [`limitDrawn`](../../spec/limits.md#counting-placed-ops) allows 1,000,000 units per definition
+to resolve what each distinct placement target draws with it (Annex C item 4). Loading checks even
+a body with zero iterations. Its placements add nothing to Cost, yet every boolean reference there
+must be resolved. Each walk counts the ops it visits and all their boolean operand names.
+
 Decided 2026-12-22 (maintainer): booleans nest at most 256 deep
 (`limitBooleanDepth`, item 127), `limitRecords` counts every record a boolean holds, each copy
 before it is made (item 125), and `limitOutput` counts the operands' meshes and every result the

@@ -46,7 +46,7 @@ use std::sync::{Arc, OnceLock};
 #[cfg(test)]
 use crate::carrier::composed;
 use crate::carrier::{Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
-use crate::cut::{CutError, CutHost, HostVoid};
+use crate::cut::{first_pending, CutError, CutHost, HostVoid};
 use crate::definition::{
     input_key, utf16_cmp, utf16_order, write_geometry, Bake, BakeError, BakedChild, Catalogs, Cut,
     ElementChild, Evaluation, Failure, FileLimits, FileRun, Given, HostNode, Instance,
@@ -388,6 +388,12 @@ pub fn write(
             continue;
         };
         // Its openings may have no result for the same reason, and it would look like a host without any.
+        let opening = hosts.openings.get(path).into_iter().flatten().copied();
+        let opening = first_pending(opening, &writer.pending);
+        if let (Some(opening), None) = (opening, run.stopped()) {
+            writer.waits(occurrence, &node, opening).map_err(one)?;
+            continue;
+        }
         if let Some(failure) = halted(&run, source.exhausted()) {
             writer.unevaluated(occurrence, &node, &failure)?;
             continue;
@@ -416,7 +422,7 @@ pub fn write(
     let mut plain: Vec<_> = hosts.plain.iter().collect();
     plain.sort_by(|(a, _), (b, _)| utf16_cmp(a, b));
     for (host, openings) in plain {
-        if openings.iter().any(|o| hosts.known.contains_key(o)) {
+        if (openings.iter()).any(|o| hosts.known.contains_key(o) || writer.pending.contains(*o)) {
             let message = "it is no occurrence, so it is not cut here: what the openings in it take away is still there";
             (writer.issues).push(Issue::plain(host, message.to_string()));
         }
@@ -1719,6 +1725,8 @@ struct Writer<'w> {
     documents: BTreeMap<String, Rc<Value>>,
     /// What [`Layer::issues`] will hold.
     issues: Vec<Issue>,
+    /// The path of every occurrence that is pending.
+    pending: BTreeSet<String>,
     /// The path of every node of the input with a material, and of the first with each URI.
     material_nodes: BTreeSet<&'w str>,
     materials: BTreeMap<&'w str, &'w str>,
@@ -1750,6 +1758,7 @@ impl<'w> Writer<'w> {
             pinned: BTreeSet::new(),
             documents: BTreeMap::new(),
             issues: Vec::new(),
+            pending: BTreeSet::new(),
             material_nodes,
             materials,
             meshes: BTreeMap::new(),
@@ -1895,6 +1904,9 @@ impl<'w> Writer<'w> {
                     }
                     None => pending(e.to_string()),
                 };
+                if why.pending {
+                    self.pending.insert(path.to_string());
+                }
                 self.issues.push(Issue::on(path)(why));
                 let marker = |code| object([("status", text("failed")), ("reason", text(code))]);
                 let marker = e.code().map(marker);
@@ -2048,8 +2060,24 @@ impl<'w> Writer<'w> {
         if why.iter().any(Issue::refuses) {
             return Err(why);
         }
+        if why.iter().any(|issue| issue.diagnostic.pending) {
+            self.pending.insert(occurrence.path.to_string());
+        }
         self.issues.extend(why);
         self.unwritten(occurrence, node, marker).map_err(one)
+    }
+
+    /// Writes a host without a result, since its opening at `opening` is pending.
+    fn waits(
+        &mut self,
+        occurrence: &InputOccurrence<'_>,
+        node: &Node,
+        opening: &str,
+    ) -> Result<(), Issue> {
+        let why = pending(format!("pending: the opening {opening} in it is pending"));
+        self.issues.push(Issue::on(occurrence.path)(why));
+        self.pending.insert(occurrence.path.to_string());
+        self.unwritten(occurrence, node, None)
     }
 
     /// Writes an occurrence with no outputs.

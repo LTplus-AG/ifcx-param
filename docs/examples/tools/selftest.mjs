@@ -20,7 +20,7 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
-import { hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import { drawnCount, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
 import assert from 'node:assert/strict';
 
 // Repeated placements reuse the target and the shared-use check.
@@ -50,6 +50,20 @@ import { contextDeclaration } from './lower.mjs';
   assert.ok(reads <= names.length * 2, reads);
   names.push(names[0]);
   assert.throws(() => lowerChecked(source), /distinct classes/);
+}
+
+// The two roots share operands. Each root counts them once, even when
+// the same root is named again, and each written boolean name counts.
+{
+  const group = { op: 'group', id: 'g', ops: [] };
+  const a = { op: 'union', id: 'a', of: ['g'] };
+  const b = { op: 'union', id: 'b', of: ['g', 'a'] };
+  const place = { op: 'place', of: ['a', 'b'] };
+  const mirror = { op: 'mirror', of: ['b'] };
+  const ops = [group, a, b, place, mirror];
+  assert.equal(drawnCount({ representations: [{ ops }] }), 3 + 6);
+  const lists = placements(ops.map((op) => [op, op.id]));
+  assert.equal(lists.get(place)[1].with, lists.get(mirror)[0].with);
 }
 
 // Reading singleton draws need not scan unrelated siblings.
@@ -515,6 +529,10 @@ const cases = [
     plainHost(f).children.Second = 'another';
     f.data.push({ path: 'another', children: { Void: windowOcc(f).children.Void }, attributes: {} });
   }, /cut pending/],
+  ['casement: an opening without a result or a failed marker', 'ignored', (f) => {
+    plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: {} });
+  }, /^warning: .* may lack an opening: another has/],
   ['casement: first opening on an unstamped wall', 'caught', (f) => {
     delete plainHost(f).attributes[P + 'derived'];
   }, /cut pending/],
@@ -701,6 +719,10 @@ const direct = [
     const outside = verify(f).lines;
     return !inside.some((l) => l.includes('outside host')) && outside.some((l) => l.includes('outside host another-host of'));
   }],
+  ['a host is warned of an opening that may be pending, and of none that failed', () => [undefined, 'failed'].every((status) => {
+    const f = structuredClone(casement); plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: { ...(status && { [P + 'stale']: { status, reason: 'kernelBoolean' } }) } });
+    const r = verify(f); return r.fails === 0 && r.lines.some((l) => l.includes('may lack an opening: another')) === !status; })],
   ['each opening under a node that has two heights is reported', () => {
     const f = structuredClone(casement); const w = windowOcc(f);
     f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'].cutHeight = 1;

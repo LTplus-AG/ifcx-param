@@ -10,14 +10,16 @@
 //! of `limitCutPairs`, a `work` case that
 //! of `limitCutWork` for one call, and a `near` case says which voids are near each other in it. A `host` case
 //! gives the units of a whole host, its parts and voids as meshes.
+//! A `settle` case has hosts with their openings and how each evaluates by itself: `outcome` says which has a
+//! result, by what it is cut, and which opening a pending host waits for.
 
 use super::hashes::{parse_base, parse_cuts};
 use super::*;
 use crate::cut::{
-    cut_parts, differences, is_current, pairs_fit, plain_source_preimage, recut, voids_near,
-    work_of_call, work_of_host, work_of_void, CutError, CutFrom, HostVoid, Recut,
+    cut_parts, differences, first_pending, is_current, pairs_fit, plain_source_preimage, recut,
+    voids_near, work_of_call, work_of_host, work_of_void, CutError, CutFrom, HostVoid, Recut,
 };
-use crate::definition::{baked, Cut};
+use crate::definition::{baked, utf16_cmp, Cut};
 use crate::hash::value_digest;
 use crate::kernel::{Kernel, KernelFailure, Mesh};
 
@@ -37,6 +39,9 @@ const CASE: Shape = Shape::Object(
         ("steps", Shape::List(&Shape::Any)),
         ("expect", Shape::List(&Shape::Any)),
         ("record", Shape::Any),
+        ("hosts", Shape::Any),
+        ("own", Shape::Any),
+        ("outcome", Shape::Any),
         ("parts", Shape::Any),
         ("voids", Shape::List(&Shape::Any)),
         ("calls", Shape::Any),
@@ -67,6 +72,7 @@ pub(super) fn run(list: &str, case: &Value) -> Outcome {
         "work" => work(case),
         "near" => near_voids(case),
         "host" => host(case),
+        "settle" => settle(case),
         _ => protocol(case),
     });
     checked.map_or_else(Outcome::Fail, |()| Outcome::Pass)
@@ -397,6 +403,52 @@ fn near_voids(case: &Value) -> Result<(), String> {
         Value::Array(row.map(|n| Value::Number(n as f64)).into())
     });
     same(case, "near", &Value::Array(found.collect()))
+}
+
+/// Hosts are settled after the openings in them, whichever the case has first.
+fn settle(case: &Value) -> Result<(), String> {
+    let (Value::Object(hosts), Value::Object(own)) = (member(case, "hosts")?, member(case, "own")?)
+    else {
+        return Err("hosts or own is no object".into());
+    };
+    let status = |path: &str| own.get(path).and_then(|v| string(Some(v)));
+    let mut pending = BTreeSet::new();
+    let mut done: BTreeMap<&str, Value> = BTreeMap::new();
+    while done.len() < own.len() {
+        let before = done.len();
+        for path in own.keys() {
+            let openings = items(hosts.get(path))
+                .iter()
+                .filter_map(|o| string(Some(o)));
+            let mut openings: Vec<&str> = openings.collect();
+            if done.contains_key(path.as_str()) || openings.iter().any(|o| !done.contains_key(o)) {
+                continue;
+            }
+            openings.sort_by(|a, b| utf16_cmp(a, b));
+            let waits = first_pending(openings.iter().copied(), &pending);
+            let waits = waits.filter(|_| status(path) == Some("result"));
+            let mut outcome = BTreeMap::new();
+            let is = waits.map_or(status(path).unwrap_or_default(), |_| "pending");
+            outcome.insert("status".to_string(), string_value(is));
+            if is == "pending" {
+                pending.insert(path.clone());
+            }
+            if let Some(opening) = waits {
+                outcome.insert("opening".to_string(), string_value(opening));
+            }
+            if is == "result" && hosts.contains_key(path) {
+                let result = |o: &&str| get(&done[o], "status") == Some(&string_value("result"));
+                let cuts = openings.into_iter().filter(result).map(string_value);
+                outcome.insert("cuts".to_string(), Value::Array(cuts.collect()));
+            }
+            done.insert(path, Value::Object(outcome));
+        }
+        if done.len() == before {
+            return Err("an opening in itself, or without an `own`".into());
+        }
+    }
+    let done = done.into_iter().map(|(path, v)| (path.to_string(), v));
+    same(case, "outcome", &Value::Object(done.collect()))
 }
 
 /// A kernel for the cut cases: a convex solid minus convex solids. It cuts the faces of each down to what bounds the result: those of

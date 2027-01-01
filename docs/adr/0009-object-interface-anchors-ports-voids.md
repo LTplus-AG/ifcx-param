@@ -100,7 +100,7 @@ children, what an op of a void may be, and that a `cutOut` is refused only besid
 
 Amended 2027-01-01 (provisional, M2; Annex C items 207 to 211): [The cut](../../spec/cuts.md#the-cut) specifies stage 3: it reads stored meshes only, refuses an
 opening that is not upright or falls short of 1 mm before it calls a kernel, and bounds both triangle pairs and canonical stamp bytes per host. Hosts are cut from the inside out, so a stamp names only
-voids that the file holds, and a host that is left whole is named by the writer.
+voids that the file holds, and a host that is left whole is named by the writer. A host with a pending opening is pending too; one with a failed opening is cut by the others.
 
 ### Consequences
 
