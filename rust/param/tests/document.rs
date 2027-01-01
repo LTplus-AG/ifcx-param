@@ -247,16 +247,20 @@ fn a_typing_error_points_at_the_item_of_an_array() {
 #[test]
 fn an_error_of_a_whole_array_has_no_span() {
     let item = |n: usize| format!("= len(flatten([[{}]])) * w", vec!["0"; n].join(", "));
-    let of = |a, b| {
-        let text = source(&block(&format!("[{:?}, {:?}]", item(a), item(b))));
+    let of = |lengths: &[usize]| {
+        let items: Vec<_> = lengths.iter().map(|&n| format!("{:?}", item(n))).collect();
+        let text = source(&block(&format!("[{}]", items.join(", "))));
         errors(&text.replace("ifcx-param/1.0", "ifcx-param/1.1"))
     };
-    let d = of(6_000, 6_000);
-    assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(d[0].code, Some("limitListLength"));
-    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
-    assert_eq!(d[0].source, None);
-    let d = of(1, 10_001);
+    // Nor does a later one that passes the limit by itself.
+    for lengths in [&[6_000, 6_000][..], &[6_000, 6_000, 10_001]] {
+        let d = of(lengths);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert_eq!(d[0].code, Some("limitListLength"));
+        assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
+        assert_eq!(d[0].source, None);
+    }
+    let d = of(&[1, 10_001]);
     let s = d[0].source.as_ref().expect("a span");
     assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
 }

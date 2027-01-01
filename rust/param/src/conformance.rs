@@ -2529,7 +2529,8 @@ mod limits {
             // Every expression case expected to pass is evaluated.
             (_, Some(_), Want::Ok) => verdict(file, case, typing, true),
             (
-                "limitAstDepth" | "limitPow" | "limitDigits" | "limitUnitNames" | "limitExponent",
+                "limitAstDepth" | "limitPow" | "limitDigits" | "limitUnitNames" | "limitExponent"
+                | "limitListLength",
                 Some(_),
                 Want::Load(_),
             ) => match verdict(file, case, typing, false) {
