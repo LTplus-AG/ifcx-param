@@ -17,6 +17,8 @@ The answer comes from `src/solid.rs`. A host and its openings are convex solids,
 and in no opening. Compared are:
 
 * points all over the box of the host and close to every face, by the winding number of the result;
+* the place of every triangle of the result: its corners, and the middle of each part that the planes of the host and the openings cut off it, are on the right
+  surface, whatever its normal, so a sheet in an opening is found even when a second one the other way round hides it from every sum;
 * both sides of every triangle of the result, one of which is inside and one outside, so a skin between two openings is found;
 * that the result is closed;
 * its volume and its box, from the host taken apart along the planes of the openings.
@@ -24,8 +26,12 @@ and in no opening. Compared are:
 The bounds follow from the kernel, which may move a corner by 8 cells of its grid, 7.6 x 10^-6 m, once for a corner and once for the face it goes to, and
 from the rounding of stored points. They are in `src/lib.rs`.
 
-The normal of a triangle less than 1.4 x 10^-4 m high is not looked at, since the rounding of its corners can turn it by any angle. Such a triangle has to
-lie on a face.
+A point of the result may be 3.4 x 10^-5 m from the right surface, twice what a face can have moved, and near a line where two faces cross that
+divided by the sine of their angle, since the line moves as much farther. The normal of a triangle less than 1.4 x 10^-4 m high is not looked at, since the rounding
+of its corners can turn it by any angle. Its place is.
+
+`tests/layer.rs` also compares the whole stamp of every host: its entries in order, each with the transform the opening was given and a digest worked out
+again from the void in the file, and the code, the message and the marker of every host that is refused.
 
 ## What the kernel refuses
 
@@ -35,20 +41,21 @@ triangles are the same. Otherwise both stay, and the surface is not closed. Open
 their ends are such faces.
 
 `refused.json` has three of the smallest such cuts as plain meshes, with the volume of the right result, and `tests/refused.rs` hands them to the kernel.
+`wall-1606.json` is scene 1606 of `tests/parts.rs` in the same form. The test lets a kernel refuse it or cut it exactly, and nothing else.
 
 Of ordinary upright walls with one to five openings, of 1,000 each:
 
 | Layout | Refused |
 |---|---|
 | Apart, each with its own sill and head or all with one | 0 |
-| Side by side or one above the other, with a line in common | 0, and 14 of 800 when each void is drawn at an angle of its own |
+| Side by side or one above the other, with a line in common | 0, and 14 of 600 when each void is drawn at an angle of its own |
 | Overlapping along the wall, one head | 741 |
 | Overlapping along the wall, one sill and head | 730 |
 | Overlapping in both directions | 273 |
 | One in the other | 236 |
 
 No cut that the kernel made was wrong, here or in the random scenes. The tests accept a refusal only for this reason and only where two voids come within 1 mm of
-each other, and for the fixed seed only in the scenes they list. The lists and the numbers may get shorter, never longer. A listed scene that is cut fails
+each other, in an ordinary wall only where two openings overlap or, for the 14 above, share a line, and for the fixed seed only in the scenes they list. The lists and the numbers may get shorter, never longer. A listed scene that is cut fails
 the test, so that it is taken off.
 
 ```sh

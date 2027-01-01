@@ -114,6 +114,7 @@ fn scene(random: &mut Random) -> Result<Kinds, Failed> {
         Solid::between(&low, &high)
     };
     let mut parts: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
+    let mut names = Vec::new();
     for sides in faces.windows(2) {
         let name = if random.one_in(2) {
             "BodyBase.a"
@@ -122,6 +123,7 @@ fn scene(random: &mut Random) -> Result<Kinds, Failed> {
         };
         let solid = layer(sides[0], sides[1]);
         parts.entry(name.to_string()).or_default().push(solid);
+        names.push(name);
     }
     if random.one_in(4) {
         // A second leg, apart from the first, that no opening reaches.
@@ -269,8 +271,18 @@ fn scene(random: &mut Random) -> Result<Kinds, Failed> {
     let result = cut_parts(&given, &voids, &mut IfcLite::default());
     if let Some(short) = short {
         kinds.refused = true;
+        // An end along a face is near that one only. One that crosses it can come near to the face of another layer too.
+        let fits = |part: &str| {
+            let of = |k: usize, name: &str| {
+                let end = openings[short].ends[k];
+                end.along != [0.0; 2] || (name == part && (end.at - [0.0, deep][k]).abs() < 0.001)
+            };
+            of(0, names[0]) || of(1, names[count - 1])
+        };
         return match result {
-            Err(CutError::Overshoot { child, .. }) if child == format!("opening-{short}") => {
+            Err(CutError::Overshoot { child, void, part })
+                if child == format!("opening-{short}") && void == "Void" && fits(&part) =>
+            {
                 Ok(kinds)
             }
             other => Err(format!(

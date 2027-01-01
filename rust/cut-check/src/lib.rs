@@ -12,7 +12,7 @@ use std::f64::consts::PI;
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 use ifcx_param::math::atan2;
 use released::kernel as of_release;
-use solid::{along, cross, dot, length, sub, Point, Solid};
+use solid::{along, cross, dot, length, sub, Bodies, Point, Solid};
 
 /// How far a point of the result may be from where the planes put it, in metres: the kernel moves a corner by 8 cells of
 /// 2^-20 m and the face it goes to by as much, and a stored point is rounded to 10^-6 m, in an operand and in the result.
@@ -23,7 +23,7 @@ const CLEAR: f64 = 2.0 * MOVED;
 const BESIDE: f64 = 2.0 * CLEAR;
 /// Two faces that cross do so at more than 1 in 10 (`spec/cuts.md`, Overshoot), so a corner moves ten times as far as they.
 const CORNER: f64 = 10.0 * MOVED;
-/// Up to what height a triangle has no normal to speak of: one corner can have moved by an eighth of it.
+/// Up to what height a triangle has no normal to speak of: one corner can have moved by an eighth of it. Where it lies is checked all the same.
 const THIN: f64 = 8.0 * MOVED;
 
 /// The sine and the cosine of `angle`, the same on every machine.
@@ -146,6 +146,8 @@ pub struct Seen {
     pub points: usize,
     /// The greatest difference in volume, as a part of what is allowed.
     pub volume: f64,
+    /// The greatest distance from a point of the result to the right surface, in metres.
+    pub off: f64,
 }
 
 /// Whether `p` is in one of `host` and in none of `voids`; `None` this close to a plane of one of them.
@@ -156,6 +158,76 @@ fn expected(host: &[Vec<solid::Plane>], voids: &[Vec<solid::Plane>], p: Point) -
     }
     let inside = |solid: &Vec<solid::Plane>| solid.iter().all(|plane| plane.height(p) < 0.0);
     Some(host.iter().any(inside) && !voids.iter().any(inside))
+}
+
+/// The right surface: that of each solid of a host outside all voids. Solids of a host that touch keep the face between them.
+struct Surface {
+    /// The planes of the solids of the host and then of the voids.
+    planes: Vec<Vec<solid::Plane>>,
+    /// What is left of each solid of the host.
+    left: Vec<Bodies>,
+    voids: Bodies,
+}
+
+impl Surface {
+    fn new(host: &[Solid], voids: &[Solid]) -> Self {
+        let others: Vec<&Solid> = voids.iter().collect();
+        // What is thinner than the rounding of f64 is none.
+        let some = |solid: &Solid| 3.0 * solid.volume() > solid.area() * 1e-9;
+        let left = host.iter().map(|solid| solid.without(&others).into_iter());
+        Self {
+            planes: host.iter().chain(voids).map(Solid::planes).collect(),
+            left: left.map(|all| Bodies::new(all.filter(some))).collect(),
+            voids: Bodies::new(voids.iter().cloned()),
+        }
+    }
+
+    /// How far `p` is from the surface: from what is left and from what is not, one of which is 0.
+    fn distance(&self, p: Point) -> f64 {
+        let void = self.voids.distance(p);
+        let of = |(left, planes): (&Bodies, &Vec<solid::Plane>)| {
+            let depth = planes.iter().map(|plane| -plane.height(p));
+            left.distance(p).max(depth.fold(void, f64::min))
+        };
+        let each = self.left.iter().zip(&self.planes);
+        each.map(of).fold(f64::INFINITY, f64::min)
+    }
+
+    /// How far a point of the result at `p` may be from the surface. Where two faces cross, their line moves farther than they, the more the
+    /// smaller the angle.
+    fn allowed(&self, p: Point) -> f64 {
+        let planes = self.planes.iter().flatten();
+        let near: Vec<_> = planes
+            .filter(|plane| plane.height(p).abs() < CLEAR)
+            .collect();
+        let pairs = near.iter().enumerate();
+        let pairs = pairs.flat_map(|(i, a)| near[..i].iter().map(move |b| length(cross(a.n, b.n))));
+        // Planes in one direction have no line.
+        let pairs = pairs.filter(|sine| *sine > 1e-9);
+        pairs.map(|sine| 2.0 * MOVED / sine).fold(CLEAR, f64::max)
+    }
+
+    /// Checks that `t` lies on the surface all over, whatever its normal: at its corners, and in the middle of each part that
+    /// the planes of a solid cut off it. Gives the greatest distance.
+    fn holds(&self, t: &[Point; 3]) -> Result<f64, String> {
+        let middle = |ring: &Vec<Point>| {
+            let count = ring.len() as f64;
+            ring.iter()
+                .fold([0.0; 3], |sum, p| along(sum, *p, 1.0 / count))
+        };
+        let parts = solid::apart(t, &self.planes, CLEAR);
+        let mut most = 0.0;
+        for p in t.iter().copied().chain(parts.iter().map(middle)) {
+            let off = self.distance(p);
+            if off > CLEAR && off > self.allowed(p) {
+                return Err(format!(
+                    "a triangle at {p:?} is {off:.1e} m from the right surface"
+                ));
+            }
+            most = f64::max(most, off);
+        }
+        Ok(most)
+    }
 }
 
 /// How often the surface goes around `p`.
@@ -248,25 +320,21 @@ pub fn compare(
             }
         }
     }
-    // Every triangle of the result has the inside behind it and the outside before it.
+    // Every triangle of the result is where the right surface is, with the inside behind it and the outside before it.
+    let surface = Surface::new(host, voids);
     for t in &triangles {
+        seen.off = seen.off.max(surface.holds(t)?);
         let normal = cross(sub(t[1], t[0]), sub(t[2], t[0]));
         let size = length(normal);
         let middle = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
         let edge = |i: usize| length(sub(t[(i + 1) % 3], t[i]));
         let longest = edge(0).max(edge(1)).max(edge(2));
-        let on = |planes: &[Vec<solid::Plane>]| {
-            let mut planes = planes.iter().flatten();
-            planes.any(|plane| plane.height(middle).abs() < CLEAR)
-        };
-        let on_host = on(&of_host);
         if size <= THIN * longest {
-            // Its normal says nothing: each corner can have moved by a good part of its height. It still lies on a face.
-            if !on_host && !on(&of_voids) {
-                return Err(format!("a thin triangle at {middle:?} is on no face"));
-            }
+            // Its normal says nothing: each corner can have moved by a good part of its height.
             continue;
         }
+        let mut planes = of_host.iter().flatten();
+        let on_host = planes.any(|plane| plane.height(middle).abs() < CLEAR);
         for (off, want) in [(BESIDE, false), (-BESIDE, true)] {
             // Between two layers of a part there is inside on both sides.
             if on_host && !want {
@@ -282,10 +350,10 @@ pub fn compare(
         }
     }
 
-    let voids: Vec<&Solid> = voids.iter().collect();
+    let others: Vec<&Solid> = voids.iter().collect();
     let pieces: Vec<Solid> = host
         .iter()
-        .flat_map(|solid| solid.without(&voids))
+        .flat_map(|solid| solid.without(&others))
         .collect();
     let volume = |t: &[Point; 3]| {
         let [a, b, c] = t.map(|p| sub(p, low));
@@ -294,11 +362,7 @@ pub fn compare(
     let got: f64 = triangles.iter().map(volume).sum();
     let want: f64 = pieces.iter().map(Solid::volume).sum();
     // Every face of an operand can have moved.
-    let area: f64 = host
-        .iter()
-        .chain(voids.iter().copied())
-        .map(Solid::area)
-        .sum();
+    let area: f64 = host.iter().chain(voids).map(Solid::area).sum();
     seen.volume = (got - want).abs() / (area * MOVED);
     if seen.volume > 1.0 {
         return Err(format!(
@@ -449,4 +513,97 @@ pub fn on_all_cores<T: Send>(
     });
     results.sort_by_key(|(n, _)| *n);
     results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wall from the origin to `size` with one hole through it, given by its left, right, foot and head.
+    fn with_hole(size: Point, [x0, x1, z0, z1]: [f64; 4]) -> Mesh {
+        let ring = |x: [f64; 2], z: [f64; 2], y: f64| {
+            [
+                [x[0], y, z[0]],
+                [x[1], y, z[0]],
+                [x[1], y, z[1]],
+                [x[0], y, z[1]],
+            ]
+        };
+        let (x, z) = ([0.0, size[0]], [0.0, size[2]]);
+        // Outer and inner corners in front, 0 to 3 and 4 to 7, and behind, 8 to 11 and 12 to 15.
+        let mut out = Mesh::default();
+        for y in [0.0, size[1]] {
+            out.points.extend(ring(x, z, y));
+            out.points.extend(ring([x0, x1], [z0, z1], y));
+        }
+        let mut quad = |[a, b, c, d]: [u32; 4]| out.triangles.extend([[a, b, c], [a, c, d]]);
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            quad([i, j, j + 4, i + 4]);
+            quad([j + 8, i + 8, i + 12, j + 12]);
+            quad([j, i, i + 8, j + 8]);
+            quad([i + 4, j + 4, j + 12, i + 12]);
+        }
+        out
+    }
+
+    /// Two copies of `t`, one against the other: no edge, winding number or volume shows them.
+    fn with_sheet(mesh: &Mesh, t: [Point; 3]) -> Mesh {
+        let (mut out, n) = (mesh.clone(), mesh.points.len() as u32);
+        out.points.extend(t);
+        out.triangles.extend([[n, n + 1, n + 2], [n, n + 2, n + 1]]);
+        out
+    }
+
+    #[test]
+    fn a_sheet_where_the_wall_is_not_is_found() {
+        let size = [5.0, 0.3, 3.0];
+        let wall = [Solid::block([0.0; 3], size)];
+        let hole = with_hole(size, [1.0, 3.0, 1.0, 2.5]);
+        let void = |x0, x1| Solid::block([x0, -0.1, 1.0], [x1, 0.4, 2.5]);
+        let (one, two) = ([void(1.0, 3.0)], [void(1.0, 2.0), void(2.0, 3.0)]);
+        let check =
+            |mesh: &Mesh, voids: &[Solid]| compare(mesh, &wall, voids, &mut Random::new(1, 0));
+        for voids in [&one[..], &two[..]] {
+            let seen = check(&hole, voids).expect("the hole is right");
+            assert!(seen.off < 1e-12);
+        }
+        let thin = 1e-4;
+        for (what, t) in [
+            (
+                "across the hole, on the front",
+                [[1.5, 0.0, 2.0], [2.5, 0.0, 2.0], [2.5, 0.0, 2.0 + thin]],
+            ),
+            (
+                "from the wall into the hole",
+                [[0.2, 0.0, 2.0], [1.6, 0.0, 2.0], [0.2, 0.0, 2.0 + thin]],
+            ),
+            (
+                "across the hole, half way",
+                [[1.5, 0.15, 2.0], [2.5, 0.15, 2.0], [2.5, 0.15, 2.0 + thin]],
+            ),
+            (
+                "where two openings touch",
+                [[2.0, 0.0, 2.0], [2.0, 0.3, 2.0], [2.0, 0.3, 2.0 + thin]],
+            ),
+            (
+                "in the wall",
+                [[3.5, 0.15, 2.0], [4.5, 0.15, 2.0], [4.5, 0.15, 2.0 + thin]],
+            ),
+            (
+                "past the wall, on its front",
+                [[6.0, 0.0, 2.0], [7.0, 0.0, 2.0], [7.0, 0.0, 2.0 + thin]],
+            ),
+            (
+                "as high as the hole",
+                [[1.0, 0.0, 1.0], [3.0, 0.0, 1.0], [3.0, 0.0, 2.5]],
+            ),
+        ] {
+            let bad = with_sheet(&hole, t);
+            for voids in [&one[..], &two[..]] {
+                let why = check(&bad, voids).expect_err(what);
+                assert!(why.contains("from the right surface"), "{what}: {why}");
+            }
+        }
+    }
 }
