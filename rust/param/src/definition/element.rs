@@ -191,7 +191,7 @@ impl Loader<'_> {
             return None;
         }
         Some(Op {
-            path: format!("#{path}"),
+            path: super::OpPath::default(),
             when,
             at,
             fate: Fate::of(m.get("emit")),
@@ -276,7 +276,7 @@ impl<'d> Run<'d> {
         })?;
         if !self.meter.child() {
             return Err(Failure::Pending {
-                path: op.path.clone(),
+                path: op.path.to_string(),
             });
         }
         let material = match &element.material {

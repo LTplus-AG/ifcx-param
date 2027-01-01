@@ -285,7 +285,7 @@ impl<'d> Run<'d> {
         };
         sizes.extend(held.iter().filter_map(single));
         for &slot in &order {
-            self.meter.exhausted(|| def.graph[slot].path.clone())?;
+            self.meter.exhausted(|| def.graph[slot].path.to_string())?;
             let mut size = Size::default();
             if let Some(Held::Records(items, frames)) = held.get(&slot) {
                 let mut given = 0;
@@ -350,13 +350,13 @@ impl<'d> Run<'d> {
             }
         }
         for slot in order {
-            self.meter.exhausted(|| def.graph[slot].path.clone())?;
+            self.meter.exhausted(|| def.graph[slot].path.to_string())?;
             let record = if let Some((items, frames)) = expanded.remove(&slot) {
                 let mut records = settle(items, &mut drawn);
                 if records.len() < 2 {
                     records.pop()
                 } else {
-                    self.composed.insert(def.graph[slot].path.clone());
+                    self.composed.insert(def.graph[slot].path.to_string());
                     let text = |s: &str| Value::String(s.into());
                     Some(Record {
                         members: BTreeMap::from([
@@ -377,7 +377,7 @@ impl<'d> Run<'d> {
                 };
                 let mut record = waiting.record;
                 let op = &def.graph[slot];
-                let path = Value::String(op.path.clone());
+                let path = Value::String(op.path.to_string());
                 record.members.insert("path".into(), path);
                 if let OpKind::Solid { material, .. } = &op.kind {
                     self.material(op, material.as_ref(), &mut record.members)?;
@@ -439,7 +439,7 @@ impl<'d> Run<'d> {
             return Ok(());
         }
         let p = |m: &'static str| At(&op.path, m);
-        self.meter.exhausted(|| op.path.clone())?;
+        self.meter.exhausted(|| op.path.to_string())?;
         if let Some(when) = &op.when {
             if !self.boolean(when, &p("when"))? {
                 return Ok(());
@@ -605,8 +605,7 @@ impl<'d> Run<'d> {
         });
         walk.open(Some(drawn.op));
         walk.steps.push(Step::Close);
-        walk.steps
-            .extend(drawn.with.iter().rev().map(|&i| Step::Op(i)));
+        drawn.with.reverse(&mut |i| walk.steps.push(Step::Op(i)));
     }
 
     /// Iteration `index` of a `repeat`: binds the index, evaluates the key, which must be well
@@ -711,7 +710,7 @@ impl<'d> Run<'d> {
                     let read = nodes.read(from, input, self.meter.host());
                     if read.is_some_and(|read| read.cut) {
                         return Err(Failure::Pending {
-                            path: op.path.clone(),
+                            path: op.path.to_string(),
                         });
                     }
                     let set = nodes.slot(from, input).zip(read);
@@ -873,7 +872,7 @@ impl<'d> Run<'d> {
         if let (true, Some((nodes, n))) = (shared || self.sites.is_some(), reached) {
             if !nodes.read_defaults(n, self.meter.host()) {
                 return Err(Failure::Pending {
-                    path: op.path.clone(),
+                    path: op.path.to_string(),
                 });
             }
         }
@@ -903,7 +902,7 @@ impl<'d> Run<'d> {
             // Every placement counts, whatever the sites before it evaluated.
             if !self.meter.child() {
                 return Err(Failure::Pending {
-                    path: op.path.clone(),
+                    path: op.path.to_string(),
                 });
             }
             let mut trace = Trace::default();
@@ -1035,7 +1034,7 @@ impl<'d> Run<'d> {
         }
         // A site can be long and each of these holds it, so the watchdog is asked at each.
         let meter = &self.meter;
-        let asked = || meter.exhausted(|| op.path.clone());
+        let asked = || meter.exhausted(|| op.path.to_string());
         let rooted = |s: &str| {
             asked()?;
             Ok(format!("{site}/{s}"))
@@ -1048,7 +1047,7 @@ impl<'d> Run<'d> {
             out.push(record);
         }
         for path in nested.composed {
-            meter.exhausted(|| op.path.clone())?;
+            meter.exhausted(|| op.path.to_string())?;
             self.composed.insert(under(&site, &path));
         }
         for s in nested.child_order {

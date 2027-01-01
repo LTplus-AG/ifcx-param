@@ -143,6 +143,12 @@ pub(crate) fn cuts_value(cuts: &[Cut]) -> Result<Value, Failure> {
     Ok(Value::Array(out))
 }
 
+#[cfg(not(test))]
+type Class = String;
+
+#[cfg(test)]
+use tests::Class;
+
 /// A context that a definition declares (`spec/context.md`, Declaration).
 #[derive(Debug, Clone)]
 pub(super) struct Declared {
@@ -150,7 +156,7 @@ pub(super) struct Declared {
     pub(super) parent: bool,
     /// The IFC classes the host may have; empty for any.
     // The document retains the ordered list. Binding only tests membership.
-    class: BTreeSet<String>,
+    class: BTreeSet<Class>,
     required: bool,
     pub(super) provides: BTreeMap<String, Field>,
 }
@@ -331,10 +337,8 @@ impl Loader<'_> {
             }
             Some(Value::Array(list)) if !list.is_empty() => {
                 for (i, c) in list.iter().enumerate() {
-                    #[cfg(test)]
-                    tests::CLASSES.with(|n| n.set(n.get() + 1));
                     match c {
-                        Value::String(c) if class.insert(c.clone()) => {}
+                        Value::String(c) if class.insert(Class::from(c.as_str())) => {}
                         _ => wrong(
                             self,
                             &format!("{}/{i}", p("class")),
@@ -809,28 +813,68 @@ mod tests {
         }
     }
 
+    /// Count comparisons, including equality in a sequential search.
+    #[derive(Debug, Clone, Eq)]
+    pub(super) struct Class(String);
+
+    impl From<&str> for Class {
+        fn from(s: &str) -> Self {
+            Self(s.into())
+        }
+    }
+
+    impl std::borrow::Borrow<str> for Class {
+        fn borrow(&self) -> &str {
+            &self.0
+        }
+    }
+
+    impl PartialEq for Class {
+        fn eq(&self, other: &Self) -> bool {
+            self.cmp(other).is_eq()
+        }
+    }
+
+    impl PartialOrd for Class {
+        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+
+    impl Ord for Class {
+        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+            CLASSES.with(|n| n.set(n.get() + 1));
+            self.0.cmp(&other.0)
+        }
+    }
+
     #[test]
     fn each_host_class_is_indexed_once_in_declaration_order() {
-        let mut loader = Loader::default();
-        let mut list: Vec<_> = (0..32)
-            .map(|i| Value::String(format!("IfcClass{i}")))
-            .collect();
         let declaration = |list| {
             Value::Object(std::collections::BTreeMap::from([
                 ("from".into(), Value::String("parent".into())),
                 ("class".into(), Value::Array(list)),
             ]))
         };
-        CLASSES.with(|n| n.set(0));
-        let valid = loader
-            .context(&declaration(list.clone()), "/context/host")
-            .unwrap();
-        assert_eq!(valid.class.len(), list.len());
-        assert_eq!(CLASSES.with(Cell::get), list.len());
-        list.push(list[0].clone());
-        assert!(loader
-            .context(&declaration(list), "/context/host")
-            .is_none());
+        for size in [128, 256] {
+            let mut loader = Loader::default();
+            let mut list: Vec<_> = (0..size)
+                .map(|i| Value::String(format!("IfcClass{i}")))
+                .collect();
+            CLASSES.with(|n| n.set(0));
+            let valid = loader
+                .context(&declaration(list.clone()), "/context/host")
+                .unwrap();
+            assert_eq!(valid.class.len(), list.len());
+            // Allow forty comparisons per insert. A scan needs at least
+            // sixty-three on average even for the smaller list.
+            let comparisons = CLASSES.with(Cell::get);
+            assert!((1..=40 * size).contains(&comparisons), "{comparisons}");
+            list.push(list[0].clone());
+            assert!(loader
+                .context(&declaration(list), "/context/host")
+                .is_none());
+        }
     }
 
     /// #174: all uses contribute the same set of fields, and the same
