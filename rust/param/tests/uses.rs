@@ -1898,7 +1898,7 @@ fn cut_host_base_changes_source_hash_not_body_key() {
                 &given,
                 &[],
                 &Context {
-                    base: base.map(str::to_string),
+                    base: base.map(|d| BTreeMap::from([("BodyBase".to_string(), d.to_string())])),
                     ..Context::default()
                 },
                 &|_: &str, _: &str| None,
@@ -1910,10 +1910,8 @@ fn cut_host_base_changes_source_hash_not_body_key() {
     let b = eval_base(Some(&base_b));
 
     assert_eq!(get(Some(none.source_preimage()), "base"), None);
-    assert_eq!(
-        get(Some(a.source_preimage()), "base"),
-        Some(&Value::String(base_a))
-    );
+    let base = get(Some(a.source_preimage()), "base").expect("a base");
+    assert_eq!(get(Some(base), "BodyBase"), Some(&Value::String(base_a)));
     assert_ne!(a.source_hash(), b.source_hash());
     assert_ne!(none.source_hash(), a.source_hash());
 

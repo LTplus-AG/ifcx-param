@@ -343,7 +343,7 @@ const cases = [
     w.attributes[P + 'derived'].dependencies.uses['handle:sash1'] = t.attributes[P + 'ref'].digest; restamp(f, { source: true }); }],
   ['casement: a plain host cut that names no opening, sourceHash refreshed', 'caught', (f) => {
     const r = plainHost(f).attributes[P + 'derived']; r.cuts.push({ child: 'missing', void: 'Void' });
-    r.sourceHash = digestOf({ v: 'ifcx-param-source/1', base: r.outputDigest.BodyBase, cuts: r.cuts }); }, /resolves to an opening/],
+    r.sourceHash = digestOf({ v: 'ifcx-param-source/1', base: { BodyBase: r.outputDigest.BodyBase }, cuts: r.cuts }); }, /resolves to an opening/],
   ['casement: a window occurrence with baseKnown and a cut that names no opening, restamped', 'caught', (f) => {
     const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = false; r.cuts = [{ child: 'missing', void: 'Void', digest: 'sha256-' + '0'.repeat(64), transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] }];
     restamp(f, { source: true }); }, /resolves to an opening/],

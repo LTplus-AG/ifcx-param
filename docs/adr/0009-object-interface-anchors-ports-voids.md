@@ -91,6 +91,10 @@ quantities and export. `BodyBase` is written only when the geometry is known to 
 record says `baseKnown: false` and removing or moving an opening is refused. The public hello-wall
 sample stores its wall already cut.
 
+Amended 2027-01-01 (provisional, M2; Annex C items 201 to 203): [Cut hosts](../../spec/cuts.md) specifies the contract. The stamp names the
+inputs the cut read, its `base` maps each `BodyBase` child to a digest, and a cut that does not finish writes nothing. A reader shows a host
+as current only when it is not cut pending and none of its openings is stale.
+
 ### Consequences
 
 * Hosting, connection and clash become data other tools read without

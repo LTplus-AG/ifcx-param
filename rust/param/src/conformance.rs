@@ -94,6 +94,9 @@ pub enum Kind {
     /// The same file, with the files of the medium class built too, about 300 MB: length and
     /// SHA-256 only.
     IntakeMedium,
+    /// Cut contract vectors (`spec/cuts.md`): the differences between a stamp and the openings, recuts, the
+    /// `sourceHash` of plain hosts, and hosts whose writers work at the same time.
+    Cuts,
     /// Load error vectors (`spec/evaluation.md`, Load vectors): each case's document fails to
     /// load with exactly its list of diagnostics, sorted by field path.
     Load,
@@ -104,6 +107,7 @@ impl Kind {
     pub fn of_file(name: &str) -> Option<Self> {
         Some(match name {
             "builtins.json" | "numerics.json" => Self::Expressions,
+            "cuts.json" => Self::Cuts,
             "file-limits.json" => Self::FileLimits,
             "hashes.json" => Self::Hashes,
             "identity.json" => Self::Identity,
@@ -492,6 +496,11 @@ fn layout(kind: Kind) -> Layout {
             &["spec"],
             geometry::meshes,
         ),
+        Kind::Cuts => (
+            &["compare", "recut", "plainSource", "protocol"],
+            &["spec"],
+            |_, list, c| cuts::run(list, c),
+        ),
         Kind::Hashes => (HASHES, &["spec"], hashes::run),
         Kind::Records => (
             &["trig", "examples"],
@@ -524,7 +533,7 @@ fn layout(kind: Kind) -> Layout {
         lists,
         other,
         check,
-        per_list: kind == Kind::Hashes,
+        per_list: matches!(kind, Kind::Hashes | Kind::Cuts),
     }
 }
 
@@ -1049,6 +1058,7 @@ fn file_scope_fails(failed: &Failed) -> Option<String> {
         .map(|e| format!("the file's scope fails to load: {e}"))
 }
 
+mod cuts;
 mod geometry;
 mod intake;
 mod resolution;
@@ -2018,7 +2028,19 @@ mod hashes {
         }
     }
 
-    fn parse_cuts(v: Option<&Value>) -> Result<Vec<crate::definition::Cut>, String> {
+    /// The digest of each `BodyBase` child.
+    pub(super) fn parse_base(v: &Value) -> Result<BTreeMap<String, String>, String> {
+        let Value::Object(base) = v else {
+            return Err("base is not an object".into());
+        };
+        let digest = |(name, d): (&String, &Value)| match d {
+            Value::String(d) => Ok((name.clone(), d.clone())),
+            _ => Err("a base that is no digest".to_string()),
+        };
+        base.iter().map(digest).collect()
+    }
+
+    pub(super) fn parse_cuts(v: Option<&Value>) -> Result<Vec<crate::definition::Cut>, String> {
         let Some(v) = v else {
             return Ok(Vec::new());
         };
@@ -2084,8 +2106,7 @@ mod hashes {
         };
         let base = match get(case, "base") {
             None => None,
-            Some(Value::String(b)) => Some(b.clone()),
-            Some(_) => return Err("base is not a string".into()),
+            Some(base) => Some(parse_base(base)?),
         };
         let cuts = parse_cuts(get(case, "cuts"))?;
         // Each other member is a context that is bound, its fields in stored form.

@@ -193,6 +193,15 @@ the table.
 | `portShape` | validation | a stored port with a member missing, unknown or outside its type or closed set, a frame whose directions fail `frameAxis`, or `ports` that are no object | [Port digest](hashes-records.md#port-digest) |
 | `portDigest` | validation | a `portsDigest` that is not the digest of the record's `ports`, or one of the two without the other | [Port digest](hashes-records.md#port-digest) |
 
+### Cut hosts
+
+Provisional 2027-01-01 (Annex C item 203). A writer gives it, before it writes anything. The diagnostic carries `node`, the opening
+([Diagnostics](evaluation.md#diagnostics)).
+
+| Code | Kind | Condition | Defined at |
+|---|---|---|---|
+| `baseUnknown` | validation | a recut of a host with `baseKnown: false` after a void of its `cuts` was changed or removed (1.1) | [Recutting](cuts.md#recutting) |
+
 ### Resolution
 
 The codes below leave the instance [not evaluable](../docs/spec-sketch.md#instance-status), of kind

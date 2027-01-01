@@ -53,9 +53,9 @@ impl Handedness {
 /// An opening cut recorded in a cut host's stamp (`spec/hashes-records.md`, `sourceHash` `cuts`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cut {
-    /// Generated child name of the opening.
+    /// The node path of the opening.
     pub child: String,
-    /// Void identifier within the opening.
+    /// The name of its void child.
     pub void: String,
     /// Digest of the evaluated void geometry.
     pub digest: String,
@@ -77,8 +77,9 @@ pub struct Context {
     pub cut_height: Option<f64>,
     /// Whether this evaluation is a generated child (`use`), which always records handedness.
     pub generated: bool,
-    /// Cut host `BodyBase` digest, omitted unless evaluating a cut host with a known base.
-    pub base: Option<String>,
+    /// The digest of each `BodyBase` child of a cut host by its name (`spec/cuts.md`, The stamp), `None` unless
+    /// this is a cut host with a known base.
+    pub base: Option<BTreeMap<String, String>>,
     /// Cuts applied to a cut host, sorted canonically by `(child, void)`.
     pub cuts: Vec<Cut>,
 }
@@ -107,12 +108,12 @@ pub struct HostNode<'a> {
     pub attributes: BTreeMap<&'a str, &'a Value>,
 }
 
-fn utf16_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn utf16_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
 /// Validates and canonically sorts `cuts` for `sourceHash` and `bodyKey` preimages.
-pub(super) fn cuts_value(cuts: &[Cut]) -> Result<Value, Failure> {
+pub(crate) fn cuts_value(cuts: &[Cut]) -> Result<Value, Failure> {
     let mut ordered: Vec<&Cut> = cuts.iter().collect();
     ordered.sort_by(|a, b| utf16_cmp(&a.child, &b.child).then_with(|| utf16_cmp(&a.void, &b.void)));
     let mut out = Vec::with_capacity(ordered.len());

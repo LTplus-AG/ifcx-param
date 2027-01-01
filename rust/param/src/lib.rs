@@ -10,7 +10,8 @@
 //! [`hash`], the digests and paths of `spec/hashes-records.md`; [`identity`], the paths and IFC
 //! GlobalIds of generated children; [`math`], the reference math library; [`definition`], the slice
 //! evaluator, which loads and evaluates a definition of its subset and bakes it by the mesh rules
-//! of `spec/ops.md`; [`kernel`], the trait a host implements for booleans; and [`document`], the
+//! of `spec/ops.md`; [`kernel`], the trait a host implements for booleans; [`cut`], the contract
+//! between a host and its openings; and [`document`], the
 //! document API the JavaScript bindings expose: load a definition in source or canonical form,
 //! describe it, flex it; and [`carrier`], an occurrence's composition, whose values
 //! [`definition::Definition::evaluate_node`] resolves.
@@ -23,6 +24,7 @@
 pub mod carrier;
 #[cfg(feature = "conformance")]
 pub mod conformance;
+pub mod cut;
 pub mod definition;
 pub mod document;
 pub mod expr;

@@ -715,7 +715,7 @@ const source = [
   // A cut host adds `base`; the digests stand in for a BodyBase and an opening's Void.
   sourceCase('elements, whose entries are declared too', steps, { values: { ...STEEL, oak: { ref: 'oak' } }, profile }),
   sourceCase('elements, Body only', steps, { values: { ...STEEL, oak: { ref: 'oak' }, n: 3 }, profile: { representations: ['Body'] } }),
-  sourceCase('basin B600 as a cut host with one opening', basin, { values: B6, profile, base: sha('BodyBase'),
+  sourceCase('basin B600 as a cut host with one opening', basin, { values: B6, profile, base: { BodyBase: sha('BodyBase') },
     cuts: [{ child: 'opening', void: 'Void', digest: sha('Void'), transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0.1, 0, 0.2, 1]] }] }),
   sourceCase('lever handle 1.0.0 type node', handle, handleOpts({ material: { ref: 'material-steel' } })),
   sourceCase('lever handle 1.0.1 type node, metadata only', handle101, handleOpts({ material: { ref: 'material-steel' } })),
@@ -1256,7 +1256,7 @@ function selfCheck(h, r) {
         const cut = Object.values(doc?.context ?? {}).some((x) => x.kind === 'viewCut') && c.bakeProfile.cutHeight !== undefined ? { cutHeight: c.bakeProfile.cutHeight } : {};
         ok(isDeepStrictEqual(c.preimage, { v: 'ifcx-param-profile/1', bakeProfile: { representations, ...cut } }), `${s} "${c.name}": the effective profile`);
       }
-      if (s === 'sourceHash' && c.base !== undefined) ok(c.preimage?.base === c.base, `${s} "${c.name}": preimage base disagrees with case base`);
+      if (s === 'sourceHash' && c.base !== undefined) ok(isDeepStrictEqual(c.preimage?.base, c.base), `${s} "${c.name}": preimage base disagrees with case base`);
       // Every pin in a slot value, nested ones included, is reduced to its id (ruled 2026-12-07).
       if (s === 'sourceHash' || s === 'bodyKey') ok(pinsReduced(c.preimage?.values), `${s} "${c.name}": a slot value keeps a pin or a digest, or has no values`);
       // A slot path is the input id, `.` before each nested input id, after `<use site>/` (H6).
@@ -1474,7 +1474,7 @@ const MUTATIONS = [
   ['a mesh that a record places dropped from the file', (h, r) => { r.meshes.pop(); }],
   ['a bodyKey case with given dropped', (h) => { delete h.bodyKey[0].given; }],
   ['a cut host case whose cuts disagree with preimage', (h) => { const c = h.sourceHash.find((x) => x.cuts); c.cuts = []; }],
-  ['a cut host case whose base disagrees with preimage', (h) => { const c = h.sourceHash.find((x) => x.base); c.base = `sha256-${'0'.repeat(64)}`; }],
+  ['a cut host case whose base disagrees with preimage', (h) => { const c = h.sourceHash.find((x) => x.base); c.base.BodyBase = `sha256-${'0'.repeat(64)}`; }],
 ];
 function mutationCheck(h, r) {
   let caught = 0;

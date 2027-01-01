@@ -96,6 +96,7 @@ pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 #[cfg(feature = "layer")]
 pub(crate) use child::input_key;
+pub(crate) use context::{cuts_value, utf16_cmp};
 pub use context::{Context, Cut, Handedness, HostNode, Surroundings};
 pub use element::ElementChild;
 #[cfg(feature = "conformance")]
