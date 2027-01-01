@@ -8,6 +8,7 @@ import { VALUE_TYPES, norm, rangeStepError, si, unitOf } from './units.mjs';
 import { combineDims, ifcAttributes, ifcValueError, scaleDim, typeOf } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, isWritten, propExpr } from './lower.mjs';
 import { portValueError } from './ports.mjs';
+import { datumOffset } from './datums.mjs';
 import { normalAxis, orthogonal } from './frames.mjs';
 
 // Unset rule: a missing value key leaves an input unset. Reading it gives its declared
@@ -100,11 +101,14 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (name === 'handedness') return own(context, 'handedness') ?? 'normal';
     throw new Error('unbound name ' + name);
   };
-  // In an expression a datum is its signed offset. Only `plane` + `at` and `offset` + `by` in the object frame.
+  // In an expression a datum is its signed offset (spec/datums.md). A frame datum and a plane in one are 1.3.
   const datum = (d, name) => {
-    if (d.plane && d.at !== undefined && d.in === undefined) return ev(d.at);
-    if (d.offset !== undefined && d.by !== undefined) return finite(get(d.offset) + ev(d.by));
-    throw new Error('evaluator does not implement datum ' + name);
+    if (d.frame !== undefined || d.in !== undefined) throw new Error('evaluator does not implement datum ' + name);
+    const { path, offset } = datumOffset(name, d, get, ev);
+    try { return finite(offset()); } catch (e) {
+      if (e instanceof EvaluationError) e.path ??= path;
+      throw e;
+    }
   };
   // A field path reads a bound context: host.thickness; a bare name reads the whole binding.
   // A context bound to null is unbound.

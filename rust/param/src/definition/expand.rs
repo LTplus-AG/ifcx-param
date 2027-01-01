@@ -1018,7 +1018,7 @@ impl<'d> Run<'d> {
     /// A nested definition's steps 5 and 6: its derived values, its checks, then the ops of its
     /// entries with the key being expanded, each entry's `when` first.
     fn entries(&mut self, out: &mut Vec<Record>) -> Result<(), Failure> {
-        self.derive(&mut BTreeMap::new())?;
+        self.derive(&mut Trace::default())?;
         self.checks(&mut BTreeMap::new())?;
         let def = self.def;
         for entry in &def.entries {

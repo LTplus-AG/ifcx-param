@@ -5,6 +5,7 @@
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
 import { hiddenSharedUses, ofErrors } from './booleans.mjs';
+import { datumErrors } from './datums.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
 import { ifcPropertyErrors } from './ifc-property.mjs';
@@ -426,7 +427,7 @@ const refsOf = (x, out = new Set(), bound = new Set()) => {
 // midpoint, mirror, about, in).
 const derivedReads = (d) => Object.fromEntries(Object.entries(d.derived || {}).map(([id, e]) => [id, [...refsOf(e?.expr)]]));
 const datumNames = (x) => ['offset', 'midpoint', 'mirror', 'about', 'in'].flatMap((m) => [].concat(x?.[m] ?? [])).filter((v) => typeof v === 'string');
-const nameReads = (d) => ({ ...derivedReads(d), ...Object.fromEntries(Object.entries(d.datums || {}).map(([id, x]) => [id, [...refsOf(x), ...datumNames(x)]])) });
+export const nameReads = (d) => ({ ...derivedReads(d), ...Object.fromEntries(Object.entries(d.datums || {}).map(([id, x]) => [id, [...refsOf(x), ...datumNames(x)]])) });
 // The first instance-scoped input or context, `handedness` included, that the expressions in x read, directly or
 // through derived values and datums of d. What reads none is a type's: `ifc.type`, and a property on the type node.
 export function instanceRead(d, x) {
@@ -834,6 +835,8 @@ function loadChecks(d, checkNames) {
   acyclic(derivedReads(d), 'derived');
   // No cycle among datums, alone or through derived values.
   acyclic(nameReads(d), 'datum');
+  // One form a datum, its names, parallel planes, and no datum in the slot of another axis.
+  for (const { path, why } of datumErrors(d)) throw new Error(`${path}: ${why}`);
   acyclic(opOf, 'op');
   // What an `of` may name.
   for (const { path, why } of ofErrors(d)) throw new Error(`${path}: ${why}`);

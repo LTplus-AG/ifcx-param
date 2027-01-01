@@ -4774,6 +4774,281 @@
       },
       "bytes": "{\"class\":\"IfcElectricDistributionBoard\",\"form\":\"canonical\",\"id\":\"example.org/test/standard\",\"inputs\":{\"rated\":{\"default\":{\"q\":\"16\",\"u\":\"A\"},\"type\":\"current\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"a::P\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"a::Q\":{\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[{\"args\":[\"rated\"],\"op\":\"ref\"},{\"args\":[0,{\"A\":1}],\"op\":\"lit\"}],\"op\":\">\"}}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
       "digest": "sha256-551e91f4a074339ed5f98bea5cb7610c6a82db2151ebc3560e6cae5004752399"
+    },
+    {
+      "name": "datums of each form, without their labels",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/planes",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "shift": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "unread": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          }
+        },
+        "datums": {
+          "left": {
+            "plane": "x",
+            "at": {
+              "op": "ref",
+              "args": ["shift"]
+            },
+            "label": {
+              "en": "Left"
+            },
+            "description": {
+              "en": "The left face"
+            }
+          },
+          "right": {
+            "offset": "left",
+            "by": {
+              "op": "ref",
+              "args": ["width"]
+            },
+            "label": {
+              "en": "Right"
+            }
+          },
+          "mid": {
+            "midpoint": ["left", "right"]
+          },
+          "flip": {
+            "mirror": "left",
+            "about": "mid"
+          },
+          "free": {
+            "offset": "mid",
+            "by": {
+              "op": "ref",
+              "args": ["unread"]
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["mid"]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["flip"]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/planes",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "shift": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "unread": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          }
+        },
+        "datums": {
+          "left": {
+            "plane": "x",
+            "at": {
+              "op": "ref",
+              "args": ["shift"]
+            }
+          },
+          "right": {
+            "offset": "left",
+            "by": {
+              "op": "ref",
+              "args": ["width"]
+            }
+          },
+          "mid": {
+            "midpoint": ["left", "right"]
+          },
+          "flip": {
+            "mirror": "left",
+            "about": "mid"
+          },
+          "free": {
+            "offset": "mid",
+            "by": {
+              "op": "ref",
+              "args": ["unread"]
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["mid"]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["flip"]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"datums\":{\"flip\":{\"about\":\"mid\",\"mirror\":\"left\"},\"free\":{\"by\":{\"args\":[\"unread\"],\"op\":\"ref\"},\"offset\":\"mid\"},\"left\":{\"at\":{\"args\":[\"shift\"],\"op\":\"ref\"},\"plane\":\"x\"},\"mid\":{\"midpoint\":[\"left\",\"right\"]},\"right\":{\"by\":{\"args\":[\"width\"],\"op\":\"ref\"},\"offset\":\"left\"}},\"form\":\"canonical\",\"id\":\"example.org/test/planes\",\"inputs\":{\"shift\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"width\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[\"mid\"],\"op\":\"ref\"},{\"args\":[\"flip\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
+      "digest": "sha256-b75fba72cb2aaf15d1d821983a21ef12d13fac8be06e23a9fe3d9ed5da6eb893"
     }
   ],
   "packages": [
@@ -12155,6 +12430,28 @@
       },
       "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-308aba6853a59badbac3e00b2d2632926747293113cb4e1de177a432e20702a5\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"bore\":0.1,\"mat\":\"steel\",\"rest\":true,\"w\":2}}",
       "digest": "sha256-2eab854ac1987c702c4511b47d27d597d2f66a4282cf31c4dbfe24c34fadb8fa"
+    },
+    {
+      "name": "planes Body, values only datums read",
+      "definition": "example.org/test/planes@1.0.0",
+      "representation": "Body",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-b75fba72cb2aaf15d1d821983a21ef12d13fac8be06e23a9fe3d9ed5da6eb893",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "shift": 1,
+          "width": 1
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-b75fba72cb2aaf15d1d821983a21ef12d13fac8be06e23a9fe3d9ed5da6eb893\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"shift\":1,\"width\":1}}",
+      "digest": "sha256-73c7d28dd16bb8460b209f523d88acf35ddd2af862a2d30664e267e9cd2017c3"
     }
   ],
   "dependencies": [

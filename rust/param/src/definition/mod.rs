@@ -59,6 +59,7 @@ mod child;
 mod compose;
 mod context;
 mod cost;
+mod datum;
 mod eval;
 mod expand;
 mod file;
@@ -321,9 +322,12 @@ pub struct Definition {
     /// What Uses(d) and Cost(d) were counted from, for step 4 to count again with the
     /// candidates in effect.
     recurrence: cost::Recurrence,
+    /// The expression of each derived value, and of each datum its offset.
     derived: BTreeMap<String, Node>,
-    /// The derived values, each after those it reads.
+    /// The derived values and datums, each after those it reads.
     derived_order: Vec<String>,
+    /// The datums among `derived`.
+    datums: BTreeMap<String, datum::Datum>,
     /// The checks in id order: id, expression, whether severity is `error`.
     checks: Vec<(String, Node, bool)>,
     /// Each `ui.enabled` and `ui.visible` in input id order: the input, the member, its expression.
@@ -395,10 +399,13 @@ struct CatalogTable {
     must_match: bool,
 }
 
+/// A derived value, or a datum as the expression that gives its offset.
 struct Derived {
     node: Node,
-    /// The derived values the expression reads, in any branch.
+    /// The derived values and datums the expression reads, in any branch.
     reads: Vec<String>,
+    /// Where a cycle that closes here is reported.
+    path: String,
 }
 
 #[derive(Debug, Clone)]
@@ -1221,6 +1228,8 @@ struct Loader<'r> {
     enum_lacks: BTreeMap<(String, usize, String), Option<String>>,
     /// For Cost(d): the part of `weight` each graph slot's own members hold.
     own_weight: BTreeMap<usize, u64>,
+    /// The axis of each datum that loaded, 0 for x.
+    datum_axis: BTreeMap<String, usize>,
 }
 
 impl Loader<'_> {
@@ -1325,6 +1334,7 @@ impl Loader<'_> {
             "inputs",
             "tables",
             "derived",
+            "datums",
             "checks",
             "representations",
             "interface",
@@ -1333,7 +1343,7 @@ impl Loader<'_> {
         ];
         for k in top.keys() {
             let k = k.as_str();
-            if ["context", "datums"].contains(&k) {
+            if k == "context" || (k == "datums" && after("1.1", self.release)) {
                 let e = self.beyond("1.1", &format!("/{k}"), format!("member {k:?}"));
                 self.report(e);
                 // The names it declares are not checked: an expression that reads one is not
@@ -1361,8 +1371,13 @@ impl Loader<'_> {
             _ => None,
         };
         let rows = self.rows(&tables, &inputs, properties);
-        let derived = self.derived(top.get("derived"));
+        let datums = match after("1.1", self.release) {
+            true => None,
+            false => top.get("datums"),
+        };
+        let (derived, datums) = self.derived(top.get("derived"), datums);
         let derived_order = acyclic(&derived, &mut self.errors);
+        let datums = self.datum_axes(datums, &derived_order);
         let ui = self.ui(top.get("inputs"));
         let checks = self.checks(top.get("checks"));
         self.flex_contexts(top);
@@ -1402,6 +1417,17 @@ impl Loader<'_> {
             Some(Value::Object(e)) if !e.is_empty()
         );
         let (envelopes, ports) = self.interface(interface, &inputs);
+        for port in &ports {
+            for (member, value) in &port.members {
+                if let PortMember::Frame(Frame {
+                    origin: Some(origin),
+                    ..
+                }) = value
+                {
+                    self.datum_point(origin, &format!("{}/{member}/origin", port.path));
+                }
+            }
+        }
         self.slot_defaults(&inputs);
         // `Clearance` is reserved for envelopes (Annex C item 56). Identifiers are an enum, so
         // only a `Clearance` entry can give a child name an envelope's could collide with.
@@ -1415,6 +1441,8 @@ impl Loader<'_> {
         }
         let envelope_ops: Vec<usize> = envelopes.iter().map(|(_, slot)| *slot).collect();
         let entry_ops: Vec<usize> = entries.iter().flat_map(|e| e.ops.iter().copied()).collect();
+        self.datum_slots(&envelope_ops);
+        self.datum_slots(&entry_ops);
         let mut bounds = cost::bounds(
             &self.graph,
             &self.own_weight,
@@ -1578,6 +1606,7 @@ impl Loader<'_> {
             inputs,
             derived,
             derived_order,
+            datums,
             checks,
             ui,
             ifc: declared_ifc,
@@ -2271,11 +2300,15 @@ impl Loader<'_> {
         })
     }
 
-    fn derived(&mut self, derived: Option<&Value>) -> BTreeMap<String, Derived> {
+    fn derived(
+        &mut self,
+        derived: Option<&Value>,
+        datums: Option<&Value>,
+    ) -> (BTreeMap<String, Derived>, datum::Written) {
         let mut out = BTreeMap::new();
-        let Some(derived) = derived.and_then(|d| self.keep(obj(d, "/derived"))) else {
-            return out;
-        };
+        let none = BTreeMap::new();
+        let derived = derived.and_then(|d| self.keep(obj(d, "/derived")));
+        let derived = derived.unwrap_or(&none);
         let mut types = BTreeMap::new();
         for (name, d) in derived {
             let path = format!("/derived/{}", token(name));
@@ -2310,6 +2343,9 @@ impl Loader<'_> {
                 }
             }
         }
+        let datums = self.datum_names(datums);
+        let mut declared: BTreeSet<String> = types.keys().cloned().collect();
+        declared.extend(datums.keys().map(|id| id.to_string()));
         for (name, ty) in &types {
             let path = format!("/derived/{}/expr", token(name));
             let Some(node) = self.expr(derived[name].get_member("expr"), &path, ty) else {
@@ -2317,18 +2353,16 @@ impl Loader<'_> {
             };
             let mut reads = BTreeSet::new();
             refs(&node, &mut reads);
-            let reads = reads
-                .into_iter()
-                .filter(|r| types.contains_key(r))
-                .collect();
-            out.insert(name.clone(), Derived { node, reads });
+            let reads = reads.into_iter().filter(|r| declared.contains(r)).collect();
+            out.insert(name.clone(), Derived { node, reads, path });
         }
-        // A derived value whose expression failed is not in `out`; the cycle check skips it.
+        let written = self.datums(&datums, &declared, &mut out);
+        // One whose expression failed is not in `out`; the cycle check skips it.
         let loaded: BTreeSet<String> = out.keys().cloned().collect();
         for d in out.values_mut() {
             d.reads.retain(|r| loaded.contains(r));
         }
-        out
+        (out, written)
     }
 
     /// Lowers and types one expression member, which must fit `want`.
@@ -3152,12 +3186,15 @@ impl Loader<'_> {
                     };
                     self.only(am, &["point", "label", "description"], &path);
                     let point = Type::List(vec![length(); 3].into());
-                    self.typed(
+                    let point = self.typed(
                         am.get("point"),
                         &format!("{path}/point"),
                         Some(&point),
                         false,
                     );
+                    if let Some(point) = point {
+                        self.datum_point(&point, &format!("{path}/point"));
+                    }
                 }
             }
         }
@@ -3520,7 +3557,7 @@ fn acyclic(derived: &BTreeMap<String, Derived>, errors: &mut Found) -> Vec<Strin
                         stack.push((to.as_str(), 0));
                     } else {
                         errors.push(invalid(
-                            &format!("/derived/{}/expr", token(name)),
+                            &derived[name].path,
                             format!("a cycle through {to:?}"),
                         ));
                     }

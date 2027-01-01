@@ -77,6 +77,9 @@ class Description(_Class):
     language: NotRequired[str]
     inputs: dict[str, dict[str, Any]]
     derived: dict[str, dict[str, Any]]
+    #: Each datum (1.1): the ``axis`` it is normal to, its labels, and as ``input`` the input that an ``offset`` takes
+    #: as its whole ``by``, a labelled dimension. Absent when the definition declares none.
+    datums: NotRequired[dict[str, dict[str, Any]]]
     checks: dict[str, dict[str, Any]]
     #: Each with the ``type`` of its value, unless no declared type has its dimension.
     properties: dict[str, dict[str, Any]]
@@ -107,6 +110,8 @@ class FlexValues(Report):
     severity ``warning`` that is false is only in ``checks``."""
 
     derived: dict[str, Any]
+    #: The signed offset in metres of each datum (1.1) that evaluated.
+    datums: NotRequired[dict[str, float]]
     checks: Outcomes
     #: The inputs that declare ``ui.enabled`` or ``ui.visible``. Absent when the values were rejected
     #: or a watchdog stopped this work or that of the derived values: keep what was shown last.

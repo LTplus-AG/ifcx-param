@@ -44,7 +44,7 @@ graph ([0005](0005-geometry-ops-emit-procedural-tier.md)) and tables
 evaluation time. An authoring tool may use any method internally, but what it publishes
 contains no constraints to solve.
 
-**Datums** (v1.1, [spec sketch](../spec-sketch.md#datums)):
+**Datums** (v1.1, specified in [Datums](../../spec/datums.md)):
 
 * A datum is a plane normal to `x`, `y` or `z`, or an axis where two non-parallel planes
   meet, in a named frame: the object frame by default, or (v1.3) a frame datum named by `in`.
@@ -54,7 +54,10 @@ contains no constraints to solve.
   draws it; a grip on it edits that input.
 * In an expression a datum is its signed offset, a length. Ops place geometry between
   datums (`block` with `x: [left, right]`). A datum in the wrong axis slot or frame is a
-  load error.
+  load error. Provisional since 2027-01-01: the rule is for a slot that holds the datum's name alone, and not
+  within an `at` with axes ([axis slots](../../spec/datums.md#axis-slots)).
+* An axis datum has no form of its own in v1.1: an op takes the two planes that meet in it
+  (provisional, [decisions](../../spec/datums.md#decisions)).
 * Datums are sugar over the expression DAG; cycles are a load error. Nothing is solved.
 * Scope: catalog products, openings and framed assemblies. Path-driven systems (v1.2) use
   path functions ([0003](0003-expression-language-units-and-geometric-types.md)).

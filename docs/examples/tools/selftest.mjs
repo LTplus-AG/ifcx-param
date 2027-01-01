@@ -532,7 +532,7 @@ const direct = [
     const d = lowered({ derived: { step: { type: 'length', expr: '= 1 m' }, max: { type: 'length', expr: 2 } }, checks: { label: { severity: 'error', expr: '= 1 < 2' } } });
     return isLit(d.derived.step.expr, true) && isLit(d.derived.max.expr) && d.checks.label.expr.op === '<'; }],
   ['use bindings named offset and code, a datum named index and a switch case named default lower by position', () => {
-    const d = lowered({ datums: { index: { offset: 'left', by: '= 1 m' } }, representations: [{ identifier: 'Body', ops: [
+    const d = lowered({ datums: { left: { plane: 'x', at: '= 0 m' }, index: { offset: 'left', by: '= 1 m' } }, representations: [{ identifier: 'Body', ops: [
       { op: 'use', id: 'h', slot: 's', values: { offset: 2, code: [1, '= 2 mm'] } },
       { op: 'switch', id: 'w', on: '= x', cases: { default: { op: 'place', of: ['h'], at: '= y' } } }] }] });
     const [use, sw] = d.representations[0].ops;

@@ -93,6 +93,7 @@ pair('limitJsonDepth', (n) => [['package-depth', { document: pkg(`package-depth-
   pair('limitName', (n) => [
     named('input', n, { inputs: { [long(n)]: { type: 'integer', default: 1 } } }),
     ['name-document', { document: doc('d'.repeat(n - 'example.org/limits/'.length), {}) }],
+    named('datum', n, { ...V11, datums: { [long(n)]: { plane: 'x', at: '= 0 m' } } }),
     named('op', n, body({ ...block, id: long(n) })),
     named('property', n, { properties: { [wide(n)]: '= 1' } }),
     named('row', n, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { [long(n)]: { k: 1 } } } } }),
@@ -112,7 +113,10 @@ pair('limitAstDepth', (n) => [
 // AST nodes: one max call over n − 2 zeros, plus a derived literal.
 pair('limitAstNodes', (n) => [['ast-nodes', { document: doc(`ast-nodes-${n}`, { derived: {
   a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` }, b: { type: 'integer', expr: '= 0' },
-} }) }]]);
+} }) }],
+// The same with the `at` of a datum for the derived literal.
+['ast-nodes-datum', { document: doc(`ast-nodes-datum-${n}`, { ...V11, derived: { a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` } },
+  datums: { left: { plane: 'x', at: '= 0 m' } } }) }]]);
 pair('limitPow', (n) => [['pow', { text: `= pow(2, ${n})` }]]);
 // Digits: 1 and then n − 1 fraction zeros, as a numeral and as a q.
 pair('limitDigits', (n) => [
@@ -485,7 +489,7 @@ const recount = {
     };
     return count(c.document);
   },
-  // The max call, its arguments, and the derived literal, read from the text so the recount does
+  // The max call, its arguments, and the derived literal or the datum's, read from the text so the recount does
   // not depend on the lowering it checks; it holds for this one shape.
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
   // Each element is a 0; those of the inner call, if there is one, count twice.

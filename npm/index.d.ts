@@ -95,6 +95,9 @@ export interface Description {
   inputs: Record<string, Record<string, unknown>>;
   /** Each derived value's declaration without `expr`. */
   derived: Record<string, Record<string, unknown>>;
+  /** Each datum (1.1): the `axis` it is normal to, `label` and `description`, and as `input` the input that an `offset`
+   * takes as its whole `by`, a labelled dimension. Absent when the definition declares none. */
+  datums?: Record<string, { axis: 'x' | 'y' | 'z'; input?: string; label?: unknown; description?: unknown }>;
   /** Each check's declaration without `expr`. */
   checks: Record<string, Record<string, unknown>>;
   /** Each property's `displayUnit` and `ifcProperty`, and the `type` of its value as an input declares one, such
@@ -110,6 +113,8 @@ export interface Description {
 export interface Flex extends Report {
   /** Each derived value that evaluated, in its stored form: a quantity in SI. */
   derived: Record<string, unknown>;
+  /** Each datum (1.1) that evaluated: its signed offset in metres. Absent when the definition declares none. */
+  datums?: Record<string, number>;
   /** Each root check evaluated. */
   checks: Record<string, 'pass' | 'fail'>;
   /** What `ui.enabled` and `ui.visible` of each input come to, also when a check failed or the instance did not
@@ -140,7 +145,7 @@ export interface FlexOptions {
   maxBytes?: number;
 }
 export type FlexValues = Omit<Flex, 'records' | 'partition' | 'sharedChildren'>;
-export type FlexGeometry = Omit<Flex, 'derived' | 'checks' | 'ui' | 'properties' | 'ports' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
+export type FlexGeometry = Omit<Flex, 'derived' | 'datums' | 'checks' | 'ui' | 'properties' | 'ports' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
 export type SharedGeometry = Omit<SharedChild, 'properties' | 'ports' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
 
 export interface SharedChild {

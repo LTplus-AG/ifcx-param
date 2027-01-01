@@ -539,7 +539,7 @@ impl Definition {
             &host,
             &mut trace,
             |run, trace| {
-                run.derive(&mut trace.derived)?;
+                run.derive(trace)?;
                 let (mut properties, mut ifc) = (BTreeMap::new(), BTreeMap::new());
                 for out in &self.outputs {
                     match (out.ifc_attribute(), &out.property) {
