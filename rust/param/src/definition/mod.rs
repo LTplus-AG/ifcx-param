@@ -2582,7 +2582,12 @@ impl Loader<'_> {
                     ErrorCode::ListLengthLimit => past_list_length(&node, env),
                     _ => item_node(&node, |n| typecheck(n, env).is_err()),
                 };
-                let span = e.span.filter(|_| text.span.is_some());
+                // Only the combined length of several items can leave a
+                // flatten error without a single expression to point to.
+                // Other errors keep their span even if an item types alone.
+                let span = e
+                    .span
+                    .filter(|_| e.code != ErrorCode::ListLengthLimit || text.span.is_some());
                 let source = SourceSpan::of(format!("{pointer}{at}"), span);
                 self.report(located_error(path, e, source));
                 return None;
