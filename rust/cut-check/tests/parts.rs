@@ -278,7 +278,15 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
             )),
         };
     }
-    let left = result.map_err(|e| format!("{e}: {openings:?} in {deep} m"))?;
+    let kind = format!(
+        "touching {}, nested {}, overlapping {}, oblique {}, {} openings",
+        kinds.touching,
+        kinds.nested,
+        kinds.overlapping,
+        kinds.oblique,
+        openings.len()
+    );
+    let left = result.map_err(|e| format!("{e}: {kind}: {openings:?} in {deep} m"))?;
     for (name, solids) in &parts {
         let none = Mesh::default();
         let seen = compare(
@@ -287,7 +295,7 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
             &all(&openings, &place),
             random,
         )
-        .map_err(|why| format!("{name}: {why}: {openings:?}"))?;
+        .map_err(|why| format!("{name}: {why}: {kind}: {openings:?}"))?;
         kinds.points += seen.points;
         kinds.volume = kinds.volume.max(seen.volume);
     }

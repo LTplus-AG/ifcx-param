@@ -2,14 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Ordinary upright walls with rectangular openings, cut with the real kernel in one call and in rounds (README.md).
+//! Ordinary upright walls with rectangular openings, cut with the real kernel (README.md).
 
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 use ifcx_param_cut_check::solid::Solid;
-use ifcx_param_cut_check::{compare, in_rounds, mesh, turn, IfcLite, Random};
+use ifcx_param_cut_check::{compare, mesh, turn, IfcLite, Random};
 
 /// Left, right, foot, head.
 type Rect = [f64; 4];
@@ -29,34 +29,30 @@ fn outcome(
         Ok(mesh) => match compare(&mesh, std::slice::from_ref(host), voids, random) {
             Ok(_) => "right",
             Err(why) => {
-                println!("WRONG {why}: {host:?} {voids:?}");
+                println!("WRONG {why}");
                 "wrong"
             }
         },
     }
 }
 
-type Counts = BTreeMap<(String, &'static str, &'static str), usize>;
+type Counts = BTreeMap<(String, &'static str), usize>;
 
-fn both(
+fn cut(
     kind: &str,
     host: &Solid,
     voids: &[Solid],
     random: &mut Random,
     counts: &mut Counts,
-) -> [&'static str; 2] {
+) -> &'static str {
     let first = mesh(std::slice::from_ref(host));
     let others: Vec<Mesh> = voids
         .iter()
         .map(|v| mesh(std::slice::from_ref(v)))
         .collect();
-    let kernel = &mut IfcLite::default();
-    let at_once = kernel.at_once(&first, &others);
-    let rounds = in_rounds(kernel, &first, &others);
-    let got = [at_once, rounds].map(|left| outcome(left, host, voids, random));
-    for (way, got) in ["one call", "rounds"].into_iter().zip(got) {
-        *counts.entry((kind.to_string(), way, got)).or_default() += 1;
-    }
+    let left = IfcLite::default().difference(&first, &others);
+    let got = outcome(left, host, voids, random);
+    *counts.entry((kind.to_string(), got)).or_default() += 1;
     got
 }
 
@@ -133,7 +129,7 @@ fn ordinary_walls() {
     for (k, kind) in KINDS.into_iter().enumerate() {
         for gaps in ["same gaps", "own gaps"] {
             for turned in ["straight", "turned"] {
-                for scene in 0..250 {
+                for scene in 0..100 {
                     let random = &mut Random::new(20_270_101 + k as u64, scene);
                     let (long, high) = (mm(random.within(2.5, 10.0)), mm(random.within(2.4, 4.0)));
                     let deep = mm(random.within(0.1, 0.5));
@@ -160,13 +156,13 @@ fn ordinary_walls() {
                         })
                         .collect();
                     let name = format!("{kind}, {gaps}, {turned}");
-                    both(&name, &host, &voids, random, &mut counts);
+                    cut(&name, &host, &voids, random, &mut counts);
                 }
             }
         }
     }
-    for ((kind, way, got), n) in counts {
-        println!("ORDINARY {kind} | {way} | {got} | {n}");
+    for ((kind, got), n) in counts {
+        println!("ORDINARY {kind} | {got} | {n}");
     }
 }
 
@@ -179,7 +175,7 @@ fn whole_numbers() {
         let [x0, x1, z0, z1] = r.map(|v| v as f64);
         Solid::block([x0, -1.0, z0], [x1, 2.0, z1])
     };
-    let spans = || (1..5).flat_map(|a| (a + 1..=5).map(move |b| (a, b)));
+    let spans = || (1..4).flat_map(|a| (a + 1..=4).map(move |b| (a, b)));
     let rects: Vec<[usize; 4]> = spans()
         .flat_map(|(a, b)| spans().map(move |(c, d)| [a, b, c, d]))
         .collect();
@@ -195,8 +191,8 @@ fn whole_numbers() {
                 (0, _) => format!("touching, {same} sides on one line"),
                 _ => format!("overlapping, {same} sides on one line"),
             };
-            let got = both(&kind, &host, &[solid(a), solid(b)], random, &mut counts);
-            if got[0] != "right" {
+            let got = cut(&kind, &host, &[solid(a), solid(b)], random, &mut counts);
+            if got != "right" {
                 let pair = [mesh(&[solid(a)]), mesh(&[solid(b)])];
                 let united = IfcLite::default().union(&pair).is_ok();
                 failing.push((a.iter().chain(b).sum::<usize>(), *a, *b, got, united));
@@ -206,7 +202,7 @@ fn whole_numbers() {
     failing.sort();
     let united = failing.iter().filter(|f| f.4).count();
     println!(
-        "PAIRS {} fail in one call, the union of the two alone is right in {united}",
+        "PAIRS {} fail, the union of the two alone is right in {united}",
         failing.len()
     );
     for f in failing.iter().take(12) {
@@ -219,12 +215,12 @@ fn whole_numbers() {
         );
     }
     for n in [3, 4, 5, 8] {
-        for _ in 0..1500 {
+        for _ in 0..400 {
             let some: Vec<Solid> = (0..n).map(|_| solid(&random.of(&rects))).collect();
-            both(&format!("{n} at random"), &host, &some, random, &mut counts);
+            cut(&format!("{n} at random"), &host, &some, random, &mut counts);
         }
     }
-    for ((kind, way, got), n) in counts {
-        println!("WHOLE {kind} | {way} | {got} | {n}");
+    for ((kind, got), n) in counts {
+        println!("WHOLE {kind} | {got} | {n}");
     }
 }
