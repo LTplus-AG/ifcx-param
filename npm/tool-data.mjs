@@ -68,8 +68,7 @@ export function examples(dir) {
     const doc = JSON.parse(text);
     return [{
       id: doc.id, kind: doc.kind, ...(doc.class && { class: doc.class }), language: doc.language,
-      // The tools evaluate release 1.0.
-      draft: doc.language !== 'ifcx-param/1.0',
+      draft: !['ifcx-param/1.0', 'ifcx-param/1.1'].includes(doc.language),
       summary: plain(row.Notes), text,
     }];
   });

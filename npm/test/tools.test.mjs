@@ -107,11 +107,7 @@ test('param_check passes the examples in scope and says unsupported for the rest
   let unsupported = 0;
   for (const name of names) {
     const c = t.param_check({ doc: read(name) });
-    // Its definition is of a later release, so the bundle leaves it out.
-    if (name === 'interior-door-catalog.json') {
-      assert.deepEqual([codes(c), c.skipped.some((s) => s.name === 'interior-door.json')], [['unresolved'], true]);
-      continue;
-    }
+    if (name === 'interior-door-catalog.json') assert.equal(ok(c).summary.rows, 6);
     assert.deepEqual(c.diagnostics, [], name);
     assert.equal(c.ok, c.unsupported === undefined, name);
     if (c.ok) continue;
@@ -227,8 +223,7 @@ test('param_check points into a slot value of a flex case', () => {
 });
 
 test('the examples give no finding and no warning in their flex cases', () => {
-  // The definition of this package is not in the bundle (above).
-  for (const name of names.filter((n) => n !== 'interior-door-catalog.json')) {
+  for (const name of names) {
     const c = t.param_check({ doc: read(name) });
     assert.deepEqual([c.diagnostics, c.warnings], [[], undefined], name);
   }

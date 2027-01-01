@@ -16,11 +16,14 @@ use crate::kernel::{Kernel, KernelFailure, Mesh};
 
 /// `limitCutPairs` (`spec/limits.md`): a triangle of a part with one of a void, over all parts and voids of a host.
 const MAX_PAIRS: u64 = 20_000_000;
-/// How near the plane of a face of the host a face of a void falls short, in metres: 1 mm less the 10^-6 that a stored
-/// point can be off by.
-const NEAR: f64 = 0.000_999;
-/// How far two faces must overlap to be one over the other.
-const OVERLAP: f64 = 1e-6;
+/// How near a face of a void may come to a face of the host, in metres: 1 mm, less what rounding can take from it. A stored
+/// coordinate is off by 0.5 x 10^-6 at most, so a point by 0.87 x 10^-6 in any direction, and there are two surfaces.
+const NEAR: f64 = 0.001 - 0.000_002;
+/// How much a face of a void may rise over a face of the host and still lie along it: 1 in 10.
+const ALONG: f64 = 0.1;
+/// How wide what two faces share has to be, in metres, for one to be over the other. Faces that only touch at an edge
+/// share the width of a rounding.
+const OVERLAP: f64 = 0.000_02;
 /// How far the axes of a placement may be from unit length and from a right angle.
 const UPRIGHT: f64 = 1e-6;
 
@@ -80,9 +83,10 @@ pub enum CutError {
         /// The kernel's reason.
         reason: String,
     },
-    /// The work budget of the kernel ended the cut of a part: the host is pending.
+    /// The work budget of the kernel ended the cut of a part, or a limit of the file the cut before it: the host is
+    /// pending.
     Pending {
-        /// The part of the host.
+        /// The part of the host, `#` for a limit of the file.
         part: String,
     },
     /// A mesh given is none: an index past its points, or a point that is not finite.
@@ -132,6 +136,8 @@ impl From<BakeError> for CutError {
     fn from(e: BakeError) -> Self {
         match e {
             BakeError::LimitOutput => Self::LimitOutput,
+            // Of a budget that charges a file, whose limit is passed.
+            BakeError::Pending { .. } => Self::Pending { part: "#".into() },
             BakeError::Evaluation { .. } => Self::NonFinite,
             other => Self::Input(other.to_string()),
         }
@@ -148,6 +154,16 @@ pub fn cut_host(
     voids: &[HostVoid<'_>],
     kernel: &mut dyn Kernel,
 ) -> Result<CutHost, CutError> {
+    cut_host_in(bake, voids, kernel, &mut Budget::default())
+}
+
+/// [`cut_host`] with `budget`, which also charges a file.
+pub(crate) fn cut_host_in(
+    bake: &Bake,
+    voids: &[HostVoid<'_>],
+    kernel: &mut dyn Kernel,
+    budget: &mut Budget<'_>,
+) -> Result<CutHost, CutError> {
     let base_of = |name: &str| {
         let suffix = name.strip_prefix("Body")?;
         (suffix.is_empty() || suffix.starts_with(['.', '@'])).then(|| format!("BodyBase{suffix}"))
@@ -158,7 +174,7 @@ pub fn cut_host(
         .collect();
     let parts = bodies.iter();
     let parts = parts.map(|(base, (_, child))| (base.clone(), &child.mesh));
-    let mut left = cut_parts(&parts.collect(), voids, kernel)?;
+    let mut left = cut_parts_in(&parts.collect(), voids, kernel, budget)?;
     let mut children = bake.children().clone();
     let mut base = BTreeMap::new();
     for (name, (body, child)) in bodies {
@@ -192,6 +208,15 @@ pub fn cut_parts(
     voids: &[HostVoid<'_>],
     kernel: &mut dyn Kernel,
 ) -> Result<BTreeMap<String, Mesh>, CutError> {
+    cut_parts_in(parts, voids, kernel, &mut Budget::default())
+}
+
+fn cut_parts_in(
+    parts: &BTreeMap<String, &Mesh>,
+    voids: &[HostVoid<'_>],
+    kernel: &mut dyn Kernel,
+    budget: &mut Budget<'_>,
+) -> Result<BTreeMap<String, Mesh>, CutError> {
     let mut order: Vec<&HostVoid<'_>> = voids.iter().collect();
     order.sort_by(|a, b| {
         let (a, b) = (&a.cut, &b.cut);
@@ -207,7 +232,6 @@ pub fn cut_parts(
         return Err(CutError::LimitPairs);
     }
     // What is read, once; the operands of the calls follow.
-    let mut budget = Budget::default();
     let given = parts.values().copied().chain(order.iter().map(|v| v.mesh));
     for mesh in given {
         budget.vertices(mesh.points.len(), "")?;
@@ -270,7 +294,7 @@ pub fn cut_parts(
                 }
             };
             if !solid.triangles.is_empty() {
-                append(&solid, (&[], false), "", &mut left, &mut budget)?;
+                append(&solid, (&[], false), "", &mut left, budget)?;
             }
         }
         if !left.triangles.is_empty() {
@@ -297,8 +321,8 @@ fn upright(m: &[[f64; 4]; 4]) -> bool {
         && m[2][2] == 1.0
         && m[3][3] == 1.0
         && m[3].iter().all(|v| v.is_finite())
-        && (a * a + b * b - 1.0).abs() <= UPRIGHT
-        && (c * c + d * d - 1.0).abs() <= UPRIGHT
+        && ((a * a + b * b).sqrt() - 1.0).abs() <= UPRIGHT
+        && ((c * c + d * d).sqrt() - 1.0).abs() <= UPRIGHT
         && (a * c + b * d).abs() <= UPRIGHT
         && a * d - b * c > 0.0
 }
@@ -413,48 +437,82 @@ fn falls_short(void: &Mesh, host: &Mesh) -> bool {
     faces(host).any(|h| {
         let around = Box3::around(h.corners.into_iter());
         let mut near = near.iter();
-        near.any(|(own, v)| own.within(&around, NEAR) && on(v, &h))
+        near.any(|(own, v)| own.within(&around, NEAR) && short_at(v, &h))
     })
 }
 
-/// Whether `v` lies along `h`: its corners less than 1 mm from the plane of `h`, turned from it by 60 degrees at most,
-/// and over it.
-fn on(v: &Face, h: &Face) -> bool {
-    let off = |p: &[f64; 3]| dot(h.normal, sub(*p, h.corners[0])).abs();
-    if v.corners.iter().any(|p| off(p) > NEAR * h.length) {
+/// Whether the face `v` of a void lies along the face `h` of the host and over it, and is nearer to it than 1 mm
+/// at a point of `h` under it. Distances are measured along the normal of `h`, and only where both faces are: past
+/// its corners the plane of a rounded triangle says nothing.
+fn short_at(v: &Face, h: &Face) -> bool {
+    let turned = cross(h.normal, v.normal);
+    if dot(turned, turned).sqrt() > ALONG * dot(h.normal, v.normal).abs() {
         return false;
     }
-    if dot(h.normal, v.normal).abs() < 0.5 * (h.length * v.length) {
-        return false;
-    }
-    // Seen along the axis that the normal of `h` is nearest to.
-    let size = h.normal.map(f64::abs);
-    let along = match size {
-        [x, y, z] if x >= y && x >= z => 0,
-        [_, y, z] if y >= z => 1,
-        _ => 2,
+    let unit = |a: [f64; 3]| {
+        let length = dot(a, a).sqrt();
+        a.map(|x| x / length)
     };
-    let (i, j) = [(1, 2), (2, 0), (0, 1)][along];
-    let flat = |f: &Face| f.corners.map(|p| [p[i], p[j]]);
-    let (a, b) = (flat(v), flat(h));
-    // Two triangles are apart when a line along an edge of one parts them.
-    let parted = |p: [f64; 2], q: [f64; 2]| {
-        let (x, y) = (p[1] - q[1], q[0] - p[0]);
-        let length = (x * x + y * y).sqrt();
-        if length <= 0.0 {
-            return false;
+    let n = h.normal.map(|x| x / h.length);
+    let along = unit(sub(h.corners[1], h.corners[0]));
+    let across = cross(n, along);
+    // Each corner as its place in the plane of `h` and its height over it, so the height is carried along the cuts.
+    let seen = |p: [f64; 3]| {
+        let p = sub(p, h.corners[0]);
+        [dot(p, along), dot(p, across), dot(p, n)]
+    };
+    let mut shared: Vec<[f64; 3]> = v.corners.map(seen).into();
+    let on = h.corners.map(seen);
+    for k in 0..3 {
+        let (a, b) = (on[k], on[(k + 1) % 3]);
+        shared = left_of(&shared, a, b);
+    }
+    if width(&shared) <= OVERLAP {
+        return false;
+    }
+    let heights = shared.iter().map(|p| p[2]);
+    let (low, high) = heights.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), z| {
+        (low.min(z), high.max(z))
+    });
+    low < NEAR && high > -NEAR
+}
+
+/// Twice the area of the triangle that `p` makes with the line from `a` to `b`, positive to the left of it.
+fn beside(a: [f64; 3], b: [f64; 3], p: [f64; 3]) -> f64 {
+    (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+}
+
+/// What of the convex polygon `ring` is left of the line from `a` to `b`.
+fn left_of(ring: &[[f64; 3]], a: [f64; 3], b: [f64; 3]) -> Vec<[f64; 3]> {
+    let mut out = Vec::with_capacity(ring.len() + 1);
+    for (i, &p) in ring.iter().enumerate() {
+        let q = ring[(i + 1) % ring.len()];
+        let (at, next) = (beside(a, b, p), beside(a, b, q));
+        if at >= 0.0 {
+            out.push(p);
         }
-        let span = |t: &[[f64; 2]; 3]| {
-            let along = t.map(|c| (c[0] * x + c[1] * y) / length);
-            let low = along[0].min(along[1]).min(along[2]);
-            (low, along[0].max(along[1]).max(along[2]))
-        };
-        let ((a0, a1), (b0, b1)) = (span(&a), span(&b));
-        a1.min(b1) - a0.max(b0) <= OVERLAP
+        if (at > 0.0 && next < 0.0) || (at < 0.0 && next > 0.0) {
+            let t = at / (at - next);
+            out.push([0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * t));
+        }
+    }
+    out
+}
+
+/// The least distance between two parallel lines that hold the convex polygon `ring`, one of them along an edge of it.
+fn width(ring: &[[f64; 3]]) -> f64 {
+    let of = |(i, &a): (usize, &[f64; 3])| {
+        let b = ring[(i + 1) % ring.len()];
+        let length = ((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])).sqrt();
+        let reach = ring.iter().map(|&p| beside(a, b, p).abs());
+        (length > 0.0).then(|| reach.fold(0.0, f64::max) / length)
     };
-    ![a, b]
-        .iter()
-        .any(|t| (0..3).any(|k| parted(t[k], t[(k + 1) % 3])))
+    let least = ring.iter().enumerate().filter_map(of);
+    let least = least.fold(f64::INFINITY, f64::min);
+    match least.is_finite() {
+        true => least,
+        false => 0.0,
+    }
 }
 
 /// The connected solids of a part, in the order of their first triangles and each with the points it uses in the order of

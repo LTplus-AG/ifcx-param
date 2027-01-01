@@ -215,6 +215,28 @@ impl FileRun {
         result.map_err(|e| InstanceFailure::Evaluation(NodeFailure::Evaluation(e)))
     }
 
+    /// Cuts the host at `path` ([`crate::cut::cut_host`]), what it reads and makes charged to the file as a bake is.
+    /// Once a per-file limit is exceeded, here or before, the host is pending.
+    #[cfg(feature = "layer")]
+    pub(crate) fn cut(
+        &mut self,
+        path: &str,
+        bake: &Bake,
+        voids: &[crate::cut::HostVoid<'_>],
+        kernel: &mut dyn Kernel,
+    ) -> Result<crate::cut::CutHost, crate::cut::CutError> {
+        let pending = || crate::cut::CutError::Pending { part: "#".into() };
+        if self.stopped.is_some() {
+            return Err(pending());
+        }
+        let mut budget = super::Budget::of(Some(&self.meter));
+        let result = crate::cut::cut_host_in(bake, voids, kernel, &mut budget);
+        match self.settle(Some(path)) {
+            true => result,
+            false => Err(pending()),
+        }
+    }
+
     /// A run with nothing charged yet.
     pub fn new(limits: FileLimits) -> Self {
         let FileLimits {

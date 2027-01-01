@@ -114,8 +114,8 @@ for byte, and no kernel is needed.
 The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
 
 1. **Placement.** The opening stands upright in its host. Its `transform` turns about z and moves, and nothing else: the third row is
-   `[0, 0, 1, 0]`, the third column is 0 elsewhere, the fourth column is `0, 0, 0, 1`, all exactly; the first two rows have unit length and are at a right
-   angle, each within 10^-6, and do not reflect. Any other is `voidPlacement`, at the first such opening in the order of `cuts`. A mirrored opening needs no reflection here:
+   `[0, 0, 1, 0]`, the third column is 0 elsewhere, the fourth column is `0, 0, 0, 1`, all exactly. With the first two rows `[a, b, 0, 0]` and
+   `[c, d, 0, 0]`, each of `|sqrt(a*a + b*b) - 1|`, `|sqrt(c*c + d*d) - 1|` and `|a*c + b*d|` is at most 10^-6, and `a*d - b*c` is above 0. Any other is `voidPlacement`, at the first such opening in the order of `cuts`. A mirrored opening needs no reflection here:
    its stored void is mirrored already.
 2. **Limits.** The pairs of triangles, those of the parts times those of the voids, are at most 20,000,000, else `limitCutPairs`. The points of every part
    and void count once towards the vertices of `limitOutput` ([Limits](limits.md#the-table)).
@@ -133,14 +133,28 @@ A kernel that rejects a call is `kernelBoolean` at the host. One whose work budg
 ### Overshoot
 
 A void has to reach past the host at a face it opens. A face of the void that lies on a face of the host leaves it to rounding whether a skin of the host
-stays, and a kernel need not take such operands. So a face of a void is at least 1 mm from every face of the host that it lies along and over, on either
-side of it. Otherwise the cut is refused with `voidOvershoot`, at the first void in the order of `cuts` and then the first part by name.
+stays, and a kernel need not take such operands. So where a face of a void lies along and over a face of the host, it is at least 1 mm from it at every
+point, on either side. Otherwise the cut is refused with `voidOvershoot`, at the first void in the order of `cuts` and then the first part by name.
 
-The test is made for each triangle `v` of a placed void and each triangle `h` of a part, those without an area left out. `v` falls short at `h` when all of these hold:
+The test is made for each triangle `v` of a placed void and each triangle `h` of a part, those without an area left out. With `n` and `m` their unit
+normals, `v` falls short at `h` when all of these hold:
 
-* each corner of `v` is at most 0.000999 m from the plane of `h`. That is 1 mm less the 10^-6 by which a stored point is rounded, so a void drawn with exactly 1 mm passes;
-* the planes of the two are at most 60 degrees apart, either way round, so that a tiny face across a surface is not taken for one along it;
-* the two overlap by more than 10^-6 m, seen along the axis that the normal of `h` is nearest to: no line along an edge of one parts them or leaves less.
+1. **Along.** `v` rises over `h` by at most 1 in 10: `|n x m| <= 0.1 * |n . m|`.
+2. **Over.** Seen along `n`, the two share a convex polygon in the plane of `h` that is wider than 0.00002 m. Its width is the least distance between two
+   parallel lines that hold it, one of which runs along an edge of it.
+3. **Near.** At some point of that polygon the distance between `h` and `v` along `n` is below 0.000998 m. The height of `v` over `h` is linear
+   there, so `v` passes only when its height is at least that at every corner of the polygon, or at most the negative of it at every corner.
+
+Where the numbers come from:
+
+* **0.000998 m** is 1 mm less 2 x 10^-6. A stored coordinate is off by at most 0.5 x 10^-6, so a stored point by at most 0.87 x 10^-6 in any direction, and a
+  point between the corners of a triangle by no more. Two surfaces make 1.74 x 10^-6. So a void drawn 1 mm past a face passes whichever way the
+  face looks, and one drawn 0.99 mm past it does not. This holds because the distance is taken only where both triangles are. The plane of a
+  rounded triangle can be off by any amount past its corners.
+* **1 in 10** parts the end of a void from its sides. A side crosses the faces it opens, and a point of the host next to it is as near to it as one likes, which
+  is right. A face that rises by more than 1 in 10 is within 1 mm of the surface over a strip of at most 10 mm on each side of where it crosses, so what it
+  leaves is an edge and no skin. The splayed reveal of a window and the head of an opening under a pitched roof are such sides.
+* **0.00002 m** keeps out faces that only touch at an edge, whose shares are as wide as a rounding.
 
 It holds at every face: at the foot of a wall for a door, and where two parts of a host meet for a niche that ends there. It says nothing of a void that
 ends well inside its host. That is a niche, or a hole made for a thinner wall, and the opening is then stale.
@@ -163,7 +177,8 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
 * **C6.** `cutOut` is refused only beside a void. Refusing it in every 1.1 definition would refuse files that released readers take.
 * **C7.** The cut reads the stored, rounded meshes and not those before rounding, so every writer starts from the same numbers.
 * **C8.** Overshoot is measured between triangles and not by the depth of a void, which a void of any shape does not have. It is refused on both sides of a face: a
-  hole that stops 0.5 mm before the far side of a wall is as wrong as one that stops on it.
+  hole that stops 0.5 mm before the far side of a wall is as wrong as one that stops on it. It is measured point by point and not at the corners of a
+  triangle: the end of a void that slopes across a face has corners far from it and leaves a wedge between them.
 * **C9.** The comparison of triangles is bounded by `limitCutPairs`, of its own, since two meshes within `limitOutput` can have 10^12 pairs.
 * **C10.** Each connected solid of a part is cut by itself. Side by side they are no operand, and uniting them first would change the mesh of a wall
   without an opening.
