@@ -220,7 +220,7 @@ pub fn write(
         if source.exhausted() {
             return Err(one(Issue::stopped()));
         }
-        if let Err(e) = Composition::new(&nodes, occurrence.path) {
+        if let Err(e) = Composition::for_layer(&nodes, occurrence.path) {
             found.push(Issue::plain(occurrence.path, e.to_string()));
         }
     }
@@ -268,8 +268,8 @@ pub fn write(
             writer.unevaluated(occurrence, node, &failure)?;
             continue;
         }
-        let composition =
-            Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
+        let composition = Composition::for_layer(&nodes, path)
+            .map_err(|e| one(Issue::plain(path, e.to_string())))?;
         let attrs = parent.and_then(|host| HostAttributes::new(&nodes, host, &hosts));
         let host = attrs.as_ref().map(|node| HostNode {
             class: match node.get(CLASS).and_then(|c| c.get_member("code")) {

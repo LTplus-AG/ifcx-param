@@ -289,6 +289,9 @@ impl std::error::Error for CompositionError {}
 /// A node composed through its `inherits` edges.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Composed<'n> {
+    /// The layer writer borrows table properties directly from a type
+    /// node with no parents. All other reads use the composed map.
+    direct: Option<&'n BTreeMap<String, Value>>,
     /// Its own attributes.
     pub(crate) own: BTreeMap<&'n str, &'n Value>,
     /// The inherited attributes with the own ones over them, a conflicted key left out.
@@ -297,6 +300,15 @@ pub(crate) struct Composed<'n> {
     pub(crate) holder: BTreeMap<&'n str, &'n str>,
     /// Each node of the composition, this one included, and a key two of its edges supply.
     pub(crate) conflicts: Conflicts<'n>,
+}
+
+impl<'n> Composed<'n> {
+    pub(crate) fn property(&self, key: &str) -> Option<&'n Value> {
+        match self.direct {
+            Some(attrs) => attrs.get(key),
+            None => self.attrs.get(key).copied(),
+        }
+    }
 }
 
 /// A set of keys of a composition, as the places of its keys among all keys, sorted: 64 places to a word, and
@@ -383,7 +395,7 @@ pub(crate) fn composed<'n>(
     path: &'n str,
 ) -> Option<Composed<'n>> {
     nodes.get(path)?;
-    let composer = Composer::of(nodes, path).ok()?;
+    let composer = Composer::of(nodes, path, false).ok()?;
     Some(composer.composed(path))
 }
 
@@ -393,10 +405,39 @@ impl<'n> Composition<'n> {
         nodes: &'n BTreeMap<String, Node>,
         instance: &'n str,
     ) -> Result<Self, CompositionError> {
+        Self::build(nodes, instance, false)
+    }
+
+    /// Value resolution reads carrier keys, TypeName and the properties
+    /// of a named row. Generated types have no parents, so the row check
+    /// can borrow those properties. A supplied type with an inherited
+    /// row or properties needs the full composition for their origins.
+    #[cfg(feature = "layer")]
+    pub(crate) fn for_layer(
+        nodes: &'n BTreeMap<String, Node>,
+        instance: &'n str,
+    ) -> Result<Self, CompositionError> {
+        let mut result = Self::build(nodes, instance, true)?;
+        if let Some((name, ty)) = &mut result.type_node {
+            let node = &nodes[*name];
+            if node.inherits.is_empty() {
+                ty.direct = Some(&node.attributes);
+            } else if ty.attrs.contains_key(ROW) {
+                return Self::new(nodes, instance);
+            }
+        }
+        Ok(result)
+    }
+
+    fn build(
+        nodes: &'n BTreeMap<String, Node>,
+        instance: &'n str,
+        narrow: bool,
+    ) -> Result<Self, CompositionError> {
         let Some(node) = nodes.get(instance) else {
             return Err(CompositionError::Outside);
         };
-        let Ok(composer) = Composer::of(nodes, instance) else {
+        let Ok(composer) = Composer::of(nodes, instance, narrow) else {
             return Err(match near(nodes, instance) {
                 true => CompositionError::Invalid(vec![EdgeError {
                     code: "limitInherits",
@@ -528,6 +569,7 @@ struct Done<'n> {
 /// as wide as all keys for each node or edge; one such list for the whole composition is fine.
 struct Composer<'n> {
     nodes: &'n BTreeMap<String, Node>,
+    narrow: bool,
     /// How many edges deep the composition of each node in reach goes below it.
     heights: BTreeMap<&'n str, usize>,
     /// The nodes in reach, each after those it inherits.
@@ -540,12 +582,37 @@ struct Composer<'n> {
     done: BTreeMap<&'n str, Done<'n>>,
 }
 
+/// Range lookup skips unrelated attributes even when a node is shared
+/// by every occurrence. The next code point after ':' is ';'.
+fn attributes(node: &Node, narrow: bool) -> impl Iterator<Item = (&String, &Value)> {
+    use std::ops::Bound::{Excluded, Included, Unbounded};
+    let range = if narrow {
+        (Included(PREFIX), Excluded("ifcxparam:;"))
+    } else {
+        (Unbounded, Unbounded)
+    };
+    let name = if narrow {
+        node.attributes.get_key_value(TYPE_NAME)
+    } else {
+        None
+    };
+    let entries = node.attributes.range::<str, _>(range).chain(name);
+    #[cfg(test)]
+    let entries = entries.inspect(|_| tests::ATTRS.with(|n| n.set(n.get() + 1)));
+    entries
+}
+
 impl<'n> Composer<'n> {
     /// Composes the node at `instance` and all it reaches. No attribute is read before the depth is known to be
     /// within the limit.
-    fn of(nodes: &'n BTreeMap<String, Node>, instance: &'n str) -> Result<Self, TooDeep> {
+    fn of(
+        nodes: &'n BTreeMap<String, Node>,
+        instance: &'n str,
+        narrow: bool,
+    ) -> Result<Self, TooDeep> {
         let mut composer = Composer {
             nodes,
+            narrow,
             heights: BTreeMap::new(),
             order: Vec::new(),
             missing: BTreeMap::new(),
@@ -555,7 +622,7 @@ impl<'n> Composer<'n> {
         composer.reach(instance, 0)?;
         let given = composer.order.iter().filter_map(|name| nodes.get(*name));
         let mut keys: Vec<&str> = given
-            .flat_map(|node| node.attributes.keys().map(String::as_str))
+            .flat_map(|node| attributes(node, narrow).map(|(key, _)| key.as_str()))
             .collect();
         keys.sort_unstable();
         keys.dedup();
@@ -638,7 +705,10 @@ impl<'n> Composer<'n> {
                 *held = (*held | word) & !twice.get(i).copied().unwrap_or(0);
             }
         }
-        for i in (node.iter().flat_map(|node| node.attributes.keys())).filter_map(|k| self.place(k))
+        for i in node
+            .iter()
+            .flat_map(|node| attributes(node, self.narrow))
+            .filter_map(|(k, _)| self.place(k))
         {
             if all.is_some() || !has(&attrs, i) {
                 let all = all.get_or_insert_with(|| attrs.iter().copied().collect());
@@ -685,7 +755,9 @@ impl<'n> Composer<'n> {
     fn composed(&self, name: &'n str) -> Composed<'n> {
         let mut out = Composed::default();
         let node = self.nodes.get(name);
-        out.own = (node.iter().flat_map(|node| &node.attributes))
+        out.own = node
+            .iter()
+            .flat_map(|node| attributes(node, self.narrow))
             .map(|(k, v)| (k.as_str(), v))
             .collect();
         // The keys still to find, by the node to look on next: each key at one node at a time.
@@ -701,7 +773,7 @@ impl<'n> Composer<'n> {
             let Some(node) = self.nodes.get(name) else {
                 continue;
             };
-            for (k, v) in &node.attributes {
+            for (k, v) in attributes(node, self.narrow) {
                 let Some(i) = self.place(k) else { continue };
                 let Some(word) = wanted.get_mut(&(i / 64)) else {
                     continue;
@@ -797,7 +869,64 @@ mod tests {
     }
 
     thread_local! {
+        pub(super) static ATTRS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         pub(super) static WORDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[cfg(feature = "layer")]
+    #[test]
+    fn occurrence_reads_only_carrier_keys_and_requested_properties() {
+        for size in [16, 32] {
+            for edge in ["base", "wallType"] {
+                let mut base = Node::default();
+                base.attributes.insert(REF.into(), Value::Null);
+                base.attributes.insert(TYPE_NAME.into(), Value::Bool(true));
+                for i in 0..size {
+                    base.attributes
+                        .insert(format!("k{i}"), Value::Number(i as f64));
+                }
+                let mut nodes = BTreeMap::from([("base".to_string(), base)]);
+                for i in 0..size {
+                    let mut node = Node::default();
+                    node.inherits.insert(edge.to_string(), "base".into());
+                    nodes.insert(i.to_string(), node);
+                }
+                ATTRS.with(|n| n.set(0));
+                for i in 0..size {
+                    let path = i.to_string();
+                    let result = Composition::for_layer(&nodes, &path).unwrap();
+                    assert_eq!(result.occurrence.attrs[REF], &Value::Null);
+                    assert_eq!(result.occurrence.holder[TYPE_NAME], "base");
+                    if let Some((_, ty)) = result.type_node {
+                        assert_eq!(ty.property("k1"), Some(&Value::Number(1.0)));
+                    }
+                }
+                assert!(ATTRS.with(std::cell::Cell::get) <= 10 * size);
+            }
+        }
+    }
+
+    #[cfg(feature = "layer")]
+    #[test]
+    fn a_row_on_an_inherited_type_keeps_the_property_holder() {
+        let mut base = Node::default();
+        base.attributes.insert(REF.into(), Value::Null);
+        base.attributes
+            .insert(ROW.into(), Value::String("r".into()));
+        base.attributes.insert("prop".into(), Value::Bool(true));
+        let mut ty = Node::default();
+        ty.inherits.insert("base".into(), "base".into());
+        let mut item = Node::default();
+        item.inherits.insert("wallType".into(), "ty".into());
+        let nodes = BTreeMap::from([
+            ("base".into(), base),
+            ("ty".into(), ty),
+            ("item".into(), item),
+        ]);
+        let result = Composition::for_layer(&nodes, "item").unwrap();
+        let (_, ty) = result.type_node.unwrap();
+        assert_eq!(ty.property("prop"), Some(&Value::Bool(true)));
+        assert_eq!(ty.holder["prop"], "base");
     }
 
     #[test]
@@ -821,7 +950,7 @@ mod tests {
                 ("other".into(), other),
             ]);
             WORDS.with(|n| n.set(0));
-            let Ok(composer) = Composer::of(&nodes, "root") else {
+            let Ok(composer) = Composer::of(&nodes, "root", false) else {
                 panic!("one level")
             };
             let result = composer.composed("root");
@@ -871,7 +1000,7 @@ mod tests {
                 }
                 nodes.insert(format!("n{i}"), node);
             }
-            let composer = Composer::of(&nodes, "n0");
+            let composer = Composer::of(&nodes, "n0", false);
             let Some(want) = plain(&nodes, "n0", 0) else {
                 assert!(composer.is_err());
                 deep += 1;
