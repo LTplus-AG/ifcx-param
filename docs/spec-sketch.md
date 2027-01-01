@@ -1293,8 +1293,8 @@ and branch-to-interior joins are specified in M3 with the wall and railing examp
 ([Annex C](#annex-c-open-items) item 31).
 
 A path input is a start point and line or arc segments. A join record is
-`{end, plane: {point, normal}, mode: butt | miter}`, applied as `clips` on solids
-([ADR 0015](adr/0015-materials-and-layer-sets.md)). A frame datum can be derived from expressions,
+`{end, plane: {point, normal}, mode: miter | butt | through}`; it moves the end of a sweep onto the plane
+([ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md)). A frame datum can be derived from expressions,
 such as a stair's pitch frame. Drafts: [wall.json](examples/wall.json),
 [railing.json](examples/railing.json), [stair.json](examples/stair.json). Properties they use that
 the stock schemas lack (`Elevation`, `NumberOfRiser`, `NumberOfTreads`, `RiserHeight`,
@@ -1308,8 +1308,9 @@ list length limit. A frame with `rotate` is `{origin, rotate: {axis, angle}}`, a
 
 ## Draft for v1.2
 
-Proposed in [ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md), which has the rules, the evidence and the
-open decisions. The maintainer has not ruled on it, and nothing below is normative.
+Proposed in [ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md), which has the rules, the evidence, the
+[decisions](adr/0023-paths-sweeps-layers-and-joins.md#decisions) and what is still open. Rows marked "decided" were decided by the maintainer on 1 January 2027;
+the rest is not ruled on. Nothing below is normative.
 
 | Construct | Draft |
 |---|---|
@@ -1318,24 +1319,25 @@ open decisions. The maintainer has not ruled on it, and nothing below is normati
 | `segments`, `pathOf` | proposed additions: the single segments of a path, and a path from points |
 | `range(n, max)`, `map(list, x => body, max)` | `max` is a literal; the `sum` of an empty result is zero |
 | `sweep` | `profile` or `profiles`, `path`, `joins`; fixed up direction; mitred corners; what would fold, twist or run vertical is an error |
-| `sweepLayers` | `layers`, `path`, `height`, `offset`, `joins`; one part per layer with a solid, so none for a `cavity` or a membrane of zero thickness; exterior on the right of travel |
-| `layerSet` | `{layers: [{name, label?, material?, thickness, function}]}`, with `cavity` as a proposed function |
+| `sweepLayers` | `layers`, `path`, `height`, `offset`, `joins`; one part per layer with a solid, so none for a `cavity` or a membrane of zero thickness; decided: exterior on the right of travel, since it matches the 1.1 host frame |
+| `layerSet` | `{layers: [{name, label?, material?, thickness, function}]}`; decided: `cavity` is a function, so a wall with a gap stays one wall; decided: in IFC4 a set gives its materials only, since the Reference View allows no more |
 | `profileSet` | `{profiles: [{name, material, profile}]}` |
 | `polyline3` | only in `Axis`, at most one |
 | `level` context | `z`, the height of the level in the object's own frame |
-| `joins` context | at most one record per end; the end of the sweep moves onto the plane; unbound reads as an empty list. This would replace `clips` |
+| `joins` context | decided: the end of the sweep moves onto the plane, in place of `clips`, which leaves a notch at the corner. Proposed: at most one record per end; unbound reads as an empty list |
 
 ## Draft for v1.3
 
 Proposed in [ADR 0024](adr/0024-repeated-elements-and-assemblies.md), with five products
-written out in [examples/planned](examples/planned/README.md). The maintainer has not ruled on it, and nothing below is normative.
+written out in [examples/planned](examples/planned/README.md). Rows marked "decided" were decided by the maintainer on 1 January 2027
+([decisions](adr/0024-repeated-elements-and-assemblies.md#decisions)); the rest is not ruled on. Nothing below is normative.
 
 | Construct | Draft |
 |---|---|
-| `repeat` over `element` | the child's path comes from the op id and the keys around it, as for `use` |
+| `repeat` over `element` | decided: the child's path comes from the op id and the author's keys around it, as for `use`, since no key keeps both identity and place; decided: no value for one single child, since that would be a second way to set values |
 | `rotate` | `{axis, angle}`; evaluated to `axis` and `refDirection`; not an expression as a whole |
 | frame datum, `in` | a datum `in` a frame is read only where that frame is the innermost one, on its own axis |
-| list input | proposed addition: `{list: <scalar type>, max}` |
+| list input | decided: lists of scalars are an input type in 1.3, since irregular grids need them. Proposed form: `{list: <scalar type>, max}` |
 
 # Annex A. Worked examples (informative)
 
@@ -1577,13 +1579,13 @@ Each item names the section it belongs to.
 28. **Decided 2026-12-07 (maintainer).** A 2D child holds curves of one style; curves of several styles go into one child per style (M2) ([View cut and authored 2D](#view-cut-and-authored-2d)).
 29. Enumeration membership tables for `ifc` values per target schema: published in [Settable IFC attributes](../spec/settable-attributes.md#the-json-list). **Decided 2026-12-07 (maintainer).** A value that is a member of the enumeration in any schema covering the class loads; an export to a target schema that lacks it is an export error ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 30. Settled by the [Op catalogue](../spec/ops.md#meshes) and [Transforms and generated identity](../spec/transforms-identity.md#reflection-and-winding): point rounding, the point and triangle order of each solid in its local frame (a tilted extrusion included), the full-turn revolve seam, assembly without union, the revolve direction, the order of arithmetic in a transform, and the two indices a mirrored triangle swaps. A boolean's mesh stays kernel-specific (item 57) ([Meshes](#meshes), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
-31. **Decided 2026-12-07 (maintainer).** The join seam, the material partition of a layered body and branch-to-interior joins are specified in M3 with the wall and railing examples; branch joins may be cut if M3 runs long ([Part 3](#part-3-v12-and-v13-design-direction)). A proposal is in [ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md), not yet ruled on.
+31. **Decided 2026-12-07 (maintainer).** The join seam, the material partition of a layered body and branch-to-interior joins are specified in M3 with the wall and railing examples; branch joins may be cut if M3 runs long ([Part 3](#part-3-v12-and-v13-design-direction)). Decided by the maintainer on 1 January 2027: a join moves the end of a sweep onto a plane, in place of `clips`, since `clips` leaves a notch at the corner. Decided with it in [ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md#decisions): the exterior on the right of travel, `cavity` layers, and in IFC4 the materials of a set only. Its other rules, branch joins among them, stay proposed.
 32. **Decided 2026-12-07 (maintainer).** The rows marked draft in the [export mapping](export-ifc4.md), including GlobalIds for entities with no IFCX node and the model view a file with openings declares, are confirmed at the start of M1d against the export acceptance bar, with the IDS and IfcOpenShell checks; until then they stay draft (done 2026-12-22 for v1.0, with the choices of item 182); opening placement is confirmed in M2, since openings are v1.1 ([Generated identity](#generated-identity)).
 33. **Decided 2026-12-07 (maintainer).** A shared `use` child, which has no type node, holds its definition's `ifc.type` itself, as the `type` member of its own `ifcxparam::ifc` ([Properties and IFC attributes](#properties-and-ifc-attributes)). **Clarified 2026-12-11 (maintainer).** After ports and properties the child evaluates `ifc.occurrence`, then `ifc.type`, each in name order.
 34. **Decided 2026-12-07 (maintainer).** Steps 2, 6 and 7 of [Expanding a type node](#expanding-a-type-node) stand as written.
 35. **Decided 2026-12-07 (maintainer).** The orthogonality test on evaluated frame axes accepts axes orthogonal within a fixed bound in ulps instead of exactly. **Decided 2026-12-22 (maintainer).** The bound is 2^-44, 256 ulps of 1, counted against the product of the two axes' lengths, so it is an angle of about 3.3 × 10^-12 deg; the [research note](research/12-frame-axis-bound.md) derives it and lists the alternatives ([Representations](#representations), [Frames](../spec/transforms-identity.md#frames)).
 36. Settled by [Wire schemas](../spec/wire-schemas.md#core-schema): the core schema is [core-1.ifcx](../spec/schemas/core-1.ifcx), the generated-schema projection is [generated-1.json](../spec/schemas/generated-1.json), and an inline schema differs from the regenerated one when the two are different JSON values; item 135 covers later versions ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
-37. **Decided 2026-12-07 (maintainer).** Each construct below is specified by the milestone that adds it: M2 for 2D and hosts, M3 for paths and sweeps; until then no release allows them, or their meaning is not fixed. They are: `fill` and `textAnchor` and their members; an optional derived `section` and whether it is an op; what the members of `sweep`, `sweepLayers` and `polyline3` mean, and the members of path, layer set, profile set and join records; the member kind of a `use` op's `context`; the signatures of `range`, `map` and the path functions; a lambda as a lambda's body; field paths on names other than contexts (a `layerSet` input, a lambda variable, a list element, all read by the wall draft); `layerSet` and `profileSet` as types of derived values and columns; `point`, `vector`, `frame`, `list` and `record` as declared types; what the representation identifiers `FootPrint`, `Annotation` and `Axis` hold; the release that lifts the upright-only hosted placement ([Hosts and cutting](#hosts-and-cutting)); and how the carrier's release rule applies where no record gives a `language`: a plain host, and a project node's `bakeProfile.cutHeight` in a file that mixes releases ([Release](#definition-documents), [IFCX carrier](#ifcx-carrier)). For the 1.2 constructs a proposal is in [ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md), not yet ruled on.
+37. **Decided 2026-12-07 (maintainer).** Each construct below is specified by the milestone that adds it: M2 for 2D and hosts, M3 for paths and sweeps; until then no release allows them, or their meaning is not fixed. They are: `fill` and `textAnchor` and their members; an optional derived `section` and whether it is an op; what the members of `sweep`, `sweepLayers` and `polyline3` mean, and the members of path, layer set, profile set and join records; the member kind of a `use` op's `context`; the signatures of `range`, `map` and the path functions; a lambda as a lambda's body; field paths on names other than contexts (a `layerSet` input, a lambda variable, a list element, all read by the wall draft); `layerSet` and `profileSet` as types of derived values and columns; `point`, `vector`, `frame`, `list` and `record` as declared types; what the representation identifiers `FootPrint`, `Annotation` and `Axis` hold; the release that lifts the upright-only hosted placement ([Hosts and cutting](#hosts-and-cutting)); and how the carrier's release rule applies where no record gives a `language`: a plain host, and a project node's `bakeProfile.cutHeight` in a file that mixes releases ([Release](#definition-documents), [IFCX carrier](#ifcx-carrier)). For the 1.2 constructs a proposal is in [ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md), of which its [decisions](adr/0023-paths-sweeps-layers-and-joins.md#decisions) 1, 2, 6 and 8 (side of the layers, joins, air layers, IFC4 export) were decided by the maintainer on 1 January 2027; the rest stays proposed.
 38. **Decided 2026-12-07 (maintainer).** The [step test](#inputs) rounds the quotient (v − base) / step once to the nearest integer k and compares base + k × step, rounded once to binary64, with v; so 1.4 m at step 0.2 m is on its step. This replaces reading the decision as "integer quotient only". A quotient exactly midway between two integers is not on its step ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
 39. **Decided 2026-12-07 (maintainer).** The members of the 1.1 2D ops (`from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed`) are specified in M2 against the 2D shapes of IFC5 draft PR #93 that [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md) references ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
 40. **Decided 2026-12-07 (maintainer).** The v1.1 window's hinge convention follows IFC handing, the convention of the export target ([Annex B](#annex-b-observations-about-other-implementations-informative)).

@@ -201,7 +201,7 @@ load it.
 
 ## Releasing
 
-Nothing is released yet. The first wheel comes with version 0.6.0.
+Nothing is released yet. The first wheel comes with version 0.6.1.
 
 `.github/workflows/release-pypi.yml` publishes through PyPI trusted publishing: no token, with attestations. A tag
 `ifcx-param-py-v<version>` on a commit of `main` runs it. It checks the tag against the version of the workspace in
@@ -219,7 +219,7 @@ builds and tests all five wheels and publishes nothing.
 To release, tag the commit on `main` that set the version, and push the tag:
 
 ```sh
-git tag ifcx-param-py-v0.6.0 && git push origin ifcx-param-py-v0.6.0
+git tag ifcx-param-py-v0.6.1 && git push origin ifcx-param-py-v0.6.1
 ```
 
 PyPI takes each file of a version once, also after it is deleted there. To retry a release that failed, choose Re-run

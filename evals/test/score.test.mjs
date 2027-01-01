@@ -5,7 +5,7 @@
 // The scorer on right answers and on wrong ones, and the seeds and hidden cases it uses. No model.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -359,7 +359,27 @@ test('a reply is its last fenced block, or all of it', () => {
   for (const text of ['', 'none', '```json\n{"a": \n```', '```json\n[1]\n```']) assert.equal(parseReply(text), undefined);
 });
 
-test('a session that cannot start stops the run: exit 1, the results kept, no local path in them', () => {
+// The run reaches the sandbox, which only Linux has.
+const linuxOnly = { skip: process.platform !== 'linux' && 'a run of the evals needs Linux with bubblewrap' };
+
+test('a run on another system than Linux stops at once: exit 2, the reason, nothing written', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ifcx-eval-test-'));
+  try {
+    const out = join(dir, 'out.json');
+    const darwin = "data:text/javascript,Object.defineProperty(process, 'platform', { value: 'darwin' })";
+    // No program on the path: the run stops before it looks for the CLI.
+    const r = spawnSync(process.execPath, ['--import', darwin, fileURLToPath(new URL('../run.mjs', import.meta.url)), '--out', out], {
+      env: { ...process.env, PATH: dir }, encoding: 'utf8',
+    });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /needs Linux with bubblewrap, and this is darwin/);
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a session that cannot start stops the run: exit 1, the results kept, no local path in them', linuxOnly, () => {
   const home = mkdtempSync(join(tmpdir(), 'ifcx-eval-test-'));
   try {
     // A node in the home folder, a CLI that only knows its version, and a bubblewrap that fails.
