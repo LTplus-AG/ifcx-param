@@ -446,8 +446,18 @@ of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
 
 ### Curve budgets
 
-The `curve-points` cases use 10,000 runs of 100 vertices, with one closing point in the
-case over the limit. The `curve-text` cases use 8,192 groups of ten lines, six records
+The `curve-points` cases draw 10,000 full turns of 33 points and 6,700 polylines of
+100 points. Closing the last polyline takes the total from 1,000,000 to 1,000,001.
+Each center costs 2 list elements. Each polyline costs 100 elements for the list of
+points and 200 for their coordinates. Both cases cost 8 × (20,000 + 2,010,000) =
+16,240,000 list bytes. Sampled points and the closing copy need no list expressions.
+
+In `curve-list-before-output`, 9,306 full turns and 692,847 polyline vertices with
+56 closing copies would also give 1,000,001 points. They cost 8 × (2 × 9,306 +
+3 × 692,847) = 16,777,224 list bytes. Evaluating the last coordinate pair crosses
+`limitListBytes` by eight bytes before the run can charge its points to `limitOutput`.
+
+The `curve-text` cases use 8,192 groups of ten lines, six records
 of 410 bytes and four of 409 bytes per group, then lengthen the last group by one byte.
 The `curve-flatten` cases count the elements during typing, before the polyline point check.
 
@@ -607,7 +617,11 @@ each case recounts to its `count`. It validates each document against the
 [wire schemas](wire-schemas.md) and runs each case through the example tools, lowering every
 document and evaluating every expression case: a case of a limit those tools enforce must give its
 outcome, and any other case must pass there, which shows it breaks none of the rules those tools
-check. Document cases are load vectors; the example tools do not evaluate them. An `ok` case is not
+check. The example tools load document cases. The general example evaluator does not meter
+list bytes. For the [curve budgets](#curve-budgets), the generator independently recounts
+the literal lists and points of each repeated run in evaluation order and checks the first
+limit exceeded. Rust evaluates these plans and checks the point count of the successful
+output case after baking. An `ok` case is not
 checked against the limits those tools do not enforce, `limitCost` among them; the `cost-*` cases
 recount by the recurrence with the [op weights](#op-weights) and change with them. Each holds the op it
 names next to two nested repeats that make up the rest, so a weight that is one off moves its outcome.
