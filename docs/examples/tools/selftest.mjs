@@ -20,7 +20,7 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
-import { booleanDepth, drawnCount, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import { booleanDepth, drawnCount, held, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
 import { bodyKeyPreimage, suppliedMeshes } from '../../../spec/tools/emit.mjs';
 import assert from 'node:assert/strict';
 
@@ -152,6 +152,11 @@ import { contextDeclaration } from './lower.mjs';
   assert.equal(count({ ...group, id: 7 }, [7]), 0);
   assert.equal(count({ ...group, ops: { op: 'group', ops: [] } }), 1);
   assert.equal(count({ op: 'union', id: 'g', of: [7] }), 2);
+  // Non-object switch cases (array or string) count as no cases, matching Rust Value::Object.
+  assert.equal(count({ op: 'switch', id: 'g', cases: [{ op: 'group', ops: [] }] }), 1);
+  assert.equal(count({ op: 'switch', id: 'g', cases: 'ab' }), 1);
+  assert.deepEqual(held({ op: 'switch', cases: [{ op: 'group', ops: [] }] }, ''), []);
+  assert.deepEqual(held({ op: 'switch', cases: 'ab' }, ''), []);
 }
 
 // A repeat body and a switch case accept one op or a list. In both
