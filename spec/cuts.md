@@ -172,7 +172,7 @@ whether the file holds its void:
 
 1. It evaluates every occurrence first. Then it cuts each host after the openings in it, and a generated host before the one that generates it.
 2. What becomes of the host of an opening without a result depends on why it has none:
-   * The opening is **pending**: a limit, a watchdog or the work budget of a kernel ended its evaluation or its own cut, or it waits for something that is pending.
+   * The opening is **pending**: a limit of the file, a watchdog or the work budget of a kernel ended its evaluation or its own cut, or it waits for something that is pending.
      It may still take something away from its host, so the host is pending too. This comes before anything of the cut is looked at, whether or not the host could be
      cut. A writer says so at the host, once, and names the first pending opening by path, in UTF-16 code units. Where a limit of the file has stopped the
      evaluation, it names [that limit](limits.md#watchdogs-and-per-file-limits) instead. Other hosts are not affected.
