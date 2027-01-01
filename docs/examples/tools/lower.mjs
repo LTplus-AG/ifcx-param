@@ -4,7 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
-import { hiddenSharedUses, ofErrors } from './booleans.mjs';
+import { everyEntry, hiddenSharedUses, misplacedElements, ofErrors } from './booleans.mjs';
 import { datumErrors } from './datums.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
@@ -366,19 +366,20 @@ function boundNames(doc) {
   };
   // The members of `v` whose strings are ids: `section` is the root member `v` is in, `depth` its
   // depth below the root, `k` its own name, and `map` whether the object around it is a map of ops
-  // the author keys, where `values` and `label` are names of ops like any other.
-  const ids = (v, section, depth, k, map) => {
+  // the author keys, where `values` and `label` are names of ops like any other. `entry` says that it is a
+  // representation entry, of the definition or of an `element`.
+  const ids = (v, section, depth, k, map, entry) => {
     if (depth === 0) return ['id', 'version'];
     if (section === 'enums') return depth === 3 ? ['id'] : [];
-    if (section === 'representations' && depth === 2) return ['targetView'];
+    if (entry) return ['targetView'];
     const op = ['representations', 'interface'].includes(section) && (map || !['values', 'label', 'description'].includes(k))
       && typeof v.op === 'string' && Object.hasOwn(OPS, v.op);
     return op ? ['id', 'part', 'index'] : [];
   };
-  const stack = [[doc, undefined, 0, '', false]];
+  const stack = [[doc, undefined, 0, '', false, false]];
   let notNfc;
   while (stack.length) {
-    const [v, section, depth, at, map] = stack.pop();
+    const [v, section, depth, at, map, place] = stack.pop();
     let op = false;
     if (v === null || typeof v !== 'object') continue;
     // An enum member written as its id alone.
@@ -388,11 +389,12 @@ function boundNames(doc) {
         fits(k, k);
         if (k !== k.normalize('NFC')) notNfc = k;
       }
-      const named = ids(v, section, depth, at, map);
+      const named = ids(v, section, depth, at, map, place === 'entry');
       op = named.includes('part');
       for (const k of named) if (typeof v[k] === 'string') fits(v[k], k);
     }
-    for (const [k, c] of Object.entries(v)) stack.push([c, section ?? k, depth + 1, k, !op && ['cases', 'envelopes', 'voids'].includes(at)]);
+    const below = (k) => (place === 'entries' && Array.isArray(v) ? 'entry' : k === 'representations' && (depth === 0 || (op && v.op === 'element')) ? 'entries' : undefined);
+    for (const [k, c] of Object.entries(v)) stack.push([c, section ?? k, depth + 1, k, !op && ['cases', 'envelopes', 'voids'].includes(at), below(k)]);
   }
   if (notNfc !== undefined) throw new Error(`key ${JSON.stringify(notNfc)} is not NFC`);
 }
@@ -608,20 +610,22 @@ export function releaseAllows(language, release) {
   return declared < 0 || releaseIndex(release) <= declared;
 }
 // Load rules on a lowered document that the lowering itself does not enforce.
-// The indices of the representation entries whose baked child name could not be stored or be taken twice
+// The pointer of each `targetView` whose baked child name could not be stored or be taken twice
 // (hashes-records.md, Material partition; Annex C item 151): a view with a `/`, or one that is another
-// entry's view, a dot and an id, as the name of a part of that entry is.
+// entry's view, a dot and an id, as the name of a part of that entry is. The entries of an `element` are
+// those of a node of its own.
 export function childNameErrors(d) {
-  const entries = Array.isArray(d.representations) ? d.representations : [];
-  const known = new Set(entries.map((r) => JSON.stringify([r?.identifier, r?.targetView])));
-  return entries.flatMap((r, i) => {
-    if (typeof r?.targetView !== 'string') return [];
-    const [, view, part] = /^(.*)\.([^.]*)$/su.exec(r.targetView) ?? [];
-    return r.targetView.includes('/') || (isId(part) && known.has(JSON.stringify([r.identifier, view]))) ? [i] : [];
+  const all = everyEntry(d);
+  const key = (element, r, view) => JSON.stringify([element, r?.identifier, view]);
+  const known = new Set(all.map(({ entry, element }) => key(element, entry, entry?.targetView)));
+  return all.flatMap(({ entry, path, element }) => {
+    if (typeof entry?.targetView !== 'string') return [];
+    const [, view, part] = /^(.*)\.([^.]*)$/su.exec(entry.targetView) ?? [];
+    return entry.targetView.includes('/') || (isId(part) && known.has(key(element, entry, view))) ? [`${path}/targetView`] : [];
   });
 }
 function loadChecks(d, checkNames) {
-  for (const i of childNameErrors(d)) throw new Error(`the targetView ${JSON.stringify(d.representations[i].targetView)} gives a baked child name with a / or that of a part of another entry`);
+  for (const at of childNameErrors(d)) throw new Error(`${at} gives a baked child name with a / or that of a part of another entry`);
   // A context declaration is an object with exactly one of `from` and `kind`, a string;
   // `handedness` is reserved. `flex` is a list.
   if (Object.hasOwn(d, 'context') && !isPlainObject(d.context)) throw new Error('context is a map of context name to a declaration');
@@ -800,6 +804,7 @@ function loadChecks(d, checkNames) {
       const [idMap, names] = x.op === 'use' ? ['values', x.values] : x.op === 'switch' ? ['cases', x.cases] : [];
       for (const k of Object.keys(names ?? {})) if (!isId(k)) throw new Error(`${JSON.stringify(k)} in the ${idMap} of ${x.op} ${x.id ?? ''} is outside the id grammar`);
       if ((x.op === 'use' || x.op === 'element') && typeof x.id !== 'string') throw new Error(`a ${x.op} op needs an id`);
+      if (x.op === 'element' && typeof x.class !== 'string') throw new Error(`the element ${x.id} needs a class`);
       if (x.op === 'use' && Object.hasOwn(x, 'ref') === Object.hasOwn(x, 'slot')) throw new Error(`use ${x.id} takes exactly one of ref and slot`);
       if (keyless && (x.op === 'use' || x.op === 'element')) throw new Error('a repeat whose body holds a use or element needs a key');
       if (x.op === 'repeat' && (x.index === 'handedness' || shared.has(x.index))) throw new Error(`repeat index ${x.index} is a name of the shared namespace`);
@@ -838,6 +843,7 @@ function loadChecks(d, checkNames) {
   // One form a datum, its names, parallel planes, and no datum in the slot of another axis.
   for (const { path, why } of datumErrors(d)) throw new Error(`${path}: ${why}`);
   acyclic(opOf, 'op');
+  for (const at of misplacedElements(d)) throw new Error(`${at}: an element stands only in a Body entry`);
   // What an `of` may name.
   for (const { path, why } of ofErrors(d)) throw new Error(`${path}: ${why}`);
   // Only a `place` or `mirror` (1.1) draws what `emit: false` hides (Annex C item 126).

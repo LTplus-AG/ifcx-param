@@ -126,8 +126,10 @@ fn record_holds(name: &str, v: &Value, release: u64) -> bool {
         "bakeProfileDigest" | "inputsHash" | "sourceHash" => is_digest(v),
         "dependencies" => dependencies(v),
         "outputDigest" => {
+            // From 1.1 on a name can be that of a child of an `element`, `flight/Body`.
+            let one = |k: &String| k.split('/').all(|step| !step.is_empty());
             digests(v)
-                && matches!(v, Value::Object(m) if m.keys().all(|k| !k.is_empty() && !k.contains('/')))
+                && matches!(v, Value::Object(m) if m.keys().all(|k| one(k) && (release >= 1 || !k.contains('/'))))
         }
         "evaluator" => matches!(v, Value::String(s) if evaluator(s)),
         "language" => self::release(v).is_some(),

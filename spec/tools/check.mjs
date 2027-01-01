@@ -157,7 +157,10 @@ for (const f of [...files.filter((f) => f.endsWith('.ifcx')), ...baked]) {
 }
 
 const recordSets = JSON.parse(readFileSync(new URL('../vectors/records.json', import.meta.url), 'utf8')).examples;
-for (const e of recordSets) ok(validateRecordSet(e.records), `records.json "${e.name}" validates: ${errors(validateRecordSet, 2)}`);
+for (const e of recordSets) {
+  const sets = (x) => [x.records, ...Object.values(x.elements ?? {}).flatMap(sets)];
+  for (const s of sets(e)) ok(validateRecordSet(s), `records.json "${e.name}" validates: ${errors(validateRecordSet, 2)}`);
+}
 
 // Mutation cases. Each takes a deep copy of a valid document, edits it and states the expected outcome.
 const basin = docs['wall-basin.json'];

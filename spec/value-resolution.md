@@ -389,6 +389,7 @@ slot keys stored on a generated child: the child's values are those its use site
 whose stored keys differ from the values its use site resolves breaks the writer's MUST, a
 validation error `childValue` of the child, which only an evaluating validator finds. An evaluating
 writer rewrites them with the child's other outputs ([no partial writes](evaluation.md#no-partial-writes)).
+The child of an `element` (1.1) pins no definition and stores no values, so `childValue` is never raised on it.
 
 A validator that evaluates the instance checks each child in the file, at its
 [generated path](transforms-identity.md#generated-identity), and the children of that child in turn

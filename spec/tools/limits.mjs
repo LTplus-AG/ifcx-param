@@ -97,6 +97,7 @@ pair('limitJsonDepth', (n) => [['package-depth', { document: pkg(`package-depth-
     named('op', n, body({ ...block, id: long(n) })),
     named('property', n, { properties: { [wide(n)]: '= 1' } }),
     named('row', n, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { [long(n)]: { k: 1 } } } } }),
+    named('element-view', n, { ...V11, ...body({ op: 'element', id: 'e', class: 'IfcMember', representations: [{ identifier: 'Body', targetView: long(n), ops: [] }] }) }),
     named('part', n, { inputs: { mat: { type: 'material', default: { uri: 'https://example.org/steel' } } }, ...body({ ...block, material: '= mat', part: wide(n) }) }),
   ]);
   pair('limitName', (n) => [
@@ -220,6 +221,9 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     // A union that one draws with its block, which counts where it is written too, as a boolean names it.
     ['mirror', { op: 'group', id: 'x', ops: [{ op: 'mirror', id: 'y', of: ['u'], plane: { x: '= 1 m' } }, { op: 'union', id: 'u', of: ['p'] }, { ...block, id: 'p' }] },
       w('group', 'mirror', 'union', 'block', 'block') + 1 + 1 + 1 + 2 * 9, V11],
+    // Its entries, one of them empty, and what its properties, its attributes and the `when` of an entry hold.
+    ['element', { op: 'element', id: 'x', class: 'IfcMember', properties: { p: '= 1 m', q: { expr: '= 1 m', when: '= true' } }, ifc: { Tag: '= "t"' },
+      representations: [{ identifier: 'Body', when: '= 1 == 1', ops: [{ ...block, id: 'p' }] }, { identifier: 'Body', ops: [] }] }, w('element', 'block') + 2 + 1 + 2 + 1 + 3 + 9, V11],
     // What holds no op and no expression counts 1: each iteration, the port, and the entry added below.
     ['repeat-empty', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, body: [] }, w('repeat') + 1 + 3],
     ['port', { op: 'group', id: 'x', ops: [] }, w('group') + 1, { interface: { ports: { p: { frame: {}, domain: 'CABLE', flow: 'SINK' } } } }],
@@ -281,14 +285,23 @@ pair('limitUseDepth', (n) => {
   const chain = [doc(`use-depth-${n}-${n}`, body(block))];
   for (let i = n - 1; i >= 0; i--) chain.unshift(doc(`use-depth-${n}-${i}`, body(useOf(chain[0]))));
   const [root, ...rest] = chain;
-  return [['use-depth', { document: root, bundle: Object.fromEntries(rest.map((d) => [key(d), d])) }]];
+  // n elements, each in the one before; and n - 3 of them around a use of a definition with two and a block.
+  const nested = (n, inner, id) => list(n, (i) => `${id}${i}`).reduce((ops, e) => [{ op: 'element', id: e, class: 'IfcMember', representations: [{ identifier: 'Body', ops }] }], inner);
+  const inner = doc(`use-depth-element-leaf-${n}`, { ...V11, ...body(...nested(2, [block], 'f')) });
+  return [['use-depth', { document: root, bundle: Object.fromEntries(rest.map((d) => [key(d), d])) }],
+    ['use-depth-element', { document: doc(`use-depth-element-${n}`, { ...V11, ...body(...nested(n, [block], 'e')) }) }],
+    ['use-depth-element-use', { document: doc(`use-depth-element-use-${n}`, { ...V11, ...body(...nested(n - 3, [useOf(inner)], 'e')) }), bundle: { [key(inner)]: inner } }]];
 });
 // use occurrences: one use in a repeat whose max is n, and the same repeat drawn by a place alone.
 pair('limitUseCount', (n) => {
   const leaf = doc(`use-count-leaf-${n}`, body(block));
+  const member = (id, ...ops) => ({ op: 'element', id, class: 'IfcMember', representations: [{ identifier: 'Body', ops }] });
+  const framed = doc(`use-count-framed-${n}`, { ...V11, ...body(member('m', block)) });
   const repeat = { op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: useOf(leaf) };
   return [
     ['use-count', { document: doc(`use-count-${n}`, body(repeat)), bundle: { [key(leaf)]: leaf } }],
+    // Each iteration reaches a use and the element in its definition; past the limit one element more stands beside.
+    ['use-count-element', { document: doc(`use-count-element-${n}`, { ...V11, ...body({ ...repeat, max: Math.floor(n / 2), body: useOf(framed) }, ...list(n % 2, () => member('e'))) }), bundle: { [key(framed)]: framed } }],
     ['use-count-place', { document: doc(`use-count-place-${n}`, { ...V11, ...body(repeat, { op: 'place', id: 'p', of: ['r'] }) }), bundle: { [key(leaf)]: leaf } }],
   ];
 });
@@ -420,7 +433,7 @@ const recount = {
   // The longest member name or id string.
   limitName: (c) => maxOf([c.document], function longest(v) {
     if (v === null || typeof v !== 'object') return 0;
-    const ids = Array.isArray(v) ? [] : [...Object.keys(v), ...['id', 'part'].map((k) => v[k]).filter((x) => typeof x === 'string')];
+    const ids = Array.isArray(v) ? [] : [...Object.keys(v), ...['id', 'part', 'targetView'].map((k) => v[k]).filter((x) => typeof x === 'string')];
     return Math.max(maxOf(ids, (x) => [...x].length), maxOf(Object.values(v), longest));
   }),
   limitAstDepth: (c) => (c.value ? astDepth(c.value) : c.text.split('abs(').length),
@@ -441,6 +454,8 @@ const recount = {
       if (Array.isArray(x)) return x.filter((o) => !(o?.op && only.has(o.id))).reduce((s, o) => s + costed(o), 0);
       if (x.op === 'flatten') return 1 + x.args[0].args.reduce((s, l) => s + l.args.length, 0) + costed(x.args);
       if (isAstNode(x)) return x.op === 'lit' ? 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0) : 1 + costed(x.args);
+      // The entries of an element count 1 each.
+      if (x.op === 'element') return WEIGHTS.get('element') + x.representations.length + costed(x.properties) + costed(x.ifc) + costed(x.representations);
       const { body: inner, key, ...own } = x;
       return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0)
         + (draws.get(x) ?? []).flatMap((named) => named.with).reduce((s, [o]) => s + costed(o), 0) + (inner ? x.max * Math.max(1, costed(key) + costed(inner)) : 0);
@@ -468,8 +483,12 @@ const recount = {
     return depth(c.document);
   },
   limitTable: (c) => { const { rows, columns } = c.document.tables?.t ?? c.document; return Object.keys(rows).length * (c.part === 'cells' ? Object.keys(columns).length : 1); },
-  // Uses: max × (1 + Uses of the leaf, which holds no use).
-  limitUseCount: (c) => c.document.representations[0].ops[0].max,
+  // Uses: max × Uses of the body, and 1 for a use and an element and for what it reaches or holds.
+  limitUseCount: (c) => {
+    const uses = (o) => (o.op === 'repeat' ? o.max * uses(o.body) : o.op === 'use' ? 1 + all(c.bundle[o.ref.definition]) : o.op === 'element' ? 1 + all(o) : 0);
+    const all = (d) => d.representations.flatMap((r) => r.ops).reduce((s, o) => s + uses(o), 0);
+    return all(c.document);
+  },
   // Every slot path written out, for each identifier, and those of the shared children: a path's
   // bytes, and `"":"",` around it and a digest of 71.
   limitSlotBytes: (c) => {
@@ -497,7 +516,11 @@ const recount = {
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
-  limitUseDepth: (c) => { let d = 0; for (let x = c.document; x.representations[0].ops[0].op === 'use'; d++) x = c.bundle[x.representations[0].ops[0].ref.definition]; return d; },
+  limitUseDepth: (c) => {
+    let d = 0; let [op] = c.document.representations[0].ops;
+    for (; ['use', 'element'].includes(op.op); d++) [op] = (op.op === 'use' ? c.bundle[op.ref.definition] : op).representations[0].ops;
+    return d;
+  },
   // The one string the expression reads from its scope, or the literals it holds.
   limitString: (c) => [...(c.scope?.values?.s ?? c.scope?.inputs?.s.default ?? c.scope?.tables.t.rows.r0.v ?? quoted(c.text).join(''))].length,
   // R × (K + L) per lookup.

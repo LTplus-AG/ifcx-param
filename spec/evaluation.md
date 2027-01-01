@@ -89,6 +89,9 @@ in parallel. Three rules fix what it observes:
      `at` is evaluated even when `count` is 0 ([E4](#decisions));
    * `place` and `mirror` (1.1): `at`, then the length of a `plane`, then each op that `of` names, in that order, with
      the operands it brings along at their place in the list. An op that only a `place` or `mirror` names is not evaluated where it is written.
+   * `element` (1.1): `at`, then `sharedOperand` or `sharedHidden` as for a shared `use`, then `duplicateKey` at its `id`, then its `material`, then its
+     representation entries in the order of this step, then its properties in key order and its `ifc` attributes in name order, as in step 4.
+     A field path in it is that of the definition that holds it, `#/representations/0/ops/2/ifc/Tag`;
    * `switch`: `at`, then `on`, then the case it selects. The `at` is evaluated even when no case
      is selected ([E4](#decisions));
    * `use`: `at`, then for a shared `use` in an operand `sharedOperand` (Annex C

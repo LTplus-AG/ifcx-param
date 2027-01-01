@@ -2258,6 +2258,7 @@ mod records {
             ("bakeProfile", Shape::Any),
             ("records", Shape::Any),
             ("partition", Shape::Any),
+            ("elements", Shape::Any),
             ("carrier", Shape::Any),
             ("flex", Shape::Bool),
         ],
@@ -2323,7 +2324,42 @@ mod records {
                 return Err(format!("{what} are {}, not {want}", canon(got)));
             }
         }
+        let want = get(case, "elements").map(canon);
+        let got = elements(&eval).as_ref().map(canon);
+        if got != want {
+            return Err(format!("elements are {got:?}, not {want:?}"));
+        }
         Ok(Outcome::Pass)
+    }
+
+    /// The child of each `element` op by its name, as an example states it: its class, its material, the
+    /// frames that place it, its records and their partition, its properties and its attributes, and
+    /// the elements in it.
+    fn elements(eval: &crate::definition::Evaluation) -> Option<Value> {
+        let of = |(site, (frames, child)): (&String, &(_, crate::definition::Evaluation))| {
+            let element = child.element()?;
+            let frames: &crate::definition::Frames = frames;
+            let mut fields = BTreeMap::from([
+                ("class".to_string(), Value::String(element.class.clone())),
+                ("frames".to_string(), frames.placing()),
+                ("records".to_string(), child.records()),
+                ("partition".to_string(), child.partition().clone()),
+                (
+                    "properties".to_string(),
+                    Value::Object(child.properties().clone()),
+                ),
+            ]);
+            for (name, v) in [
+                ("material", element.material.clone()),
+                ("ifc", child.ifc()),
+                ("elements", elements(child)),
+            ] {
+                fields.extend(v.map(|v| (name.to_string(), v)));
+            }
+            Some((site.clone(), Value::Object(fields)))
+        };
+        let found: BTreeMap<String, Value> = eval.shared_children().iter().filter_map(of).collect();
+        (!found.is_empty()).then_some(Value::Object(found))
     }
 }
 

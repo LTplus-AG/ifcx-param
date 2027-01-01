@@ -389,6 +389,16 @@ impl core::clone::Clone for ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::clone(&self) -> ifcx_param::definition::Definition
 impl core::fmt::Debug for ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ifcx_param::definition::ElementChild
+pub ifcx_param::definition::ElementChild::class: alloc::string::String
+pub ifcx_param::definition::ElementChild::material: core::option::Option<ifcx_param::jcs::Value>
+impl core::clone::Clone for ifcx_param::definition::ElementChild
+pub fn ifcx_param::definition::ElementChild::clone(&self) -> ifcx_param::definition::ElementChild
+impl core::cmp::PartialEq for ifcx_param::definition::ElementChild
+pub fn ifcx_param::definition::ElementChild::eq(&self, other: &ifcx_param::definition::ElementChild) -> bool
+impl core::fmt::Debug for ifcx_param::definition::ElementChild
+pub fn ifcx_param::definition::ElementChild::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::ElementChild
 pub struct ifcx_param::definition::Evaluation
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::bake(&self, kernel: &mut dyn ifcx_param::kernel::Kernel) -> core::result::Result<ifcx_param::definition::Bake, ifcx_param::definition::BakeError>
@@ -397,6 +407,7 @@ pub fn ifcx_param::definition::Evaluation::exceeds_output_vertices(&self) -> boo
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::body_key(&self, representation: &str) -> core::option::Option<&str>
 pub fn ifcx_param::definition::Evaluation::body_key_preimage(&self, representation: &str) -> core::option::Option<&ifcx_param::jcs::Value>
+pub fn ifcx_param::definition::Evaluation::element(&self) -> core::option::Option<&ifcx_param::definition::ElementChild>
 pub fn ifcx_param::definition::Evaluation::frame_count(&self) -> usize
 pub fn ifcx_param::definition::Evaluation::generated_children(&self, parent_path: &str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::identity::GeneratedChild>
 pub fn ifcx_param::definition::Evaluation::ifc(&self) -> core::option::Option<ifcx_param::jcs::Value>

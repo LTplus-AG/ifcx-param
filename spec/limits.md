@@ -335,8 +335,8 @@ Depth(d), the deepest chain of nested uses; Uses(d), the use occurrences its exp
 Cost(d), the weighted work; Booleans(d), how deep its booleans nest; Slots(d), the slots by path its
 [body key](hashes-records.md#body-key) can hold; and Placed(d), the same for the shared children it
 places. Each walks every representation entry of d (Cost also its
-envelopes), whatever the bake profile, and counts every op regardless of `when`. They cover the v1.0 ops, `place` and `mirror`; a later
-slice that adds an op holding ops, such as `element` (1.1), adds its row. For an op list L, X(L) is the sum of X(o) over
+envelopes), whatever the bake profile, and counts every op regardless of `when`. They cover the v1.0 ops, `place`, `mirror` and `element`; a later
+slice that adds an op holding ops adds its row. For an op list L, X(L) is the sum of X(o) over
 its ops, but for those that only a `place` or `mirror` names, which count 0 there. For a `place` or `mirror` o, D(o) is what it draws:
 each op that its `of` names, with the operands that come along ([Placed ops](ops.md#placed-ops)), an op counted again for each name that
 brings it, and there by its own row.
@@ -350,14 +350,16 @@ brings it, and there by its own row.
 | `switch` | the greatest Uses(case) | w(o) + N(o) + the greatest Cost(case) |
 | `group` | Uses(`ops`) | w(o) + N(o) + Cost(`ops`) |
 | `place`, `mirror` (1.1) | Uses(D(o)) | w(o) + N(o) + Cost(D(o)) |
+| `element` (1.1) | 1 + Uses(the `ops` of its entries) | w(o) + N(o) + 1 for each entry + Cost(the `ops` of its entries) |
 | `extrude`, `revolve` | 0 | w(o) + N(o) + Cost(`profile`) |
 | any other op | 0 | w(o) + N(o) |
 
 * Uses(d) is Uses(L) over the op lists of d's representation entries.
 * Depth(d) is 0 when d holds no `use`, and otherwise the greatest 1 + Depth(d′) over its uses at any
-  depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches, drawn where it stands or not. A slot use
+  depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches, drawn where it stands or not. An `element` counts as a
+  use, whose uses and elements are those in its entries, so elements nest in one chain with uses. A slot use
   adds no level at load or when its slot is unset; in step 4 it reaches its candidate (below).
-* Booleans(d) is the greatest Booleans(o) over the ops of d's representation entries. For a
+* Booleans(d) is the greatest Booleans(o) over the ops of d's representation entries, those of its elements included. For a
   `difference` or `union` it is 1 plus the greatest over the ops its `of` names, where a `group`,
   `switch`, `repeat`, `place`, `mirror` or `use` counts 1 more, for the `union` it may stand for; for a `group`, `switch`
   or `repeat` it is the greatest over the ops it holds; for a `place` or `mirror` the greatest over the ops its `of` names; for a `use` it is Booleans of the definition it
@@ -368,7 +370,8 @@ brings it, and there by its own row.
   [body key](hashes-records.md#body-key) lists them: the id of each slot that a non-shared `use` in
   d's entries for R names, and `<use id>/` before each path of Slots(d′, R), for each non-shared `use`
   with `ref` naming d′ in them. It takes every op, in every case of a `switch`, whatever the `max` of a
-  `repeat`, since the body key lists a slot also where no evaluation draws it. A `place` or `mirror` adds no path. A path of an unset slot
+  `repeat`, since the body key lists a slot also where no evaluation draws it. A `place` or `mirror` adds no path, and neither does an op in an
+  `element`, which no body key covers. A path of an unset slot
   is in it. In step 4 a slot with a slot value in effect also adds the path of every slot value nested
   in its `values`, at any depth, as `frame.bracket`.
 * SlotBytes(d, R) is the sum over Slots(d, R) of the UTF-8 bytes of the path plus 77, for what a
@@ -392,7 +395,7 @@ brings it, and there by its own row.
   like the others (L4). A `flatten` call (1.1) counts 1 more for each element it gives, in an untaken branch too
   ([B3](builtins.md#decisions)).
 * N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `repeat`'s `count`, a
-  `switch`'s `on`, the length of a `mirror`'s `plane`, a `use`'s `values` and every other member that is not `body`, `ops`, `cases`,
+  `switch`'s `on`, the length of a `mirror`'s `plane`, a `use`'s `values`, an `element`'s `properties`, `ifc` and the `when` of its entries, and every other member that is not `body`, `ops`, `cases`,
   `profile` or a `repeat`'s `key`, which the `repeat` row counts per iteration. Each name in an `of` counts 1 as well.
   The operand that a boolean names is counted where it is defined, not again (Annex C item 114).
 * w(o) is the [weight](#op-weights) of the op's kind.
@@ -446,8 +449,8 @@ evaluator's own part, without the kernel's work: `limitOutput` counts the meshes
 the kernel has a budget of its own. Both weigh the least there is: a boolean of two blocks costs the evaluator
 less than the two blocks alone, whose meshes it then does not write.
 
-`place` and `mirror` have the weight of a `group`, the least there is, since what they draw counts in full. It is not
-measured yet and provisional (Annex C item 22).
+`place` and `mirror` have the weight of a `group`, the least there is, since what they draw counts in full, and an `element` that of a
+`use`, as it makes a child. Neither is measured yet and both are provisional (Annex C item 22).
 
 The weights leave out what grows with the points of one mesh: a wider turn, more points of a `polygon`, a
 larger supplied mesh. `limitOutput` bounds that work.
@@ -460,6 +463,7 @@ larger supplied mesh. `limitOutput` bounds that work.
 | `place` | 1 |
 | `mirror` | 1 |
 | `use` | 13 |
+| `element` | 13 |
 | `block` | 49 |
 | `extrude` | 1 |
 | `revolve` | 309 |
@@ -495,7 +499,7 @@ where both do (Annex C item 141):
 * `limitUseCount` also bounds the nodes below the root;
 * `limitNodeOps` bounds NodeOps, a sum over the nodes, the root too. Each node adds 1 for each of
   these, wherever it stands and whatever a `when` or a `max`:
-  * an op of the representations, in an `ops`, a `cases` or a `body` at any depth, and the solid of an
+  * an op of the representations, in an `ops`, a `cases`, a `body` or an entry of an `element` at any depth, and the solid of an
     envelope. An empty `group` is an op. A profile is not one: it belongs to its solid. An operand
     counts where it is defined;
   * a case of a `switch`, a name in the `of` of a boolean, an op that a `place` or `mirror` draws, and an entry in the `values` of a `use`;
@@ -533,7 +537,7 @@ name is counted after NFC. A name is:
   properties, `ifc` attributes, the cases of a `switch`, the `values` of a `use`, a slot literal and
   a flex case, the members a flex case expects, accessories and the language tags of a text;
 * **each string that declares an id**: the `id` and `version` of a definition or data package, the
-  `id` of an enum member, the `targetView` of a representation entry, and the `id`, the `part` and
+  `id` of an enum member, the `targetView` of a representation entry, also in an `element`, and the `id`, the `part` and
   the `index` of an op.
 
 A string that only refers to a name, such as a `ref` argument, a `slot`, an `of` or a `keys` entry,

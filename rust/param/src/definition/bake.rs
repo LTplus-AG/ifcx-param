@@ -277,7 +277,7 @@ impl Evaluation {
                 match &mut e {
                     BakeError::Pending { path }
                     | BakeError::Rejected { path, .. }
-                    | BakeError::Evaluation { path, .. } => *path = super::eval::under(site, path),
+                    | BakeError::Evaluation { path, .. } => *path = self.path_below(site, path),
                     _ => {}
                 }
                 e
@@ -334,7 +334,7 @@ impl Evaluation {
             let child = &self.shared_children()[site].1;
             total = child
                 .up_to_mesh_difference(total)
-                .map_err(|path| path.map(|path| super::eval::under(site, &path)))?;
+                .map_err(|path| path.map(|path| self.path_below(site, &path)))?;
         }
         Ok(total)
     }
@@ -410,16 +410,29 @@ impl Evaluation {
         Value::Object(dependencies)
     }
 
+    /// Adds to `out` the digest of each baked node of this instance, and of those of the elements in it
+    /// under the name of each, `flight/Body`. A shared child has a record of its own.
+    fn output_digests(&self, bake: &Bake, within: &str, out: &mut BTreeMap<String, Value>) {
+        let own = bake.children.iter();
+        out.extend(own.map(|(name, child)| {
+            let digest = Value::String(child.output_digest.clone());
+            (format!("{within}{name}"), digest)
+        }));
+        for (site, (_, child)) in self.shared_children() {
+            if child.element().is_some() {
+                let within = format!("{within}{}/", crate::identity::child_name(site));
+                child.output_digests(&bake.shared[site], &within, out);
+            }
+        }
+    }
+
     /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
     /// (`spec/hashes-records.md`, Derived record). `bake` must come from this evaluation. v1.0
     /// records have no `tolerance` (Annex C item 20).
     pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
         let string = |s: &str| Value::String(s.to_string());
-        let output = bake
-            .children
-            .iter()
-            .map(|(k, c)| (k.clone(), string(&c.output_digest)))
-            .collect();
+        let mut output = BTreeMap::new();
+        self.output_digests(bake, "", &mut output);
         let profile = (self.source_preimage().get_member("bakeProfile"))
             .and_then(|profile| bake_profile_digest(profile).ok())
             .expect("a source preimage has a bake profile, without a number");

@@ -314,6 +314,7 @@ impl Loader<'_> {
             match &op.kind {
                 OpKind::Group(ops) | OpKind::Repeat { body: ops, .. } => stack.extend(ops),
                 OpKind::Switch { cases, .. } => stack.extend(cases.values().flatten()),
+                OpKind::Element(element) => stack.extend(element.ops()),
                 OpKind::Solid { .. } | OpKind::Place { .. } | OpKind::Use { .. } => {}
             }
         }

@@ -22,6 +22,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::element::root_record;
 use super::eval::{json, under, At, Failure, Reads, Run, Trace};
 use super::record::{Frames, Prefix, Record, Size};
 use super::row_index;
@@ -200,7 +201,7 @@ impl<'d> Run<'d> {
     /// Counts more records towards `limitRecords`, then their frames towards `limitFrames`, then
     /// their text towards `limitRecordText`, before they are kept. A shared child about to be placed
     /// counts its frames alone.
-    fn count(&mut self, more: Size) -> Result<(), Failure> {
+    pub(super) fn count(&mut self, more: Size) -> Result<(), Failure> {
         self.made = self.made.and(more);
         within(self.made.records <= MAX_RECORDS, "limitRecords")?;
         within(self.made.frames <= MAX_INSTANCE_FRAMES, "limitFrames")?;
@@ -494,6 +495,7 @@ impl<'d> Run<'d> {
                     _ => walk.sink().items.extend(items),
                 }
             }
+            OpKind::Element(element) => self.element(op, element, (fate, decides))?,
             OpKind::Place { mirror, .. } => {
                 let mut frames = self.at(op)?;
                 if let Some((axis, at)) = mirror {
@@ -646,7 +648,9 @@ impl<'d> Run<'d> {
             return Err(self.shared_undrawn(fate, decides));
         }
         // Two places of one use, or one and an operand of it, give one address (1.1).
-        let site = step_site(id, &self.keys);
+        // `own` is the site in the node around it, `site` that in the instance: the same outside an element.
+        let own = step_site(id, &self.keys);
+        let site = format!("{}{own}", self.within);
         if self.uses.contains_key(&site) {
             return Err(Self::fail(At(&op.path, "id"), "duplicateKey"));
         }
@@ -863,6 +867,8 @@ impl<'d> Run<'d> {
                 node: reached,
                 passed,
                 requested: self.requested.clone(),
+                profile: Vec::new(),
+                within: String::new(),
                 handedness,
                 mirrored: frames.mirrored(),
                 indices: Vec::new(),
@@ -907,9 +913,8 @@ impl<'d> Run<'d> {
             if let (Some(sites), Some(inner)) = (&mut self.sites, trace.uses) {
                 sites.extend(inner.into_iter().map(|(s, v)| (format!("{site}/{s}"), v)));
             }
-            self.child_order.push(site.clone());
-            let child = (frames.clone(), evaluation);
-            self.children.insert(site.clone(), child);
+            self.child_order.push(own.clone());
+            self.children.insert(own, (frames.clone(), evaluation));
             self.uses.insert(site, def);
             return Ok(());
         }
@@ -917,6 +922,8 @@ impl<'d> Run<'d> {
         let mut nested = Run {
             def,
             requested: self.requested.clone(),
+            profile: self.profile.clone(),
+            within: String::new(),
             handedness,
             mirrored: frames.mirrored(),
             indices: Vec::new(),
@@ -974,23 +981,16 @@ impl<'d> Run<'d> {
         }
         // A site can be long and each of these holds it, so the watchdog is asked at each.
         let meter = &self.meter;
+        let asked = || meter.exhausted(|| op.path.clone());
         let rooted = |s: &str| {
-            meter.exhausted(|| op.path.clone())?;
+            asked()?;
             Ok(format!("{site}/{s}"))
         };
         for (name, pair) in nested.packages {
             self.packages.insert(rooted(&name)?, pair);
         }
         for mut record in records {
-            // The record's own path and those of its operands, at any depth.
-            let mut stack = vec![&mut record];
-            while let Some(record) = stack.pop() {
-                meter.exhausted(|| op.path.clone())?;
-                if let Some(Value::String(path)) = record.members.get_mut("path") {
-                    *path = under(&site, path);
-                }
-                stack.extend(record.operands.iter_mut().flatten());
-            }
+            root_record(&mut record, &site, &asked)?;
             out.push(record);
         }
         for path in nested.composed {
@@ -998,10 +998,13 @@ impl<'d> Run<'d> {
             self.composed.insert(under(&site, &path));
         }
         for s in nested.child_order {
-            self.child_order.push(rooted(&s)?);
+            asked()?;
+            self.child_order.push(format!("{own}/{s}"));
         }
-        for (s, child) in nested.children {
-            self.children.insert(rooted(&s)?, child);
+        for (s, (frames, mut child)) in nested.children {
+            asked()?;
+            child.root(&site, &asked)?;
+            self.children.insert(format!("{own}/{s}"), (frames, child));
         }
         for (s, d) in nested.uses {
             self.uses.insert(rooted(&s)?, d);
@@ -1039,7 +1042,7 @@ impl<'d> Run<'d> {
     /// operand, `sharedOperand` at the `of` that names `op`, the first in document order (Annex C
     /// item 128), or under an `emit: false`, `sharedHidden` at that member (item 126). When
     /// `op` is none, a definition further up holds it, and its run places the failure.
-    fn shared_undrawn(&mut self, fate: Fate, op: Option<usize>) -> Failure {
+    pub(super) fn shared_undrawn(&mut self, fate: Fate, op: Option<usize>) -> Failure {
         self.unplaced = op.is_none();
         let graph = &self.def.graph;
         if fate == Fate::Hidden {

@@ -63,7 +63,7 @@ expression.
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
 | `repeatCount` | evaluation | 6 | a `repeat` `count` outside `0..max` | [`repeat`](../docs/spec-sketch.md#repeat) |
-| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` twice (1.1), at the `id` of the `use` | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](transforms-identity.md#generated-identity) |
+| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` or `element` twice (1.1), at its `id` | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](transforms-identity.md#generated-identity) |
 | `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](transforms-identity.md#generated-identity) |
 | `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
@@ -76,8 +76,8 @@ expression.
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |
 | `partMaterial` | evaluation | 6 | a record whose part already holds another material, `{ref}` against `{uri}` or two different values, one of them merged in by a non-shared `use` or not (ruled 2026-12-11) | [Material partition](hashes-records.md#material-partition) |
-| `sharedHidden` | evaluation | 6 | a shared `use` that a slot value brings under an `emit: false`, at that `emit` (Annex C item 126) | [Op catalogue](ops.md#a-shared-use-is-not-hidden) |
-| `sharedOperand` | evaluation | 6 | a shared `use` that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (Annex C item 128) | [Op catalogue](ops.md#solids) |
+| `sharedHidden` | evaluation | 6 | a shared `use`, or an `element` (1.1), that a slot value brings under an `emit: false`, at that `emit` (Annex C item 126) | [Op catalogue](ops.md#a-shared-use-is-not-hidden) |
+| `sharedOperand` | evaluation | 6 | a shared `use`, or an `element` (1.1), that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (Annex C item 128) | [Op catalogue](ops.md#solids) |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6, which only a slot value can bring there | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects, a known degraded result or a failure that leaves it empty included, or for which it returns a mesh with an index outside its points or a point that is not finite; not a work-budget trip | [Op catalogue](ops.md#geometry-calls) |
@@ -232,8 +232,7 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | `context`, in a definition and on a `use`; field paths; `isBound` | 1.1 |
 | `frame` and `in` of a datum | 1.3 |
 | `interface.outputs`, `interface.voids` | 1.1 |
-| a shared `use` in the body of a `repeat` | 1.1 |
-| the ops `place`, `mirror`, `element`, `line`, `arc`, `polyline` | 1.1 |
+| the ops `line`, `arc`, `polyline` | 1.1 |
 | the representations `FootPrint` and `Annotation` | 1.1 |
 | the ops `sweep`, `sweepLayers`, `polyline3`; `clips` on a solid | 1.2 |
 | the representation `Axis` | 1.2 |

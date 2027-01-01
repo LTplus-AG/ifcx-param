@@ -1139,7 +1139,7 @@ const direct = [
     return hidden.every((o) => ['1.0', '1.1'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...body(o) }, /emit false hides a shared use, which no place or mirror draws/))
         && drawn(o).every((p) => loads('1.1', body(o, p))))
       && [use({ emit: true }), use({ when: false }), use({ emit: false, shared: false }), group(use({ shared: false }))].every((o) => loads('1.0', body(o)))
-      && rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body({ op: 'union', id: 'j', of: ['g'] }, group(use())) }, /a shared use in an operand/); }],
+      && rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body({ op: 'union', id: 'j', of: ['g'] }, group(use())) }, /a shared use or an element in an operand/); }],
   ['each construct loads from its release and is a load error one release earlier', () => {
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const b = { op: 'block', id: 'b', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };

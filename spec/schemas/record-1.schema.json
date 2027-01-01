@@ -153,8 +153,9 @@
       }
     },
     "outputDigest": {
+      "description": "A name with a `/` is that of a baked node of an `element` child (1.1).",
       "type": "object",
-      "propertyNames": { "pattern": "^[^/]+$" },
+      "propertyNames": { "pattern": "^[^/]+(?:/[^/]+)*$" },
       "additionalProperties": { "$ref": "#/$defs/digest" }
     },
     "context": {
@@ -179,7 +180,7 @@
     },
     "instanceMembers": {
       "if": { "required": ["language"], "properties": { "language": { "const": "ifcx-param/1.0" } } },
-      "then": { "properties": { "outputs": false, "cuts": false, "baseKnown": false } },
+      "then": { "properties": { "outputs": false, "cuts": false, "baseKnown": false, "outputDigest": { "propertyNames": { "pattern": "^[^/]+$" } } } },
       "dependentRequired": { "ports": ["portsDigest"], "portsDigest": ["ports"] },
       "properties": {
         "bakeProfileDigest": { "$ref": "#/$defs/digest" },

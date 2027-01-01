@@ -406,6 +406,7 @@ impl Loader<'_> {
                     target,
                     values,
                     shared: m.get("shared") == Some(&Value::Bool(true)),
+                    within: self.arounds[self.place.entry].within.clone(),
                 },
             }),
             (_, target, _, _) => {

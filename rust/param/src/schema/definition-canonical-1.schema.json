@@ -2207,7 +2207,8 @@
         }
       ],
       "required": [
-        "id"
+        "id",
+        "class"
       ],
       "properties": {
         "class": {

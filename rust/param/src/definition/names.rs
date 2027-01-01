@@ -123,13 +123,22 @@ fn ids(stack: &[Open<'_>], step: Step<'_>, v: &Value) -> &'static [&'static str]
     };
     match section {
         "enums" if stack.len() == 3 => &["id"],
-        "representations" if stack.len() == 2 => &["targetView"],
+        "representations" if entry(stack) => &["targetView"],
         "representations" | "interface" if !free(stack, step) => match v.get_member("op") {
             Some(Value::String(op)) if OPS.iter().any(|(o, _)| *o == op) => OP_IDS,
             _ => &[],
         },
         _ => &[],
     }
+}
+
+/// Whether an item of the value on top of `stack` is a representation entry, of the definition or of an
+/// op, which its `representations` holds. A `switch` case may have that name, and its map has no ids.
+fn entry(stack: &[Open<'_>]) -> bool {
+    let holder = stack.len().checked_sub(2).map(|n| &stack[n]);
+    let list = stack.last().map(|top| top.step);
+    matches!(list, Some(Step::Member("representations")))
+        && (stack.len() == 2 || holder.is_some_and(|op| std::ptr::eq(op.ids, OP_IDS)))
 }
 
 /// Whether the member at `step` holds no op whatever its members are: the `values` of a use and
@@ -171,6 +180,14 @@ mod tests {
             (
                 r#"{"representations": [{"targetView": "N"}]}"#,
                 "/representations/0/targetView",
+            ),
+            (
+                r#"{"representations": [{"ops": [{"op": "element", "representations": [{"targetView": "N"}]}]}]}"#,
+                "/representations/0/ops/0/representations/0/targetView",
+            ),
+            (
+                r#"{"representations": [{"ops": [{"op": "switch", "cases": {"representations": [{"op": "block", "id": "N"}]}}]}]}"#,
+                "/representations/0/ops/0/cases/representations/0/id",
             ),
             (
                 r#"{"representations": [{"ops": [{"op": "use", "id": "N"}]}]}"#,

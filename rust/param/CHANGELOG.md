@@ -18,6 +18,10 @@ evaluates to the same bytes as before.
 * `datums` ([datums](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/datums.md)): named planes that ops are placed
   between. New in the API: `Flex::datums`, `datums` in the JSON of a flex and of `Document::describe`, both only for a definition
   that declares some.
+* The op `element` ([child elements](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/ops.md#child-elements)): a child
+  node with a class, geometry, properties and attributes of its own. It is in `Evaluation::children` and in `sharedChildren`, with
+  `class` and `material` and no `sourceHash`, and the derived record of the instance lists its baked nodes, `flight/Body`. New
+  in the API: `Evaluation::element` and `ElementChild`. `Evaluation::source_hash` and `Evaluation::document_digest` are empty for such a child.
 
 ## 0.6.0 (2026-12-23)
 

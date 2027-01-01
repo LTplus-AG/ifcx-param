@@ -20,6 +20,25 @@ export function held(op, path) {
   return [];
 }
 
+// The `element` ops in `ops`, a list of [op, path], at any depth but not those in another.
+const elementsIn = (ops) => ops.flatMap(([op, path]) => (op?.op === 'element' ? [[op, path]] : held(op, path).flatMap((h) => elementsIn(h.ops))));
+/** Each representation entry of `doc` as {entry, path, element}: its own, and after each those of the
+ * `element` ops in it, at any depth, whose pointer `element` is. An entry of an element is a scope of its own,
+ * as its parts are those of another node (ops.md, Child elements), so `held` does not go into it. */
+export function everyEntry(doc) {
+  const read = (list, base, element) => listed(list).flatMap((entry, i) => {
+    const at = { entry, path: `${base}/${i}`, element };
+    return [at, ...elementsIn(opsAt(at)).flatMap(([op, path]) => read(op.representations, `${path}/representations`, path))];
+  });
+  return read(doc?.representations, '/representations');
+}
+/** The pointer of the `op` of each `element` of `doc` in an entry other than `Body`. */
+export const misplacedElements = (doc) => everyEntry(doc).filter(({ entry }) => entry?.identifier !== 'Body')
+  .flatMap((at) => elementsIn(opsAt(at)).map(([, path]) => `${path}/op`));
+const opsAt = ({ entry, path }) => listed(entry?.ops).map((op, i) => [op, `${path}/ops/${i}`]);
+// What is a node of its own where it stands: a shared `use`, and an `element`.
+const isChild = (op) => (op?.op === 'use' && op.shared === true) || op?.op === 'element';
+
 // Each boolean of one scope with the ops an `of` in that scope may name, by id; then those of the
 // scopes inside it.
 function* scopes(ops) {
@@ -113,10 +132,11 @@ export function ofErrors(doc, nested = () => undefined) {
     const known = errors.get(`${path}/of`);
     if (known) known.cycle ||= cycle; else errors.set(`${path}/of`, { why, cycle });
   };
-  (doc.representations ?? []).forEach((entry, r) => {
+  everyEntry(doc).forEach((at) => {
+    const { entry } = at;
     const names = new Map(); // boolean -> the ops its `of` names
     const paths = new Map(); // boolean -> its path
-    const top = listed(entry.ops).map((op, i) => [op, `/representations/${r}/ops/${i}`]);
+    const top = opsAt(at);
     for (const { ids, booleans } of scopes(top)) {
       for (const [op, path] of booleans) {
         const of = listed(op.of);
@@ -164,25 +184,25 @@ export function ofErrors(doc, nested = () => undefined) {
       if (!isBoolean(op)) continue;
       const has = (test) => names.get(op).some((o) => reaches(o, test, names, key, nested));
       if (op.op === 'difference' && has((o) => o?.op === 'mesh')) add(path, 'a supplied mesh in an operand of a difference');
-      if (has((o) => o?.op === 'use' && o.shared === true)) add(path, 'a shared use in an operand');
+      if (has(isChild)) add(path, 'a shared use or an element in an operand');
     }
   });
   return [...errors].map(([path, e]) => ({ path, ...e })).sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-/** The path of each `emit: false` in `doc` that hides a shared `use`, sorted: on the `use` itself, or on
+/** The path of each `emit: false` in `doc` that hides a shared `use` or an `element`, sorted: on that op itself, or on
  * an op that holds one at any depth, whatever its `when`, a non-shared `use` with `ref` followed as
  * above, and a `place` or `mirror` to what it draws. One on an op that an `of` names hides nothing
  * (Annex C item 126). */
 export function hiddenSharedUses(doc, nested = () => undefined) {
   const paths = [];
-  (doc.representations ?? []).forEach((entry, r) => {
-    const top = listed(entry.ops).map((op, i) => [op, `/representations/${r}/ops/${i}`]);
+  everyEntry(doc).forEach((at) => {
+    const { entry } = at; const top = opsAt(at);
     const consumed = new Set();
     for (const { ids, booleans } of scopes(top)) for (const [op] of booleans) for (const id of listed(op.of)) consumed.add(ids.get(id));
     const drawn = new Map([...placements(top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
     for (const ops of drawn.values()) ops.forEach((op) => consumed.add(op));
-    const shared = (op) => reaches(op, (o) => o?.op === 'use' && o.shared === true, drawn, keyOf(entry), nested);
+    const shared = (op) => reaches(op, isChild, drawn, keyOf(entry), nested);
     const visit = ([op, path]) => {
       if (op?.emit === false && !consumed.has(op) && shared(op)) paths.push(`${path}/emit`);
       for (const h of held(op, path)) h.ops.forEach(visit);
@@ -200,9 +220,7 @@ export function firstNaming(doc, id) {
     for (const h of held(op, path)) for (const o of h.ops) { const at = find(o); if (at) return at; }
     return undefined;
   };
-  for (const [r, entry] of (doc.representations ?? []).entries()) {
-    for (const [i, op] of listed(entry.ops).entries()) { const at = find([op, `/representations/${r}/ops/${i}`]); if (at) return at; }
-  }
+  for (const entry of everyEntry(doc)) for (const op of opsAt(entry)) { const at = find(op); if (at) return at; }
   return undefined;
 }
 
@@ -212,7 +230,7 @@ export function firstNaming(doc, id) {
 export function booleanDepth(doc, nested = () => undefined, done = new Map()) {
   if (done.has(doc)) return done.get(doc);
   const most = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x)), 0);
-  const depth = most(doc.representations ?? [], (entry) => {
+  const depth = most(everyEntry(doc), ({ entry }) => {
     const names = new Map();
     for (const { ids, booleans } of scopes(listed(entry.ops).map((op) => [op, '']))) {
       for (const [op] of booleans) names.set(op, listed(op.of).filter((id) => ids.has(id)).map((id) => ids.get(id)));

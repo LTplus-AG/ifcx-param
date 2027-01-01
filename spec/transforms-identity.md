@@ -157,6 +157,8 @@ the reverse, for each plane. So a `use` in a mirrored child that is itself mirro
   To make up for it, all it draws is reflected through x = 0 of its own object frame: each record
   ends its `frames` with `{"mirror": {"x": 0}}`, each port frame is reflected, and the children it generates are placed
   through that plane as through any other. That last plane is the plane of no op, but a frame of each record of the child, so `limitFrames` counts it there.
+* An `element` is placed as a shared `use` is, its records, and the children in it, included. Its expressions are those of the definition around it, so they read the `handedness`
+  that one reads, and only a `use` in it reads the other.
 * A `handedness` that a flex case or an instance binds is a value that expressions read. It reflects
   nothing.
 
@@ -169,7 +171,7 @@ definition is baked at −0.5 and so lies at 1.25 in the parent, which is 2 × 1
 Every `use` op, and `element` (1.1), has a required `id`.
 
 **Address.** A generated child's parent node is the nearest node that encloses its op: the
-top-level instance, or a shared generated child. Its address is a list of steps from that node: one
+top-level instance, or a shared generated child, or the child of an `element` (1.1). Its address is a list of steps from that node: one
 step for each enclosing `use` that is not shared, outermost first, then one for the op itself. A
 step is an op id and the keys of the `repeat`s that enclose that op within the definition holding
 it, outermost first.
@@ -182,6 +184,10 @@ are ASCII and neither contains `/`, `:` or `~`.
 its keys, outermost first: `handle:sash1`, `post:r1:c2`, `leaf:left/handle:h1`. The use site is
 relative to the parent node; which use sites `sourceHash` and `dependencies` list is in
 [Hashes and records](hashes-records.md#sourcehash).
+
+The address of a child in an element starts at the element, so a shared `use` `bracket` in the element `tread` of `flight` has the
+use site `bracket` and its parent node is the child `tread`. A list of an instance that names use sites runs through its elements: there
+it is `flight/tread/bracket` (provisional, Annex C item 4).
 
 **Child name.** The use site with each `/` replaced by `~`, so it never contains `/`:
 `leaf:left~handle:h1`. The child sits under this name in its parent node's `children`.

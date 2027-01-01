@@ -487,11 +487,6 @@ Before v1.0:
 
 For v1.1 (M2):
 
-* load vectors for the `element` op: each `element.ifc` attribute is checked against the op's own class
-  and scope, as the root `ifc` maps are today;
-* the name limit covers the `targetView` of a representation nested in an `element`. The walks in
-  `rust/param/src/definition/names.rs` and `docs/examples/tools/lower.mjs` read the top-level list only,
-  and have to tell a nested list from a switch case or an envelope of that name;
 * a style in the name of a 2D baked child. Item 28 gives each style a child, and the names have no part
   for it, so two styles of one representation would share a name;
 * vectors for `contextField` and `contextUnbound`, and in v1.2 for `limitListLength` at evaluation: no

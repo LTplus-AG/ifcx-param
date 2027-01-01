@@ -158,7 +158,12 @@ export interface SharedChild {
   ports?: Record<string, unknown>;
   /** The IFC attributes that the child declares. It has no type node, so it carries those of `type` too. */
   ifc?: { type?: Record<string, unknown>; occurrence?: Record<string, unknown> };
-  sourceHash: string;
+  /** Absent for the child of an `element` (1.1), which has `class` instead. */
+  sourceHash?: string;
+  /** The class of the child of an `element`. */
+  class?: string;
+  /** The material of the child of an `element` as a whole, when it names one. */
+  material?: { ref: string } | { uri: string };
   sharedChildren?: Record<string, SharedChild>;
 }
 

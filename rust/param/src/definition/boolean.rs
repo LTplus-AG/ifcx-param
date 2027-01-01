@@ -43,7 +43,7 @@ pub(super) struct Boolean {
 pub(super) struct Holds {
     /// A `mesh` op.
     pub(super) mesh: bool,
-    /// A shared `use`.
+    /// A shared `use` or an `element`.
     pub(super) shared: bool,
 }
 
@@ -99,6 +99,10 @@ pub(super) fn depth(
             OpKind::Group(ops) => most(ops),
             OpKind::Repeat { body, .. } => most(body),
             OpKind::Switch { cases, .. } => cases.values().map(|c| most(c)).max().unwrap_or(0),
+            OpKind::Element(element) => {
+                let ops: Vec<usize> = element.ops().copied().collect();
+                most(&ops)
+            }
         };
     }
     depth.into_iter().max().unwrap_or(0)
@@ -115,11 +119,13 @@ pub(super) fn at_load(target: &Target) -> u32 {
 
 /// Where an op stands: the op that holds it, and its scope. A scope is the ops of one
 /// representation entry, of one `repeat` body or of one `switch` case, those a `group` there
-/// holds included.
+/// holds included. `entry` is the representation entry in [`Loader::arounds`], an element's own where
+/// it stands in one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Place {
     pub(super) holder: Option<usize>,
     pub(super) scope: usize,
+    pub(super) entry: usize,
 }
 
 /// An op of an entry as the document writes it, whether or not it loaded.
@@ -178,14 +184,19 @@ fn above(mut seed: Vec<bool>, up: &[Vec<usize>]) -> Vec<bool> {
 }
 
 impl Loader<'_> {
-    /// What the op `written` in an entry with record-set key `key` holds itself: a `mesh`, a
-    /// shared `use`, or what a non-shared `use` by `ref` merges in.
-    fn holds(&self, written: &Written<'_>, key: Option<&str>) -> Holds {
+    /// What the op `written` holds itself: a `mesh`, a shared `use`, an `element`, or what a
+    /// non-shared `use` by `ref` merges in.
+    fn holds(&self, written: &Written<'_>) -> Holds {
+        let key = self.arounds[self.places[written.slot].entry].key.as_deref();
         let shared = written.value.get_member("shared") == Some(&Value::Bool(true));
         match string(written.value, "op") {
             Some("mesh") => Holds {
                 mesh: true,
                 shared: false,
+            },
+            Some("element") => Holds {
+                mesh: false,
+                shared: true,
             },
             Some("use") if shared => Holds {
                 mesh: false,
@@ -203,16 +214,24 @@ impl Loader<'_> {
         }
     }
 
-    /// Resolves the `of` of every boolean, `place` and `mirror` among `ops`, the ops of one entry with
-    /// record-set key `key` in document order, whose graph slots start at `base`, marks the ops they
-    /// name consumed or placed, and ranks every op. An `emit: false` that hides a shared `use` is found here too,
+    /// Resolves the `of` of every boolean, `place` and `mirror` among `ops`, the ops of one entry of the
+    /// definition in document order, those of its elements included, whose graph slots start at `base`, marks
+    /// the ops they name consumed or placed, and ranks every op. An `emit: false` that hides a shared `use` is found here too,
     /// since an op that an `of` names is not hidden.
-    pub(super) fn booleans(&mut self, base: usize, ops: &[Written<'_>], key: Option<&str>) {
-        let mut all = Holds::default();
-        let own: Vec<Holds> = ops.iter().map(|op| self.holds(op, key)).collect();
-        own.iter().for_each(|&h| all.add(h));
-        if let Some(key) = key {
-            self.holds.entry(key.to_string()).or_default().add(all);
+    pub(super) fn booleans(&mut self, base: usize, ops: &[Written<'_>]) {
+        let own: Vec<Holds> = ops.iter().map(|op| self.holds(op)).collect();
+        if let Some(first) = ops.first() {
+            // What an element holds is its own, so the entry holds the element alone.
+            let entry = self.places[first.slot].entry;
+            let mut all = Holds::default();
+            for (op, &own) in ops.iter().zip(&own) {
+                if self.places[op.slot].entry == entry {
+                    all.add(own);
+                }
+            }
+            if let Some(key) = self.arounds[entry].key.clone() {
+                self.holds.entry(key).or_default().add(all);
+            }
         }
         if ops.iter().all(|op| op.path.is_none()) {
             return;
@@ -240,7 +259,10 @@ impl Loader<'_> {
             let place = self.places[op.slot];
             if let Some(holder) = place.holder {
                 holds[holder - base].push(n);
-                up[n].push(holder - base);
+                // What an element holds does not merge into what is around it.
+                if self.places[holder].entry == place.entry {
+                    up[n].push(holder - base);
+                }
             }
             if let Some(id) = string(op.value, "id") {
                 // A second op with one id is an error of its own.
@@ -401,7 +423,7 @@ impl Loader<'_> {
     }
 
     /// Whether the op in graph slot `op` stands in the list of the one in `inner`, or in one that holds
-    /// an op around that.
+    /// an op around that, in the same entry: none outside an element encloses one in it.
     fn encloses(&self, op: usize, inner: usize) -> bool {
         let list = self.places[op];
         let mut at = Some(inner);
@@ -409,7 +431,8 @@ impl Loader<'_> {
             if self.places[slot] == list {
                 return true;
             }
-            at = self.places[slot].holder;
+            let entry = self.places[slot].entry;
+            at = (self.places[slot].holder).filter(|&holder| self.places[holder].entry == entry);
         }
         false
     }
