@@ -102,7 +102,9 @@ for (const size of [16, 32]) {
     f.data.push({ ...child, path });
   }
   verify(f);
-  assert.ok(reads >= size && reads <= 8 * size, reads);
+  // The ordinary node checks read each field three times. Resolving
+  // context must not add a fourth read of any unrelated field.
+  assert.ok(reads >= size && reads <= 3 * size, reads);
 }
 // Replace a baked node's attributes and rewrite its digest and path wherever they appear.
 function rebake(f, n, attributes) {
