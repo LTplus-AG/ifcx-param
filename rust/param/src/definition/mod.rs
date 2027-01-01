@@ -59,6 +59,7 @@ mod child;
 mod compose;
 mod context;
 mod cost;
+mod draw;
 mod eval;
 mod expand;
 mod file;
@@ -552,7 +553,7 @@ struct Drawn {
     op: usize,
     /// It and the operands that booleans in it name beside it, in document order: what is evaluated
     /// to draw it. Every `place` of the op shares the list.
-    with: Arc<[usize]>,
+    with: draw::Slots,
     /// How many keyed `repeat`s enclose it where it stands, whose keys its use sites have.
     keys: usize,
 }

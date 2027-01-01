@@ -17,7 +17,7 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
-import { hiddenSharedUses, ofErrors } from './booleans.mjs';
+import { hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
 import assert from 'node:assert/strict';
 
 // Repeated placements reuse the target and the shared-use check.
@@ -30,6 +30,20 @@ import assert from 'node:assert/strict';
   assert.equal(hiddenSharedUses(doc).length, copies.length);
   assert.deepEqual(ofErrors(doc), []);
   assert.ok(reads < copies.length, reads);
+}
+
+// Reading singleton draws need not scan unrelated siblings.
+for (const size of [16, 32]) {
+  let reads = 0;
+  const names = Array.from({ length: size }, (_, i) => 'g' + i);
+  const place = { op: 'place', of: names };
+  const pairs = [...names.map((id) => [{ op: 'group', id, ops: [] }, id]), [place, 'p']];
+  const list = new Proxy(pairs, { get(target, key) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+    return target[key];
+  } });
+  for (const d of placements(list).get(place)) assert.deepEqual(d.with, [[d.op, d.id]]);
+  assert.ok(reads <= 4 * pairs.length, reads);
 }
 
 const EX = process.argv[2] || '.';

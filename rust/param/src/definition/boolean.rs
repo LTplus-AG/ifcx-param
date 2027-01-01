@@ -15,8 +15,8 @@
 //! The `of` of a `place` or `mirror` (1.1) is resolved here too. It names ops of the lists that enclose
 //! it, and what it draws brings the operands beside it along ([`Loader::placed`]).
 
+use super::draw::Slots;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use super::cost::GraphSlot;
 use super::{after, invalid, Drawn, Fate, Loader, Member, OpKind, Solid, Target};
@@ -116,10 +116,66 @@ pub(super) fn at_load(target: &Target) -> u32 {
 /// Where an op stands: the op that holds it, and its scope. A scope is the ops of one
 /// representation entry, of one `repeat` body or of one `switch` case, those a `group` there
 /// holds included.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Place {
     pub(super) holder: Option<usize>,
     pub(super) scope: usize,
+}
+
+/// Subtree intervals in document order. A list's siblings have disjoint
+/// intervals, so a point query gives the sibling containing a named op.
+struct Lists {
+    first: Vec<usize>,
+    last: Vec<usize>,
+    siblings: BTreeMap<Place, Vec<usize>>,
+}
+
+impl Lists {
+    fn new(base: usize, ops: &[Written<'_>], places: &[Place], holds: &[Vec<usize>]) -> Self {
+        let mut first = vec![0; holds.len()];
+        let mut last = vec![0; holds.len()];
+        let mut siblings = BTreeMap::<Place, Vec<usize>>::new();
+        for (i, op) in ops.iter().enumerate() {
+            let n = op.slot - base;
+            first[n] = i;
+            siblings.entry(places[op.slot]).or_default().push(n);
+        }
+        for op in ops.iter().rev() {
+            let n = op.slot - base;
+            last[n] = holds[n].last().map_or(first[n], |&child| last[child]);
+        }
+        Self {
+            first,
+            last,
+            siblings,
+        }
+    }
+
+    fn covering(&self, list: Place, inner: usize) -> Option<usize> {
+        let siblings = &self.siblings[&list];
+        let i = self.first[inner];
+        let end = siblings.partition_point(|&n| self.first[n] <= i);
+        let &root = siblings.get(end.checked_sub(1)?)?;
+        (i <= self.last[root]).then_some(root)
+    }
+}
+
+/// A sibling's closure and the siblings it needs another root to supply.
+/// A reference into a sibling does not draw that sibling on its own.
+struct Plan {
+    with: Slots,
+    missing: Option<Slots>,
+    outside: bool,
+}
+
+impl Plan {
+    fn require(&mut self, other: &Slots) {
+        self.missing = Some(
+            self.missing
+                .as_ref()
+                .map_or_else(|| other.clone(), |m| m.union(other)),
+        );
+    }
 }
 
 /// An op of an entry as the document writes it, whether or not it loaded.
@@ -263,6 +319,9 @@ impl Loader<'_> {
                 }
             }
         }
+        let lists = placing
+            .contains(&true)
+            .then(|| Lists::new(base, ops, &self.places, &holds));
         for op in ops {
             let n = op.slot - base;
             let (Some(path), Some(Value::Array(list))) = (paths.get(&n), op.value.get_member("of"))
@@ -279,7 +338,12 @@ impl Loader<'_> {
                 let named = match placing[n] {
                     true => {
                         let named = anywhere.get(id.as_str());
-                        named.filter(|&&named| self.encloses(base + named, base + n))
+                        named.filter(|&&named| {
+                            let list = self.places[base + named];
+                            lists
+                                .as_ref()
+                                .is_some_and(|index| index.covering(list, n).is_some())
+                        })
                     }
                     false => ids.get(&(scope, id.as_str())),
                 };
@@ -381,8 +445,8 @@ impl Loader<'_> {
                 }
             }
         }
-        if !cycle && placing.contains(&true) {
-            self.placed(base, ops, &paths, &placing, (&holds, &of));
+        if let Some(lists) = lists.filter(|_| !cycle) {
+            self.placed(base, ops, &paths, &placing, (&holds, &of), &lists);
         }
         for (n, operands) in of.into_iter().enumerate().filter(|(n, _)| !placing[*n]) {
             for &o in &operands {
@@ -400,20 +464,6 @@ impl Loader<'_> {
         }
     }
 
-    /// Whether the op in graph slot `op` stands in the list of the one in `inner`, or in one that holds
-    /// an op around that.
-    fn encloses(&self, op: usize, inner: usize) -> bool {
-        let list = self.places[op];
-        let mut at = Some(inner);
-        while let Some(slot) = at {
-            if self.places[slot] == list {
-                return true;
-            }
-            at = self.places[slot].holder;
-        }
-        false
-    }
-
     /// What each `place` and `mirror` of an entry draws ([`Loader::booleans`], whose lists by slot from
     /// `base` these are). A boolean in an op that it draws brings its operands along, each of which
     /// stands in the list of the op drawn or in an op so drawn, so that the frame of every op stays
@@ -426,6 +476,7 @@ impl Loader<'_> {
         paths: &BTreeMap<usize, &str>,
         placing: &[bool],
         (holds, of): (&[Vec<usize>], &[Vec<usize>]),
+        lists: &Lists,
     ) {
         let boolean = |n: usize| paths.contains_key(&n) && !placing[n];
         // Document order visits a holder before its children. Count its
@@ -440,35 +491,58 @@ impl Loader<'_> {
                 keys[child] = depth;
             }
         }
-        // What each op named is drawn with, or none when an operand stands elsewhere.
-        let mut drawn: BTreeMap<usize, Option<Arc<[usize]>>> = BTreeMap::new();
-        let mut consumed: BTreeSet<usize> = BTreeSet::new();
+        // Only booleans can add siblings. Index their positions so a
+        // reference to a group never walks all its descendants again.
+        let mut consumed = BTreeSet::new();
+        let mut booleans = BTreeMap::new();
         for n in (0..of.len()).filter(|&n| boolean(n)) {
-            consumed.extend(&of[n]);
+            consumed.extend(of[n].iter().copied());
+            booleans.insert(lists.first[n], n);
         }
+        let roots: BTreeSet<_> = of.iter().flatten().copied().collect();
+        let mut plans = BTreeMap::<usize, Plan>::new();
+        // Rank puts every operand before every root that draws it.
+        for &slot in self.ranked.iter().rev().take(ops.len()).rev() {
+            let root = slot - base;
+            if !roots.contains(&root) {
+                continue;
+            }
+            let list = self.places[slot];
+            let mut plan = Plan {
+                with: Slots::one(slot),
+                missing: None,
+                outside: false,
+            };
+            let range = lists.first[root]..=lists.last[root];
+            for (_, &op) in booleans.range(range) {
+                for &operand in &of[op] {
+                    #[cfg(test)]
+                    tests::EDGES.with(|v| v.set(v.get() + 1));
+                    if self.places[base + operand] == list {
+                        let other = &plans[&operand];
+                        plan.with = plan.with.union(&other.with);
+                        plan.outside |= other.outside;
+                        if let Some(required) = &other.missing {
+                            plan.require(required);
+                        }
+                    } else if let Some(holder) = lists.covering(list, operand) {
+                        if holder != root {
+                            plan.require(&Slots::one(base + holder));
+                        }
+                    } else {
+                        plan.outside = true;
+                    }
+                }
+            }
+            plan.missing = plan.missing.and_then(|needs| needs.without(&plan.with));
+            plans.insert(root, plan);
+        }
+        let mut drawn = BTreeMap::new();
         for (&n, path) in paths.iter().filter(|(&n, _)| placing[n]) {
             for &root in &of[n] {
                 let with = drawn.entry(root).or_insert_with(|| {
-                    let list = self.places[base + root];
-                    let (mut with, mut inside) = (BTreeSet::from([root]), BTreeSet::new());
-                    let mut elsewhere = Vec::new();
-                    let mut stack = vec![root];
-                    while let Some(op) = stack.pop() {
-                        if !inside.insert(op) {
-                            continue;
-                        }
-                        stack.extend(&holds[op]);
-                        for &operand in of[op].iter().filter(|_| boolean(op)) {
-                            if self.places[base + operand] == list {
-                                with.insert(operand);
-                                stack.push(operand);
-                            } else {
-                                elsewhere.push(operand);
-                            }
-                        }
-                    }
-                    let drawn = elsewhere.iter().all(|operand| inside.contains(operand));
-                    drawn.then(|| with.into_iter().map(|n| base + n).collect())
+                    let plan = &plans[&root];
+                    (!plan.outside && plan.missing.is_none()).then(|| plan.with.clone())
                 });
                 if with.is_none() {
                     let what = "a boolean it draws names an operand that stands elsewhere than the op named";
@@ -485,13 +559,11 @@ impl Loader<'_> {
         // its operand. If so, it is also inside every outer one. In document
         // order each subtree is a contiguous interval, unlike its slots.
         let mut nearest = vec![None; holds.len()];
-        let mut first = vec![0; holds.len()];
-        let mut last = vec![0; holds.len()];
-        for (i, op) in ops.iter().enumerate() {
+        let Lists { first, last, .. } = lists;
+        for op in ops {
             #[cfg(test)]
             tests::HOLDERS.with(|v| v.set(v.get() + 1));
             let n = op.slot - base;
-            first[n] = i;
             let holder = if only.contains(&op.slot) {
                 Some(n)
             } else {
@@ -500,10 +572,6 @@ impl Loader<'_> {
             for &child in &holds[n] {
                 nearest[child] = holder;
             }
-        }
-        for op in ops.iter().rev() {
-            let n = op.slot - base;
-            last[n] = holds[n].last().map_or(first[n], |&child| last[child]);
         }
         for (&n, path) in paths.iter().filter(|(&n, _)| boolean(n)) {
             let lost =
@@ -575,12 +643,14 @@ impl Loader<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use crate::document::Document;
     use std::cell::Cell;
 
     thread_local! {
         pub(super) static VISITS: Cell<usize> = const { Cell::new(0) };
+        pub(super) static EDGES: Cell<usize> = const { Cell::new(0) };
+        pub(in crate::definition) static BRANCHES: Cell<usize> = const { Cell::new(0) };
         pub(super) static HOLDERS: Cell<usize> = const { Cell::new(0) };
     }
 
@@ -595,6 +665,36 @@ mod tests {
             "inputs":{{}},"representations":[{{"identifier":"Body","ops":[{ops}]}}]}}"#
         );
         Document::load(&text).unwrap();
+    }
+
+    #[test]
+    fn placed_roots_reuse_operands_and_their_descendants() {
+        for size in [32, 64] {
+            for chain in [true, false] {
+                let children = vec![r#"{"op":"group","ops":[]}"#; size].join(",");
+                let mut ops = format!(r#"{{"op":"group","id":"g","ops":[{children}]}}"#);
+                let mut names = Vec::new();
+                for i in 0..size {
+                    let target = if chain && i > 0 {
+                        format!("u{}", i - 1)
+                    } else {
+                        "g".into()
+                    };
+                    ops.push_str(&format!(
+                        r#",{{"op":"union","id":"u{i}","of":["{target}"]}}"#
+                    ));
+                    names.push(format!(r#""u{i}""#));
+                }
+                ops.push_str(&format!(r#",{{"op":"place","of":[{}]}}"#, names.join(",")));
+                EDGES.with(|v| v.set(0));
+                BRANCHES.with(|v| v.set(0));
+                load(&ops);
+                assert_eq!(EDGES.with(Cell::get), LOADS * size);
+                // A new sibling copies at most one branch per bit of the slot.
+                let branches = BRANCHES.with(Cell::get);
+                assert!(branches >= LOADS * size && branches <= LOADS * size * 8);
+            }
+        }
     }
 
     #[test]
