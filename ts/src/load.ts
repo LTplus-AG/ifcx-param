@@ -13,7 +13,7 @@ import { compile, type Value } from "./expression.ts";
 import { digest } from "./hash.ts";
 import { byCodeUnit, canonical, has, isObject, JsonError, names, object, parseJson, textOf, type Json, type JsonObject } from "./json.ts";
 import {
-  ALL_KINDS, anyLiteralFault, declaredType, INPUT_UNITS, isDigest, isId, literalObject, readConstraint, readLiteral,
+  ALL_KINDS, anyLiteralFault, declaredType, INPUT_UNITS, isDigest, isId, isPin, literalObject, readConstraint, readLiteral,
   SCALAR_KINDS, step, testValue, type Enums, type Report,
 } from "./literal.ts";
 import { lowerDocument, readScope } from "./lower-document.ts";
@@ -52,7 +52,9 @@ const DIRECTION = list(DIMENSIONLESS, DIMENSIONLESS, DIMENSIONLESS);
 /** Whether a value of one type may stand where another is wanted: an integer is promoted. */
 export function fits(actual: Type, wanted: Type): boolean {
   const joined = unify(actual, wanted);
-  return joined !== undefined && (joined.k === "unknown" || sameType(joined, wanted));
+  const same = (a: Type, b: Type): boolean =>
+    a.k === "unknown" || (a.k === "list" && b.k === "list" ? a.items.length === b.items.length && a.items.every((item, i) => same(item, b.items[i]!)) : sameType(a, b));
+  return joined !== undefined && same(joined, wanted);
 }
 const isList = (type: Type, item: Type): boolean => type.k === "unknown" || (type.k === "list" && type.items.every((t) => fits(t, item)));
 const isScalar = (type: Type): boolean => ["integer", "quantity", "boolean", "string", "enum", "unknown"].includes(type.k);
@@ -132,6 +134,10 @@ export interface LibraryOptions {
   definitionDigest?: (given: string, document: JsonObject) => boolean;
 }
 
+/** Whether a document with a digest is there under another name: a digest finds it, the name must then agree. */
+export const elsewhere = (documents: ReadonlyMap<string, JsonObject> | undefined, given: string): boolean =>
+  [...(documents?.values() ?? [])].some((document) => digest(document) === given);
+
 /** What a pin leads to. */
 export type Resolved = { definition: Definition; faults: Fault[] } | { code: string; faults: Fault[] };
 
@@ -149,8 +155,9 @@ export class Library {
   /** The state of a pinned definition: an outcome code, or its loader with what it knows so far. */
   find(pin: string, given: string, throughSlot = false): { code: string } | { loader: Loader; cycle: boolean } {
     const document = this.options.definitions?.get(pin);
-    if (!document) return { code: "unresolved" };
-    if (this.options.definitionDigest && !this.options.definitionDigest(given, document)) return { code: "pinMismatch" };
+    if (!document || (this.options.definitionDigest && !this.options.definitionDigest(given, document))) {
+      return { code: elsewhere(this.options.definitions, given) ? "pinMismatch" : "unresolved" };
+    }
     if (`${textOf(document.id)}@${textOf(document.version)}` !== pin) return { code: "pinMismatch" };
     const known = this.loads.get(pin);
     if (known) {
@@ -619,8 +626,10 @@ export class Loader {
       } else if (has(source, "package")) {
         const pin = { definition: textOf(source.package), digest: textOf(source.digest) };
         const doc = this.library.options.packages?.get(pin.definition);
-        if (!doc) at("", "unresolved");
-        else if (digest(doc) !== pin.digest || `${textOf(doc.id)}@${textOf(doc.version)}` !== pin.definition) at("", "pinMismatch");
+        if (!isPin(source.package)) at("/package");
+        else if (!isDigest(source.digest)) at("/digest");
+        else if (!doc || digest(doc) !== pin.digest) at("", elsewhere(this.library.options.packages, pin.digest) ? "pinMismatch" : "unresolved");
+        else if (`${textOf(doc.id)}@${textOf(doc.version)}` !== pin.definition) at("", "pinMismatch");
         else {
           const loaded = loadPackage(doc);
           if (loaded.faults.length > 0) {
@@ -996,8 +1005,9 @@ export class Loader {
     if (isObject(value.ref)) {
       const pin = { definition: textOf(value.ref.definition), digest: textOf(value.ref.digest) };
       op.refPin = pin;
-      const found = this.library.find(pin.definition, pin.digest);
-      if ("code" in found) this.fault(path + "/ref", found.code);
+      const found = isPin(pin.definition) && isDigest(pin.digest) ? this.library.find(pin.definition, pin.digest) : undefined;
+      if (!found) this.fault(path + (isPin(pin.definition) ? "/ref/digest" : "/ref/definition"));
+      else if ("code" in found) this.fault(path + "/ref", found.code);
       else if (found.cycle) this.fault(path + "/ref");
       else {
         const loaded = found.loader.result();

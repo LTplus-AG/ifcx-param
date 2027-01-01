@@ -56,7 +56,7 @@ module.
 | `packages/param-runtime` | ifc-lite | evaluate requests, preview, commit | binding graph, order, result cache, worker client, `src/ifcx-evaluator.ts` | exists (M0.5 d): worker client and `src/ifcx-evaluator.ts`; the rest proposed |
 | [`packages/ifcx`](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/ifcx) (IFCX adapter) | ifc-lite | `Evaluator` interface in parse options; key mapping | `ifcxparam::*` keys, `inputs-hash.ts`, baked-node verifier | extends existing |
 | [`packages/create`](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/create) (export adapter) | ifc-lite | IFC4 and IFC4.3 emit modules | types, maps, library references, keyed GlobalIds | extends existing |
-| `param-ts` | this repository (path not chosen) | same data shapes as `rust/param` | second evaluator | proposed (M4 parity) |
+| `param-ts` | this repository, [`ts/`](../ts/README.md) | its own, unpublished | second evaluator | v1.0 exists, without a kernel; later releases proposed (M4 parity) |
 
 What callers learn:
 
@@ -78,7 +78,8 @@ dependency weight of `ifc-lite-geometry` ([below](#engineering-risks)).
 **Second evaluator.** `param-ts` is the second evaluator of
 [ADR 0013](adr/0013-conformance-and-second-implementation.md). Milestone exits up to M3 need
 `rust/param` and the suite. `param-ts` grows alongside; record-level parity over the whole
-suite is an M4 exit. It shares the reference math library, so it does not count as an external
+suite is an M4 exit. Its v1.0 part exists in [`ts/`](../ts/README.md), with its own transcription of the maths
+functions. The same maintainer's tools wrote both evaluators, so it does not count as an external
 implementation; a formal submission needs one implementer outside ifc-lite to pass the
 catalog suite.
 
@@ -365,8 +366,8 @@ the M0 exit criteria were run is in the [M0 exit record](milestones/m0-exit.md).
    silencer example is dropped ([M0 exit record](milestones/m0-exit.md)).
 1. **Reference math library.** Decided: a hand port of fdlibm for `sin`, `cos`, `tan` and
    `atan2`, recorded in [ADR 0004](adr/0004-numeric-determinism.md) from the experiment in
-   [research note 09](research/09-maths-library-experiment.md); pxfm 0.1.30 was rejected. Ship
-   it as Rust source and as a small wasm module that `param-ts` loads.
+   [research note 09](research/09-maths-library-experiment.md); pxfm 0.1.30 was rejected. It ships
+   as Rust source; `param-ts` has its own transcription of fdlibm.
 2. **Wire schemas.** Versioned schemas for definition and data package documents, both
    identified by `id` and `version`, with `form: source | canonical`, required and optional
    keys, unknown fields, and which fields take expressions. A standalone core schema for
@@ -632,7 +633,7 @@ in ingest (M1c); `ifcxViewerPayload` converts meshes per occurrence today
 
 | Risk | Mitigation |
 |---|---|
-| Trig results differ across targets: pxfm's bits depend on FMA, platform `libm` differs between aarch64 and x86_64, and `libm`'s maintainers may change algorithms in a minor release ([research note 09](research/09-maths-library-experiment.md)). | Resolved by the M0 experiment: an fdlibm hand port with no FMA ([ADR 0004](adr/0004-numeric-determinism.md)); `param-ts` loads the Rust library as wasm, so one algorithm runs everywhere. |
+| Trig results differ across targets: pxfm's bits depend on FMA, platform `libm` differs between aarch64 and x86_64, and `libm`'s maintainers may change algorithms in a minor release ([research note 09](research/09-maths-library-experiment.md)). | Resolved by the M0 experiment: an fdlibm hand port with no FMA ([ADR 0004](adr/0004-numeric-determinism.md)); `param-ts` transcribes the same fdlibm algorithms, and the vectors compare the two. |
 | Crate dependency weight: `ifc-lite-geometry` and `ifc-lite-core` pull in `jpeg-decoder` (ifc-lite `rust/geometry/Cargo.toml`) and `futures-util` (ifc-lite `rust/core/Cargo.toml`). | With the proposed Kernel seam only the ifc-lite adapter depends on them, and ifc-lite's wasm links them already; `ifcx-param`, its npm package and its wheel stay free of them. If the seam is rejected, measure in M0.5 and slim before the npm and wheel releases. |
 | The public geometry API does not cover an op, or differs between wasm32 and native. | M0 wasm32 check in ifc-lite, `union` included; uncovered ops move to the release that needs them; revolve tessellated in `ifcx-param`. |
 | `ifcx-param` and ifc-lite drift apart: a `Kernel` trait or API change breaks the adapter, or ifc-lite lags a release. | ifc-lite pins one `ifcx-param` minor version and takes each bump in one integration PR; the trait stays one method per boolean. |

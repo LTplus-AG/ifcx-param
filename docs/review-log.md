@@ -82,8 +82,9 @@ The code and outputs of these runs are not published, and none is an outside rev
 
 ## Not run
 
-- No second evaluator has run the [conformance suite](../npm/README.md#conformance-suite). Only the
-  [reference evaluator](../rust/param/README.md) has.
+- No evaluator from outside has run the [conformance suite](../npm/README.md#conformance-suite). The
+  [reference evaluator](../rust/param/README.md) has, and [`param-ts`](../ts/README.md), written by the same
+  maintainer's tools, runs the vectors it can without a kernel.
 - wasm32: no cut by a real kernel has run there from this repository. CI runs every test of the crate on
   `wasm32-wasip1`, and the wall basin, the lever handle and the catalog products bake there to their stored
   meshes. The tests of `difference` and `union` have a stand-in for the kernel. ifc-lite's geometry calls ran on

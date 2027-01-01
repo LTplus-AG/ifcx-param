@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { equalJson, isObject, names, parseJson, type Json, type JsonObject } from "./json.ts";
 import { codePoints } from "./check-ast.ts";
-import { step } from "./literal.ts";
+import { ALL_KINDS, anyLiteralFault, SCALAR_KINDS, step, type LiteralKind } from "./literal.ts";
 
 const KNOWN = new Set([
   "$schema", "$id", "$defs", "$ref", "title", "description", "type", "enum", "const", "pattern", "minimum", "maximum",
@@ -40,6 +40,13 @@ for (const name of ["common", "document", "package", "definition-source", "defin
   check(schema);
   schemas.set(schema.$id as string, schema);
 }
+
+/** The unions of literals: an object that is none is read as one (spec/evaluation.md, Literals that are objects). */
+const LITERALS = new Map<Json, readonly LiteralKind[]>(
+  Object.entries({ scalarLiteral: SCALAR_KINDS, typedLiteral: ALL_KINDS, cell: ALL_KINDS }).map(([name, kinds]) => [
+    (schemas.get("urn:ifcx-param:schema:common:1")!.$defs as JsonObject)[name]!, kinds,
+  ]),
+);
 
 interface Result {
   errors: string[];
@@ -139,7 +146,8 @@ function validate(schema: Json, root: JsonObject, value: Json, path: string): Re
     const parts = s[word] as Json[] | undefined;
     if (!parts) continue;
     const held = parts.filter(passes);
-    if (held.length === 0) {
+    if (held.length === 0 && isObject(value) && LITERALS.has(s)) fail(path + (anyLiteralFault(value, LITERALS.get(s)!) ?? ""));
+    else if (held.length === 0) {
       // The branch that gets furthest into the value says best what is wrong.
       const tried = parts.map((part) => validate(part, root, value, path).errors[0]!);
       fail(tried.reduce((best, at) => (at.length > best.length ? at : best), path));

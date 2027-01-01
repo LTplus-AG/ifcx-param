@@ -17,6 +17,7 @@ finished standard and not one of buildingSMART. It has had no outside review and
 | [spec/](spec/README.md) | The normative text, with schemas and test vectors |
 | [docs/examples/](docs/examples/README.md), [reference/](reference/README.md) | Example products, all invented |
 | [rust/param/](rust/param/README.md) | The reference evaluator, `ifcx-param` on crates.io |
+| [ts/](ts/README.md) | A second evaluator in TypeScript, written from the specification text, unpublished |
 | [npm/](npm/README.md) | The same for JavaScript but without meshes, `ifcx-param` on npm, with authoring tools, an MCP server and the conformance suite |
 | [python/](python/README.md) | The same for Python, without meshes for cuts and unions, not on PyPI yet |
 | [website/](website/README.md) | The website |
@@ -26,8 +27,11 @@ finished standard and not one of buildingSMART. It has had no outside review and
 It loads a definition and its data packages, checks them, evaluates a variant with its checks, ports and properties,
 and meshes the geometry. Results are meant to be the same bits on every platform, which CI checks on x86_64,
 aarch64 and wasm32. Booleans need a geometry kernel, which the program that uses it supplies.
-[ifc-lite](https://github.com/LTplus-AG/ifc-lite) uses it in its IFCX loader, viewer and IFC4 and IFC4.3 export. No second
-evaluator passes the suite yet.
+[ifc-lite](https://github.com/LTplus-AG/ifc-lite) uses it in its IFCX loader, viewer and IFC4 and IFC4.3 export.
+
+A second evaluator in TypeScript, [`ts/`](ts/README.md), was written from the specification text and passes the v1.0
+vectors but for booleans and the largest files. The same maintainer's tools wrote both, so no outside evaluator passes
+the suite yet.
 
 ## Comments
 

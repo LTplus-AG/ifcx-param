@@ -173,9 +173,8 @@ self-testing, not buildingSMART certification.
 | Evaluator | It produces bit-identical canonical records, bit-identical meshes for representations without a boolean (Annex C item 96), and the specified error codes for every case. |
 | Exporter | Its exports meet the [export acceptance](adr/0012-ifc4-export.md#export-acceptance) criterion. |
 
-Comparing a boolean's mesh is a separate diagnostic. A planned second evaluator would
-share the [reference math library](adr/0004-numeric-determinism.md), so it would not count as an
-external implementation.
+Comparing a boolean's mesh is a separate diagnostic. The [second evaluator](../ts/README.md)
+was written by the same maintainer's tools, so it does not count as an external implementation.
 
 ## Governance, namespace, licence and IPR
 

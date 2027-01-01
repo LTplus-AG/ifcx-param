@@ -331,7 +331,8 @@ function compareLoad(part: string, label: string, document: JsonObject, input: (
   const other = theirs.load(given, texts, { meshes: meshTexts });
   const skip = !other.ok && ((other.unsupported?.length ?? 0) > 0 || (other.pending?.length ?? 0) > 0);
   const listed = other.ok ? [] : diagnosticsOf(other.diagnostics);
-  compare(`${part}: whether it loads`, label, mine.faults.length === 0 ? "loads" : ["refused", mine.faults as any], listed.length === 0 ? "loads" : ["refused", listed as any], input, skip || (mine.faults.length > 0 && listed.length > 0));
+  compare(`${part}: whether it loads`, label, mine.faults.length === 0 ? "loads" : listed.length > 0 ? "refused" : ["refused", mine.faults as any],
+    listed.length === 0 ? "loads" : mine.faults.length > 0 ? "refused" : ["refused", listed as any], input, skip);
   if (mine.faults.length > 0 && listed.length > 0) compare(`${part}: the errors`, label, mine.faults, listed, input, skip);
   if (!other.ok || !mine.definition) return undefined;
   compare("canonical form", label, canonical(mine.definition.doc), other.document.canonical, input);

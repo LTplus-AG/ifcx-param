@@ -7,7 +7,7 @@
 
 import { codePoints } from "./check-ast.ts";
 import { byCodeUnit, has, isObject, names, object, textOf, type Json, type JsonObject } from "./json.ts";
-import { ALL_KINDS, anyLiteralFault, declaredType, INPUT_UNITS, isId, readLiteral, step, testValue, type Enums, type Report } from "./literal.ts";
+import { declaredType, INPUT_UNITS, isId, readLiteral, step, testValue, type Enums, type Report } from "./literal.ts";
 import { mergeFaults, type Fault } from "./load.ts";
 import type { Definition } from "./model.ts";
 import { schemaFailures } from "./schema.ts";
@@ -134,8 +134,7 @@ export function readInputCells(table: JsonObject, d: Definition, report: Report)
       }
       let code: string | undefined;
       const value = readLiteral(cell, input.type, { enums: d.scope.enums, units }, (_, found) => void (code = found ?? "load"));
-      // An object that is no literal is at fault at its member, a literal that the input refuses at the cell.
-      if (code !== undefined) report(path + ((isObject(cell) && anyLiteralFault(cell, ALL_KINDS)) || ""), code);
+      if (code !== undefined) report(path, code);
       else if (value !== undefined && testValue(value, input.constraint)) report(path);
     }
   }

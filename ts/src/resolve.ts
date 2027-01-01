@@ -10,7 +10,7 @@ import { comparedCells, matchingRow, type Diagnostic, type Instance } from "./ev
 import type { Value } from "./expression.ts";
 import { byCodeUnit, canonical, equalJson, has, isObject, names, object, type Json, type JsonObject } from "./json.ts";
 import { ALL_KINDS, INPUT_UNITS, isDigest, isId, isPin, literalObject, readLiteral, step, testValue } from "./literal.ts";
-import { candidateFault, packageForDefinition, slotDemands, type Library } from "./load.ts";
+import { elsewhere, candidateFault, packageForDefinition, slotDemands, type Library } from "./load.ts";
 import type { Definition, Input, LoadedTable } from "./model.ts";
 import { loadPackage } from "./package.ts";
 import { definitionKey } from "./projection.ts";
@@ -559,8 +559,10 @@ const same = (a: Json | undefined, b: Json | undefined): boolean =>
 /** The package a type node pins, as the definition's catalog table. */
 export function catalogPackage(library: Library, d: Definition, pin: JsonObject): { table: LoadedTable } | { faults: Diagnostic[] } {
   const doc = library.options.packages?.get(String(pin.package));
-  if (!doc) return { faults: [{ kind: "load", code: "unresolved" }] };
-  if (digest(doc) !== pin.digest || `${doc.id}@${doc.version}` !== pin.package) return { faults: [{ kind: "load", code: "pinMismatch" }] };
+  if (!doc || digest(doc) !== pin.digest) {
+    return { faults: [{ kind: "load", code: elsewhere(library.options.packages, String(pin.digest)) ? "pinMismatch" : "unresolved" }] };
+  }
+  if (`${doc.id}@${doc.version}` !== pin.package) return { faults: [{ kind: "load", code: "pinMismatch" }] };
   const loaded = loadPackage(doc);
   const found = loaded.faults.length > 0 ? loaded.faults : packageForDefinition(loaded, d);
   if (found.length > 0) return { faults: found.map(({ code, path }) => ({ kind: "load", code, path: "#" + path })) };

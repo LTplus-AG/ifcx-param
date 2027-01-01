@@ -27,16 +27,16 @@ leaves geometry ops with one implementation.
 ## Decision Outcome
 
 Chosen option: "Rust and a second TS evaluator, down to records". The Rust
-evaluator is the reference and is released as the crate `ifcx-param`. The TypeScript evaluator
-does not exist yet. It will be written from the spec by a different author and cover the whole
+evaluator is the reference and is released as the crate `ifcx-param`. The TypeScript evaluator,
+[`param-ts`](../../ts/README.md), is written from the spec and covers the whole
 evaluation: expressions, units, tables, nested definitions, op graph, datums (v1.1) and
 procedural records.
 
 The Rust evaluator runs a pinned reference math library
-([0004](0004-numeric-determinism.md)), and the second will run the same one. The norm is the
+([0004](0004-numeric-determinism.md)), and `param-ts` transcribes the same fdlibm algorithms. The norm is the
 algorithm: the library is the reference implementation of its text, and stands in for that text
-until it is written (Annex C item 13). It is not the thing under test here. Because it shares that
-library, the second evaluator does not count as an external implementation: a formal submission
+until it is written (Annex C item 13). It is not the thing under test here. Because the
+same maintainer's tools wrote both, the second evaluator does not count as an external implementation: a formal submission
 needs an external implementer to pass the catalog suite. Modules and milestone sequencing are in the
 [implementation plan](../implementation.md#modules).
 
@@ -52,6 +52,11 @@ implementer can run it without ifc-lite's build.
   [registry](../../spec/error-codes.md), located as
   [Evaluation order and diagnostics](../../spec/evaluation.md) says; an exporter meets
   the [export acceptance](0012-ifc4-export.md#export-acceptance) criterion.
+* **Note 2027-01-01.** `param-ts` covers v1.0 but for a geometry kernel. Its author, an AI agent, did not read
+  the Rust evaluator, but the same maintainer's tools wrote both, so it is not the different author this record
+  asks for. It has its own transcription of fdlibm in place of the shared library, so the maths functions are
+  under test too. It does not count as an external implementation either
+  ([how independent it is](../../ts/README.md)).
 * **Amended 2026-12-11.** A `revolve` evaluates every member, `material` included, before
   its O7 tests (`revolveAngle`, `revolveProfile`), so an expression error in a member is the
   error reported ([Evaluation order](../../spec/evaluation.md#canonical-order), Annex C item 91).
