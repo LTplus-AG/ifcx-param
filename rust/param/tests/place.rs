@@ -596,3 +596,26 @@ fn a_generated_side_is_independent_of_the_local_reflection() {
         assert_eq!(width(&mesh(&replay)), width(&mesh(child)));
     }
 }
+
+/// #170: a placed repeat can reuse a key slot and index without changing
+/// the address or index read by the next name in the same placement.
+#[test]
+fn a_placed_repeat_leaves_the_next_siblings_keys_and_index_intact() {
+    let a = shared("a", "");
+    let b = shared("b", r#", "at": {"origin": "= [i * 1 m, 0 m, 0 m]"}"#);
+    let place = place("p", r#""s","b""#, "");
+    let ops = format!(
+        r#"[
+        {{"op":"repeat","id":"s","index":"i","max":2,"count":2,"key":"= format(i + 7, \"0\")","body":{a}}},
+        {{"op":"repeat","id":"r","index":"i","max":1,"count":1,"key":"= \"outer\"",
+          "body":{{"op":"group","id":"g","ops":[{b},{place}]}}}}]"#
+    );
+    let eval = evaluate(&ops);
+    let children = eval.generated_children("0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70");
+    let sites: Vec<_> = children.keys().collect();
+    assert_eq!(sites, ["a:7", "a:8", "b:outer"]);
+    assert_eq!(
+        placement(&eval, "b:outer"),
+        "[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]"
+    );
+}

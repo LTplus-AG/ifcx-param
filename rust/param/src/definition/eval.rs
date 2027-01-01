@@ -992,7 +992,7 @@ impl Definition {
             within: String::new(),
             handedness: context.handedness,
             mirrored,
-            indices: Vec::new(),
+            placing: 0,
             child_order: Vec::new(),
             children: BTreeMap::new(),
             values: resolved,
@@ -1005,7 +1005,7 @@ impl Definition {
             steps: Steps::new(STEPS),
             meter: Meter::new(trace.file, Some(host)),
             deferred: BTreeMap::new(),
-            keys: Vec::new(),
+            keys: super::expand::Keys::default(),
             key: String::new(),
             reads: Reads::new(self, Prefix::default()),
             prefix: Prefix::default(),
@@ -1650,9 +1650,8 @@ pub(super) struct Run<'d> {
     /// Whether the frames around this run are mirrored: those of a mirrored generated child, whose
     /// geometry and ports are reflected through x = 0, or of a non-shared `use` under a `mirror`.
     pub(super) mirrored: bool,
-    /// The index of each enclosing `repeat`, outermost first. One placed by an op in another repeat
-    /// may bind the same name, which is bound again after it.
-    pub(super) indices: Vec<(&'d str, i64)>,
+    /// Number of placements currently drawing an op in this definition.
+    pub(super) placing: usize,
     pub(super) child_order: Vec<String>,
     pub(super) children: BTreeMap<String, (Frames, Evaluation)>,
     pub(super) def: &'d Definition,
@@ -1672,7 +1671,7 @@ pub(super) struct Run<'d> {
     pub(super) meter: Meter<'d>,
     pub(super) deferred: BTreeMap<String, Vec<Charge>>,
     /// The key of the current iteration of each enclosing keyed `repeat`, outermost first.
-    pub(super) keys: Vec<String>,
+    pub(super) keys: super::expand::Keys,
     /// The record-set key of the representation entry being expanded.
     pub(super) key: String,
     /// Each use site expanded so far, nested ones under their site, to its definition.

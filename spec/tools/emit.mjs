@@ -85,7 +85,7 @@ function solidRecord(op, path, frames, ev, values, doc) {
 // `place` or `mirror` names, `only`, which are not evaluated where they stand, and what each of those
 // draws, `draws`: every name in its own scope, whose op is the `root` of its kids. `element(op, path, frames)`
 // takes each `element`, which is a child node and gives no record here.
-function walk(ops, { frames, ev, evWith, locals, scope, use, placing, root, element }, doc, values) {
+function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element }, doc, values) {
   const nodes = [];
   for (const [op, path] of ops) {
     if (op !== root && placing.only.has(op.id)) continue;
@@ -93,7 +93,7 @@ function walk(ops, { frames, ev, evWith, locals, scope, use, placing, root, elem
     const node = { op, path: `#${path}`, scope, root: op === root };
     // The nodes of a member, one op or a list, inside this op's frame.
     const inside = (x, p, more = {}) => walk(Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]],
-      { frames: node.frames, ev, evWith, locals, scope, use, placing, root, element, ...more }, doc, values);
+      { frames: node.frames, ev, withIndex, scope, use, placing, root, element, ...more }, doc, values);
     if (['group', 'switch', 'repeat', 'place', 'mirror'].includes(op.op)) {
       node.frames = withAt(op, frames, ev); node.kids = [];
     }
@@ -105,13 +105,12 @@ function walk(ops, { frames, ev, evWith, locals, scope, use, placing, root, elem
       const count = ev(op.count);
       if (!(count >= 0 && count <= op.max)) throw new Error('repeatCount');
       for (let i = 0; i < count; i++) {
-        const bound = { ...locals, [op.index]: i };
-        node.kids.push(...inside(op.body, `${path}/body`, { scope: new Map(), locals: bound, ev: (n) => evWith(bound, n) }));
+        node.kids.push(...withIndex(op.index, i, () => inside(op.body, `${path}/body`, { scope: new Map() })));
       }
     } else if (op.op === 'place' || op.op === 'mirror') {
       for (const [axis, at] of Object.entries(op.plane ?? {})) node.frames = [{ mirror: { [axis]: ev(at) } }, ...node.frames];
       for (const drawn of placing.draws.get(op)) {
-        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, evWith, locals, scope: new Map(), use, placing, root: drawn.op, element }, doc, values));
+        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, withIndex, scope: new Map(), use, placing, root: drawn.op, element }, doc, values));
       }
     } else if (op.op === 'element') {
       node.kids = [];
@@ -158,7 +157,7 @@ export function emitRecords(doc, values, profile, packages = {}) {
 // Those records as `set`, and the children that the `element` ops give as `elements`, by name: each with its
 // `class`, `material`, the `frames` that place it, its own `set` and `elements`, `properties` and `ifc`.
 export function emitInstance(doc, values, profile, packages = {}) {
-  const { ev, evWith } = evaluator(doc, values, packages);
+  const { ev, withIndex } = evaluator(doc, values, packages);
   const consumed = consumedIds(doc.representations);
   const eff = effectiveProfile(doc, profile).representations;
   // Those of a list of entries at `base`, of the definition or of an element, whose frames end in `around`.
@@ -177,7 +176,7 @@ export function emitInstance(doc, values, profile, packages = {}) {
       if (entry.when !== undefined && ev(entry.when) !== true) return;
       const key = entry.targetView === undefined ? entry.identifier : `${entry.identifier}@${entry.targetView}`;
       const ops = entry.ops.map((op, j) => [op, `${base}/${i}/ops/${j}`]);
-      const nodes = walk(ops, { frames: around, ev, evWith, locals: {}, scope: new Map(), placing: placingOf(entry, ops), element }, doc, values);
+      const nodes = walk(ops, { frames: around, ev, withIndex, scope: new Map(), placing: placingOf(entry, ops), element }, doc, values);
       const given = drawn(nodes, consumed);
       if (given.length) (representations[key] ??= []).push(...given);
     });
@@ -207,7 +206,7 @@ export function suppliedMeshes(doc, values, profile, documents = {}) {
   const asked = (e) => effectiveProfile(doc, profile).representations.includes(e.identifier);
   // Those of `list`, entries of `d`, that `reads` takes. An element in them goes by the profile.
   const read = (d, list, given, reads) => {
-    const { ev, evWith } = evaluator(d, given);
+    const { ev, withIndex } = evaluator(d, given);
     const use = (op, at) => {
       const nested = op.ref && own(documents, op.ref.definition);
       if (!nested) throw new Error(`the list of supplied meshes needs the document of use ${op.id} through ref`);
@@ -225,7 +224,7 @@ export function suppliedMeshes(doc, values, profile, documents = {}) {
         }
       };
       const ops = entry.ops.map((op) => [op, '']);
-      note(walk(ops, { frames: [], ev, evWith, locals: {}, scope: new Map(), use, placing: placingOf(entry, ops), element }, d, given));
+      note(walk(ops, { frames: [], ev, withIndex, scope: new Map(), use, placing: placingOf(entry, ops), element }, d, given));
     }
   };
   read(doc, doc.representations, values, asked);
