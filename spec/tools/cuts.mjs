@@ -41,6 +41,8 @@ export function differences(stored, composed) {
 /** What a recut cuts from what, and the `cuts` it stamps; or the void it is refused at. */
 export function recut(baseKnown, stored, composed) {
   const all = sorted(composed);
+  const twice = all.find((c, i) => i > 0 && key(c) === key(all[i - 1]));
+  if (twice) return { error: 'duplicateCut', child: twice.child, void: twice.void };
   if (baseKnown) return { from: 'BodyBase', voids: all, cuts: all };
   const found = differences(stored, composed);
   const fault = found.find((d) => d.change !== 'added');
@@ -124,6 +126,9 @@ const compare = [
 ].map(([name, stored, now]) => ({ name, stored, composed: now, differs: differences(stored, now) }));
 
 const recuts = [
+  ['repeated openings in cut order, with conflicting digests', true, [], [B, B, A2, A]],
+  ['no base, identical repeated opening before a removal', false, [B], [A, A]],
+  ['a clean recut from the base replaces a repeated stamp', true, [A2, A], [A]],
   ['a moved opening from the base', true, [A], [A3]],
   ['all voids from the base', true, [A], [B, A2]],
   ['the last opening removed', true, [A], []],
@@ -247,6 +252,8 @@ const upright = (m) => [0, 1].every((i) => m[i][2] === 0 && m[2][i] === 0 && Mat
 /** What cutting `parts` with `voids` gives: the volume and the first moments of each part that is left, or the error. */
 function cutParts(parts, voids) {
   const all = sorted(voids); const names = Object.keys(parts).sort();
+  const twice = all.find((v, i) => i > 0 && key(v) === key(all[i - 1]));
+  if (twice) return { error: 'duplicateCut', child: twice.child, void: twice.void };
   const tilted = all.find((v) => !upright(v.transform));
   if (tilted) return { error: 'voidPlacement', child: tilted.child };
   if (!pairsFit(names.map((n) => parts[n].triangles.length), all.map((v) => v.mesh.triangles.length))) return { error: 'limitCutPairs' };
@@ -349,6 +356,7 @@ const cutCases = [
   ['a part of two solids, one of them cut', { BodyBase: both(block([0, 4], [0, 0.3], [0, 3]), block([3.7, 4], [0.1, 2], [0, 3])) }, [opening('a', 1, 1, 1, 1)], { calls: 1, worked: { BodyBase: [WALL, ['0.3 * 1.9 * 3', [3.85, 1.05, 1.5]], less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
   ['a host without its base, cut from its Body', { Body: wall.BodyBase }, [opening('a', 1, 1, 1, 1)], { calls: 1, worked: { Body: [WALL, less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
   ['an opening that leans', wall, [voidOf('a', block([0, 1], THROUGH, [0, 1]), [[1, 0, 0, 0], [0, 0.8, 0.6, 0], [0, -0.6, 0.8, 0], [1, 0, 1, 1]])], tilt],
+  ['the same opening twice', wall, [placed([1, 0], [0, 1]), placed([1, 0], [0, 1])], { calls: 0, error: { error: 'duplicateCut', child: 'a', void: 'Void' } }],
   ['an opening that is sheared', wall, [placed([1, 0], [0.6, 0.8])], tilt],
   ['an opening placed by a reflection', wall, [voidOf('a', block([0, 1], THROUGH, [0, 1]), [[-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [2, 0, 1, 1]])], tilt],
   ['an opening made twice as wide by its placement', wall, [placed([2, 0], [0, 1])], tilt],

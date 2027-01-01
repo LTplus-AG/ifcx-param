@@ -70,7 +70,9 @@ struct Kinds {
 
 /// The gaps between an end and a face that are right, and those that are not, in metres.
 const ENOUGH: [f64; 5] = [0.001, 0.0011, 0.002, 0.01, 0.05];
-const SHORT: [f64; 7] = [0.000_99, 0.0005, 0.000_01, 0.0, -0.000_01, -0.0005, -0.000_99];
+const SHORT: [f64; 7] = [
+    0.000_99, 0.0005, 0.000_01, 0.0, -0.000_01, -0.0005, -0.000_99,
+];
 
 fn scene(random: &mut Random) -> Result<Kinds, String> {
     let mut kinds = Kinds::default();
@@ -83,9 +85,20 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
         faces.push(faces[faces.len() - 1] + whole);
     }
     let deep = faces[count];
-    // Mitred ends and a sloping top.
-    let mitre = [0, 1].map(|_| if random.one_in(3) { random.within(-1.0, 1.0) } else { 0.0 });
-    let pitch = if random.one_in(3) { random.within(-0.15, 0.15) } else { 0.0 };
+    // Mitred ends, that leave more than half of the wall, and a sloping top.
+    let most = (0.2 * long / deep).min(1.0);
+    let mitre = [0, 1].map(|_| {
+        if random.one_in(3) {
+            random.within(-1.0, 1.0) * most
+        } else {
+            0.0
+        }
+    });
+    let pitch = if random.one_in(3) {
+        random.within(-0.15, 0.15)
+    } else {
+        0.0
+    };
     let top = |x: f64| high + pitch * (x - long / 2.0);
     let layer = |front: f64, back: f64| {
         let ring = [
@@ -100,7 +113,11 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
     };
     let mut parts: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     for n in 0..count {
-        let name = if random.one_in(2) { "BodyBase.a" } else { "BodyBase.b" };
+        let name = if random.one_in(2) {
+            "BodyBase.a"
+        } else {
+            "BodyBase.b"
+        };
         let solid = layer(faces[n], faces[n + 1]);
         parts.entry(name.to_string()).or_default().push(solid);
     }
@@ -136,7 +153,10 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
                 let face = [0.0, deep][k];
                 opening.ends[k].along = along;
                 let ring = &opening.rings()[k];
-                let least = ring.iter().map(|p| (p[1] - face) * way).fold(f64::INFINITY, f64::min);
+                let least = ring
+                    .iter()
+                    .map(|p| (p[1] - face) * way)
+                    .fold(f64::INFINITY, f64::min);
                 // Twice what is missing: the corners move with the end.
                 opening.ends[k].at += way * 2.0 * (0.001 - least).max(0.0);
                 kinds.sloping = true;
@@ -148,20 +168,34 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
             let face = [0.0, deep][k];
             opening.ends[k] = match random.one_in(3) {
                 // It crosses the face, so that its corners are far from it on both sides.
-                true => End { at: face, along: [random.of(&[-0.04, 0.04]), 0.02] },
-                false => End { at: face + way * random.of(&SHORT), along: [0.0; 2] },
+                true => End {
+                    at: face,
+                    along: [random.of(&[-0.04, 0.04]), 0.02],
+                },
+                false => End {
+                    at: face + way * random.of(&SHORT),
+                    along: [0.0; 2],
+                },
             };
         }
         openings.push(opening);
     }
     if random.one_in(40) && short.is_none() {
         // One that takes the whole wall.
-        let ends = [-0.05, deep + 0.05].map(|at| End { at, along: [0.0; 2] });
+        let ends = [-0.05, deep + 0.05].map(|at| End {
+            at,
+            along: [0.0; 2],
+        });
         let (left, right) = (-deep - 1.0, long + deep + 1.0);
         let (foot, head) = (-0.05, high + 1.0);
         let ring = vec![[left, foot], [right, foot], [right, head], [left, head]];
         let middle = [long / 2.0, high / 2.0];
-        openings.push(Opening { ring, middle, grows: 0.0, ends });
+        openings.push(Opening {
+            ring,
+            middle,
+            grows: 0.0,
+            ends,
+        });
         kinds.gone = true;
     }
     kinds.several = openings.len() > 1;
@@ -170,10 +204,18 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
     let angle = random.of(&[0.0, 0.25, 1.0, 1.0]) * random.within(0.0, TAU);
     let (sin, cos) = angle.sin_cos();
     let way = if random.one_in(3) { -1.0 } else { 1.0 };
-    let origin = [random.within(-5.0, 5.0), random.within(-5.0, 5.0), random.within(-3.0, 3.0)];
+    let origin = [
+        random.within(-5.0, 5.0),
+        random.within(-5.0, 5.0),
+        random.within(-3.0, 3.0),
+    ];
     let place = |[x, y, z]: Point| {
         let x = x * way;
-        [origin[0] + x * cos - y * sin, origin[1] + x * sin + y * cos, origin[2] + z]
+        [
+            origin[0] + x * cos - y * sin,
+            origin[1] + x * sin + y * cos,
+            origin[2] + z,
+        ]
     };
     kinds.oblique = angle != 0.0;
     kinds.mirrored = way < 0.0;
@@ -218,12 +260,17 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
         .collect();
 
     let uncut: BTreeMap<String, Mesh> = parts.iter().map(|(n, s)| (n.clone(), mesh(s))).collect();
-    let given = uncut.iter().map(|(name, mesh)| (name.clone(), mesh)).collect();
+    let given = uncut
+        .iter()
+        .map(|(name, mesh)| (name.clone(), mesh))
+        .collect();
     let result = cut_parts(&given, &voids, &mut IfcLite::default());
     if let Some(short) = short {
         kinds.refused = true;
         return match result {
-            Err(CutError::Overshoot { child, .. }) if child == format!("opening-{short}") => Ok(kinds),
+            Err(CutError::Overshoot { child, .. }) if child == format!("opening-{short}") => {
+                Ok(kinds)
+            }
             other => Err(format!(
                 "opening {short} falls short, and the cut gave {:?}: {:?}",
                 other.map(|_| "a result"),
@@ -234,8 +281,13 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
     let left = result.map_err(|e| format!("{e}: {openings:?} in {deep} m"))?;
     for (name, solids) in &parts {
         let none = Mesh::default();
-        let seen = compare(left.get(name).unwrap_or(&none), solids, &all(&openings, &place), random)
-            .map_err(|why| format!("{name}: {why}: {openings:?}"))?;
+        let seen = compare(
+            left.get(name).unwrap_or(&none),
+            solids,
+            &all(&openings, &place),
+            random,
+        )
+        .map_err(|why| format!("{name}: {why}: {openings:?}"))?;
         kinds.points += seen.points;
         kinds.volume = kinds.volume.max(seen.volume);
     }
@@ -253,7 +305,10 @@ fn polygon(
     [low_x, high_x, high_z]: [f64; 3],
     kinds: &mut Kinds,
 ) -> Opening {
-    let ends = [End { at: 0.0, along: [0.0; 2] }; 2];
+    let ends = [End {
+        at: 0.0,
+        along: [0.0; 2],
+    }; 2];
     let bounds = |o: &Opening| {
         let of = |k: usize| {
             let values = o.ring.iter().map(move |p| p[k]);
@@ -295,7 +350,11 @@ fn polygon(
             _ => {}
         }
     }
-    let grows = if random.one_in(3) { random.within(-0.15, 0.15) } else { 0.0 };
+    let grows = if random.one_in(3) {
+        random.within(-0.15, 0.15)
+    } else {
+        0.0
+    };
     // It may be a tenth larger somewhere in the depth of the wall.
     let size = |random: &mut Random, most: f64| random.within(0.1, (most / 1.2).min(2.0).max(0.11));
     if random.one_in(2) {
@@ -320,7 +379,12 @@ fn polygon(
         let (sin, cos) = (first + TAU * k as f64 / corners as f64).sin_cos();
         [middle[0] + r * cos, middle[1] + r * sin]
     };
-    Opening { ring: (0..corners).map(corner).collect(), middle, grows, ends }
+    Opening {
+        ring: (0..corners).map(corner).collect(),
+        middle,
+        grows,
+        ends,
+    }
 }
 
 #[test]

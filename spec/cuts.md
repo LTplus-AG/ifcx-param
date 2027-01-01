@@ -89,7 +89,10 @@ A host that is not current keeps its stored `Body` in display, clash and quantit
 
 Only a writer with authority over the host recuts it.
 
-1. It reads the host and its openings once, and cuts what it read.
+1. It reads the host and its openings once, and cuts what it read. If the composed openings repeat a pair of `child` and
+   `void`, even with identical entries, the writer MUST refuse the recut with `duplicateCut` at the first repeated pair in
+   the order of `cuts`. This check precedes the base check. A repeat confined to the old stamp counts as a change,
+   so a writer with a known base can replace that stamp from a composition with unique pairs.
 2. **The stamp names what was read**, not what stands in the file when the result is written. When an opening changed in between, the host is then cut pending, which is
    true.
 3. With `baseKnown` true, `Body` is `BodyBase` minus every void, in the order of `cuts`. It is never cut from an earlier `Body`, from which
@@ -109,7 +112,7 @@ opening. Moving or removing an opening of a host with `baseKnown` false is refus
 
 The cut takes the **stored** meshes: the `BodyBase` of each part, or its `Body` while `baseKnown` is false, and the void of each opening. Nothing is
 evaluated again, so a writer that has only the file cuts as the one that made the host does. With no opening, `Body` is the mesh of `BodyBase` byte
-for byte, and no kernel is needed.
+for byte, and no kernel is needed. A pair of `child` and `void` given twice is refused with `duplicateCut` before anything else, as in a [recut](#recutting).
 
 The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
 

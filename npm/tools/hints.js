@@ -180,6 +180,7 @@ const HINTS = {
   portDigest: ['The ports of the derived record were changed after it was written, or an older writer left out portsDigest. Evaluate the object again and write its record anew.'],
   voidOvershoot: ['Let the void reach at least 1 mm past each face of the host it opens, or end at least 1 mm before it: no face of a void may lie on a face of the host (release 1.1).'],
   voidPlacement: ['Place the opening upright in its host: turned about z and moved, not tilted, scaled, sheared or reflected (release 1.1).'],
+  duplicateCut: ['Keep one entry for each opening path and void name in the composed openings before recutting (release 1.1).'],
   baseUnknown: ['Put the opening back as it was, or give the host an uncut BodyBase: without one a hole can be added and not moved or closed (release 1.1).'],
   fileEncoding: ['Save the file as UTF-8 without a byte order mark.'],
   duplicateMember: ['Give each member of an object its own name. Two spellings of one name, such as `a` and `\\u0061`, are the same name.'],

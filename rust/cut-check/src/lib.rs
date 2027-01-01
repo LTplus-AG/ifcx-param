@@ -51,7 +51,11 @@ fn back(
 impl Kernel for IfcLite {
     fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
         let others: Vec<_> = others.iter().map(there).collect();
-        back(of_release::Kernel::difference(&mut self.0, &there(first), &others))
+        back(of_release::Kernel::difference(
+            &mut self.0,
+            &there(first),
+            &others,
+        ))
     }
 
     fn union(&mut self, operands: &[Mesh]) -> Result<Mesh, KernelFailure> {
@@ -119,7 +123,8 @@ pub fn mesh(solids: &[Solid]) -> Mesh {
                 }));
             }
             for k in 1..at.len() - 1 {
-                out.triangles.push([at[0], at[k], at[k + 1]].map(|i| (first + i) as u32));
+                out.triangles
+                    .push([at[0], at[k], at[k + 1]].map(|i| (first + i) as u32));
             }
         }
         out.points.extend(own.iter().map(|p| p.map(stored)));
@@ -164,7 +169,12 @@ pub fn compare(
     voids: &[Solid],
     random: &mut Random,
 ) -> Result<Seen, String> {
-    let corner = |i: &u32| left.points.get(*i as usize).copied().ok_or("an index past the points");
+    let corner = |i: &u32| {
+        left.points
+            .get(*i as usize)
+            .copied()
+            .ok_or("an index past the points")
+    };
     let mut triangles: Vec<[Point; 3]> = Vec::new();
     for [a, b, c] in &left.triangles {
         triangles.push([corner(a)?, corner(b)?, corner(c)?]);
@@ -198,7 +208,10 @@ pub fn compare(
         let got = winding(&triangles, p);
         match (got - f64::from(u8::from(want))).abs() < 1e-3 {
             true => Ok(()),
-            false => Err(format!("{p:?} should be {}, its winding number is {got}", if want { "in" } else { "out" })),
+            false => Err(format!(
+                "{p:?} should be {}, its winding number is {got}",
+                if want { "in" } else { "out" }
+            )),
         }
     };
     let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -235,7 +248,13 @@ pub fn compare(
             continue;
         }
         let middle = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
+        // Between two layers of a part there is inside on both sides.
+        let mut planes = of_host.iter().flatten();
+        let on_host = planes.any(|plane| plane.height(middle).abs() < CLEAR);
         for (off, want) in [(BESIDE, false), (-BESIDE, true)] {
+            if on_host && !want {
+                continue;
+            }
             let p = along(middle, normal, off / size);
             if expected(&of_host, &of_voids, p).is_some_and(|got| got != want) {
                 return Err(format!("a triangle at {middle:?} bounds nothing"));
@@ -244,7 +263,10 @@ pub fn compare(
     }
 
     let voids: Vec<&Solid> = voids.iter().collect();
-    let pieces: Vec<Solid> = host.iter().flat_map(|solid| solid.without(&voids)).collect();
+    let pieces: Vec<Solid> = host
+        .iter()
+        .flat_map(|solid| solid.without(&voids))
+        .collect();
     let volume = |t: &[Point; 3]| {
         let [a, b, c] = t.map(|p| sub(p, low));
         dot(a, cross(b, c)) / 6.0
@@ -252,25 +274,40 @@ pub fn compare(
     let got: f64 = triangles.iter().map(volume).sum();
     let want: f64 = pieces.iter().map(Solid::volume).sum();
     // Every face of an operand can have moved.
-    let area: f64 = host.iter().chain(voids.iter().copied()).map(Solid::area).sum();
+    let area: f64 = host
+        .iter()
+        .chain(voids.iter().copied())
+        .map(Solid::area)
+        .sum();
     seen.volume = (got - want).abs() / (area * MOVED);
     if seen.volume > 1.0 {
-        return Err(format!("its volume is {got}, and should be {want} to {}", area * MOVED));
+        return Err(format!(
+            "its volume is {got}, and should be {want} to {}",
+            area * MOVED
+        ));
     }
 
     // The box: no point past that of the pieces, and all of it but what is thinner than a face can move.
     for i in 0..3 {
         for sign in [1.0, -1.0] {
             let most = |points: &mut dyn Iterator<Item = Point>| {
-                points.map(|p| p[i] * sign).fold(f64::NEG_INFINITY, f64::max)
+                points
+                    .map(|p| p[i] * sign)
+                    .fold(f64::NEG_INFINITY, f64::max)
             };
             let got = most(&mut triangles.iter().flatten().copied());
             let all = most(&mut pieces.iter().flat_map(Solid::corners));
-            let thick = pieces.iter().filter(|s| 3.0 * s.volume() > s.area() * CORNER);
+            let thick = pieces
+                .iter()
+                .filter(|s| 3.0 * s.volume() > s.area() * CORNER);
             let thick = most(&mut thick.flat_map(Solid::corners));
             if got > all + CORNER || got < thick - CORNER {
                 let axis = ["x", "y", "z"][i];
-                return Err(format!("its box ends at {} along {axis}, and should at {}", got * sign, all * sign));
+                return Err(format!(
+                    "its box ends at {} along {axis}, and should at {}",
+                    got * sign,
+                    all * sign
+                ));
             }
         }
     }
@@ -282,7 +319,10 @@ const SEED: u64 = 20_270_101;
 
 fn given(name: &str) -> Option<u64> {
     let text = std::env::var(name).ok()?;
-    Some(text.parse().unwrap_or_else(|_| panic!("{name} is a whole number")))
+    Some(
+        text.parse()
+            .unwrap_or_else(|_| panic!("{name} is a whole number")),
+    )
 }
 
 /// Runs `check` for `scenes` scenes of the seed, on all cores, and gives what each returned. Panics with the seed and the
@@ -302,11 +342,14 @@ pub fn scenes<T: Send>(
         let own = (0..cores).map(|core| {
             scope.spawn(move || {
                 let own = all.clone().filter(|scene| scene % cores == core);
-                own.map(|scene| (scene, check(&mut Random::new(seed, scene)))).collect::<Vec<_>>()
+                own.map(|scene| (scene, check(&mut Random::new(seed, scene))))
+                    .collect::<Vec<_>>()
             })
         });
         let own: Vec<_> = own.collect();
-        own.into_iter().flat_map(|thread| thread.join().expect("a scene panicked")).collect()
+        own.into_iter()
+            .flat_map(|thread| thread.join().expect("a scene panicked"))
+            .collect()
     });
     let mut out = Vec::new();
     let mut failed = Vec::new();
@@ -318,7 +361,11 @@ pub fn scenes<T: Send>(
     }
     failed.sort();
     let count = failed.len();
-    let lines: Vec<String> = failed.iter().take(20).map(|(n, why)| format!("  scene {n}: {why}")).collect();
+    let lines: Vec<String> = failed
+        .iter()
+        .take(20)
+        .map(|(n, why)| format!("  scene {n}: {why}"))
+        .collect();
     assert!(
         failed.is_empty(),
         "CUT_CHECK_SEED={seed}: {count} of {} scenes failed; CUT_CHECK_ONLY=<scene> runs one\n{}",

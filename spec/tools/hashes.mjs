@@ -713,11 +713,15 @@ documents.push(
   docCase('whens', jcs(whens)),
 );
 meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]), meshCase('a third supplied tetrahedron', extraMesh));
-// The documents by use site of `doc`, whose uses are direct ops with a `ref` in `docs`: those a
-// non-shared `use` reaches too, but none inside a shared child, whose own record lists them (H3).
-const useSites = (doc, docs) => Object.fromEntries(doc.representations.flatMap((r) => r.ops).filter((op) => op.op === 'use').flatMap((op) => {
+// These fixtures put uses directly in entries. An element adds a path step, but no pin.
+const localUses = (holder, prefix = '') => (holder.representations ?? []).flatMap((r) => r.ops.flatMap((op) => {
+  if (op.op === 'element') return localUses(op, prefix + op.id + '/');
+  return op.op === 'use' ? [[prefix + op.id, op]] : [];
+}));
+// A non-shared use contributes its nested pins. A shared child records its own (H3).
+const useSites = (doc, docs) => Object.fromEntries(localUses(doc).flatMap(([id, op]) => {
   const child = docs.find((d) => sha(jcs(d)) === op.ref.digest);
-  return [[op.id, child], ...(op.shared ? [] : Object.entries(useSites(child, docs)).map(([site, d]) => [`${op.id}/${site}`, d]))];
+  return [[id, child], ...(op.shared ? [] : Object.entries(useSites(child, docs)).map(([site, d]) => [`${id}/${site}`, d]))];
 }));
 // [name, definition, bake profile] of the cases over `meshPair`, and the definitions they use.
 const PAIRED_USES = [meshPair, meshSharer, meshHolder];
@@ -947,6 +951,8 @@ const derivedRecord = [
   recordFault('an evaluator with a space in its name', '/evaluator', recordEdit({ evaluator: 'my tool@1.0.0' })),
   recordFault('a language without a minor release', '/language', recordEdit({ language: 'ifcx-param/1' })),
   recordFault('a language of a release before 1.0', '/language', recordEdit({ language: 'ifcx-param/0.9' })),
+  recordFault('a reflection without handedness', '/context', recordEdit({ context: { $mirrorX: true } })),
+  recordCase('an object under an unknown context key in 1.0', recordEdit({ context: { $mirrorX: {} } })),
   recordFault('an empty context', '/context', recordEdit({ context: {} })),
   recordFault('a handedness outside its set', '/context', recordEdit({ context: { handedness: 'left' } })),
   recordFault('a missing member comes before a port fault', '/sourceHash', { ...without(instanceRecord, 'sourceHash'), ...badPort }),
@@ -1194,6 +1200,7 @@ const resolvedMeshes = (doc, given, asked, reads = (r) => ['Body', ...asked].inc
   let e; const E = () => (e ??= evaluator(doc, given()));
   const walk = (op, entry) => {
     if (op.when !== undefined && !E().ev(op.when)) return [];
+    if (op.op === 'element') return entries(op, (r) => ['Body', ...asked].includes(r.identifier));
     if (op.op === 'mesh') return [E().ev(op.digest)];
     if (op.op === 'group') return op.ops.flatMap((o) => walk(o, entry));
     if (op.op === 'repeat' || op.op === 'switch') throw new Error(`this check does not expand a ${op.op}`);
@@ -1206,13 +1213,28 @@ const resolvedMeshes = (doc, given, asked, reads = (r) => ['Body', ...asked].inc
     const sameKey = (r) => r.identifier === entry.identifier && r.targetView === entry.targetView;
     return resolvedMeshes(child, values, asked, sameKey);
   };
-  return doc.representations.filter(reads).flatMap((r) => r.ops.flatMap((op) => walk(op, r)));
+  const entries = (holder, take) => holder.representations.filter(take).filter((r) => r.when === undefined || E().ev(r.when))
+    .flatMap((r) => r.ops.flatMap((op) => walk(op, r)));
+  return entries(doc, reads);
 };
 // Whether one of the nested use sites `path`, op ids from the root's, is a shared child.
-const inShared = (root, uses, path) => path.some((id, i) => {
-  const holder = i === 0 ? root : READ.get(uses[path.slice(0, i).join('/')])?.doc;
-  return holder?.representations.flatMap((r) => r.ops).find((o) => o.op === 'use' && o.id === id)?.shared === true;
-});
+const inShared = (root, uses, path) => {
+  let holder = root;
+  for (let i = 0; i < path.length; i++) {
+    const op = holder?.representations.flatMap((r) => r.ops).find((o) => o.id === path[i]);
+    if (op?.op === 'use' && op.shared) return true;
+    holder = op?.op === 'element' ? op : READ.get(uses[path.slice(0, i + 1).join('/')])?.doc;
+  }
+  return false;
+};
+// An element keeps the owning stamp. A shared use below it starts another one.
+{
+  const inside = (id, child) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'element', id, representations: child.representations }] }] });
+  const root = { ...meshSharer, ...inside('flight', inside('tread', meshSharer)) };
+  const site = 'flight/tread/pair';
+  ok(useSites(root, [meshPair])[site] === meshPair && inShared(root, {}, site.split('/')), 'shared use under two elements');
+  ok(isDeepStrictEqual(resolvedMeshes(root, () => ({}), []), [digestOf(spareMesh)]), 'only the mesh outside the shared use belongs to the owner');
+}
 // A dependencies case against the preimage of its sourceHash case (hashes-records.md,
 // dependencies): `definition` is the document whose evaluation digest the preimage states, and
 // `uses` and `packages` have the preimage's keys, each a document whose digest the preimage
@@ -1230,12 +1252,9 @@ const dependenciesOk = (c, src) => {
   // direct ops, default slots and one level of nesting (the elbow reads its own table).
   const root = READ.get(d.definition)?.doc;
   if (!root) return false;
-  for (const rep of root.representations ?? []) {
-    for (const op of rep.ops) {
-      if (op.op !== 'use') continue;
-      const target = op.ref ?? src.given[op.slot] ?? root.inputs[op.slot].default;
-      if (d.uses?.[op.id] !== target.digest) return false;
-    }
+  for (const [site, op] of localUses(root)) {
+    const target = op.ref ?? src.given[op.slot] ?? root.inputs[op.slot].default;
+    if (d.uses?.[site] !== target.digest) return false;
   }
   // A shared child records the use sites inside it itself (H3).
   for (const site of Object.keys(d.uses ?? {})) {
@@ -1355,7 +1374,7 @@ function selfCheck(h, r) {
   for (const d of r.documents) ok(sha(d.text) === d.digest && r.examples.some((e) => e.digest === d.digest), `records document "${d.name}": digest, and an example reads it`);
   // An example and, at any depth, its elements.
   const everyNode = (e, name) => [[e, name], ...Object.entries(e.elements ?? {}).flatMap(([id, x]) => everyNode(x, `${name}, ${id}`))];
-  const placedMeshes = r.examples.flatMap((e) => Object.values(e.records.representations).flat()).flatMap((rec) => (rec.record === 'mesh' ? [rec.digest] : []));
+  const placedMeshes = r.examples.flatMap((e) => everyNode(e, e.name)).flatMap(([e]) => Object.values(e.records.representations).flat()).flatMap((rec) => (rec.record === 'mesh' ? [rec.digest] : []));
   ok(isDeepStrictEqual([...new Set(placedMeshes)].sort(), r.meshes.map((m) => m.digest).sort()) && r.meshes.every((m) => sha(m.bytes) === m.digest && jcs(JSON.parse(m.bytes)) === m.bytes),
     'records meshes: the canonical bytes of each mesh a record places, once, and no other');
   for (const [e, name] of r.examples.flatMap((x) => everyNode(x, x.name))) {

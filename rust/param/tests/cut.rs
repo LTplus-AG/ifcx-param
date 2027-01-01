@@ -254,6 +254,12 @@ fn duplicate_void_keys_are_never_current() {
     other.digest = "different".into();
     for first in [other, one[0].clone()] {
         let two = [first, one[0].clone()];
+        for known in [true, false] {
+            assert!(recut(known, &one, &two).is_err());
+        }
+        let repaired = recut(true, &two, &one).unwrap();
+        assert!(is_current(false, &repaired.cuts, &one, false));
+        assert!(recut(false, &two, &one).is_err());
         for (stamp, openings) in [
             (&two[..], &one[..]),
             (&one[..], &two[..]),

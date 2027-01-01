@@ -65,7 +65,11 @@ pub struct Solid {
 fn twice_area(ring: &[Point]) -> Point {
     let mut sum = [0.0; 3];
     for k in 1..ring.len().saturating_sub(1) {
-        sum = along(sum, cross(sub(ring[k], ring[0]), sub(ring[k + 1], ring[0])), 1.0);
+        sum = along(
+            sum,
+            cross(sub(ring[k], ring[0]), sub(ring[k + 1], ring[0])),
+            1.0,
+        );
     }
     sum
 }
@@ -143,7 +147,11 @@ impl Solid {
     fn behind(&self, plane: &Plane) -> Option<Self> {
         let height = |p: Point| {
             let h = plane.height(p);
-            if h.abs() <= SAME { 0.0 } else { h }
+            if h.abs() <= SAME {
+                0.0
+            } else {
+                h
+            }
         };
         if self.corners().all(|p| height(p) <= 0.0) {
             return Some(self.clone());
@@ -183,7 +191,9 @@ impl Solid {
         if lid.len() > 2 {
             // The rim of a convex solid, in order around its middle.
             let count = lid.len() as f64;
-            let middle = lid.iter().fold([0.0; 3], |sum, p| along(sum, *p, 1.0 / count));
+            let middle = lid
+                .iter()
+                .fold([0.0; 3], |sum, p| along(sum, *p, 1.0 / count));
             let far = |p: &Point| length(sub(*p, middle));
             let first = lid.iter().max_by(|a, b| far(a).total_cmp(&far(b)))?;
             let u = sub(*first, middle);
@@ -246,10 +256,18 @@ mod tests {
     fn a_sloping_cut_has_the_volume_of_a_cone() {
         let cube = Solid::block([0.0; 3], [1.0; 3]);
         let n = [1.0 / 3f64.sqrt(); 3];
-        let corner = cube.behind(&Plane { n, d: 0.5 / 3f64.sqrt() }).expect("a corner");
+        let corner = cube
+            .behind(&Plane {
+                n,
+                d: 0.5 / 3f64.sqrt(),
+            })
+            .expect("a corner");
         assert!((corner.volume() - 0.125 / 6.0).abs() < 1e-12);
         let mirrored = corner.map(|[x, y, z]| [-x, y, z]);
         assert!((mirrored.volume() - 0.125 / 6.0).abs() < 1e-12);
-        assert!(mirrored.planes().iter().all(|p| p.height([-0.1, 0.1, 0.1]) < 0.0));
+        assert!(mirrored
+            .planes()
+            .iter()
+            .all(|p| p.height([-0.1, 0.1, 0.1]) < 0.0));
     }
 }
