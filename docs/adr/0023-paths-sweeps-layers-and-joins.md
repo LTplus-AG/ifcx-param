@@ -185,9 +185,12 @@ its two face lines as seen when walking out.
 4. `through`. The other face of the neighbour.
 
 For `butt` and `through` the face is a straight line beside one segment of the neighbour: its first or last segment for `at` `"start"` or
-`"end"`. For `"side"` it is the segment nearest in plan to p, among those whose horizontal unit normal has `|n·a| ≥ 0.25`; within 1e-9 m the lower
-index wins. Nearest, not first along a: a cross wall of a U-shaped neighbour would else meet the wrong leg. An arc as that segment is
-`joinArc`. When no segment qualifies, or `|n·a|` is under 0.25, the error is `joinPlane`.
+`"end"`. For `"side"` the candidates are every arc, and every line whose horizontal unit normal has `|n·a| ≥ 0.25`. The one nearest in
+plan to p is taken: the distance to a line segment with its ends included, or to the arc itself. Within 1e-9 m of the smallest distance, a line whose
+face the line through p along a meets beside the segment itself comes first, its ends included within 1e-9 m, then the lower index.
+Nearest, not first along a: a cross wall of a U-shaped neighbour would else meet the wrong leg. So such a wall has to be drawn more than halfway across;
+drawn shorter, the nearest leg is the one behind it, and the result is `sweepFold`. An arc as the chosen segment is
+`joinArc`. When there is no candidate, or `|n·a|` is under 0.25, the error is `joinPlane`.
 
 Two walls in one line get a straight cut by rule 2. Unequal walls in rule 2 keep a step between their faces. Path ends of a `miter` further apart than both
 thicknesses together are `joinGap` (a proposed bound, not tried).
