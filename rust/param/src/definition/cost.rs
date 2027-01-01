@@ -147,14 +147,22 @@ pub(super) fn counted(
     past: &BTreeMap<usize, Past>,
     entries: &[usize],
 ) -> Vec<bool> {
-    let standing = |&&slot: &&usize| stands(&graph[slot], past.get(&slot));
-    let mut work: Vec<_> = entries.iter().filter(standing).copied().collect();
+    let standing = |slot: usize| stands(&graph[slot], past.get(&slot));
     let mut counted = vec![false; graph.len()];
     let mut drawn = vec![false; graph.len()];
-    while let Some(slot) = work.pop() {
-        if std::mem::replace(&mut counted[slot], true) {
-            continue;
+    let mut work = Vec::new();
+    // Mark on push so `work` stays bounded by `graph.len()`.
+    let push = |slot: usize, counted: &mut [bool], work: &mut Vec<usize>| {
+        if !std::mem::replace(&mut counted[slot], true) {
+            work.push(slot);
         }
+    };
+    for &slot in entries {
+        if standing(slot) {
+            push(slot, &mut counted, &mut work);
+        }
+    }
+    while let Some(slot) = work.pop() {
         let Some(op) = &graph[slot] else { continue };
         match &op.kind {
             OpKind::Repeat { max: 0, .. } => {}
@@ -163,11 +171,19 @@ pub(super) fn counted(
                 // name it. A drawn member may itself have Fate::Placed.
                 for d in of {
                     if !std::mem::replace(&mut drawn[d.op], true) {
-                        work.extend(d.with.iter().copied());
+                        for &member in d.with.iter() {
+                            push(member, &mut counted, &mut work);
+                        }
                     }
                 }
             }
-            _ => work.extend(held(op).filter(standing).copied()),
+            _ => {
+                for &child in held(op) {
+                    if standing(child) {
+                        push(child, &mut counted, &mut work);
+                    }
+                }
+            }
         }
     }
     counted
