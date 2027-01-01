@@ -913,7 +913,7 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
         let op = match &n.kind {
             NodeKind::Lit(_) | NodeKind::Ref(_) => None,
             NodeKind::List(args) => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 None
             }
             NodeKind::Get(inner, _) => {
@@ -925,52 +925,12 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
                 builtin("lambda")
             }
             NodeKind::Call { op, args } => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 Some(*op)
             }
         };
         if let Some(op) = op.filter(|op| after(op.since, release)) {
             return Some(op.name);
-        }
-    }
-    None
-}
-
-/// The error of an expression that calls `op`, which `release` does not have.
-fn not_in(op: &str, release: &str) -> Error {
-    let message = format!("{op} is not in release {release}");
-    Error::new(ErrorCode::UnknownFunction, message)
-}
-
-/// JSON nodes use the same argument checks in either document form.
-/// Text calls already check the release while parsing. Keep their spans
-/// even when a different array item contains a later JSON call.
-fn call_error(v: &Value, release: &str, e: Error) -> Error {
-    if e.span.is_none() && matches!(e.code, ErrorCode::Arity | ErrorCode::LiteralArgument) {
-        if let Some(op) = later_call(v, release) {
-            return not_in(op, release);
-        }
-    }
-    e
-}
-
-/// As [`later_op`], for an expression as the document holds it, whose calls need not be well formed.
-fn later_call(v: &Value, release: &str) -> Option<&'static str> {
-    let mut stack = vec![v];
-    while let Some(v) = stack.pop() {
-        match v {
-            Value::Array(items) => stack.extend(items),
-            Value::Object(m) if is_expr(m) => {
-                let op = match m.get("op") {
-                    Some(Value::String(op)) => crate::expr::builtin(op),
-                    _ => None,
-                };
-                if let Some(op) = op.filter(|op| after(op.since, release)) {
-                    return Some(op.name);
-                }
-                stack.extend(m.get("args"));
-            }
-            _ => {}
         }
     }
     None
@@ -2579,15 +2539,13 @@ impl Loader<'_> {
                     node
                 }
                 Err((e, item)) => {
-                    let e = call_error(v, self.release, e);
                     let source = SourceSpan::of(format!("{pointer}{item}"), e.span);
                     self.report(located_error(path, e, source));
                     return None;
                 }
             }
         } else {
-            let node =
-                Node::from_json(v).map_err(|e| expr_error(path, call_error(v, self.release, e)));
+            let node = Node::from_json_in(v, self.release).map_err(|e| expr_error(path, e));
             self.keep(node)?
         };
         let reads_broken = self.reads_broken(&node);
@@ -2597,7 +2555,7 @@ impl Loader<'_> {
             self.keep(resolve_names(&node, &self.scope).map_err(|e| expr_error(path, e)))?;
         }
         if let Some(op) = later_op(&node, self.release) {
-            let e = not_in(op, self.release);
+            let e = Error::not_in(op, self.release);
             // The call is somewhere in the text: the span of the whole string that holds it.
             let release = self.release;
             let (at, text) = item_node(&node, |n| later_op(n, release).is_some());
