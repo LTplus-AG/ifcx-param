@@ -82,6 +82,8 @@ pub struct HostVoid<'a> {
 
 /// A connected solid of a part, and the places of the voids whose boxes reach it.
 type Reached = (Mesh, Vec<usize>);
+/// A part by its name, with its solids.
+type Planned<'a> = (&'a String, &'a Mesh, Vec<Reached>);
 
 /// A host that is cut ([`cut_host`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -306,7 +308,6 @@ fn cut_parts_in(
         let child = v.cut.child.clone();
         return Err(CutError::Placement { child });
     }
-    let triangles = |mesh: &Mesh| mesh.triangles.len() as u64;
     let parts = utf16_order(parts);
     let of_parts = parts.iter().map(|(_, mesh)| triangles(mesh));
     if !pairs_fit(of_parts, order.iter().map(|v| triangles(v.mesh))) {
@@ -347,24 +348,8 @@ fn cut_parts_in(
         }
     }
     let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
-    // For each part its solids, each with the voids that reach it.
-    let mut plan: Vec<(&String, &Mesh, Vec<Reached>)> = Vec::new();
-    for (name, mesh) in parts {
-        let solids = solids(mesh).into_iter().map(|solid| {
-            let own = Box3::of(&solid);
-            let reach = (0..boxes.len()).filter(|&i| own.meets(&boxes[i]));
-            let reach: Vec<usize> = reach.collect();
-            (solid, reach)
-        });
-        plan.push((name, mesh, solids.collect()));
-    }
-    let calls = plan.iter().flat_map(|(_, _, solids)| solids);
-    let calls = calls.filter(|(_, reach)| !reach.is_empty());
-    let calls = calls.map(|(solid, reach)| {
-        let voids = reach.iter().map(|&i| (triangles(&placed[i]), &boxes[i]));
-        (triangles(solid), voids.collect())
-    });
-    let units = work(&calls.collect::<Vec<_>>());
+    let plan = planned(parts, &boxes);
+    let units = work_of_plan(&plan, &placed, &boxes);
     if units > MAX_WORK {
         return Err(CutError::LimitWork);
     }
@@ -409,6 +394,37 @@ fn cut_parts_in(
         }
     }
     Ok(out)
+}
+
+fn triangles(mesh: &Mesh) -> u64 {
+    mesh.triangles.len() as u64
+}
+
+/// For each part its solids, each with the voids that reach it.
+fn planned<'a>(parts: Vec<(&'a String, &'a Mesh)>, voids: &[Box3]) -> Vec<Planned<'a>> {
+    let reached = |solid: Mesh| {
+        let own = Box3::of(&solid);
+        let reach = (0..voids.len()).filter(|&i| own.meets(&voids[i]));
+        let reach: Vec<usize> = reach.collect();
+        (solid, reach)
+    };
+    let parts = parts.into_iter();
+    let parts = parts.map(|(name, mesh)| {
+        let solids = solids(mesh).into_iter().map(reached);
+        (name, mesh, solids.collect())
+    });
+    parts.collect()
+}
+
+/// The [`work`] of the calls of a plan, one for each solid that a void reaches.
+fn work_of_plan(plan: &[Planned<'_>], placed: &[Mesh], boxes: &[Box3]) -> u64 {
+    let calls = plan.iter().flat_map(|(_, _, solids)| solids);
+    let calls = calls.filter(|(_, reach)| !reach.is_empty());
+    let calls = calls.map(|(solid, reach)| {
+        let voids = reach.iter().map(|&i| (triangles(&placed[i]), &boxes[i]));
+        (triangles(solid), voids.collect())
+    });
+    work(&calls.collect::<Vec<_>>())
 }
 
 /// Whether the triangles of the parts, each with each of the voids, are within `limitCutPairs`.
@@ -482,8 +498,21 @@ pub(crate) fn voids_near(voids: &[(Mesh, [[f64; 4]; 4])]) -> Result<Vec<(u64, u6
     let placed = voids.iter().map(|(mesh, transform)| place(mesh, transform));
     let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;
     let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
-    let count = placed.iter().map(|mesh| mesh.triangles.len() as u64);
+    let count = placed.iter().map(triangles);
     Ok(near_boxes(&count.zip(&boxes).collect::<Vec<_>>()))
+}
+
+/// The units of the host `parts`, cut with voids that are placed by these matrices.
+#[cfg(feature = "conformance")]
+pub(crate) fn work_of_host(
+    parts: &BTreeMap<String, Mesh>,
+    voids: &[(Mesh, [[f64; 4]; 4])],
+) -> Result<u64, CutError> {
+    let placed = voids.iter().map(|(mesh, transform)| place(mesh, transform));
+    let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;
+    let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
+    let plan = planned(parts.iter().collect(), &boxes);
+    Ok(work_of_plan(&plan, &placed, &boxes))
 }
 
 /// Whether the matrix, its rows the axes and the origin of the opening, turns about z and moves, and nothing else.

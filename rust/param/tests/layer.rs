@@ -1724,13 +1724,15 @@ fn a_stopped_file_leaves_no_host_uncut() {
         let file = json(&whole.json);
         assert_eq!(results(&whole, paths, &file), paths.len());
         let mut seen = BTreeSet::new();
-        let instances = (0..=4).map(|instances| FileLimits {
-            instances,
-            ..FileLimits::default()
+        let instances = (0..=4).map(|n| {
+            let mut limits = FileLimits::default();
+            limits.instances = n;
+            limits
         });
-        let vertices = (0..300).map(|n| FileLimits {
-            vertices: 2 * n,
-            ..FileLimits::default()
+        let vertices = (0..300).map(|n| {
+            let mut limits = FileLimits::default();
+            limits.vertices = 2 * n;
+            limits
         });
         for limits in instances.chain(vertices) {
             let layer = run(limits).expect("written");
@@ -1749,6 +1751,62 @@ fn a_stopped_file_leaves_no_host_uncut() {
     let pending = |path: &str| !has(nodes(&file)[path], "ifcxparam::derived");
     assert!(pending("window") && pending("wall") && !pending("vent"));
     assert!(layer.issues.iter().all(|i| i.diagnostic.pending));
+}
+
+/// The sum of the cuts is one of the limits that stop a file, so a host whose openings are not reached is pending too.
+#[test]
+fn the_work_of_the_cuts_leaves_no_host_uncut() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let ops = format!(
+        r##"{}, {{"id": "v", "op": "use", "shared": true, "ref": "#window",
+            "at": {{"origin": ["= 3 m", "= 0 m", "= 1 m"]}}}}"##,
+        solid(["5 m", "300 mm", "3 m"])
+    );
+    let other = using("wall", &ops, &[("window", &window)]);
+    let bundle = Bundle::of(&[&wall, &window, &vent, &other]);
+    // One unit less than a cut of 12 triangles with 12 takes.
+    let mut limits = FileLimits::default();
+    limits.cut_work = 5088;
+
+    // The cut of the window stops the file, so the wall it is in is not written without it.
+    let nested = with_openings(
+        &[
+            placed("wall", ("wall", &wall), [0.0; 3], &["window"]),
+            placed("window", ("window", &window), [1.0, 0.0, 1.0], &["vent"]),
+            placed("vent", ("vent", &vent), [0.4, 0.0, 0.4], &[]),
+        ],
+        "",
+    );
+    // `b_gen` draws its own opening, so it is cut before `c_window` is evaluated.
+    let between = with_openings(
+        &[
+            placed("a_wall", ("wall", &wall), [0.0; 3], &["c_window"]),
+            placed("b_gen", ("wall", &other), [0.0; 3], &[]),
+            placed("c_window", ("window", &window), [1.0, 0.0, 1.0], &[]),
+        ],
+        "",
+    );
+    for (input, whole, left) in [
+        (&nested, &["vent"][..], &["window", "wall"][..]),
+        (&between, &[], &["b_gen", "a_wall", "c_window"]),
+    ] {
+        let mut kernel = Boxes::default();
+        let layer = write(input, &bundle, limits, &mut kernel).expect("written");
+        assert!(kernel.calls.is_empty());
+        let file = json(&layer.json);
+        for path in whole {
+            assert!(has(nodes(&file)[path], "ifcxparam::derived"), "{path}");
+        }
+        for path in left {
+            assert!(!has(nodes(&file)[path], "ifcxparam::derived"), "{path}");
+            let of_path = |i: &&Issue| i.node.as_deref() == Some(*path) && i.diagnostic.pending;
+            let issue = layer.issues.iter().find(of_path).expect("pending");
+            let message = &issue.diagnostic.message;
+            assert!(message.contains("work of cuts"), "{path}: {message}");
+        }
+    }
 }
 
 /// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is.

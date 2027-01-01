@@ -699,7 +699,8 @@ The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitReco
 string read from a slot value and on a material.
 The [intake vectors](#intake-vectors) hold the cases of the intake limits.
 The cases of `limitCutPairs` are the `pairs` of [vectors/cuts.json](vectors/cuts.json), which state the numbers of triangles and no mesh. Those of `limitCutWork`
-are its `work`, the units of one call from its numbers, where 40,000,001 stands for all above the limit, and its `near`, which voids are near each other.
+are its `work`, the units of one call from its numbers, where 40,000,001 stands for all above the limit, its `near`, which voids are near each other, and its `host`, the units
+of a whole host from its meshes.
 The `flatten` cases of `limitListLength` are of its load part. `flatten-context` reads a field of a context and `flatten-datum` a datum (1.1), in documents. No boundary vectors exist yet for its
 evaluation part, which no construct before 1.2 reaches; its cases come with the 1.2 builtins.
 
