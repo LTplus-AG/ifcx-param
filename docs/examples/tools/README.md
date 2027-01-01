@@ -84,7 +84,8 @@ node tools/check-export.mjs . --write
 
 # The expected files of reference/, here for the duct valve. First the ETIM file with its row ids.
 node tools/make-xchange.mjs ../../reference duct-valve "$EXT/duct-valve.xchange.json" "$EXT/duct-valve.rows.json"
-# Then the import and the bake, with ifc-lite. --accept is axes for the charging device and height for the vessel.
+# Then the import and the bake, with ifc-lite. --accept is axes for the charging device and height for the vessel,
+# and the vessel needs --package-version 1.0.0.
 npx @ifc-lite/cli@0.60.0 param import-etim "$EXT/duct-valve.xchange.json" --definition ../../reference/duct-valve.json \
   --profile ../../reference/profiles/duct-valve.json --package-version 2026.1.0 --licence CC0-1.0 \
   --output-grant ifcx-param-output-1.0 --row-ids "$EXT/duct-valve.rows.json" --accept inlet --out "$EXT/imported"

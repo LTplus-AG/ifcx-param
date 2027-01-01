@@ -2,13 +2,14 @@
 
 We first checked the [M1a exit criteria](../implementation.md#milestones) on 2026-12-22,
 with ifc-lite at `a4e2a63887`. On 2026-12-29 we checked the open items against the merged code and
-tests in ifc-lite at `61e204b44e5`, which uses `ifcx-param` 0.5.0. We did not rerun the tests.
+tests in ifc-lite at `61e204b44e5`, which uses `ifcx-param` 0.5.0. On 2027-01-01 we ran the open items on
+ifc-lite's `main` at `5015ecc04499`, which uses 0.6.0 ([runs](#runs-of-2027-01-01)).
 Trackers:
 [#34](https://github.com/LTplus-AG/ifcx-param/issues/34) and the ifc-lite pull requests
 [below](#m1a-pull-requests).
 
-**M1a is open** on the reader's checks before parsing, the watchdog values, the shape of stored
-records and the [demo video in the released viewer](#demo-video).
+**M1a is open** on two points: the final watchdog values and the [demo video in the released
+viewer](#demo-video).
 
 The [open M1a items](#open-m1a-items) name the owners. What M1b and M1d still need is in the [M1b](m1b-exit.md) and
 [M1d](m1d-exit.md) records. On 2026-12-22 the maintainer decided most of the rules that were provisional, among
@@ -19,7 +20,7 @@ them the measured op weights (item 22) and the bound of the frame axis test (ite
 | A definition without tables renders as instances via `loadFile` at `models.size` 1 and N | Met | `useIfcFederation.paramSlice.test.tsx` in ifc-lite ([#13285](https://github.com/LTplus-AG/ifc-lite/pull/13285)): the sample loads its stored bake at size 1, and a stale file added after another model is evaluated again at size 2. N is tested as 2. It uses the real loader, worker client and wasm, with the worker body run in process, and skips when the wasm is not built. Taken from the test and the pull request, not run again for this record. |
 | Stale detection by `inputsHash` without an evaluator | Met | `evaluator.test.ts`, "compares the stamp when reading baked-only", and `inputs-hash.test.ts` in ifc-lite ([#13188](https://github.com/LTplus-AG/ifc-lite/pull/13188)). Not run again for this record. |
 | Rust passes the record suite for M1a scope | Met | [Conformance counts](#conformance-counts). |
-| Every M1a semantic limit has a case | Met | Every limit of [the table](../../spec/limits.md#the-table) but `limitListLength`, which belongs to 1.2, has cases at its number and one past it: load and evaluation limits in [limits.json](../../spec/vectors/limits.json) or [file-limits.json](../../spec/vectors/file-limits.json), and the limits before parsing in [intake.json](../../spec/vectors/intake.json). No reader has run the intake cases yet: this repository generates their files and counts them again, and the crate reads no IFCX file. |
+| Every M1a semantic limit has a case | Met | Every limit of [the table](../../spec/limits.md#the-table) but `limitListLength`, which belongs to 1.2, has cases at its number and one past it: load and evaluation limits in [limits.json](../../spec/vectors/limits.json) or [file-limits.json](../../spec/vectors/file-limits.json), and the limits before parsing in [intake.json](../../spec/vectors/intake.json). ifc-lite's reader runs the intake cases ([below](#runs-of-2027-01-01)); the crate reads no IFCX file. |
 | `catalog-products.ifcx` read baked-only: `DefinesByType` for its MEP types, verifier passes, zero reference validator errors | Met | [Below](#catalog-products-read-baked-only). |
 | Nothing here needs M1b | Met | No criterion above evaluates a data package. `catalog-products.ifcx` names one, and is only read. |
 
@@ -70,6 +71,19 @@ occurrences as `unverified`. The three basins matched their stamps. The elbow's 
 package that the reader then could not resolve. The [M1b record](m1b-exit.md#catalog-products-evaluated)
 compares the two copies of the example as of 2026-12-29.
 
+## Runs of 2027-01-01
+
+In ifc-lite at `5015ecc04499`, built from source on Linux and run on macOS with Node 22:
+
+| What | Result |
+|---|---|
+| `packages/ifcx`: `intake.test.ts` with the four large cases, every test of `src/param` and its writer | 612 of 612 pass, one of the files after a missing sample was put in its place. All 128 cases of our `intake.json` are in the first, duplicate member names among them |
+| `packages/param-runtime`: worker, deadlines, time of a file | 19 of 19 pass |
+
+A record that lacks a member is not a fault in ifc-lite: the reader marks the occurrence `unverified`, and can evaluate it
+again. A member that is unknown, or has the wrong kind of value, is one
+([derived-record.ts](https://github.com/LTplus-AG/ifc-lite/blob/5015ecc04499/packages/ifcx/src/param/derived-record.ts)).
+
 ## Demo video
 
 **Pending**: no recording exists yet. A script drives the released viewer and records it, and the
@@ -83,7 +97,7 @@ viewer visible, that shows:
 4. `catalog-products.ifcx`: B600, B500 and DN25-90 in the type tree, `IfcxParam_Values` on a type and
    on its occurrence, locked and with units, and no geometry at the origin.
 5. A copy of `catalog-products.ifcx` with one changed mesh point: a warning, the product still
-   visible, and absent from an export.
+   visible, and its body absent from an export.
 6. `lever-handle.json` in the definition editor, opened in source form, where an expression is text: an error
    typed inside one is marked where it stands, and is gone after the fix. In canonical form the mark is on the
    member that holds the expression, not on the word.
@@ -91,9 +105,9 @@ viewer visible, that shows:
 
 Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
 
-For step 5 the [export test](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/ifcx/src/param/export-scene.test.ts#L84-L98)
-omits the changed `Body` and keeps both clearances. The recording still needs to show that the
-whole product is absent from the export.
+In step 5 only the changed body is left out of the export. The product itself and its two clearances, whose digests
+fit, are written. A run on 2027-01-01 with one changed point showed this. ifc-lite's `convert` names the body it left out in a
+warning and ends with exit code 0.
 
 ## Known limitations
 
@@ -106,8 +120,6 @@ whole product is absent from the export.
   of the MCP server, it comes back with the next snapshot. ifc-lite's `main` has both fixes
   ([#14482](https://github.com/LTplus-AG/ifc-lite/pull/14482),
   [#14514](https://github.com/LTplus-AG/ifc-lite/pull/14514)).
-- **ifc-lite accepts a duplicate member name** in an IFCX file. The last one wins. The rule
-  (`duplicateMember`, Annex C item 161) and its cases exist.
 - **`childValue` had no implementation in the crate** and no vectors when this record was written. Both exist
   since ([Generated children](../../spec/value-resolution.md#generated-children), Annex C item 187).
 
@@ -115,9 +127,8 @@ whole product is absent from the export.
 
 | Item | Owner |
 |---|---|
-| Apply the limits before parsing and reject duplicate members in the [reader](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/ifcx/src/integer-json.ts#L97-L106). Check both against [intake.json](../../spec/vectors/intake.json). | ifc-lite |
-| Extension shape checks ([ADR 0001](../adr/0001-ifcx-extension-namespace.md)), partly met. The crate has [value resolution cases](../../spec/vectors/resolution.json). ifc-lite now checks [stored value types before evaluation](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/rust/wasm-bindings/tests/ifcx_param_file.rs#L126-L134). Its [record check](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/ifcx/src/param/derived-record.test.ts#L37-L60) checks present members, allows missing ones and rejects `bakeProfileDigest`, which [0.6.0 requires](../../spec/schemas/record-1.schema.json). | ifc-lite |
-| Settle the watchdog values (Annex C item 16). The kernel step rule is decided. ifc-lite allows [120 s per file](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/param-runtime/src/evaluator/evaluator-client.ts#L48-L61) and [tests cumulative time](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/packages/param-runtime/src/ifcx-evaluator.test.ts#L308-L342). Its [384 MiB allowance per load or evaluation](https://github.com/LTplus-AG/ifc-lite/blob/61e204b44e5/rust/wasm-bindings/src/ifcx_param_file.rs#L60-L73) covers additional memory and excludes baking and booleans. [Limits](../../spec/limits.md#watchdogs-and-per-file-limits) still gives a placeholder of 1 GiB for peak memory of the whole geometry job. | ifc-lite and this repository |
+| Settle the watchdog values (Annex C item 16). Kernel steps are decided. ifc-lite stops an occurrence after 30 s and a file after [120 s](https://github.com/LTplus-AG/ifc-lite/blob/5015ecc04499/packages/param-runtime/src/evaluator/evaluator-client.ts), the number in [Limits](../../spec/limits.md#watchdogs-and-per-file-limits). For memory it lets a load or an evaluation [add 384 MiB](https://github.com/LTplus-AG/ifc-lite/blob/5015ecc04499/rust/wasm-bindings/src/ifcx_param_file.rs) and starts nothing past 3 GiB, and it has no limit for baking. Limits has 1 GiB for the whole geometry job, a placeholder that nobody measured. | the maintainer: a number, or the rule that each host sets its own |
+| Record the [demo video](#demo-video) and watch it | the maintainer |
 
 The [M1b record](m1b-exit.md#catalog-products-evaluated) covers the baked-only port check (Annex C items 10 and 146).
 

@@ -129,9 +129,8 @@ has a date.
    nodes as types, shows stored parameter values as properties
    ([#14254](https://github.com/LTplus-AG/ifc-lite/pull/14254)) and draws type geometry at
    occurrences only ([#14261](https://github.com/LTplus-AG/ifc-lite/pull/14261)).
-2. **The elbow stays partly checked in ifc-lite.** Its baked nodes match their digests, but its
-   stamp names the data package `copper-elbow-dims`, which ifc-lite does not resolve before M1b, so
-   it cannot compare the whole stamp and reports the elbow with the code `unverified`.
+2. **Closed in ifc-lite: the elbow's data package.** ifc-lite resolves the package `copper-elbow-dims` that the stamp names and
+   evaluates the elbow to the source hash of its record.
 3. **Illustrative values.** Every value was computed with V8's `Math.sin`, `Math.cos` and
    `Math.tan`, not the reference math library ([ADR 0004](../adr/0004-numeric-determinism.md)), and with a lowering
    that M0 will fix.

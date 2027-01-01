@@ -58,7 +58,7 @@ previews, tables of contents and papers only.
 
 v1.0 is not released. The exit records of its milestones, [M1a](milestones/m1a-exit.md),
 [M1b](milestones/m1b-exit.md) and [M1d](milestones/m1d-exit.md), list what was open on the date each of them
-states. The M1d record is older than the export in ifc-lite.
+states.
 
 ## What I ask
 
