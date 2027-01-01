@@ -51,6 +51,14 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+## Example files
+
+These are ours and not from a third party. The copies of example definitions and data packages in `ifcx_param/suite` are
+CC0 1.0 (`LICENSE-CC0-1.0.txt`), also where one says `Apache-2.0` in `licence`. The
+[parts from outside](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence) in them are not covered.
+Some hold codes and dictionary links of ETIM. They contain information from the ETIM classification model and ETIM MC,
+which are made available under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/).
+
 ## Stock schemas
 
 The module also holds five short descriptors of `bsi::` and `usd::` keys that buildingSMART publishes on

@@ -91,6 +91,12 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
+## Example files
+
+These are ours and not from a third party. The definitions and data packages in `pkg/tool-data.js`, and the copies of
+them in `pkg/suite`, are CC0 1.0 (`LICENSE-CC0-1.0.txt`), also where one says `Apache-2.0` in `licence`. The
+[parts from outside](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/README.md#licence) in them are not covered.
+
 ## ETIM codes
 
 Two examples in `pkg/tool-data.js`, the wall basin and the pipe elbow, hold codes and dictionary links of ETIM.

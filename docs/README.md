@@ -123,18 +123,34 @@ MPL-2.0 ([LICENSE](../LICENSE)), subject to dependency review. The reference mat
 MIT and Sun fdlibm code; its notices are in
 [rust/param/src/math/NOTICE.md](../rust/param/src/math/NOTICE.md).
 
-Every example, test and data file that we made may be passed on (the maintainer, 2026-12-23), so copies of them
-can be used elsewhere, such as in the tests of ifc-lite. A file, or a document inside one, that names a licence has
-that licence, as our definitions (Apache-2.0) and data packages (CC0-1.0) do. All else in them that is ours is MPL-2.0.
-This includes the table [settable-attributes.json](../spec/settable-attributes.json), which is ours and MPL-2.0 like the
-rest. It is generated from the EXPRESS files of buildingSMART; those files are not covered and are not in this repository.
-Parts from outside are not covered. The [standard property sets](examples/tools/README.md) keep their
-[MIT licence](examples/tools/standard-sets.LICENSE.txt), and the [ETIM notice](../reference/README.md) applies to the
-ETIM codes.
+The example files are dedicated to the public under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+([text](../LICENSE-CC0-1.0.txt)), as decided by the maintainer on 1 January 2027. Anyone may copy, change and publish
+them, also in a product of their own and without naming us. They are, as far as we made them:
+
+- in [examples/](examples/README.md): the definitions, data packages and IFCX files, and those in `expected/`, `host-exchange/`,
+  `planned/` and `sheets/`, without the README files;
+- in [reference/](../reference/README.md): the definitions, the catalogues, the importer profiles and the files in
+  `expected/`, without the README and the schema of the profiles;
+- in the [website](../website/README.md): the definitions and IFCX files in `public/gallery/` and `public/examples/`;
+- the copies of these files in the test vectors and in the npm and Python packages.
+
+Most of these definitions still say `Apache-2.0` in their member `licence`, as do their copies inside IFCX files. CC0 applies to
+them all the same. The member is part of each file's digest, so it changes when the files are next built.
+
+The example tools are code and stay MPL-2.0. So does every other test and data file that we made, and it may be passed
+on too. This includes the table [settable-attributes.json](../spec/settable-attributes.json). It is generated from the
+EXPRESS files of buildingSMART; those files are not covered and are not in this repository.
+
+Parts from outside keep their licence, also inside an example file. The
+[standard property sets](examples/tools/README.md) keep their [MIT licence](examples/tools/standard-sets.LICENSE.txt), and the
+[ETIM notice](../reference/README.md) applies to the ETIM codes, wherever an example holds them. The links to
+material classes name the Midas Heritage Dictionary of the Forum on Information Standards in Heritage, which is CC BY 3.0.
+Links to other dictionaries, and sizes that an example takes from a published standard, come from there and are not covered.
 
 The stock schemas are such a part. [catalog-products.ifcx](examples/catalog-products.ifcx) and
-[casement-in-wall.ifcx](examples/casement-in-wall.ifcx) hold copies of a few short entries, and so does the
-[Python package](../python/THIRD-PARTY.md#stock-schemas). They come from [ifcx.dev](https://ifcx.dev): the `bsi::` ones
-from files by buildingSMART International, the `usd::` ones from a file that names OpenUSD as its author. These
-files state no licence. The maintainer accepts that while IFCX is alpha; it is not a permission from either
-([ADR 0018](adr/0018-licence-and-output-grant.md)).
+[casement-in-wall.ifcx](examples/casement-in-wall.ifcx) hold copies of a few short entries, and so do the IFCX
+files in [reference/expected/](../reference/expected) and the [Python
+package](../python/THIRD-PARTY.md#stock-schemas). CC0 does not cover them. They come from
+[ifcx.dev](https://ifcx.dev): the `bsi::` ones from files by buildingSMART International, the `usd::` ones
+from a file that names OpenUSD as its author. These files state no licence. The maintainer accepts that while
+IFCX is alpha; it is not a permission from either ([ADR 0018](adr/0018-licence-and-output-grant.md)).

@@ -20,9 +20,11 @@ ETIM MC, which are made available under the
 [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/). What else that licence asks
 of a definition is [not settled](../docs/research/11-etim-mc-classes-and-xchange.md#rights).
 
-**Licence.** The definitions are Apache-2.0 and the catalogues CC0-1.0, as each file states. The importer
-profiles name no licence and are MPL-2.0, like the [repository](../docs/README.md#licence).
-The ETIM notice still applies to the codes in all of these files.
+**Licence.** The definitions, the catalogues, the importer profiles and the [expected files](#expected-files) are
+[CC0 1.0](../LICENSE-CC0-1.0.txt): copy and change them as you like. The definitions still say `Apache-2.0` in `licence`; CC0 applies
+all the same. The [schema of the profiles](profiles/schema/etim-profile-0.schema.json) is MPL-2.0. Not covered are the
+ETIM codes, to which the notice above applies, and the stock schema entries in the IFCX files
+([details](../docs/README.md#licence)).
 
 ## Using one
 
