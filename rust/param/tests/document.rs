@@ -360,6 +360,59 @@ fn embedded_calls_have_the_same_release_errors_in_both_forms() {
 }
 
 #[test]
+fn array_call_errors_belong_to_the_failing_item_in_both_forms() {
+    let doc = load(&source(&block(r#"["=0 m", "=1 m"]"#)));
+    let read = r#"{"args":["mat"],"op":"ref"}"#;
+    let min = r#"{"op":"min","args":[]}"#;
+    let len = r#"{"op":"len","args":[]}"#;
+    let ok = r#"{"op":"lit","args":[0]}"#;
+    let list = |items: &str| format!(r#"{{"op":"list","args":[{items}]}}"#);
+    for (items, expected) in [
+        (format!("{min},{len}"), "min takes 2 or more arguments"),
+        (format!("{ok},{len}"), "len is not in release 1.0"),
+        (format!("{ok},{min},{len}"), "min takes 2 or more arguments"),
+        (format!("{len},{min}"), "len is not in release 1.0"),
+    ] {
+        for nested in [false, true] {
+            let (array, node) = if nested {
+                (
+                    format!("[{ok},[{items}]]"),
+                    list(&format!("{ok},{}", list(&items))),
+                )
+            } else {
+                (format!("[{items}]"), list(&items))
+            };
+            let canonical = doc.canonical().replace(read, &node);
+            let embedded = doc
+                .canonical()
+                .replace(read, &array)
+                .replace(r#""form":"canonical""#, r#""form":"source""#);
+            let a = errors(&canonical);
+            let b = errors(&embedded);
+            assert_eq!(a.len(), 1, "{a:?}");
+            assert_eq!(b.len(), 1, "{b:?}");
+            assert!(a[0].message.contains(expected), "{a:?}");
+            assert_eq!(b[0].message, a[0].message);
+            assert_eq!(b[0].code, a[0].code);
+            assert_eq!(b[0].path, a[0].path);
+        }
+    }
+    // Only text has a span. The first unsupported call supplies both its name and its pointer.
+    for (items, suffix) in [
+        (r#"["=len(w)", "=isBound(w)"]"#, "/0"),
+        (r#"["=w", "=len(w)", "=isBound(w)"]"#, "/1"),
+        (r#"["=w", ["=len(w)", "=isBound(w)"]]"#, "/1/0"),
+    ] {
+        let d = errors(&source(&block(items)));
+        assert!(d[0].message.contains("len is not in release 1.0"), "{d:?}");
+        assert_eq!(
+            d[0].source.as_ref().unwrap().pointer,
+            format!("/representations/0/ops/0/x{suffix}")
+        );
+    }
+}
+
+#[test]
 fn a_pending_ui_expression_cannot_leave_flatten_uncounted() {
     let ui = |release: &str, expression: &str| {
         format!(
