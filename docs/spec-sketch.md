@@ -1324,7 +1324,7 @@ open decisions. The maintainer has not ruled on it, and nothing below is normati
 | `segments`, `pathOf` | proposed additions: the single segments of a path, and a path from points |
 | `range(n, max)`, `map(list, x => body, max)` | `max` is a literal; the `sum` of an empty result is zero |
 | `sweep` | `profile` or `profiles`, `path`, `joins`; fixed up direction; mitred corners; what would fold, twist or run vertical is an error |
-| `sweepLayers` | `layers`, `path`, `height`, `offset`, `joins`; one part per layer; exterior on the right of travel |
+| `sweepLayers` | `layers`, `path`, `height`, `offset`, `joins`; one part per layer with a solid, so none for a `cavity` or a membrane of zero thickness; exterior on the right of travel |
 | `layerSet` | `{layers: [{name, label?, material?, thickness, function}]}`, with `cavity` as a proposed function |
 | `profileSet` | `{profiles: [{name, material, profile}]}` |
 | `polyline3` | only in `Axis`, at most one |
