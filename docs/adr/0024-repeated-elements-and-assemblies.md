@@ -210,4 +210,4 @@ Slices 1 and 2 need nothing from 1.2, so they can start once the 1.1 slices they
 
 Amends the direction in [0002](0002-declarative-core-and-datums.md),
 [0003](0003-expression-language-units-and-geometric-types.md), which says that no input declares a `list`, and
-[0010](0010-composition-iteration-and-generated-identity.md), which change when this record is accepted.
+[0010](0010-composition-iteration-and-generated-identity.md), which change further when this record is accepted.

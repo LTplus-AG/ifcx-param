@@ -84,8 +84,8 @@ needed because 1.2 otherwise has no way to compute a path, which a stair handrai
 * Maps nest. A lambda as the body of a lambda stays a load error.
 * Cost at load: `max × N(body)` plus the cost of the list. A `polygon` whose points come from `map` is checked against
   `limitPoints` in evaluation.
-* Declared `list`, `point`, `vector`, `frame` and `path` types are allowed for derived values. Lists as
-  inputs come with 1.3 ([0024](0024-repeated-elements-and-assemblies.md)).
+* Declared `list`, `point`, `vector`, `frame` and `path` types are allowed for derived values. Lists of
+  scalars as inputs come with 1.3 ([0024](0024-repeated-elements-and-assemblies.md)).
 
 ### `sweep`
 
