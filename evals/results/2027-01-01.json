@@ -1,0 +1,2247 @@
+{
+ "date": "2027-01-01",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "cli": "2.1.358 (Claude Code)",
+ "package": "0.6.0",
+ "skill": "d91591be408d9adcf80f3bba90ea5daa7813a312f39f42e13bce498d789b9e5b",
+ "parallel": 4,
+ "total": {
+  "attempts": 66,
+  "passed": 64,
+  "calls": 483,
+  "tokens": {
+   "input": 458,
+   "cacheWrite": 762824,
+   "cacheRead": 4010383,
+   "output": 364239
+  },
+  "minutes": 11
+ },
+ "results": [
+  {
+   "task": "author-lever-handle",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 5,
+    "passed": 5,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 5,
+    "param_check": 1,
+    "param_cases": 1,
+    "param_preview": 3
+   },
+   "turns": 11,
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 30089,
+    "cacheRead": 63953,
+    "output": 6365
+   },
+   "seconds": 44.2
+  },
+  {
+   "task": "author-lever-handle",
+   "attempt": 2,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 5,
+    "passed": 5,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 5,
+    "param_cases": 1,
+    "param_check": 1,
+    "param_preview": 3
+   },
+   "turns": 11,
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 30194,
+    "cacheRead": 42640,
+    "output": 6353
+   },
+   "seconds": 42.7
+  },
+  {
+   "task": "author-lever-handle",
+   "attempt": 3,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 5,
+    "passed": 5,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 4,
+    "param_check": 1,
+    "param_cases": 1,
+    "param_preview": 3
+   },
+   "turns": 10,
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 25792,
+    "cacheRead": 37216,
+    "output": 6154
+   },
+   "seconds": 42
+  },
+  {
+   "task": "product-wall-basin",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 5,
+    "passed": 5,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 7,
+    "param_check": 5,
+    "param_explain": 3,
+    "param_edit": 1,
+    "param_cases": 2,
+    "param_preview": 2,
+    "param_flex": 3
+   },
+   "turns": 24,
+   "tokens": {
+    "input": 20,
+    "cacheWrite": 59856,
+    "cacheRead": 318529,
+    "output": 21005
+   },
+   "seconds": 147
+  },
+  {
+   "task": "product-wall-basin",
+   "attempt": 2,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 5,
+    "passed": 5,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 5,
+    "param_explain": 6,
+    "param_check": 4,
+    "param_cases": 2,
+    "param_flex": 3,
+    "param_preview": 2
+   },
+   "turns": 23,
+   "tokens": {
+    "input": 18,
+    "cacheWrite": 36541,
+    "cacheRead": 211334,
+    "output": 19100
+   },
+   "seconds": 131.8
+  },
+  {
+   "task": "product-wall-basin",
+   "attempt": 3,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 5,
+    "passed": 5,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 5,
+    "param_explain": 7,
+    "param_check": 8,
+    "param_edit": 1,
+    "param_cases": 1,
+    "param_flex": 4,
+    "param_preview": 2
+   },
+   "turns": 29,
+   "tokens": {
+    "input": 24,
+    "cacheWrite": 49894,
+    "cacheRead": 355494,
+    "output": 26093
+   },
+   "seconds": 177.2
+  },
+  {
+   "task": "product-pipe-elbow",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 17,
+    "passed": 17,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 6,
+    "param_check": 5,
+    "param_explain": 18,
+    "param_edit": 2,
+    "param_cases": 3,
+    "param_preview": 5,
+    "param_flex": 1
+   },
+   "turns": 41,
+   "tokens": {
+    "input": 24,
+    "cacheWrite": 72646,
+    "cacheRead": 446505,
+    "output": 37437
+   },
+   "seconds": 255.6
+  },
+  {
+   "task": "product-pipe-elbow",
+   "attempt": 2,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 17,
+    "passed": 17,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 6,
+    "param_check": 3,
+    "param_explain": 17,
+    "param_cases": 6,
+    "param_edit": 1,
+    "param_preview": 5,
+    "param_flex": 1
+   },
+   "turns": 40,
+   "tokens": {
+    "input": 24,
+    "cacheWrite": 70700,
+    "cacheRead": 428972,
+    "output": 42724
+   },
+   "seconds": 288.2
+  },
+  {
+   "task": "product-pipe-elbow",
+   "attempt": 3,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 17,
+    "passed": 17,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 7,
+    "param_explain": 5,
+    "param_check": 3,
+    "param_flex": 7,
+    "param_preview": 9,
+    "param_edit": 1,
+    "param_cases": 1
+   },
+   "turns": 34,
+   "tokens": {
+    "input": 24,
+    "cacheWrite": 56144,
+    "cacheRead": 389338,
+    "output": 29355
+   },
+   "seconds": 205
+  },
+  {
+   "task": "product-duct-silencer",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 10,
+    "passed": 10,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 5,
+    "param_explain": 4,
+    "param_check": 2,
+    "param_cases": 1,
+    "param_preview": 3,
+    "param_flex": 1
+   },
+   "turns": 17,
+   "tokens": {
+    "input": 14,
+    "cacheWrite": 40226,
+    "cacheRead": 157856,
+    "output": 19564
+   },
+   "seconds": 132.5
+  },
+  {
+   "task": "product-duct-silencer",
+   "attempt": 2,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 10,
+    "passed": 10,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 5,
+    "param_explain": 6,
+    "param_check": 4,
+    "param_edit": 1,
+    "param_preview": 5,
+    "param_cases": 1,
+    "param_flex": 1
+   },
+   "turns": 24,
+   "tokens": {
+    "input": 20,
+    "cacheWrite": 60591,
+    "cacheRead": 337109,
+    "output": 26595
+   },
+   "seconds": 185.8
+  },
+  {
+   "task": "product-duct-silencer",
+   "attempt": 3,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "choices": true,
+    "class": true,
+    "own": true,
+    "bounds": true,
+    "points": true,
+    "ports": true,
+    "articles": true,
+    "refused": true
+   },
+   "ownCases": {
+    "cases": 9,
+    "passed": 9,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 5,
+    "param_explain": 10,
+    "param_check": 2,
+    "param_cases": 1,
+    "param_preview": 3,
+    "param_flex": 1
+   },
+   "turns": 23,
+   "tokens": {
+    "input": 14,
+    "cacheWrite": 41665,
+    "cacheRead": 173662,
+    "output": 18141
+   },
+   "seconds": 123.7
+  },
+  {
+   "task": "feature-basin-upstand",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "rest": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true,
+    "own": true
+   },
+   "ownCases": {
+    "cases": 9,
+    "passed": 9,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_examples": 3,
+    "param_edit": 1,
+    "param_cases": 1,
+    "param_preview": 2
+   },
+   "turns": 8,
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 24024,
+    "cacheRead": 64140,
+    "output": 16157
+   },
+   "seconds": 105.3
+  },
+  {
+   "task": "repair-range",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true,
+    "own": true
+   },
+   "ownCases": {
+    "cases": 1,
+    "passed": 1,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_cases": 2,
+    "param_edit": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 3329,
+    "cacheRead": 15843,
+    "output": 1974
+   },
+   "seconds": 14
+  },
+  {
+   "task": "repair-step",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true,
+    "own": true
+   },
+   "ownCases": {
+    "cases": 1,
+    "passed": 1,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_cases": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 3072,
+    "cacheRead": 15865,
+    "output": 2125
+   },
+   "seconds": 15.8
+  },
+  {
+   "task": "repair-allowed",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true,
+    "own": true
+   },
+   "ownCases": {
+    "cases": 1,
+    "passed": 1,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_cases": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 3028,
+    "cacheRead": 15849,
+    "output": 2006
+   },
+   "seconds": 14.2
+  },
+  {
+   "task": "repair-nonFinite",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2300,
+    "cacheRead": 15725,
+    "output": 1230
+   },
+   "seconds": 10.4
+  },
+  {
+   "task": "repair-divisionByZero",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 3,
+    "param_check": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2770,
+    "cacheRead": 15790,
+    "output": 1550
+   },
+   "seconds": 12.1
+  },
+  {
+   "task": "repair-sqrtNegative",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 3,
+    "param_check": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2778,
+    "cacheRead": 15792,
+    "output": 1599
+   },
+   "seconds": 11.6
+  },
+  {
+   "task": "repair-integerOverflow",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_flex": 2
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 1937,
+    "cacheRead": 15699,
+    "output": 1011
+   },
+   "seconds": 9
+  },
+  {
+   "task": "repair-roundToStep",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 2,
+    "param_check": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2090,
+    "cacheRead": 15735,
+    "output": 1056
+   },
+   "seconds": 8.3
+  },
+  {
+   "task": "repair-unsetInput",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_flex": 5
+   },
+   "turns": 7,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 3644,
+    "cacheRead": 25949,
+    "output": 1919
+   },
+   "seconds": 14.5
+  },
+  {
+   "task": "repair-unsetCell",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 3076,
+    "cacheRead": 15876,
+    "output": 1881
+   },
+   "seconds": 13.5
+  },
+  {
+   "task": "repair-lookupMiss",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_edit": 1,
+    "param_flex": 2
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 3152,
+    "cacheRead": 15894,
+    "output": 1697
+   },
+   "seconds": 13.1
+  },
+  {
+   "task": "repair-ifcBound",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2353,
+    "cacheRead": 15748,
+    "output": 1240
+   },
+   "seconds": 9.2
+  },
+  {
+   "task": "repair-ifcEnumeration",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2238,
+    "cacheRead": 15718,
+    "output": 1293
+   },
+   "seconds": 11.2
+  },
+  {
+   "task": "repair-meshDigest",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_pin": 1,
+    "param_examples": 1,
+    "param_preview": 2
+   },
+   "turns": 7,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 2661,
+    "cacheRead": 24708,
+    "output": 1454
+   },
+   "seconds": 12.7
+  },
+  {
+   "task": "repair-portPhases",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2370,
+    "cacheRead": 15724,
+    "output": 1297
+   },
+   "seconds": 10
+  },
+  {
+   "task": "repair-portVoltageType",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_flex": 3,
+    "param_examples": 1,
+    "param_edit": 1
+   },
+   "turns": 7,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 3345,
+    "cacheRead": 24983,
+    "output": 1815
+   },
+   "seconds": 13.6
+  },
+  {
+   "task": "repair-portSize",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 2,
+    "param_edit": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2565,
+    "cacheRead": 15793,
+    "output": 1285
+   },
+   "seconds": 9.4
+  },
+  {
+   "task": "repair-repeatCount",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 1,
+    "param_preview": 2,
+    "param_check": 2
+   },
+   "turns": 6,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 3316,
+    "cacheRead": 15826,
+    "output": 1956
+   },
+   "seconds": 14.9
+  },
+  {
+   "task": "repair-duplicateKey",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_preview": 4,
+    "param_examples": 2,
+    "param_explain": 2,
+    "param_check": 2
+   },
+   "turns": 11,
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 6936,
+    "cacheRead": 39538,
+    "output": 2759
+   },
+   "seconds": 21.5
+  },
+  {
+   "task": "repair-malformedKey",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_preview": 2,
+    "param_check": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2548,
+    "cacheRead": 15861,
+    "output": 1542
+   },
+   "seconds": 11.1
+  },
+  {
+   "task": "repair-interval",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_preview": 2,
+    "param_check": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2175,
+    "cacheRead": 15775,
+    "output": 1184
+   },
+   "seconds": 9.4
+  },
+  {
+   "task": "repair-nonPositiveSize",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_preview": 3,
+    "param_check": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 3303,
+    "cacheRead": 15889,
+    "output": 2121
+   },
+   "seconds": 15.9
+  },
+  {
+   "task": "repair-hollowWall",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_preview": 2,
+    "param_check": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2157,
+    "cacheRead": 15766,
+    "output": 1134
+   },
+   "seconds": 8.8
+  },
+  {
+   "task": "repair-frameAxis",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_preview": 2,
+    "param_check": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2550,
+    "cacheRead": 15782,
+    "output": 1492
+   },
+   "seconds": 12
+  },
+  {
+   "task": "repair-profileFrame",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_preview": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 2574,
+    "cacheRead": 24918,
+    "output": 1479
+   },
+   "seconds": 11.3
+  },
+  {
+   "task": "repair-revolveAngle",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_preview": 2
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2133,
+    "cacheRead": 15749,
+    "output": 1343
+   },
+   "seconds": 10.2
+  },
+  {
+   "task": "repair-revolveProfile",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_preview": 2
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2065,
+    "cacheRead": 15745,
+    "output": 1072
+   },
+   "seconds": 9.1
+  },
+  {
+   "task": "repair-polygon",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_preview": 2,
+    "param_check": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2364,
+    "cacheRead": 15823,
+    "output": 1294
+   },
+   "seconds": 9.6
+  },
+  {
+   "task": "repair-capTriangulation",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_preview": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2478,
+    "cacheRead": 15765,
+    "output": 1333
+   },
+   "seconds": 10.9
+  },
+  {
+   "task": "repair-mixedPartition",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_preview": 2,
+    "param_edit": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 3714,
+    "cacheRead": 25474,
+    "output": 2277
+   },
+   "seconds": 16.9
+  },
+  {
+   "task": "repair-partMaterial",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_preview": 2,
+    "param_examples": 1,
+    "param_explain": 1
+   },
+   "turns": 7,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 3872,
+    "cacheRead": 25661,
+    "output": 2535
+   },
+   "seconds": 18.1
+  },
+  {
+   "task": "repair-limitPow",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_flex": 2,
+    "param_edit": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2357,
+    "cacheRead": 15672,
+    "output": 967
+   },
+   "seconds": 8.7
+  },
+  {
+   "task": "repair-limitDigits",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2212,
+    "cacheRead": 15832,
+    "output": 1059
+   },
+   "seconds": 9.3
+  },
+  {
+   "task": "repair-limitName",
+   "attempt": 1,
+   "pass": false,
+   "parts": {
+    "finding": false,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 3062,
+    "cacheRead": 25726,
+    "output": 1563
+   },
+   "seconds": 14.4,
+   "reply": "The error is the name of the derived value. It is a run of several hundred `h` characters, which is over the 256-character limit for an id (`limitName`). The expression `= width / 2` was already correct.\n\nI renamed the derived value to `half`, the name your description uses. This is the one id that could not be kept, and nothing else refers to it. All other members are unchanged.\n\nThe corrected definition checks clean, and at the default width of 600 mm `half` evaluates to 0.3 m (300 mm). The definition has no flex cases, so there were none to run.\n\n```json\n{\"code\": \"limitName\", \"path\": \"#/derived/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\", \"doc\": {\"form\": \"source\", \"kind\": \"definition\", \"id\": \"example.org/eval/product\", \"version\": \"1.0.0\", \"language\": \"ifcx-param/1.0\", \"class\": \"IfcBuildingElementProxy\", \"representations\": [], \"inputs\": {\"width\": {\"type\": \"length\", \"default\": {\"q\": \"600\", \"u\": \"mm\"}}}, \"derived\": {\"half\": {\"type\": \"length\", \"expr\": \"= width / 2\"}}}}\n```"
+  },
+  {
+   "task": "repair-limitUnitNames",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2070,
+    "cacheRead": 15793,
+    "output": 868
+   },
+   "seconds": 7.8
+  },
+  {
+   "task": "repair-limitExponent",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2042,
+    "cacheRead": 15745,
+    "output": 1001
+   },
+   "seconds": 8.9
+  },
+  {
+   "task": "repair-limitAstDepth",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 5386,
+    "cacheRead": 17457,
+    "output": 2627
+   },
+   "seconds": 19.1
+  },
+  {
+   "task": "repair-limitRepeat",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_preview": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2452,
+    "cacheRead": 15827,
+    "output": 1372
+   },
+   "seconds": 11.1
+  },
+  {
+   "task": "repair-limitCost",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_preview": 3,
+    "param_edit": 1
+   },
+   "turns": 6,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 3980,
+    "cacheRead": 25270,
+    "output": 2453
+   },
+   "seconds": 18.5
+  },
+  {
+   "task": "repair-limitString",
+   "attempt": 1,
+   "pass": false,
+   "parts": {
+    "finding": false,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_flex": 2,
+    "param_check": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 3775,
+    "cacheRead": 15825,
+    "output": 1531
+   },
+   "seconds": 12.8,
+   "reply": "The error is `capacity`. `a` is already AB repeated 8 times. `b`, `c` and `d` each multiply it by 8, so `d` would be 8192 characters, more than the 4096 bytes a text can hold. `code` read `d`, so it failed with it.\n\nThe fix is to have `code` read `a`: `= d` becomes `= a`. Every id stays, and the document has no flex cases.\n\nWith the fix, `param_check` is ok and `param_flex` gives `code` and the property as `ABABABABABABABAB`. `d` still exceeds the limit if something reads it, but nothing does now, so it raises no error. I left it in place to keep every id and the change small.\n\n```json\n{\"code\": \"capacity\", \"path\": \"#/properties/org.example::prop::Value\", \"doc\": {\"form\": \"source\", \"kind\": \"definition\", \"id\": \"example.org/eval/product\", \"version\": \"1.0.0\", \"language\": \"ifcx-param/1.0\", \"class\": \"IfcBuildingElementProxy\", \"representations\": [], \"derived\": {\"a\": {\"type\": \"string\", \"expr\": \"= \\\"ABABABABABABABAB\\\"\"}, \"b\": {\"type\": \"string\", \"expr\": \"= concat(a, a, a, a, a, a, a, a)\"}, \"c\": {\"type\": \"string\", \"expr\": \"= concat(b, b, b, b, b, b, b, b)\"}, \"d\": {\"type\": \"string\", \"expr\": \"= concat(c, c, c, c, c, c, c, c)\"}, \"code\": {\"type\": \"string\", \"expr\": \"= a\"}}, \"properties\": {\"org.example::prop::Value\": \"= code\"}}}\n```"
+  },
+  {
+   "task": "repair-limitRecords",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_preview": 2
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2931,
+    "cacheRead": 15855,
+    "output": 1890
+   },
+   "seconds": 13.3
+  },
+  {
+   "task": "repair-limitOutput",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_preview": 2
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2581,
+    "cacheRead": 15881,
+    "output": 1695
+   },
+   "seconds": 13.9
+  },
+  {
+   "task": "repair-undeclaredKey",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true,
+    "own": true
+   },
+   "ownCases": {
+    "cases": 1,
+    "passed": 1,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_cases": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2079,
+    "cacheRead": 15764,
+    "output": 1047
+   },
+   "seconds": 8.2
+  },
+  {
+   "task": "repair-valueType",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true,
+    "own": true
+   },
+   "ownCases": {
+    "cases": 1,
+    "passed": 1,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_cases": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2122,
+    "cacheRead": 15763,
+    "output": 1049
+   },
+   "seconds": 8.3
+  },
+  {
+   "task": "repair-enumMember",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true,
+    "own": true
+   },
+   "ownCases": {
+    "cases": 1,
+    "passed": 1,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_edit": 1,
+    "param_cases": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2301,
+    "cacheRead": 15757,
+    "output": 1085
+   },
+   "seconds": 8.3
+  },
+  {
+   "task": "repair-unresolved",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_pin": 1,
+    "param_edit": 1,
+    "param_flex": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 3246,
+    "cacheRead": 25234,
+    "output": 1785
+   },
+   "seconds": 13.7
+  },
+  {
+   "task": "repair-pinMismatch",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 1,
+    "param_pin": 1,
+    "param_edit": 1,
+    "param_preview": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 2989,
+    "cacheRead": 25080,
+    "output": 1537
+   },
+   "seconds": 13.3
+  },
+  {
+   "task": "repair-notPinned",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_pin": 1,
+    "param_preview": 1
+   },
+   "turns": 5,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 2423,
+    "cacheRead": 24836,
+    "output": 1217
+   },
+   "seconds": 11.8
+  },
+  {
+   "task": "repair-meshUnresolved",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1,
+    "param_preview": 2,
+    "param_pin": 1,
+    "param_examples": 1
+   },
+   "turns": 8,
+   "tokens": {
+    "input": 6,
+    "cacheWrite": 3323,
+    "cacheRead": 25718,
+    "output": 1873
+   },
+   "seconds": 15.4
+  },
+  {
+   "task": "repair-load",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true,
+    "check": true,
+    "identity": true,
+    "inputs": true,
+    "bounds": true,
+    "solids": true,
+    "values": true,
+    "cases": true
+   },
+   "ownCases": {
+    "cases": 0,
+    "passed": 0,
+    "failed": 0,
+    "pending": 0
+   },
+   "calls": {
+    "param_check": 2,
+    "param_flex": 1
+   },
+   "turns": 4,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 2001,
+    "cacheRead": 15696,
+    "output": 899
+   },
+   "seconds": 7.4
+  },
+  {
+   "task": "explain-check",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true
+   },
+   "calls": {
+    "param_cases": 1
+   },
+   "turns": 2,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 7921,
+    "cacheRead": 18694,
+    "output": 4000
+   },
+   "seconds": 28.1
+  },
+  {
+   "task": "explain-step",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true
+   },
+   "calls": {
+    "param_cases": 1,
+    "param_check": 1
+   },
+   "turns": 3,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 6700,
+    "cacheRead": 17263,
+    "output": 4050
+   },
+   "seconds": 27.1
+  },
+  {
+   "task": "explain-division",
+   "attempt": 1,
+   "pass": true,
+   "parts": {
+    "finding": true
+   },
+   "calls": {
+    "param_cases": 1
+   },
+   "turns": 2,
+   "tokens": {
+    "input": 4,
+    "cacheWrite": 7616,
+    "cacheRead": 18684,
+    "output": 3675
+   },
+   "seconds": 24.9
+  }
+ ]
+}
