@@ -236,7 +236,8 @@ pub fn write(
 
     let mut run = FileRun::new(limits);
     // The outputs of every occurrence with a result so far.
-    let mut outputs: BTreeMap<&str, Option<Value>> = BTreeMap::new();
+    let mut outputs: BTreeMap<&str, (&crate::definition::Definition, Option<Value>)> =
+        BTreeMap::new();
     let evaluated: BTreeSet<&str> = order.iter().map(|o| o.path).collect();
     for occurrence in order {
         let path = occurrence.path;
@@ -264,21 +265,35 @@ pub fn write(
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
         let host = parent.and_then(|host| composed(&nodes, host));
-        let host = host.as_ref().map(|node| HostNode {
+        let host = host.map(|node| HostNode {
             class: match node.attrs.get(CLASS).and_then(|c| c.get_member("code")) {
                 Some(Value::String(code)) => Some(code),
                 _ => None,
             },
-            outputs: parent.and_then(|host| outputs.get(host)?.as_ref()),
-            attributes: node.attrs.clone(),
+            outputs: parent.and_then(|host| outputs.get(host)?.1.as_ref()),
+            definition: parent
+                .and_then(|host| outputs.get(host))
+                .map(|(def, _)| *def),
+            attributes: node.attrs,
         });
-        let context = definition.context_from(&Surroundings {
-            host,
-            cut_height: input.cut_height,
-            elevation: (definition.reads_view_cut())
-                .then(|| parents.elevation(&nodes, path))
-                .flatten(),
-        });
+        let context = run.bind_host(
+            path,
+            definition,
+            &Surroundings {
+                host,
+                cut_height: input.cut_height,
+                elevation: (definition.reads_view_cut())
+                    .then(|| parents.elevation(&nodes, path))
+                    .flatten(),
+            },
+        );
+        let context = match context {
+            Ok(context) => context,
+            Err(failure) => {
+                writer.unevaluated(occurrence, node, &failure)?;
+                continue;
+            }
+        };
         let instance = Instance {
             path,
             definition,
@@ -291,7 +306,7 @@ pub fn write(
         let (_, result) = result.expect("one instance gives one result");
         match result {
             Ok((evaluation, bake)) => {
-                outputs.insert(path, evaluation.outputs().cloned());
+                outputs.insert(path, (definition, evaluation.outputs().cloned()));
                 (writer.issues).extend(evaluation.other_row().map(|other| {
                     let (table, row) = (&other.table, &other.row);
                     let message = format!("the values are those of row {row} of table {table}");
@@ -306,6 +321,9 @@ pub fn write(
                 if let Err(issue) = writer.occurrence(&written, &evaluation, &bake) {
                     found.push(issue);
                 }
+                // Later hosted occurrences compose the properties just written.
+                let own = &mut nodes.get_mut(path).expect("occurrence node").attributes;
+                own.extend(evaluation.properties().clone());
             }
             Err(failure) => {
                 if let Err(why) = writer.unevaluated(occurrence, node, &failure) {
@@ -421,13 +439,24 @@ fn upright(placement: &Value) -> Option<f64> {
         },
         _ => None,
     };
-    let z_stays = [(0, 2), (1, 2), (2, 0), (2, 1)];
-    for (row, column) in z_stays {
+    if rows.len() != 4 || rows.iter().any(|r| !matches!(r, Value::Array(v) if v.len() == 4 && v.iter().all(|x| matches!(x, Value::Number(n) if n.is_finite())))) {
+        return None;
+    }
+    // Allow roundoff in the unit rotation coefficients after composition and decimal storage.
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-12;
+    let (c, s) = (cell(0, 0)?, cell(0, 1)?);
+    if !close(c * c + s * s, 1.0) || !close(cell(1, 0)?, -s) || !close(cell(1, 1)?, c) {
+        return None;
+    }
+    for (row, column) in [(0, 2), (1, 2), (2, 0), (2, 1), (0, 3), (1, 3), (2, 3)] {
         if cell(row, column)? != 0.0 {
             return None;
         }
     }
-    (cell(2, 2)? == 1.0).then(|| cell(3, 2)).flatten()
+    if cell(2, 2)? != 1.0 || cell(3, 3)? != 1.0 {
+        return None;
+    }
+    cell(3, 2)
 }
 
 fn one(issue: Issue) -> Vec<Issue> {
@@ -1378,6 +1407,10 @@ impl<'w> Writer<'w> {
         let generated = evaluation.generated_children(path);
         for (site, (_, child)) in evaluation.shared_children() {
             let at = &generated[site];
+            if children.contains_key(&at.child_name) {
+                let message = format!("duplicate child name {}", at.child_name);
+                return Err(Issue::plain(path, message));
+            }
             let Some(placement) = evaluation.shared_transform(site) else {
                 let message = "its placement in its parent is not finite".to_string();
                 return Err(Issue::plain(&at.path, message));

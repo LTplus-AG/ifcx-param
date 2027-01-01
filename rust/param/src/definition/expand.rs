@@ -689,7 +689,9 @@ impl<'d> Run<'d> {
             OpKind::Use { context, .. } => context.as_slice(),
             _ => &[],
         };
-        let bound_to = Definition::pass(def, passed_on, &self.bound);
+        let bound_to = self
+            .def
+            .pass(def, passed_on, &self.bound, &mut self.meter, &op.path)?;
         def.read_contexts(&mut values, &bound_to);
         let mut materials = BTreeMap::new();
         let nested = |input: &str| under(&site, &format!("#/inputs/{}", token(input)));
@@ -909,6 +911,7 @@ impl<'d> Run<'d> {
                 handedness,
                 generated: true,
                 bound: BTreeMap::new(),
+                mirror_x: frames.mirrored(),
                 base: None,
                 cuts: Vec::new(),
             };

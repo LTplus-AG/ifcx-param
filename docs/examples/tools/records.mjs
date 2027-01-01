@@ -235,6 +235,7 @@ export function readContext(doc, bound = {}) {
   visit(doc);
   const held = boundContext(doc, bound);
   const out = Object.hasOwn(bound, 'handedness') ? { handedness: bound.handedness } : {};
+  if (bound.$mirrorX === true) out.$mirrorX = true;
   for (const [n, fields] of Object.entries(named)) {
     if (own(held, n) == null) continue;
     out[n] = Object.fromEntries(Object.entries(held[n]).filter(([f]) => fields.has(f)).map(([f, v]) => [f, norm(v)]));

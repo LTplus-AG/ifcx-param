@@ -941,7 +941,8 @@ impl Definition {
             "handedness",
             Val::String(context.handedness.as_str().into()),
         );
-        let bound = self.bindings(&context.bound);
+        let mut meter = Meter::new(trace.file, Some(host));
+        let bound = self.bindings(context, &mut meter)?;
         self.read_contexts(&mut resolved, &bound);
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
@@ -995,7 +996,7 @@ impl Definition {
             .collect();
         // A generated child that is mirrored is one on its own too, and no other instance is: what a
         // flex case binds is a value to read.
-        let mirrored = context.generated && context.handedness == super::Handedness::Mirrored;
+        let mirrored = context.generated && context.mirror_x;
         let mut run = Run {
             def: self,
             requested: profile.to_vec(),
@@ -1015,7 +1016,7 @@ impl Definition {
             },
             made: Size::default(),
             steps: Steps::new(STEPS),
-            meter: Meter::new(trace.file, Some(host)),
+            meter,
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: String::new(),
@@ -1065,7 +1066,7 @@ impl Definition {
         // properties for a tool and the attributes for the layer writer. A failure fails the
         // instance.
         let mut published = BTreeMap::new();
-        for out in self.interface_outputs.iter().flatten() {
+        for out in self.interface_outputs.iter().flat_map(|o| &o.ordered) {
             if let (Some(v), Some(id)) = (run.output(out)?, &out.property) {
                 published.insert(id.clone(), v);
             }
