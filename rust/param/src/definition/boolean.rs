@@ -183,7 +183,7 @@ pub(super) struct Written<'v> {
     pub(super) slot: usize,
     pub(super) value: &'v Value,
     /// Its path, kept for an op with an `of`, and for one with `emit: false`.
-    pub(super) path: Option<String>,
+    pub(super) path: Option<super::Position>,
 }
 
 impl Written<'_> {
@@ -287,8 +287,8 @@ impl Loader<'_> {
         let mut of: Vec<Vec<usize>> = vec![Vec::new(); count];
         let mut up: Vec<Vec<usize>> = vec![Vec::new(); count];
         let (mut mesh, mut shared) = (vec![false; count], vec![false; count]);
-        let mut paths: BTreeMap<usize, &str> = BTreeMap::new();
-        let mut hidden: BTreeMap<usize, &str> = BTreeMap::new();
+        let mut paths: BTreeMap<usize, &super::Position> = BTreeMap::new();
+        let mut hidden: BTreeMap<usize, &super::Position> = BTreeMap::new();
         let mut ids: BTreeMap<(usize, &str), usize> = BTreeMap::new();
         // For a `place`, which may name an op of a scope around its own.
         let mut anywhere: BTreeMap<&str, usize> = BTreeMap::new();
@@ -473,7 +473,7 @@ impl Loader<'_> {
         &mut self,
         base: usize,
         ops: &[Written<'_>],
-        paths: &BTreeMap<usize, &str>,
+        paths: &BTreeMap<usize, &super::Position>,
         placing: &[bool],
         (holds, of): (&[Vec<usize>], &[Vec<usize>]),
         lists: &Lists,
@@ -621,21 +621,21 @@ impl Loader<'_> {
     pub(super) fn op_ids(&mut self, of: Option<&Value>, path: &str) -> bool {
         match of {
             Some(Value::Array(ids)) if ids.is_empty() => {
-                self.report(invalid(path, "an empty of (O2)"));
+                self.report(invalid(&format!("{path}/of"), "an empty of (O2)"));
                 false
             }
             Some(Value::Array(ids)) => {
                 let mut ok = true;
                 for (i, id) in ids.iter().enumerate() {
                     if !matches!(id, Value::String(id) if is_id(id)) {
-                        self.report(invalid(&format!("{path}/{i}"), "not an op id"));
+                        self.report(invalid(&format!("{path}/of/{i}"), "not an op id"));
                         ok = false;
                     }
                 }
                 ok
             }
             _ => {
-                self.report(invalid(path, "missing or not an array"));
+                self.report(invalid(&format!("{path}/of"), "missing or not an array"));
                 false
             }
         }
@@ -651,6 +651,7 @@ pub(super) mod tests {
         pub(super) static VISITS: Cell<usize> = const { Cell::new(0) };
         pub(super) static EDGES: Cell<usize> = const { Cell::new(0) };
         pub(in crate::definition) static BRANCHES: Cell<usize> = const { Cell::new(0) };
+        pub(in crate::definition) static PREFIXES: Cell<usize> = const { Cell::new(0) };
         pub(super) static HOLDERS: Cell<usize> = const { Cell::new(0) };
     }
 
@@ -711,6 +712,20 @@ pub(super) mod tests {
             // Hidden children, operand meshes and operand children.
             let slots = size + 2 * size;
             assert_eq!(VISITS.with(Cell::get), LOADS * 3 * slots);
+        }
+    }
+
+    #[test]
+    fn siblings_share_their_pointer_prefix() {
+        for size in [16, 32] {
+            let mut body = String::from(r#"{"op":"group","id":"a","ops":[]}"#);
+            for _ in 0..size {
+                body.push_str(r#",{"op":"union","of":["a"]}"#);
+            }
+            PREFIXES.with(|v| v.set(0));
+            load(&format!(r#"{{"op":"group","ops":[{body}]}}"#));
+            // The representation list and the group list, in both forms.
+            assert_eq!(PREFIXES.with(Cell::get), 2 * LOADS);
         }
     }
 
