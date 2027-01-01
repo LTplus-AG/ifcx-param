@@ -119,7 +119,7 @@ pub use type_node::{TypeNode, TypeNodes};
 use crate::expr::{
     after, builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck,
     Defaults, Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type,
-    TypeEnv, Unit, Val, AREA, VOLTAGE,
+    TypeEnv, Unit, Val, AREA, MAX_LIST_LENGTH, VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -198,6 +198,29 @@ fn item_node(node: &Node, mut fails: impl FnMut(&Node) -> bool) -> (String, &Nod
         n = failed;
     }
     (out, n)
+}
+
+/// As [`item_node`], for an expression over `limitListLength`, which the `flatten` calls of an array's items
+/// count towards in order. Where items pass it only together, no text holds the error, and a later item that
+/// passes it alone is not the one: `node` itself.
+fn past_list_length<'n>(node: &'n Node, env: &TypeEnv) -> (String, &'n Node) {
+    let mut work = vec![(String::new(), node)];
+    let mut total = 0u64;
+    while let Some((at, n)) = work.pop() {
+        if let (None, NodeKind::List(items)) = (n.span, &n.kind) {
+            let items = items.iter().enumerate().rev();
+            work.extend(items.map(|(i, item)| (format!("{at}/{i}"), item)));
+            continue;
+        }
+        match typecheck(n, env) {
+            Ok(typed) => total += typed.as_ref().map_or(0, cost::flattened),
+            Err(_) => return (at, n),
+        }
+        if total > MAX_LIST_LENGTH as u64 {
+            break;
+        }
+    }
+    (String::new(), node)
 }
 
 impl fmt::Display for LoadError {
@@ -2484,8 +2507,10 @@ impl Loader<'_> {
             Ok(t) => t,
             Err(e) => {
                 let env = &self.env;
-                let (at, text) = item_node(&node, |n| typecheck(n, env).is_err());
-                // An array whose items pass `limitListLength` together has no text that holds the error.
+                let (at, text) = match e.code {
+                    ErrorCode::ListLengthLimit => past_list_length(&node, env),
+                    _ => item_node(&node, |n| typecheck(n, env).is_err()),
+                };
                 let span = e.span.filter(|_| text.span.is_some());
                 let source = SourceSpan::of(format!("{pointer}{at}"), span);
                 self.report(located_error(path, e, source));
