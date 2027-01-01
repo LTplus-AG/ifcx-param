@@ -331,7 +331,8 @@ Since no argument is `-0`, `atan2(0, x)` is π for every negative x, and `atan2(
 the cases drawn from the corpus of
 [research note 09](../docs/research/09-maths-library-experiment.md): edge values, multiples of π/2
 within 2 ulp, the hard reduction case 6381956970095103·2^797, and random draws. Each data line gives the function, its
-arguments (`y`, then `x` for `atan2`) and the result. Each number is a binary64 bit pattern in hex. The cases are necessary, not sufficient:
+arguments (`y`, then `x` for `atan2`) and the result. Each number is a binary64 bit pattern in hex,
+except that a NaN result is written `nan` with no specified sign or payload. The cases are necessary, not sufficient:
 conformance is bit identity with the module for every finite argument, and the experiment found
 coefficients that can move by one ulp without changing any case. Cases with an infinite or NaN argument test the port and are outside
 the language. The repository's CI runs the cases on x86_64, aarch64 and wasm32.

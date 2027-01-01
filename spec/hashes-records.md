@@ -151,8 +151,9 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
 | `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
 
-An expression in a definition reached by a non-shared `use` with `ref` also counts when deciding
-whether `handedness` enters the instance's `context`.
+For `handedness`, count expressions in the root definition and in every definition reached
+through `ref` at any depth, whether the `use` is shared or not. A `use` through `slot` does not
+add its candidate's expressions to this test, even when the slot has a default.
 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
@@ -237,9 +238,15 @@ replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, 
 host's `base`, which the other members determine. A representation reads every name its entries'
 expressions hold, in every branch, closed over derived values; the `Clearance` representation also
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
-geometry to cache. The restriction is [H4](#decisions). A slot that a non-shared `use` reads
-through `slot` enters the key with its candidate pin and stored `values`, in the form of the
-`sourceHash` `values` member. The preimage then also holds `slots`, an object that maps each slot
+geometry to cache. The restriction is [H4](#decisions).
+
+The body key skips shared uses. For `handedness`, it follows the same representation through
+non-shared uses by `ref`. For each slot in `slots` below, it also counts the candidate's reads
+using the [`sourceHash`](#sourcehash) rule. This can retain `handedness` in `context` only
+if the instance's `sourceHash` already contains it.
+
+A slot read by a non-shared `use` enters the key with its candidate pin and stored `values`,
+in the form of the `sourceHash` `values` member. The preimage also holds `slots`, which maps each slot
 path to its candidate's evaluation digest, for every such slot and every slot value nested in its
 `values`, at any depth, whether or not the branch that would expand it is taken. A slot path is the
 slot input's id, and for a nested slot the outer path, `.` and the nested input's id, as

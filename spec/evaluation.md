@@ -279,8 +279,8 @@ has: a quantity (`q`, `u`), an enum member (`enum`, `member`), a material (`uri`
 malformed: `{"enum": "Hand"}` lacks `/member`. A missing member comes before the others, and each group is in name order. An
 object that has a member of none of these literals, or of several, is an error at the object itself. So is any
 other value that is no literal. If the [cell schema](schemas/common-1.schema.json#/$defs/cell) accepts a
-cell but its input type rejects it, report the cell itself. For example, `{"uri": "http://example.org/oak"}`
-passes as localised text but fails as a material.
+cell but the type of its `input`, `lookup` or `property` column rejects it, report the cell itself.
+For example, `{"uri": "http://example.org/oak"}` passes as localised text but fails as a material.
 
 #### What stops a load
 

@@ -80,7 +80,7 @@ The descriptions below group cases by the rule they break.
 | `meshes.json` | Profile on or across the axis | `revolveProfile` |
 | `meshes.json` | Profile frame outside its plane | `profileFrame` |
 | `meshes.json` | Non-finite point, extent or signed area | `nonFinite` |
-| `meshes.json` | Placed cap has no ear | `capTriangulation` |
+| `meshes.json` | No ear in a placed cap, a block or a non-polygon profile | `capTriangulation` |
 | `meshes.json` | Too few or repeated points, zero area, self-intersection or no ear in the input polygon | `polygon` |
 
 `tools/settable-attributes.mjs` regenerates `settable-attributes.json` from the two pinned EXPRESS
