@@ -1298,14 +1298,15 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`301/301`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes, none of them pending, and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 301);
+    let hashes = VECTORS.iter().find(|v| v.file == "hashes.json").unwrap();
+    assert_eq!(base_report.cases.len(), hashes.cases);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",
