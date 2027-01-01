@@ -85,7 +85,9 @@ host, directly or through others, it is not evaluable.
 ## View cut
 
 A view cut is bound when the bake profile of the project has a `cutHeight`, the occurrence is within a storey, and it and every node
-between them stand upright: their placements turn about z alone and neither scale nor mirror z. `height` is then
+between them stand upright: their placements turn about z alone and neither scale nor mirror z.
+The matrix is affine with z unchanged by its linear part. For first xy row `[c, s]`, the second is `[-s, c]`
+and `c*c + s*s = 1`, each within 1e-12 absolute to allow for rounding of composed, stored rotations. `height` is then
 
 `cutHeight - z`, with `z` the sum of the z translations of the placements from the child of the storey down to the occurrence,
 added in that order.

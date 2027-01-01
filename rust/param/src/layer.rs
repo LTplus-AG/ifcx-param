@@ -428,13 +428,24 @@ fn upright(placement: &Value) -> Option<f64> {
         },
         _ => None,
     };
-    let z_stays = [(0, 2), (1, 2), (2, 0), (2, 1)];
-    for (row, column) in z_stays {
+    if rows.len() != 4 || rows.iter().any(|r| !matches!(r, Value::Array(v) if v.len() == 4 && v.iter().all(|x| matches!(x, Value::Number(n) if n.is_finite())))) {
+        return None;
+    }
+    // Allow roundoff in the unit rotation coefficients after composition and decimal storage.
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-12;
+    let (c, s) = (cell(0, 0)?, cell(0, 1)?);
+    if !close(c * c + s * s, 1.0) || !close(cell(1, 0)?, -s) || !close(cell(1, 1)?, c) {
+        return None;
+    }
+    for (row, column) in [(0, 2), (1, 2), (2, 0), (2, 1), (0, 3), (1, 3), (2, 3)] {
         if cell(row, column)? != 0.0 {
             return None;
         }
     }
-    (cell(2, 2)? == 1.0).then(|| cell(3, 2)).flatten()
+    if cell(2, 2)? != 1.0 || cell(3, 3)? != 1.0 {
+        return None;
+    }
+    cell(3, 2)
 }
 
 fn one(issue: Issue) -> Vec<Issue> {

@@ -996,3 +996,25 @@ fn a_door_reads_the_computed_width_but_never_an_angle_as_a_length() {
     );
     assert_eq!(codes(&build(&angle).1), "a-door contextField");
 }
+
+#[test]
+fn a_view_cut_requires_a_proper_turn_about_z() {
+    let (wall, lining) = (wall(), lining());
+    let bundle = Bundle::of(&[&wall, &lining]);
+    for (xy, bound) in [
+        ("[1, 0.2, 0, 0], [0, 1, 0, 0]", false),
+        ("[-1, 0, 0, 0], [0, 1, 0, 0]", false),
+        ("[2, 0, 0, 0], [0, 2, 0, 0]", false),
+        ("[0.6, 0.8, 0, 0], [-0.8, 0.600000000000001, 0, 0]", true),
+    ] {
+        let occurrences =
+            hosted(&wall, &lining, "", UP).replacen("[1, 0, 0, 0], [0, 1, 0, 0]", xy, 1);
+        let input = storey("IfcWall", &occurrences);
+        let layer = write(&input, &bundle, FileLimits::default(), &mut NoKernel).expect("layer");
+        assert_eq!(
+            context(&json(&layer.json), "a-door").contains("height"),
+            bound,
+            "{xy}"
+        );
+    }
+}
