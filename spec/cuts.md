@@ -86,6 +86,9 @@ the thin wall. Then every entry of `cuts` matches, and the void does not reach t
 and the opening is the one that is out of date. A reader that cannot tell whether an opening is stale, because it does not have its definition,
 says so and does not call the host current.
 
+An opening can have neither a result nor a `failed` marker. It is then pending or not evaluable, and the file does not say which. Its void is missing, and no entry of
+`cuts` shows that, so a reader warns at the host that an opening may be missing in it.
+
 A host that is not current keeps its stored `Body` in display, clash and quantities, marked as out of date. An exporter refuses it
 ([ADR 0012](../docs/adr/0012-ifc4-export.md)).
 
@@ -168,8 +171,13 @@ A writer of a file settles its hosts **from the inside out**. A host can be an o
 whether the file holds its void:
 
 1. It evaluates every occurrence first. Then it cuts each host after the openings in it, and a generated host before the one that generates it.
-2. An opening that has no result, because it does not evaluate or cannot itself be cut, has no void in the file. It cuts nothing and is in no stamp. Its host is cut by
-   the others.
+2. What becomes of the host of an opening without a result depends on why it has none:
+   * The opening is **pending**: a limit, a watchdog or the work budget of a kernel ended its evaluation or its own cut, or it waits for something that is pending.
+     It may still take something away from its host, so the host is pending too. This comes before anything of the cut is looked at, whether or not the host could be
+     cut. A writer says so at the host, once, and names the first pending opening by path, in UTF-16 code units. Where a limit of the file has stopped the
+     evaluation, it names [that limit](limits.md#watchdogs-and-per-file-limits) instead. Other hosts are not affected.
+   * The opening **failed** or is not evaluable: its evaluation or its own cut was refused, and doing it again changes nothing. It has no void in the file, cuts nothing and is in
+     no stamp. Its host is cut by the others. The message is at the opening.
 3. A host that cannot be cut has no result. The openings in it keep theirs. When a generated host cannot be cut, the instance that generates it has no
    result.
 4. Openings that are in each other are refused, at one of them, before anything is evaluated.
@@ -245,3 +253,6 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
 * **C11.** A reflection in the placement of an opening is refused. A mirrored instance has its handedness in its mesh.
 * **C12.** A stored `cuts` out of its order is not current, and is not sorted by the reader. The order is part of what the stamp is hashed
   from, so a list in another order was not written by the rule, and one reader that sorted it would call current what another refuses.
+* **C13.** A host with a pending opening is pending, and one with a failed opening is not. A pending opening gets its void when the evaluation is taken up again with
+  more budget, so a wall cut without it would pass as finished with a hole missing. A failed one stays as it is until someone changes it, and it
+  must not keep a whole wall out of the file.

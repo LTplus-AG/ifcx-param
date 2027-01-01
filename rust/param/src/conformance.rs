@@ -504,6 +504,7 @@ fn layout(kind: Kind) -> Layout {
                 "protocol",
                 "cut",
                 "pairs",
+                "settle",
             ],
             &["spec"],
             |_, list, c| cuts::run(list, c),

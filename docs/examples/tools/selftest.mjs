@@ -515,6 +515,10 @@ const cases = [
     plainHost(f).children.Second = 'another';
     f.data.push({ path: 'another', children: { Void: windowOcc(f).children.Void }, attributes: {} });
   }, /cut pending/],
+  ['casement: an opening without a result or a failed marker', 'ignored', (f) => {
+    plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: {} });
+  }, /^warning: .* may lack an opening: another has/],
   ['casement: first opening on an unstamped wall', 'caught', (f) => {
     delete plainHost(f).attributes[P + 'derived'];
   }, /cut pending/],
@@ -701,6 +705,10 @@ const direct = [
     const outside = verify(f).lines;
     return !inside.some((l) => l.includes('outside host')) && outside.some((l) => l.includes('outside host another-host of'));
   }],
+  ['a host is warned of an opening that may be pending, and of none that failed', () => [undefined, 'failed'].every((status) => {
+    const f = structuredClone(casement); plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: { ...(status && { [P + 'stale']: { status, reason: 'kernelBoolean' } }) } });
+    const r = verify(f); return r.fails === 0 && r.lines.some((l) => l.includes('may lack an opening: another')) === !status; })],
   ['each opening under a node that has two heights is reported', () => {
     const f = structuredClone(casement); const w = windowOcc(f);
     f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'].cutHeight = 1;

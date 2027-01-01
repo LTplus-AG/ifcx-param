@@ -45,7 +45,8 @@ evaluates to the same bytes as before.
   `cut::cut_host`, `cut::cut_parts`, `cut::HostVoid`, `cut::CutHost`, `cut::CutError` and `Evaluation::derived_cut`, with the error codes `voidOvershoot` and
   `voidPlacement` and the limits `limitCutPairs` and `limitCutBytes`. `Definition::declares_voids` tells an opening. The layer writer cuts an occurrence by the voids of its children,
   those that are occurrences and those it generates, a host after the openings in it. What a cut reads and makes counts towards the vertices of the file. A
-  host that is not cut although it has an opening is an issue.
+  host that is not cut although it has an opening is an issue. A host with a pending opening is pending, with an issue that names the opening; one with an opening that
+  failed is cut by the others.
 * A stored `cuts` that is not in the order of the stamp, or has a pair of `child` and `void` twice, is `recordShape` at `/cuts` for `check_record`, and
   `cut::differences` gives the entry out of place as changed.
 

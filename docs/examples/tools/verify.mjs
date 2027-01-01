@@ -467,6 +467,12 @@ export function verify(file) {
   for (const n of data) {
     const rec = n.attributes?.['ifcxparam::derived'];
     if (!Array.isArray(rec?.cuts) && openings(n).length) ok(false, `cut pending: ${n.path} has openings but no stamp`);
+    // No entry of `cuts` shows an opening that is pending, so the host can look finished without it.
+    if (rec) for (const child of new Set(Object.values(n.children ?? {}))) {
+      const occ = nodes.get(child); if (!occ || typeNodes.has(child) || occ.attributes?.['ifcxparam::derived']) continue;
+      const A = composed(occ); if (!Object.keys(pinned(A)?.interface?.voids ?? {}).length || A['ifcxparam::stale']?.status === 'failed') continue;
+      lines.push(`warning: ${n.path} may lack an opening: ${child} has neither a result nor a failed marker`);
+    }
     if (rec) {
       const edges = bakedOutputs(n);
       for (const c of Object.keys(rec.outputDigest || {})) listedBaked.add(edges.get(c));
