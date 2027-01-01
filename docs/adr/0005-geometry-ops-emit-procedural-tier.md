@@ -85,7 +85,8 @@ which baking no longer needs, `subtract_operand`, `clip_mesh` and `union` have r
 wasm32 on fixed cases
 ([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)). `subtract_mesh` has no wasm32
 parity case there, though ifc-lite's void router calls it. The ifc-lite adapter
-(`rust/ifcx-kernel`) implements the trait as it was before 0.5.0 and has no boolean yet.
+(`rust/ifcx-kernel`) implements `difference` and `union`
+([ifc-lite#14538](https://github.com/LTplus-AG/ifc-lite/pull/14538)).
 
 ### Consequences
 

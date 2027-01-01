@@ -43,7 +43,8 @@ previews, tables of contents and papers only.
   buildingSMART's validation service. On 30 December 2026 the service itself passed 16 files of
   ifc-lite, four of them of the catalog example, for syntax, schema and normative rules, with warnings on industry practice
   ([ifc-lite's record](https://github.com/LTplus-AG/ifc-lite/blob/main/docs/guide/parametric-products.md#download-reference-files)).
-  The files of the reference exporter have not been uploaded.
+  The other twelve are of the reference products, from a build before the release 0.60.0. The exports of the
+  files that this repository publishes for those products, and the files of the reference exporter, have not been uploaded.
 - [ifc-lite](https://github.com/LTplus-AG/ifc-lite), the first program that uses the format, reads, shows,
   evaluates and exports such files. The [website](https://param.ifclite.dev/) evaluates products in the browser.
 - A second program, written from the sketch alone and not published, reproduced the embedded
@@ -58,7 +59,7 @@ previews, tables of contents and papers only.
 
 v1.0 is not released. The exit records of its milestones, [M1a](milestones/m1a-exit.md),
 [M1b](milestones/m1b-exit.md) and [M1d](milestones/m1d-exit.md), list what was open on the date each of them
-states. The M1d record is older than the export in ifc-lite.
+states.
 
 ## What I ask
 

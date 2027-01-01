@@ -51,7 +51,7 @@ module.
 | Module | Where | Interface | Owns | Status |
 |---|---|---|---|---|
 | `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake; booleans through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the mesh rules, the `Kernel` trait | expressions: lowering, typing, evaluation (m0a to m0f) |
-| `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | exists (M0.5 b0-i) for `ifcx-param` before 0.5.0: `extrude`, and the `write_slice` bake writer in its tests; 0.5.0 needs `difference` and `union` instead |
+| `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | exists, with `difference` and `union` |
 | [`rust/geometry`](https://github.com/LTplus-AG/ifc-lite/tree/main/rust/geometry) (`ifc-lite-geometry`) | ifc-lite | existing public decoder-free API | meshing | exists |
 | `packages/param-runtime` | ifc-lite | evaluate requests, preview, commit | binding graph, order, result cache, worker client, `src/ifcx-evaluator.ts` | exists (M0.5 d): worker client and `src/ifcx-evaluator.ts`; the rest proposed |
 | [`packages/ifcx`](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/ifcx) (IFCX adapter) | ifc-lite | `Evaluator` interface in parse options; key mapping | `ifcxparam::*` keys, `inputs-hash.ts`, baked-node verifier | extends existing |

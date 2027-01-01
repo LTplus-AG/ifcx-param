@@ -93,5 +93,6 @@ The code and outputs of these runs are not published, and none is an outside rev
 - The files of the reference exporter have not been run in the buildingSMART validation service itself, the website:
   only its checks were, locally. Files of ifc-lite have: on 2026-12-30 the service passed 16 of them, the catalog
   example and the three reference products in both schemas, each with stored geometry and as solids, for syntax,
-  schema and normative rules. It gave warnings on industry practice
+  schema and normative rules. The twelve of the reference products came from a build before the release 0.60.0, not from
+  the files published here. It gave warnings on industry practice
   ([ifc-lite's record](https://github.com/LTplus-AG/ifc-lite/blob/main/docs/guide/parametric-products.md#download-reference-files), with a list of the files by SHA-256).
