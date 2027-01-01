@@ -878,6 +878,15 @@ const direct = [
       && raises('contextField', () => host({ host: { thickness: '0.3' } }, ['host', 'thickness']))
       // A -0 in a context reads as +0 (types-numerics.md T3).
       && Object.is(host({ host: { thickness: -0 } }, ['host', 'thickness']), 0); }],
+  ['passing a host through several uses collects its fields once', () => {
+    let scans = 0;
+    const provides = new Proxy({ width: { type: 'length' }, count: { type: 'integer' } },
+      { ownKeys(o) { scans++; return Reflect.ownKeys(o); } });
+    const d = { context: { host: { from: 'parent', provides } }, ops: Array.from({ length: 8 }, () => ({ op: 'use', context: ['host'] })) };
+    const result = readContext(d, { host: { width: 1, count: 3 } });
+    // The AST check and traversal each enumerate the declaration, then one scan collects the fields.
+    return scans <= 3 && jcs(result) === jcs({ host: { width: 1, count: 3 } });
+  }],
   ['the context of the sourceHash preimage has each bound context that is named, with the fields named', () => {
     const d = (expr, more = {}) => ({ inputs: {}, context: { host: { from: 'parent', provides: { a: { type: 'length' }, b: { type: 'integer' } } }, cut: { kind: 'viewCut' } }, derived: { x: { expr } }, ...more });
     const bound = { host: { a: 1, b: 2, c: 3 }, cut: {} }; const same = (doc, ctx, want) => jcs(readContext(doc, ctx)) === jcs(want);
@@ -1268,6 +1277,12 @@ const direct = [
     const thousand = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`r${i}`, {}]));
     return at({ a: full, b: { ...full, n: null } }) === '' && at({ a: { ...full, w: null }, b: {} }) === '/rows/a/w,/rows/b/m,/rows/b/w'
       && at(thousand, wide) === '' && at({ ...thousand, r7: { w: null } }, wide) === ',/rows/r7/w'; }],
+  ['a placed repeat shadows only its own index and restores it even on failure', () => {
+    const e = evaluator({ inputs: {} }, {});
+    return e.withIndex('i', 4, () => e.withIndex('j', 3, () =>
+      e.withIndex('i', 7, () => e.ev(ref('i')) === 7 && e.ev(ref('j')) === 3)
+      && throws(() => e.withIndex('i', 8, () => e.ev(ref('missing'))))
+      && e.ev(ref('i')) === 4)) && throws(() => e.ev(ref('i'))); }],
   ['a derived value read inside a repeat does not see the repeat index', () => {
     const e = evaluator(lowered({ derived: { d: { type: 'length', expr: '= i * 1 m' } } }), {});
     return throws(() => e.evWith({ i: 2 }, ref('d'))) && throws(() => e.ev(ref('d'))); }],
