@@ -286,16 +286,25 @@ function drawnEntry(identifier, count, mode = '') {
   const ops = [...groups, ...sides, middle, ...roots];
   // Reusing a root in a second placement adds nothing.
   if (mode === 'zero') ops.push({ op: 'repeat', index: 'i', count: 0, max: 0, body: place });
+  else if (elsewhere) ops.push(place);
   else ops.push(place, { op: 'mirror', of: [roots[0].id], plane: { x: '= 0 m' } });
   return { identifier, ops };
 }
 const drawnDoc = (id, ...representations) => ({ document: doc(id, { ...V11, representations }) });
 pair('limitDrawn', (n) => [['drawn', drawnDoc(`drawn-${n}`, drawnEntry('Body', n))]]);
+// At the limit, the walk finishes and only the placement's sibling check
+// fails. Visiting the outside operand would instead exceed the limit.
+const outside = (n) => [drawnEntry('Body', n - 1000), drawnEntry('Clearance', 1000, 'elsewhere')];
+const atDrawn = limitOf('limitDrawn');
+add('limitDrawn', 'drawn-elsewhere-at', atDrawn, drawnDoc('drawn-elsewhere-at', ...outside(atDrawn)), { kind: 'load' });
 for (const mode of ['zero', 'elsewhere', 'entries']) {
   const n = limitOf('limitDrawn') + 1;
-  const entries = mode === 'entries'
-    ? [drawnEntry('Body', 500000), drawnEntry('Axis', n - 500000)]
-    : [drawnEntry('Body', n, mode)];
+  // In the last walk the name of an operand outside the list still
+  // counts. The limit stops that walk before its sibling check.
+  let entries;
+  if (mode === 'elsewhere') entries = outside(n);
+  else if (mode === 'entries') entries = [drawnEntry('Body', 500000), drawnEntry('Clearance', n - 500000)];
+  else entries = [drawnEntry('Body', n, mode)];
   add('limitDrawn', `drawn-${mode}`, n, drawnDoc(`drawn-${mode}`, ...entries), err('limitDrawn'));
 }
 pair('limitBooleanDepth', (n) => {

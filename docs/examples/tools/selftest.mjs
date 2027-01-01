@@ -66,6 +66,32 @@ import { contextDeclaration } from './lower.mjs';
   assert.equal(lists.get(place)[1].with, lists.get(mirror)[0].with);
 }
 
+// #170. A placement is itself a release error in 1.0. Its targets
+// do not count, even when they would be over the limit in 1.1.
+{
+  const limits = new URL('../../../spec/vectors/limits.json', import.meta.url);
+  const { document } = JSON.parse(readFileSync(limits, 'utf8')).cases.find((c) => c.id === 'drawn-1000001');
+  const older = { ...document, language: 'ifcx-param/1.0' };
+  assert.throws(() => lowerChecked(older), /op place needs ifcx-param\/1\.1/);
+  assert.equal(drawnCount(older), 0);
+  assert.deepEqual(hiddenSharedUses(older), []);
+  const cycle = { identifier: 'Body', ops: [{ op: 'place', id: 'p', of: ['p'] }] };
+  assert.throws(() => lowerChecked({ ...older, representations: [cycle] }), /op place needs ifcx-param\/1\.1/);
+  assert.throws(() => lowerChecked({ ...document, representations: [cycle] }), /op cycle/);
+}
+
+// A malformed list does not supply operands or children. An operand
+// in an array counts as written, but only string ids can resolve.
+{
+  const count = (target, of = ['g']) => drawnCount({ representations: [{ ops: [target, { op: 'place', of }] }] });
+  const group = { op: 'group', id: 'g', ops: [] };
+  assert.equal(count(group, 'g'), 0);
+  assert.equal(count({ op: 'union', id: 'g', of: 'x' }), 1);
+  assert.equal(count({ ...group, id: 7 }, [7]), 0);
+  assert.equal(count({ ...group, ops: { op: 'group', ops: [] } }), 1);
+  assert.equal(count({ op: 'union', id: 'g', of: [7] }), 2);
+}
+
 // Reading singleton draws need not scan unrelated siblings.
 for (const size of [16, 32]) {
   let reads = 0;
