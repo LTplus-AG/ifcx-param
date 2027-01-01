@@ -701,6 +701,19 @@ const direct = [
     const outside = verify(f).lines;
     return !inside.some((l) => l.includes('outside host')) && outside.some((l) => l.includes('outside host another-host of'));
   }],
+  ['each opening under a node that has two heights is reported', () => {
+    const f = structuredClone(casement); const w = windowOcc(f);
+    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'].cutHeight = 1;
+    const wall = f.data.find((n) => Object.values(n.children ?? {}).includes(w.path));
+    f.data.push({ ...structuredClone(w), path: 'second-window' }); wall.children.Second = 'second-window';
+    const ambiguous = () => verify(f).lines.filter((l) => l.startsWith('FAIL ambiguous view cut of ')).map((l) => l.slice(27));
+    const level = (path, z) => ({ path, children: { Wall: wall.path }, attributes: { 'usd::xformop': { transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, z, 1]] } } });
+    const upper = level('upper', 0);
+    f.data.push({ path: 'storey', children: { Lower: 'lower', Upper: 'upper' }, attributes: { 'bsi::ifc::class': { code: 'IfcBuildingStorey' } } }, level('lower', 0), upper);
+    for (const n of f.data) if (n.attributes?.[P + 'bakeProfile'] && n.children) delete n.children.Wall;
+    if (ambiguous().length) return false;
+    upper.attributes['usd::xformop'].transform[3][2] = 3;
+    return ambiguous().sort().join() === [w.path, 'second-window'].sort().join(); }],
   ['a bracket under two elements is aggregated and its parent mesh is checked against the owning record', () => {
     const f = structuredClone(casement); nestedFlight(f, 'valid');
     const w = windowOcc(f); const tread = node(f, node(f, w.children.flight).children.tread);

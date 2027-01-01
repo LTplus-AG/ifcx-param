@@ -10,7 +10,7 @@
 mod common;
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common::{canon, entries, get, items, text, Boxes, NoKernel, Scripted};
 use ifcx_param::definition::{FileLimits, Meshes, Resolve};
@@ -1647,6 +1647,108 @@ fn hosts_are_taken_in_the_order_of_the_specification() {
     let (_, issues) = written_by("", &Value::Object(input), &bundle, &mut NoKernel);
     let named: Vec<_> = issues.iter().filter_map(|i| i.node.as_deref()).collect();
     assert_eq!(named, [DOOR, WIDE], "{}", codes(&issues));
+}
+
+/// Once the file has stopped, an opening without a result would leave its host like one without openings. So a host
+/// that waits for its openings is pending too, whatever stopped the file and whether or not it could be cut.
+#[test]
+fn a_stopped_file_leaves_no_host_uncut() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let body = solid(["5 m", "300 mm", "3 m"]);
+    let old = using("wall", &body, &[]).replace("ifcx-param/1.1", "ifcx-param/1.0");
+    let element = r#"{"id": "e", "op": "element", "class": "IfcWall",
+        "representations": [{"identifier": "Body", "ops": [BODY]}]}"#;
+    let element = element.replace("BODY", &body.replace(r#""id": "b""#, r#""id": "c""#));
+    let beside = using("wall", &format!("{body}, {element}"), &[]);
+    let hole = |path: &str, children: &[&str]| {
+        placed(path, ("window", &window), [1.0, 0.0, 1.0], children)
+    };
+    let host = |path: &str, document: &str, child: &str| {
+        placed(path, ("wall", document), [0.0; 3], &[child])
+    };
+    let nested = || {
+        vec![
+            host("wall", &wall, "window"),
+            hole("window", &["vent"]),
+            placed("vent", ("vent", &vent), [0.4, 0.0, 0.4], &[]),
+        ]
+    };
+    let bundle = Bundle::of(&[&wall, &window, &vent, &old, &beside]);
+    let results = |layer: &Layer, paths: &[&str], whole: &Value| -> usize {
+        let file = json(&layer.json);
+        let (here, there) = (nodes(&file), nodes(whole));
+        let of_path = |path: &&&str| {
+            let derived = has(here[**path], "ifcxparam::derived");
+            let mut issues = layer.issues.iter().filter(|i| i.diagnostic.pending);
+            let pending = issues.any(|i| i.node.as_deref() == Some(**path));
+            assert_ne!(derived, pending, "{path}: {}", codes(&layer.issues));
+            // A result is the one of the file that did not stop.
+            assert!(
+                !derived || canon(here[**path]) == canon(there[**path]),
+                "{path}"
+            );
+            derived
+        };
+        paths.iter().filter(of_path).count()
+    };
+    for (all, paths) in [
+        (nested(), &["wall", "window", "vent"][..]),
+        // The host comes first and its opening is never reached.
+        (
+            vec![host("a_wall", &wall, "z_window"), hole("z_window", &[])],
+            &["a_wall", "z_window"],
+        ),
+        // Hosts that are not cut, the first with its opening known when a later occurrence stops the file.
+        (
+            vec![
+                host("b_wall", &old, "a_window"),
+                hole("a_window", &[]),
+                hole("z_window", &[]),
+            ],
+            &["b_wall", "a_window", "z_window"],
+        ),
+        (
+            vec![
+                host("b_wall", &beside, "a_window"),
+                hole("a_window", &[]),
+                hole("z_window", &[]),
+            ],
+            &["b_wall", "a_window", "z_window"],
+        ),
+    ] {
+        let input = with_openings(&all, "");
+        let run = |limits| write(&input, &bundle, limits, &mut Boxes::default());
+        let whole = run(FileLimits::default()).expect("written");
+        let file = json(&whole.json);
+        assert_eq!(results(&whole, paths, &file), paths.len());
+        let mut seen = BTreeSet::new();
+        let instances = (0..=4).map(|instances| FileLimits {
+            instances,
+            ..FileLimits::default()
+        });
+        let vertices = (0..300).map(|n| FileLimits {
+            vertices: 2 * n,
+            ..FileLimits::default()
+        });
+        for limits in instances.chain(vertices) {
+            let layer = run(limits).expect("written");
+            seen.insert(results(&layer, paths, &file));
+        }
+        // None, all, and some of them.
+        assert!(seen.contains(&0) && seen.contains(&paths.len()), "{seen:?}");
+    }
+
+    // The cut of the window spends the time of the caller, so the wall is not begun.
+    let spent = Cell::new(false);
+    let watched = Watched(&bundle, &spent);
+    let input = with_openings(&nested(), "");
+    let layer = write(&input, &watched, FileLimits::default(), &mut Slow(&spent)).expect("written");
+    let file = json(&layer.json);
+    let pending = |path: &str| !has(nodes(&file)[path], "ifcxparam::derived");
+    assert!(pending("window") && pending("wall") && !pending("vent"));
+    assert!(layer.issues.iter().all(|i| i.diagnostic.pending));
 }
 
 /// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is.

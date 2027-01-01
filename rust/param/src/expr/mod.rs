@@ -310,6 +310,13 @@ impl Error {
         }
     }
 
+    pub(crate) fn not_in(op: &str, release: &str) -> Self {
+        Self::new(
+            ErrorCode::UnknownFunction,
+            format!("{op} is not in release {release}"),
+        )
+    }
+
     pub(crate) fn too_deep() -> Self {
         Self::new(
             ErrorCode::TooDeep,

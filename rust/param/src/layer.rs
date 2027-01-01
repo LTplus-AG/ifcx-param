@@ -273,16 +273,7 @@ pub fn write(
             .iter()
             .any(|host| evaluated.contains(host) && !outputs.contains_key(host));
         // One that would not be evaluated is not composed either.
-        let stopped = match run.stopped() {
-            Some(_) => Some(InstanceFailure::Stopped),
-            None if source.exhausted() || waits => {
-                let path = "#".to_string();
-                let failure = NodeFailure::Evaluation(Failure::Pending { path });
-                Some(InstanceFailure::Evaluation(failure))
-            }
-            None => None,
-        };
-        if let Some(failure) = stopped {
+        if let Some(failure) = halted(&run, source.exhausted() || waits) {
             writer.unevaluated(occurrence, node, &failure)?;
             continue;
         }
@@ -396,6 +387,11 @@ pub fn write(
         let Some((occurrence, node, evaluation, bake)) = hosts.held.remove(path) else {
             continue;
         };
+        // Its openings may have no result for the same reason, and it would look like a host without any.
+        if let Some(failure) = halted(&run, source.exhausted()) {
+            writer.unevaluated(occurrence, &node, &failure)?;
+            continue;
+        }
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
         let written = Written {
@@ -999,6 +995,18 @@ fn upright(placement: &Value) -> Option<f64> {
         return None;
     }
     cell(3, 2)
+}
+
+/// Why an occurrence is left pending before any work on it: a limit of the file, or `spent`, the time of the caller or a
+/// host it waits for.
+fn halted(run: &FileRun, spent: bool) -> Option<InstanceFailure> {
+    if run.stopped().is_some() {
+        return Some(InstanceFailure::Stopped);
+    }
+    spent.then(|| {
+        let path = "#".to_string();
+        InstanceFailure::Evaluation(NodeFailure::Evaluation(Failure::Pending { path }))
+    })
 }
 
 fn one(issue: Issue) -> Vec<Issue> {

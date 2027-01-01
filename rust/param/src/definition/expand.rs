@@ -145,6 +145,7 @@ struct Scope {
 
 /// The state of the walk. The innermost sink and scope are last, and neither list is empty.
 struct Walk {
+    drawn: super::draw::Scratch,
     steps: Vec<Step>,
     sinks: Vec<Sink>,
     scopes: Vec<Scope>,
@@ -174,6 +175,7 @@ impl<'d> Run<'d> {
     /// Appends the records of the ops in these graph slots, one `of` scope, in order, to `out`.
     pub(super) fn ops(&mut self, ops: &[usize], out: &mut Vec<Record>) -> Result<(), Failure> {
         let mut walk = Walk {
+            drawn: super::draw::Scratch::default(),
             steps: vec![Step::Close],
             sinks: vec![Sink {
                 fate: self.fate,
@@ -605,7 +607,9 @@ impl<'d> Run<'d> {
         });
         walk.open(Some(drawn.op));
         walk.steps.push(Step::Close);
-        drawn.with.reverse(&mut |i| walk.steps.push(Step::Op(i)));
+        drawn
+            .with
+            .reverse(&mut walk.drawn, &mut |i| walk.steps.push(Step::Op(i)));
     }
 
     /// Iteration `index` of a `repeat`: binds the index, evaluates the key, which must be well

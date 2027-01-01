@@ -64,7 +64,7 @@ pub struct Scope {
     /// The innermost enclosing repeat's index, linked to the ones around it.
     index: Option<Arc<Index>>,
     /// The release of the document, whose text may not call a later builtin; none for any release.
-    release: Option<&'static str>,
+    pub(super) release: Option<&'static str>,
 }
 
 /// The shared namespace: every declared name but the repeat indices.
