@@ -344,7 +344,7 @@ once.
 
 ### Counting the work of a cut
 
-The time a kernel takes for a [cut](cuts.md#the-cut) does not follow from the size of its result, so its work is counted from what it is given. One call
+What a kernel has to do for a [cut](cuts.md#the-cut) does not follow from the size of its result, so its work is counted from what it is given. One call
 subtracts the voids that reach a solid from that solid. Its work is
 
 `V * V + floor(H * H / 100) + 200 * (H + V) + the sum over its voids of t * m * d * d`
@@ -356,7 +356,7 @@ subtracts the voids that reach a solid from that solid. Its work is
   `low - 0.0001 <= other high` and `other low - 0.0001 <= high`.
 
 `limitCutWork` bounds the sum over the calls of a host. All numbers are whole, and the count is exact: a tool takes every number of triangles or voids, every
-product and every sum above 40,000,001 as 40,000,001. No product of two such numbers reaches 2^53, so 64-bit integers and the numbers of JavaScript agree on
+product and every sum above 40,000,001 as 40,000,001, but `H * H` only after it is divided by 100 and rounded down. No product of two such numbers reaches 2^53, so 64-bit integers and the numbers of JavaScript agree on
 every host. This changes no outcome, since no factor is below 1 and no term below 0.
 
 Counting stays cheap. The terms without `t`, `m` and `d` are summed over all calls first, and a host they take past the limit fails there. So boxes are

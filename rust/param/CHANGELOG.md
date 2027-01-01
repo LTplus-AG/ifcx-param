@@ -42,7 +42,7 @@ evaluates to the same bytes as before.
   void are one kernel `union`. A `cutOut` envelope beside a void is a load error.
 * The cut of a host by its openings ([the cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#the-cut)). New in the API:
   `cut::cut_host`, `cut::cut_parts`, `cut::HostVoid`, `cut::CutHost`, `cut::CutError` and `Evaluation::derived_cut`, with the error codes `voidOvershoot` and
-  `voidPlacement` and the limits `limitCutPairs`, `limitCutWork` and `limitCutBytes`. `limitCutWork` bounds the time of the kernel: it is counted before the first call
+  `voidPlacement` and the limits `limitCutPairs`, `limitCutWork` and `limitCutBytes`. `limitCutWork` bounds the work given to the kernel: it is counted before the first call
   ([counting the work of a cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-the-work-of-a-cut)), and its number is provisional.
   **Breaking:** `FileLimits` has the field `cut_work`, 80,000,000 units over the hosts of a file, and is `#[non_exhaustive]`, so a later limit breaks nothing.
   Replace a literal by `let mut limits = FileLimits::default();` and set the fields that differ. `FileLimit` has the variant `CutWork`. An issue of the layer

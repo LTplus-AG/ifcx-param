@@ -245,7 +245,7 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
   triangle: the end of a void that slopes across a face has corners far from it and leaves a wedge between them.
   A bound of 1 in 10 on the angle stands for what is an end and what a side. Any bound cuts somewhere: under it a wedge is refused, over it an edge stays.
 * **C9.** The comparison of triangles is bounded by `limitCutPairs`, of its own, since two meshes within `limitOutput` can have 10^12 pairs.
-  The time of the kernel is bounded by `limitCutWork`, counted before the first call. The points and triangles alone do not tell it: openings over each other
+  The work of the kernel is bounded by `limitCutWork`, counted before the first call. The points and triangles alone do not tell it: openings over each other
   take far longer than as many apart.
 * **C10.** Each connected solid of a part is cut by itself. Side by side they are no operand, and uniting them first would change the mesh of a wall
   without an opening.
