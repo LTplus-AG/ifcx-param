@@ -11,7 +11,7 @@ use ifcx_param::cut::{cut_parts, CutError, HostVoid};
 use ifcx_param::definition::Cut;
 use ifcx_param::kernel::Mesh;
 use ifcx_param_cut_check::solid::{Point, Solid};
-use ifcx_param_cut_check::{compare, mesh, scenes, IfcLite, Random};
+use ifcx_param_cut_check::{compare, mesh, scenes, turn, IfcLite, Random};
 
 /// An opening in the frame of its wall: a polygon in the plane of the wall, x and z, that may grow with the depth y, between
 /// two ends that may slope along x and z.
@@ -112,13 +112,13 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
         Solid::between(&low, &high)
     };
     let mut parts: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
-    for n in 0..count {
+    for sides in faces.windows(2) {
         let name = if random.one_in(2) {
             "BodyBase.a"
         } else {
             "BodyBase.b"
         };
-        let solid = layer(faces[n], faces[n + 1]);
+        let solid = layer(sides[0], sides[1]);
         parts.entry(name.to_string()).or_default().push(solid);
     }
     if random.one_in(4) {
@@ -202,7 +202,7 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
 
     // The wall in the frame of its object, turned and perhaps mirrored.
     let angle = random.of(&[0.0, 0.25, 1.0, 1.0]) * random.within(0.0, TAU);
-    let (sin, cos) = angle.sin_cos();
+    let (sin, cos) = turn(angle);
     let way = if random.one_in(3) { -1.0 } else { 1.0 };
     let origin = [
         random.within(-5.0, 5.0),
@@ -230,7 +230,7 @@ fn scene(random: &mut Random) -> Result<Kinds, String> {
         .iter()
         .map(|solid| {
             let angle = random.of(&[0.0, 1.0]) * random.within(0.0, TAU);
-            let (sin, cos) = angle.sin_cos();
+            let (sin, cos) = turn(angle);
             let at = [0; 3].map(|_| (random.within(-3.0, 3.0) * 1000.0).round() / 1000.0);
             let own = solid.map(|[x, y, z]| {
                 let (x, y) = (x - at[0], y - at[1]);
@@ -376,7 +376,7 @@ fn polygon(
     ];
     let first = random.within(0.0, TAU);
     let corner = |k: usize| {
-        let (sin, cos) = (first + TAU * k as f64 / corners as f64).sin_cos();
+        let (sin, cos) = turn(first + TAU * k as f64 / corners as f64);
         [middle[0] + r * cos, middle[1] + r * sin]
     };
     Opening {

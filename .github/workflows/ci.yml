@@ -156,7 +156,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: rust/cut-check
-      - run: cargo generate-lockfile --manifest-path rust/cut-check/Cargo.toml && cat rust/cut-check/Cargo.lock
       - run: cargo fmt --manifest-path rust/cut-check/Cargo.toml -- --check
       - run: cargo clippy --manifest-path rust/cut-check/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path rust/cut-check/Cargo.toml --locked -- --nocapture

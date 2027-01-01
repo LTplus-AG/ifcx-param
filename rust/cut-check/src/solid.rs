@@ -4,6 +4,8 @@
 
 //! Convex solids by their faces, and what is left of one outside others.
 
+use ifcx_param::math::atan2;
+
 pub type Point = [f64; 3];
 
 pub fn sub(a: Point, b: Point) -> Point {
@@ -200,7 +202,7 @@ impl Solid {
             let v = cross(plane.n, u);
             let angle = |p: &Point| {
                 let p = sub(*p, middle);
-                dot(p, v).atan2(dot(p, u))
+                atan2(dot(p, v), dot(p, u))
             };
             lid.sort_by(|a, b| angle(a).total_cmp(&angle(b)));
             faces.push(lid);

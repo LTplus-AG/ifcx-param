@@ -14,7 +14,7 @@ use ifcx_param::jcs::parse;
 use ifcx_param::kernel::Mesh;
 use ifcx_param::layer::write;
 use ifcx_param_cut_check::solid::{Point, Solid};
-use ifcx_param_cut_check::{compare, scenes, IfcLite, Random};
+use ifcx_param_cut_check::{compare, scenes, turn, IfcLite, Random};
 use serde_json::{json, Value};
 
 const EXAMPLE: &str = include_str!("../../../docs/examples/catalog-products.ifcx");
@@ -116,7 +116,7 @@ impl Host {
     }
 
     fn transform(&self) -> [[f64; 4]; 4] {
-        let (sin, cos) = self.angle.sin_cos();
+        let (sin, cos) = turn(self.angle);
         let [x, y, z] = self.at;
         [
             [cos, sin, 0.0, 0.0],
@@ -258,13 +258,14 @@ fn scene(random: &mut Random) -> Result<Counts, String> {
                     .map_or("another", |o| o.path.as_str())
             })
             .collect();
-        if stamp != cutting.iter().map(|o| o.path.as_str()).collect() {
+        let want: BTreeSet<&str> = cutting.iter().map(|o| o.path.as_str()).collect();
+        if stamp != want {
             return Err(format!("the stamp of {path} names {stamp:?}"));
         }
         let voids: Vec<Solid> = cutting
             .iter()
             .map(|o| {
-                let (sin, cos) = o.angle.sin_cos();
+                let (sin, cos) = turn(o.angle);
                 Solid::block(o.void[0], o.void[1]).map(|[x, y, z]| {
                     [
                         o.at[0] + x * cos - y * sin,

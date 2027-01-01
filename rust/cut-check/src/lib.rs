@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
+use ifcx_param::math::atan2;
 use released::kernel as of_release;
 use solid::{along, cross, dot, length, sub, Point, Solid};
 
@@ -22,6 +23,11 @@ const CLEAR: f64 = 2.0 * MOVED;
 const BESIDE: f64 = 2.0 * CLEAR;
 /// Two faces that cross do so at more than 1 in 10 (`spec/cuts.md`, Overshoot), so a corner moves ten times as far as they.
 const CORNER: f64 = 10.0 * MOVED;
+
+/// The sine and the cosine of `angle`, the same on every machine.
+pub fn turn(angle: f64) -> (f64, f64) {
+    (ifcx_param::math::sin(angle), ifcx_param::math::cos(angle))
+}
 
 /// The kernel of ifc-lite. It implements the trait of a release, so the meshes are handed over.
 #[derive(Default)]
@@ -157,7 +163,7 @@ fn winding(triangles: &[[Point; 3]], p: Point) -> f64 {
         let [la, lb, lc] = [a, b, c].map(length);
         let over = dot(a, cross(b, c));
         let under = la * lb * lc + dot(a, b) * lc + dot(b, c) * la + dot(c, a) * lb;
-        2.0 * over.atan2(under)
+        2.0 * atan2(over, under)
     };
     triangles.iter().map(angle).sum::<f64>() / (4.0 * PI)
 }
@@ -200,7 +206,7 @@ pub fn compare(
     let of_host: Vec<_> = host.iter().map(Solid::planes).collect();
     let of_voids: Vec<_> = voids.iter().map(Solid::planes).collect();
     let mut seen = Seen::default();
-    let mut look = |p: Point, seen: &mut Seen| -> Result<(), String> {
+    let look = |p: Point, seen: &mut Seen| -> Result<(), String> {
         let Some(want) = expected(&of_host, &of_voids, p) else {
             return Ok(());
         };

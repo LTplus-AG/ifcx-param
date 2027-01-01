@@ -3,6 +3,10 @@
 Random hosts and openings, cut by `ifcx-param` with the kernel of ifc-lite, and compared with an independent answer.
 CI runs it in the job `cut-check`. It is not published.
 
+The kernel is `ifc-lite-ifcx-kernel` 41.0.0 over `ifc-lite-geometry` 41.0.0, both from crates.io under MPL-2.0. `Cargo.lock` is
+committed and CI builds with `--locked`, so every run tests the same kernel. The adapter implements the `Kernel` of `ifcx-param` 0.6.0, so
+that release is in the lock file too, and `src/lib.rs` hands the meshes over.
+
 `tests/parts.rs` cuts walls of one to three layers in one or two parts, some with a second leg: turned, mirrored, with sloping tops and
 mitred ends. Each has one to four openings of 3 to 12 corners, tapered, with sloping ends, as niches or through the wall, apart, overlapping,
 touching or one in the other. Every third wall has an opening that falls short by construction and must be refused.
