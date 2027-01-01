@@ -330,7 +330,7 @@ pub fn write(
                         document,
                     };
                     let baked = (&evaluation, &bake);
-                    match writer.settle(&written, baked, &[], &mut run, kernel) {
+                    match writer.settle(&written, baked, None, &mut run, kernel) {
                         Ok(true) => {}
                         Ok(false) => continue,
                         Err(issue) => found.push(issue),
@@ -368,10 +368,13 @@ pub fn write(
             composition: &composition,
             document: &documents[&input.pin(occurrence)].document,
         };
-        let result = {
-            let voids = hosts.voids_in(path);
-            writer.settle(&written, (&evaluation, &bake), &voids, &mut run, kernel)
-        };
+        let result = writer.settle(
+            &written,
+            (&evaluation, &bake),
+            Some(&hosts),
+            &mut run,
+            kernel,
+        );
         match result {
             Ok(true) => found.extend(hosts.keep(&nodes, path, bake).err()),
             Ok(false) => {}
@@ -488,32 +491,50 @@ impl<'i> Hosts<'i> {
     }
 
     /// The voids that the openings in the occurrence at `host` are written with.
-    fn voids_in(&self, host: &str) -> Vec<HostVoid<'_>> {
-        let openings = self.openings.get(host).into_iter().flatten();
-        let known = openings.filter_map(|path| Some((*path, self.known.get(path)?)));
-        known
-            .flat_map(|(path, (transform, voids))| {
-                let voids = voids.iter();
-                voids.map(|(name, void)| host_void(path, name, void, *transform))
-            })
-            .collect()
+    fn plan_voids<'a>(&'a self, host: &str, plan: &mut CutPlan<'a>) -> Result<(), CutError> {
+        for &path in self.openings.get(host).into_iter().flatten() {
+            if let Some((transform, voids)) = self.known.get(path) {
+                for (name, child) in voids {
+                    plan.add((path, name, child, *transform))?;
+                }
+            }
+        }
+        Ok(())
     }
 }
 
-fn host_void<'b>(
-    child: &str,
-    name: &str,
-    void: &'b BakedChild,
-    transform: [[f64; 4]; 4],
-) -> HostVoid<'b> {
-    HostVoid {
-        cut: Cut {
-            child: child.to_string(),
-            void: name.to_string(),
-            digest: void.output_digest.clone(),
-            transform,
-        },
-        mesh: &void.mesh,
+// Keep paths and geometry borrowed until the entire stamp fits, including
+// generated openings. The path of one opening may occur in many entries.
+type Planned<'a> = (&'a str, &'a str, &'a BakedChild, [[f64; 4]; 4]);
+
+#[derive(Default)]
+struct CutPlan<'a> {
+    size: crate::cut::StampSize,
+    entries: Vec<Planned<'a>>,
+}
+
+impl<'a> CutPlan<'a> {
+    fn add(&mut self, entry: Planned<'a>) -> Result<(), CutError> {
+        let (child, name, void, transform) = entry;
+        self.size
+            .add(child, name, &void.output_digest, &transform)?;
+        self.entries.push(entry);
+        Ok(())
+    }
+
+    fn materialize(self) -> Vec<HostVoid<'a>> {
+        self.entries
+            .into_iter()
+            .map(|(child, name, void, transform)| HostVoid {
+                cut: Cut {
+                    child: child.to_string(),
+                    void: name.to_string(),
+                    digest: void.output_digest.clone(),
+                    transform,
+                },
+                mesh: &void.mesh,
+            })
+            .collect()
     }
 }
 
@@ -1545,7 +1566,7 @@ impl<'w> Writer<'w> {
         &mut self,
         written: &Written<'_, '_>,
         (evaluation, bake): (&Evaluation, &Bake),
-        hosted: &[HostVoid<'_>],
+        hosted: Option<&Hosts<'_>>,
         run: &mut FileRun,
         kernel: &mut dyn Kernel,
     ) -> Result<bool, Issue> {
@@ -1576,20 +1597,23 @@ impl<'w> Writer<'w> {
         &mut self,
         path: &str,
         (evaluation, bake): (&Evaluation, &Bake),
-        hosted: &[HostVoid<'_>],
+        hosted: Option<&Hosts<'_>>,
         run: &mut FileRun,
         kernel: &mut dyn Kernel,
     ) -> Result<Cuts, CutError> {
         let mut cuts = Cuts::default();
-        if hosted.is_empty() && !generates_voids(bake) {
+        if hosted.is_none() && !generates_voids(bake) {
             return Ok(cuts);
         }
-        let mut voids: Vec<HostVoid<'_>> = hosted.to_vec();
+        let mut plan = CutPlan::default();
+        if let Some(hosts) = hosted {
+            hosts.plan_voids(path, &mut plan)?;
+        }
         let mut beside = Vec::new();
         let generated = evaluation.generated_children(path);
         for (site, (_, child)) in evaluation.shared_children() {
             let (at, drawn) = (&generated[site].path, &bake.shared_children()[site]);
-            let inner = self.cuts(at, (child, drawn), &[], run, kernel)?;
+            let inner = self.cuts(at, (child, drawn), None, run, kernel)?;
             cuts.children.insert(site.clone(), inner);
             // A placement that is not finite is refused where the child is written.
             let placement = evaluation.shared_transform(site);
@@ -1597,11 +1621,12 @@ impl<'w> Writer<'w> {
             if drawn.voids().next().is_none() {
                 beside.extend(draws(drawn).then_some(at));
             } else if let Some(transform) = transform {
-                let own = drawn.voids();
-                voids.extend(own.map(|(name, void)| host_void(at, name, void, transform)));
+                for (name, void) in drawn.voids() {
+                    plan.add((at, name, void, transform))?;
+                }
             }
         }
-        if voids.is_empty() {
+        if plan.entries.is_empty() {
             return Ok(cuts);
         }
         let language = evaluation.source_preimage().get_member("language");
@@ -1628,7 +1653,7 @@ impl<'w> Writer<'w> {
             let part = "#".to_string();
             return Err(CutError::Pending { part });
         }
-        cuts.host = Some(run.cut(path, bake, &voids, kernel)?);
+        cuts.host = Some(run.cut(path, bake, &plan.materialize(), kernel)?);
         Ok(cuts)
     }
 

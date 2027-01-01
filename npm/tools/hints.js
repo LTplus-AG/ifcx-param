@@ -210,6 +210,7 @@ const HINTS = {
   limitFrames: ['Put a record or a shared use in at most 64 ops with an `at` or a `plane`, and all records of an instance in 250,000 together: combine nested frames into one.'],
   limitRecordText: ['Emit fewer solids, or shorten what each record holds: the material\'s node path or URI, and the use ids and repeat keys on its path.'],
   limitValueBytes: ['Place fewer uses, give shared ones shorter strings, material URIs and slot values, or shorten use ids and repeat keys.'],
+  limitCutBytes: ['Shorten opening paths or split the host. Its cuts array may occupy up to 4 MiB in canonical JSON (release 1.1).'],
   limitCutPairs: ['Give the host or its openings simpler solids: a cut compares every triangle of the host with every triangle of its voids (release 1.1).'],
   limitOutput: ['Emit fewer or simpler solids.'],
   inheritsConflict: ['Let only one inherits edge of the node supply the key.'],

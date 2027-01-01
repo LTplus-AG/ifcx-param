@@ -146,6 +146,7 @@ pub ifcx_param::cut::CutError::Duplicate
 pub ifcx_param::cut::CutError::Duplicate::child: alloc::string::String
 pub ifcx_param::cut::CutError::Duplicate::void: alloc::string::String
 pub ifcx_param::cut::CutError::Input(alloc::string::String)
+pub ifcx_param::cut::CutError::LimitBytes
 pub ifcx_param::cut::CutError::LimitOutput
 pub ifcx_param::cut::CutError::LimitPairs
 pub ifcx_param::cut::CutError::NonFinite

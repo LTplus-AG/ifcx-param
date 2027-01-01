@@ -14,11 +14,11 @@ use crate::jcs::Value;
 
 mod solids;
 
-#[cfg(feature = "layer")]
-pub(crate) use solids::cut_host_in;
 #[cfg(feature = "conformance")]
 pub(crate) use solids::pairs_fit;
 pub use solids::{cut_host, cut_parts, CutError, CutHost, HostVoid};
+#[cfg(feature = "layer")]
+pub(crate) use solids::{cut_host_in, StampSize};
 
 /// How a void differs from the one a host is stamped with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

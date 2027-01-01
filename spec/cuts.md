@@ -112,7 +112,13 @@ opening. Moving or removing an opening of a host with `baseKnown` false is refus
 
 The cut takes the **stored** meshes: the `BodyBase` of each part, or its `Body` while `baseKnown` is false, and the void of each opening. Nothing is
 evaluated again, so a writer that has only the file cuts as the one that made the host does. With no opening, `Body` is the mesh of `BodyBase` byte
-for byte, and no kernel is needed. A pair of `child` and `void` given twice is refused with `duplicateCut` before anything else, as in a [recut](#recutting).
+for byte, and no kernel is needed.
+
+Before building a stamp, the writer counts the canonical bytes of its `cuts` array, with each path counted for every void.
+Over 4,194,304 bytes the host fails with [`limitCutBytes`](limits.md#the-table). For scale, 10,000 openings with one void each
+and 400 bytes per entry, including its separator, use at most 4,000,002 bytes including brackets. A typical UUID, a short void name,
+a SHA-256 digest and an upright placement fit in 400 bytes. The limit applies to one host, not the building.
+A pair of `child` and `void` given twice is then refused with `duplicateCut`, as in a [recut](#recutting).
 
 Before a writer makes a cut that it stamps, it checks each `digest` against the output digest of the stored void mesh,
 invisible and without inherited material, before placement. A mismatch refuses the cut before any kernel call.

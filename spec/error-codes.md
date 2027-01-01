@@ -121,6 +121,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitRecordText` | evaluation | bytes of the paths, materials and parts of records |
 | `limitValueBytes` | evaluation | bytes of the values of shared children, and of use sites |
 | `limitOutput` | evaluation | baked output per instance; the points and bytes of one cut (1.1) |
+| `limitCutBytes` | evaluation | the canonical `cuts` array of one host exceeds 4 MiB (1.1) |
 | `limitCutPairs` | evaluation | pairs of a triangle of a host and one of its voids in one cut (1.1) |
 
 ### Value resolution

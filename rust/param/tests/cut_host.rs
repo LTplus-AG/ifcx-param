@@ -152,6 +152,29 @@ fn a_void_cannot_carry_the_digest_of_another_mesh() {
     assert!(kernel.calls.is_empty());
 }
 
+/// #180: count the actual canonical array, including separators, escaped paths and matrix numbers.
+#[test]
+fn the_cut_stamp_fits_at_four_mib_and_not_one_byte_over() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let hole = &opening.children()["Void"];
+    let mut voids = [
+        void("a\n\"é", hole, at(10.125, 0.0)),
+        void("b", hole, at(12.0, 0.0)),
+    ];
+    let entries = voids.each_ref().map(|v| v.cut.clone());
+    let pre = ifcx_param::cut::plain_source_preimage(None, &entries).unwrap();
+    let used = canon(get(&pre, "cuts").unwrap()).len();
+    voids[0]
+        .cut
+        .child
+        .push_str(&"x".repeat(4 * 1024 * 1024 - used));
+    assert!(cut_host(&uncut, &voids, &mut NoKernel).is_ok());
+    voids[0].cut.child.push('x');
+    let err = cut_host(&uncut, &voids, &mut NoKernel).unwrap_err();
+    assert_eq!(err.code(), Some("limitCutBytes"));
+}
+
 /// What can be refused without a kernel is, before a call for any part.
 #[test]
 fn a_refused_cut_makes_no_call() {

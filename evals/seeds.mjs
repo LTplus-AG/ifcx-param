@@ -221,7 +221,7 @@ function collar(pin) {
 
 /** The registry codes without a seed, by the reason. */
 export const UNSEEDED = {
-  'release 1.1 or later': ['switchMiss', 'listIndex', 'contextField', 'contextUnbound', 'limitListLength', 'duplicateCut', 'baseUnknown', 'voidOvershoot', 'voidPlacement', 'limitCutPairs'],
+  'release 1.1 or later': ['switchMiss', 'listIndex', 'contextField', 'contextUnbound', 'limitListLength', 'duplicateCut', 'baseUnknown', 'voidOvershoot', 'voidPlacement', 'limitCutBytes', 'limitCutPairs'],
   'raised by a file, a node, a data package or a value given to an instance, not by a definition': [
     'limitFileBytes', 'limitEmbedded', 'limitMesh', 'limitStructure', 'inheritsConflict', 'nullValue', 'typeOverride', 'missingMaterial',
     'catalogFamily', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'catalogMissing', 'catalogField', 'accessoryNotOffered', 'slotCycle', 'sharedOperand', 'sharedHidden', 'notNfc', 'meshDifference', 'slotClass', 'slotRequires', 'slotBound', 'childValue', 'inheritsMissing', 'typeAmbiguous', 'limitInherits', 'recordShape', 'portShape', 'portDigest', 'fileEncoding', 'schemaDiffers', 'duplicateMember',

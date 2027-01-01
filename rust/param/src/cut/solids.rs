@@ -8,12 +8,48 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::sorted;
 use crate::definition::{
     append, baked, checked_mesh, mesh_digest, stored_bytes, utf16_cmp, Bake, BakeError, BakedChild,
     Budget, Cut,
 };
+use crate::jcs::{write_number, write_string, Length};
 use crate::kernel::{Kernel, KernelFailure, Mesh};
+
+/// Canonical bytes of the `cuts` array. Count through the JCS writers without
+/// building a JSON tree or copying a path for every void that uses it.
+#[derive(Default)]
+pub(crate) struct StampSize(u64);
+
+impl StampSize {
+    pub(crate) fn add(
+        &mut self,
+        child: &str,
+        name: &str,
+        digest: &str,
+        transform: &[[f64; 4]; 4],
+    ) -> Result<(), CutError> {
+        const MAX: u64 = 4 * 1024 * 1024;
+        // First entry pays for both brackets. Later entries pay for a comma.
+        let mut bytes = Length(self.0 + if self.0 == 0 { 2 } else { 1 });
+        bytes.0 += r#"{"child":,"digest":,"transform":,"void":}"#.len() as u64;
+        for value in [child, name, digest] {
+            if value.len() as u64 > MAX.saturating_sub(bytes.0) {
+                return Err(CutError::LimitBytes);
+            }
+            write_string(&mut bytes, value);
+        }
+        // Matrix and four rows, each with two brackets and three commas.
+        bytes.0 += 5 * 5;
+        for &cell in transform.iter().flatten() {
+            write_number(&mut bytes, cell).map_err(|_| CutError::NonFinite)?;
+        }
+        if bytes.0 > MAX {
+            return Err(CutError::LimitBytes);
+        }
+        self.0 = bytes.0;
+        Ok(())
+    }
+}
 
 /// `limitCutPairs` (`spec/limits.md`): a triangle of a part with one of a void, over all parts and voids of a host.
 const MAX_PAIRS: u64 = 20_000_000;
@@ -78,6 +114,8 @@ pub enum CutError {
         /// The part of the host, as the cut was given it.
         part: String,
     },
+    /// `limitCutBytes`: a canonical cut stamp over 4 MiB.
+    LimitBytes,
     /// `limitCutPairs`: more than 20,000,000 pairs of triangles.
     LimitPairs,
     /// `limitOutput`, over the points the cut reads and makes and the bytes it stores.
@@ -108,6 +146,7 @@ impl CutError {
             Self::Duplicate { .. } => "duplicateCut",
             Self::Placement { .. } => "voidPlacement",
             Self::Overshoot { .. } => "voidOvershoot",
+            Self::LimitBytes => "limitCutBytes",
             Self::LimitPairs => "limitCutPairs",
             Self::LimitOutput => "limitOutput",
             Self::NonFinite => "nonFinite",
@@ -177,6 +216,11 @@ pub(crate) fn cut_host_in(
     kernel: &mut dyn Kernel,
     budget: &mut Budget<'_>,
 ) -> Result<CutHost, CutError> {
+    let mut size = StampSize::default();
+    for v in voids {
+        let cut = &v.cut;
+        size.add(&cut.child, &cut.void, &cut.digest, &cut.transform)?;
+    }
     let base_of = |name: &str| {
         let suffix = name.strip_prefix("Body")?;
         (suffix.is_empty() || suffix.starts_with(['.', '@'])).then(|| format!("BodyBase{suffix}"))
@@ -200,11 +244,12 @@ pub(crate) fn cut_host_in(
         base.insert(name.clone(), uncut.output_digest.clone());
         children.insert(name, uncut);
     }
-    let cuts: Vec<Cut> = voids.iter().map(|v| v.cut.clone()).collect();
+    let mut cuts: Vec<Cut> = voids.iter().map(|v| v.cut.clone()).collect();
+    cuts.sort_by(|a, b| utf16_cmp(&a.child, &b.child).then_with(|| utf16_cmp(&a.void, &b.void)));
     Ok(CutHost {
         children,
         base,
-        cuts: sorted(&cuts),
+        cuts,
     })
 }
 
