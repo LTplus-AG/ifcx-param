@@ -1473,3 +1473,56 @@ fn a_host_that_is_not_cut_is_named() {
     assert!(found.starts_with("plain it is no occurrence"), "{found}");
     assert_eq!(issues.len(), 1);
 }
+
+/// The shared child's own mirror precedes its rigid placement in the parent.
+#[test]
+fn a_mirrored_shared_child_draws_its_arc_in_its_own_frame() {
+    let mark = hosting(
+        "mark",
+        r#""class":"IfcDiscreteAccessory","inputs":{},
+      "representations":[{"identifier":"FootPrint","targetView":"PLAN_VIEW","ops":[
+        {"op":"arc","style":"swing","class":"projection","center":"= [0 m, 0 m]",
+         "radius":"= 1 m","start":"= 0 deg","end":"= 90 deg"}]}]"#,
+    );
+    let parent = using(
+        "parent",
+        r##"{"op":"use","id":"mark","ref":"#mark","shared":true},
+        {"op":"mirror","plane":{"x":"= 1 m"},"of":["mark"]}"##,
+        &[("mark", &mark)],
+    );
+    let occurrence = format!(r#"{{"path":"window","ref":{}}}"#, pin("parent", &parent));
+    let Value::Object(mut scene) = input("", &occurrence) else {
+        unreachable!()
+    };
+    scene.insert(
+        "bakeProfile".into(),
+        json(r#"{"representations":["Body","FootPrint"]}"#),
+    );
+    let (file, issues) = written_by(
+        "mirrored-plan",
+        &Value::Object(scene),
+        &Bundle::of(&[&parent, &mark]),
+        &mut NoKernel,
+    );
+    assert_eq!(codes(&issues), "");
+    let all = nodes(&file);
+    let child = all[text(member(all["window"], &["children", "mark"]))];
+    assert_eq!(
+        get(
+            member(child, &["attributes", "ifcxparam::derived", "context"]),
+            "$mirrorX"
+        ),
+        Some(&Value::Bool(true))
+    );
+    let arc = all[text(member(
+        child,
+        &["children", "FootPrint@PLAN_VIEW.swing.projection"],
+    ))];
+    let points = items(Some(member(
+        arc,
+        &["attributes", "usd::usdgeom::basiscurves", "points"],
+    )));
+    assert_eq!(points.len(), 9);
+    assert_eq!(canon(&points[0]), "[0,1,0]");
+    assert_eq!(canon(&points[8]), "[-1,0,0]");
+}

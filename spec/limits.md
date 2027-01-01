@@ -446,6 +446,11 @@ of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
 
 ### Curve budgets
 
+The `curve-points` cases use 10,000 runs of 100 vertices, with one closing point in the
+case over the limit. The `curve-text` cases use 8,192 groups of ten lines, six records
+of 410 bytes and four of 409 bytes per group, then lengthen the last group by one byte.
+The `curve-flatten` cases count the elements during typing, before the polyline point check.
+
 Count a line as two points, an arc as its segment count plus one and a polyline as its input
 length plus one if closed. Before keeping a record in step 6, charge these counts against the
 1,000,000 points of `limitOutput` across the instance. Step 7 starts its combined count at zero.

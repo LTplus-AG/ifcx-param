@@ -891,7 +891,7 @@ function loadChecks(d, checkNames, checkFields) {
   const instance = instanceRead(d, d.ifc?.type);
   if (instance !== undefined) throw new Error(`ifc.type reads ${instance}, which is instance-scoped or a context`);
   const warnings = releaseCheck(d);
-  if (d.language === 'ifcx-param/1.1') checkCurves(d);
+  if (d.language && d.language !== 'ifcx-param/1.0') checkCurves(d);
   return warnings;
 }
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the

@@ -70,8 +70,8 @@ expression.
 | `hollowWall` | evaluation | 6 | a hollow profile's `wall` of zero or below, or not below its `radius` or half its smaller side | same |
 | `frameAxis` | evaluation | 6; for the frame of a port, with the [outputs](evaluation.md#canonical-order) | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal within 2^-44 | [Frames](transforms-identity.md#frames) |
 | `profileFrame` | evaluation | 6 | a profile op's own `at` that leaves the profile plane: an `origin` with a z, an `axis` with an x or y, or a `refDirection` with a z, at that member | [Profile frames](transforms-identity.md#profile-frames) |
-| `arcSweep` | evaluation | 6 | an arc sweep outside (0, 360 deg], at `end` | [Curves](ops.md#curves) |
-| `curvePoints` | evaluation | 6 | coincident line ends at `to` or too few or repeated polyline points at `points` | [Curves](ops.md#curves) |
+| `arcSweep` | evaluation | 6 | a nonpositive arc sweep or one more than 10⁻¹² radians over a full turn, at `end` | [Curves](ops.md#curves) |
+| `curvePoints` | evaluation | 6 | coincident line ends at `to` or too few or repeated polyline points at `points`, comparing placed and rounded coordinates | [Curves](ops.md#curves) |
 | `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
 | `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0 or lying on the axis as a whole, as its own `at` places it | same |
 | `capTriangulation` | evaluation | 6 | a required cap that cannot be triangulated in binary64: at `profile`, the cap of a `rectangle` has no ear, or the outline of a `rectangle` or `polygon` that its own `at` has placed touches itself or has no positive area; at the op, the cap of a `block` has no ear | [Cap triangulation](ops.md#cap-triangulation) |

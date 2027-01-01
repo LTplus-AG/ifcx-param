@@ -3855,6 +3855,223 @@
       }
     },
     {
+      "id": "degrees-60-420",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "swing",
+                "op": "arc",
+                "style": "door-swing",
+                "class": "projection",
+                "center": ["= 0 m", "= 0 m"],
+                "radius": "= 1 m",
+                "start": "= 60 deg",
+                "end": "= 420 deg"
+              }
+            ]
+          }
+        ]
+      },
+      "samples": [33, [0.5,0.866025,0], [0.5,0.866025,0]]
+    },
+    {
+      "id": "degrees-5-95",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "swing",
+                "op": "arc",
+                "style": "door-swing",
+                "class": "projection",
+                "center": ["= 0 m", "= 0 m"],
+                "radius": "= 1 m",
+                "start": "= 5 deg",
+                "end": "= 95 deg"
+              }
+            ]
+          }
+        ]
+      },
+      "samples": [9, [0.996195,0.087156,0], [-0.087156,0.996195,0]]
+    },
+    {
+      "id": "degrees-5-95.001",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "swing",
+                "op": "arc",
+                "style": "door-swing",
+                "class": "projection",
+                "center": ["= 0 m", "= 0 m"],
+                "radius": "= 1 m",
+                "start": "= 5 deg",
+                "end": "= 95.001 deg"
+              }
+            ]
+          }
+        ]
+      },
+      "samples": [17, [0.996195,0.087156,0], [-0.087173,0.996193,0]]
+    },
+    {
+      "id": "over-full-turn",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "swing",
+                "op": "arc",
+                "style": "door-swing",
+                "class": "projection",
+                "center": ["= 0 m", "= 0 m"],
+                "radius": "= 1 m",
+                "start": "= 60 deg",
+                "end": "= 420.001 deg"
+              }
+            ]
+          }
+        ]
+      },
+      "code": "arcSweep",
+      "path": "#/representations/0/ops/0/end"
+    },
+    {
+      "id": "rounded-line",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0 m", "= 0 m"],
+                "to": ["= 0.0000001 m", "= 0 m"]
+              }
+            ]
+          }
+        ]
+      },
+      "code": "curvePoints",
+      "path": "#/representations/0/ops/0/to"
+    },
+    {
+      "id": "rounded-after-placement",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0.0000003 m", "= 0 m"],
+                "to": ["= 0.0000007 m", "= 0 m"],
+                "at": {
+                  "origin": ["= 0.0000003 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "code": "curvePoints",
+      "path": "#/representations/0/ops/0/to"
+    },
+    {
+      "id": "rounded-polyline",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "outline",
+                "op": "polyline",
+                "style": "frame",
+                "class": "cut",
+                "points": [["= 0 m","= 0 m"], ["= 1 m","= 0 m"], ["= 1 m","= 1 m"], ["= 0 m","= 0.0000002 m"]]
+              }
+            ]
+          }
+        ]
+      },
+      "code": "curvePoints",
+      "path": "#/representations/0/ops/0/points"
+    },
+    {
       "id": "zero-line",
       "document": {
         "form": "source",
@@ -4067,6 +4284,194 @@
       },
       "code": "curvePoints",
       "path": "#/representations/0/ops/0/points"
+    },
+    {
+      "id": "incomplete-line-in-1-0",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "op": "line"
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/op"
+    },
+    {
+      "id": "incomplete-arc-in-1-0",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "op": "arc"
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/op"
+    },
+    {
+      "id": "incomplete-polyline-in-1-0",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "op": "polyline"
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/op"
+    },
+    {
+      "id": "plan-in-1-2-needs-view",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.2",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0 m", "= 0 m"],
+                "to": ["= 1 m", "= 0 m"]
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/targetView"
+    },
+    {
+      "id": "plan-in-1-3-needs-style",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.3",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "a.b",
+                "class": "cut",
+                "from": ["= 0 m", "= 0 m"],
+                "to": ["= 1 m", "= 0 m"]
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/style"
+    },
+    {
+      "id": "no-third-coordinate",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0 m", "= 0 m"],
+                "to": ["= 1 m", "= 0 m"],
+                "at": {
+                  "origin": ["= 0 m", "= 0 m", "= 3 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/at/origin"
+    },
+    {
+      "id": "no-closed-line",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0 m", "= 0 m"],
+                "to": ["= 1 m", "= 0 m"],
+                "closed": true
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/closed"
     },
     {
       "id": "no-plan-in-1-0",

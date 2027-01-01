@@ -633,13 +633,11 @@
       "unevaluatedProperties": false
     },
     "op-line": {
-      "required": ["class", "style", "from", "to"],
       "allOf": [{ "$ref": "#/$defs/opCommon" }, { "$ref": "#/$defs/op2d" }],
       "properties": { "from": { "$ref": "#/$defs/expr" }, "to": { "$ref": "#/$defs/expr" } },
       "unevaluatedProperties": false
     },
     "op-arc": {
-      "required": ["class", "style", "center", "radius", "start", "end"],
       "allOf": [{ "$ref": "#/$defs/opCommon" }, { "$ref": "#/$defs/op2d" }],
       "properties": {
         "center": { "$ref": "#/$defs/expr" }, "radius": { "$ref": "#/$defs/expr" },
@@ -648,7 +646,6 @@
       "unevaluatedProperties": false
     },
     "op-polyline": {
-      "required": ["class", "style", "points"],
       "allOf": [{ "$ref": "#/$defs/opCommon" }, { "$ref": "#/$defs/op2d" }],
       "properties": { "points": { "$ref": "#/$defs/expr" }, "closed": { "type": "boolean" } },
       "unevaluatedProperties": false

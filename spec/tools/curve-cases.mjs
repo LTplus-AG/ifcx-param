@@ -55,6 +55,21 @@ export const curves = [
       [note + '.frame.cut']: runs([3], [[0, 0, 0], [1, 0, 0], [1, 1, 0]]),
     },
   },
+  // Unit circle, angles in degrees. Counts include the first point and the closing copy.
+  ...[
+    [60, 420, 33, [0.5, 0.866025, 0], [0.5, 0.866025, 0]],
+    [5, 95, 9, [0.996195, 0.087156, 0], [-0.087156, 0.996195, 0]],
+    [5, 95.001, 17, [0.996195, 0.087156, 0], [-0.087173, 0.996193, 0]],
+  ].map(([start, end, count, first, last]) => ({
+    id: 'degrees-' + start + '-' + end,
+    document: doc(plan({ ...arc, start: '= ' + start + ' deg', end: '= ' + end + ' deg' })),
+    samples: [count, first, last],
+  })),
+  bad('over-full-turn', { ...arc, start: '= 60 deg', end: '= 420.001 deg' }, 'end', 'arcSweep'),
+  bad('rounded-line', { ...line, to: p('0.0000001', 0) }, 'to'),
+  bad('rounded-after-placement', { ...line, at: { origin: p('0.0000003', 0) },
+    from: p('0.0000003', 0), to: p('0.0000007', 0) }, 'to'),
+  bad('rounded-polyline', { ...poly, points: [...poly.points, p(0, '0.0000002')] }, 'points'),
   bad('zero-line', { ...line, to: line.from }, 'to'),
   bad('zero-radius', { ...arc, radius: '= 0 m' }, 'radius', 'nonPositiveSize'),
   bad('zero-sweep', { ...arc, end: arc.start }, 'end', 'arcSweep'),
@@ -62,6 +77,14 @@ export const curves = [
   bad('one-point', { ...poly, points: [p(1, 1)] }, 'points'),
   bad('repeated-point', { ...poly, points: [...poly.points, p(0, 0)] }, 'points'),
   bad('short-ring', { ...poly, closed: true, points: poly.points.slice(0, 2) }, 'points'),
+  ...['line', 'arc', 'polyline'].map((op) => ({
+    id: 'incomplete-' + op + '-in-1-0',
+    document: { ...doc({ identifier: 'Body', ops: [{ op }] }), language: 'ifcx-param/1.0' }, load: at + '/op',
+  })),
+  { id: 'plan-in-1-2-needs-view', document: { ...doc({ identifier: 'FootPrint', ops: [line] }), language: 'ifcx-param/1.2' }, load: '#/representations/0/targetView' },
+  { id: 'plan-in-1-3-needs-style', document: { ...doc(plan({ ...line, style: 'a.b' })), language: 'ifcx-param/1.3' }, load: at + '/style' },
+  { id: 'no-third-coordinate', document: doc(plan({ ...line, at: { origin: [...p(0, 0), '= 3 m'] } })), load: at + '/at/origin' },
+  { id: 'no-closed-line', document: doc(plan({ ...line, closed: true })), load: at + '/closed' },
   { id: 'no-plan-in-1-0', document: { ...doc(plan()), language: 'ifcx-param/1.0' }, load: '#/representations/0/identifier' },
   { id: 'no-plan-material', document: doc(plan({ ...line, part: 'metal' })), load: at + '/part' },
   { id: 'no-style-separator', document: doc(plan({ ...line, style: 'a.b' })), load: at + '/style' },
@@ -70,6 +93,19 @@ export const curves = [
 ];
 
 export function checkDrawings() {
+  // A shared child's own frame reflects about x = 0, independent of the parent's placement.
+  const child = lower(doc(plan(arc))).doc;
+  const mirrored = emitRecords(child, {}, { representations: ['FootPrint'] }, {}, { $mirrorX: true });
+  const reader = { ...evaluator(child, {}), mirrorX: true };
+  const symbol = key + '.door-swing.projection';
+  const expected = bakeCurves(mirrored);
+  assert.deepEqual(expected[symbol].points[0], [0, 1, 0]);
+  assert.deepEqual(expected[symbol].points.at(-1), [-1, 0, 0]);
+  const bytes = Buffer.byteLength(JSON.stringify(expected[symbol]));
+  for (const run of [(n) => bakeCurves(mirrored, 9, n), (n) => drawCurves(child.representations, reader, 9, n)]) {
+    assert.deepEqual(run(bytes), expected);
+    assert.throws(() => run(bytes - 1), { code: 'limitOutput' });
+  }
   for (const c of curves) {
     if (c.load) { assert.throws(() => lower(c.document), undefined, c.id); continue; }
     const d = lower(c.document).doc;
@@ -80,6 +116,14 @@ export function checkDrawings() {
       continue;
     }
     const set = emit();
+    if (c.samples) {
+      for (const baked of [draw(), bakeCurves(set)]) {
+        const { points, curveVertexCounts } = baked[key + '.door-swing.projection'];
+        assert.deepEqual(curveVertexCounts, [c.samples[0]]);
+        assert.deepEqual([points.length, points[0], points.at(-1)], c.samples, c.id);
+      }
+      continue;
+    }
     assert.deepEqual(set, c.records, c.id);
     assert.deepEqual(partition(set), c.partition, c.id);
     assert.deepEqual(bakeCurves(set), c.baked, c.id);

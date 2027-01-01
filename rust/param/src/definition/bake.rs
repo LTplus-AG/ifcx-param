@@ -839,6 +839,16 @@ fn rule_points(outline: &Outline, sweep: &Sweep) -> usize {
     }
 }
 
+const ARC_TOLERANCE: f64 = 1e-12;
+
+/// Degrees converted separately can subtract to just over an exact quarter or full turn.
+/// Leave the 1.0 revolve rule unchanged.
+pub(super) fn arc_segments(sweep: f64) -> Option<usize> {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    (sweep > 0.0 && sweep <= TAU + ARC_TOLERANCE)
+        .then(|| 8 * (((sweep - ARC_TOLERANCE) / FRAC_PI_2).ceil() as usize).max(1))
+}
+
 /// Includes the repeated closing point. No samples or frame list before the charge.
 pub(super) fn curve_count(record: &Record) -> Option<usize> {
     let get = |k| record.get_member(k);
@@ -847,7 +857,7 @@ pub(super) fn curve_count(record: &Record) -> Option<usize> {
         "polyline" => Some(
             items(get("points")).len() + usize::from(get("closed") == Some(&Value::Bool(true))),
         ),
-        "arc" => Some(1 + crate::kernel::segments(num(get("end"))? - num(get("start"))?)? as usize),
+        "arc" => Some(1 + arc_segments(num(get("end"))? - num(get("start"))?)?),
         _ => None,
     }
 }
@@ -877,7 +887,7 @@ fn add_curve(
                 let j = if record.frames.mirrored() { n - i } else { i };
                 let start = scalar("start");
                 let sweep = scalar("end") - start;
-                let a = if j == n && sweep == TAU {
+                let a = if j == n && (sweep - TAU).abs() <= ARC_TOLERANCE {
                     start
                 } else if j == n {
                     scalar("end")

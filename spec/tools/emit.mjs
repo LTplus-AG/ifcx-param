@@ -12,8 +12,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { boundContext, evaluator, consumedIds, placedIds, placements, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
 import { isWritten, nameReads, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { cos, sin } from './trig.mjs';
-import { profileLoops, profileFrame, sweepSegments, round6, recordFrame, applyAll } from './geometry.mjs';
+import { profileLoops, profileFrame, round6, recordFrame, applyAll } from './geometry.mjs';
 
+const arcTolerance = 1e-12; // radians, spec/ops.md, Curves
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve', mesh: 'mesh', difference: 'boolean', union: 'boolean' };
 const PROFILES = {
   rectangle: ['x', 'y'], rectangleHollow: ['x', 'y', 'wall'], circle: ['radius'], circleHollow: ['radius', 'wall'],
@@ -71,17 +72,23 @@ function solidRecord(op, path, frames, ev, values, doc) {
   if (['arc', 'line', 'polyline'].includes(op.op)) {
     const r = { record: op.op, path, frames: withAt(op, frames, ev), style: op.style, class: op.class };
     const error = (code, member) => { throw Object.assign(new Error(code), { code, path: path + '/' + member }); };
+    const placement = r.frames.map(recordFrame);
+    const key = (point) => {
+      const p = applyAll(placement, [...point, 0]).map(round6);
+      if (!p.every(Number.isFinite)) throw Object.assign(new Error('nonFinite'), { code: 'nonFinite', path });
+      return p.join(',');
+    };
     if (op.op === 'arc') {
       for (const k of ['center', 'end', 'radius', 'start']) r[k] = ev(op[k]);
       if (r.radius <= 0) error('nonPositiveSize', 'radius');
-      if (!(r.end > r.start && r.end - r.start <= 2 * Math.PI)) error('arcSweep', 'end');
+      if (!(r.end > r.start && r.end - r.start <= 2 * Math.PI + arcTolerance)) error('arcSweep', 'end');
     } else if (op.op === 'line') {
       r.from = ev(op.from); r.to = ev(op.to);
-      if (r.from.every((x, i) => x === r.to[i])) error('curvePoints', 'to');
+      if (key(r.from) === key(r.to)) error('curvePoints', 'to');
     } else {
       r.points = ev(op.points); r.closed = op.closed ?? false;
       if (r.points.length > 10000) error('limitPoints', 'points');
-      if (r.points.length < (r.closed ? 3 : 2) || new Set(r.points.map((p) => JSON.stringify(p))).size !== r.points.length) error('curvePoints', 'points');
+      if (r.points.length < (r.closed ? 3 : 2) || new Set(r.points.map(key)).size !== r.points.length) error('curvePoints', 'points');
     }
     return r;
   }
@@ -204,12 +211,13 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}) 
     });
     return { set: { representations }, elements };
   };
-  const { set, elements } = entries(doc.representations, '/representations', []);
+  const outer = context.$mirrorX === true ? [{ mirror: { x: 0 } }] : [];
+  const { set, elements } = entries(doc.representations, '/representations', outer);
   // The voids, in id order and whatever the profile (cuts.md, Voids): one is the child `Void`, several `Void.<id>`.
   for (const [id, v] of voids.sort(([a], [b]) => (a < b ? -1 : 1))) {
     const entry = { ops: [v].flat() }; const at = `/interface/voids/${pointer(id)}`;
     const ops = entry.ops.map((op, i) => [op, Array.isArray(v) ? `${at}/${i}` : at]);
-    const given = drawn(walk(ops, { frames: [], ev, evWith, locals: {}, scope: new Map(), placing: placingOf(entry, ops) }, doc, values), consumed);
+    const given = drawn(walk(ops, { frames: outer, ev, evWith, locals: {}, scope: new Map(), placing: placingOf(entry, ops) }, doc, values), consumed);
     if (given.length) set.representations[voids.length === 1 ? 'Void' : `Void.${id}`] = given;
   }
   if (eff.includes('Clearance')) {
@@ -218,7 +226,7 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}) 
       if (e.when !== undefined && ev(e.when) !== true) continue;
       const cutOut = e.op === 'extrude' && e.profile.op === 'circle';
       if (e.kind === 'cutOut' ? !cutOut : e.op !== 'block') throw new Error('a cutOut envelope is an extrude of a circle, any other a block');
-      envelopes[id] = solidRecord(e, `#/interface/envelopes/${pointer(id)}`, [], ev, values, doc);
+      envelopes[id] = solidRecord(e, `#/interface/envelopes/${pointer(id)}`, outer, ev, values, doc);
     }
     if (Object.keys(envelopes).length) set.envelopes = envelopes;
   }
@@ -378,7 +386,8 @@ export function bodyKeyPreimage(doc, opts, representation) {
 }
 
 // Assemble the planar records in each partition, in record order. Count before sampling.
-export function bakeCurves(set, limit = 1000000) {
+export function bakeCurves(set, limit = 1000000, bytes = 67108864) {
+  let text = 33554432;
   const result = {};
   for (const [name, part] of Object.entries(partition(set))) {
     if (!/^(FootPrint|Annotation)@/.test(name)) continue;
@@ -386,9 +395,12 @@ export function bakeCurves(set, limit = 1000000) {
     result[name] = { points, curveVertexCounts, type: 'linear', wrap: 'nonperiodic' };
     for (const index of part.records) {
       const r = set.representations[part.representation][index];
-      const count = r.record === 'line' ? 2 : r.record === 'arc' ? 1 + sweepSegments(r.end - r.start) : r.points.length + Number(r.closed);
+      text -= [r.path, r.style, r.class].reduce((n, s) => n + Buffer.byteLength(JSON.stringify(s)), 0);
+      if (text < 0) throw Object.assign(new Error('limitRecordText'), { code: 'limitRecordText' });
+      const count = r.record === 'line' ? 2 : r.record === 'arc' ? 1 + 8 * Math.max(1, Math.ceil((r.end - r.start - arcTolerance) / (Math.PI / 2))) : r.points.length + Number(r.closed);
       limit -= count;
       if (limit < 0) throw Object.assign(new Error('limitOutput'), { code: 'limitOutput' });
+      bytes -= (points.length ? 1 : JSON.stringify(result[name]).length) + String(count).length;
       curveVertexCounts.push(count);
       const frames = r.frames.map(recordFrame);
       const reverse = frames.filter((f) => f.mirrors).length % 2;
@@ -399,12 +411,14 @@ export function bakeCurves(set, limit = 1000000) {
         else {
           const n = count - 1; const j = reverse ? n - k : k;
           const span = r.end - r.start; const turn = Math.PI * 2;
-          let t = (j === n ? (span === turn ? r.start : r.end) : r.start + span * j / n) % turn;
+          let t = (j === n ? (Math.abs(span - turn) <= arcTolerance ? r.start : r.end) : r.start + span * j / n) % turn;
           if (t < 0) t += turn;
           xy = [r.center[0] + r.radius * cos(t), r.center[1] + r.radius * sin(t)];
         }
         const p = applyAll(frames, [...xy, 0]).map(round6);
         if (!p.every(Number.isFinite)) throw Object.assign(new Error('nonFinite'), { code: 'nonFinite', path: r.path });
+        bytes -= JSON.stringify(p).length + Number(points.length > 0);
+        if (bytes < 0) throw Object.assign(new Error('limitOutput'), { code: 'limitOutput' });
         points.push(p);
       }
     }
