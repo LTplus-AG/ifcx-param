@@ -148,7 +148,8 @@ pub(super) struct Declared {
     /// `from: "parent"`, and not a kind.
     pub(super) parent: bool,
     /// The IFC classes the host may have; empty for any.
-    pub(super) class: Vec<String>,
+    // The document retains the ordered list. Binding only tests membership.
+    class: BTreeSet<String>,
     required: bool,
     pub(super) provides: BTreeMap<String, Field>,
 }
@@ -321,7 +322,7 @@ impl Loader<'_> {
                 false
             }
         };
-        let mut class = Vec::new();
+        let mut class = BTreeSet::new();
         match m.get("class") {
             None => {}
             Some(_) if !parent => {
@@ -329,8 +330,10 @@ impl Loader<'_> {
             }
             Some(Value::Array(list)) if !list.is_empty() => {
                 for (i, c) in list.iter().enumerate() {
+                    #[cfg(test)]
+                    tests::CLASSES.with(|n| n.set(n.get() + 1));
                     match c {
-                        Value::String(c) if !class.contains(c) => class.push(c.clone()),
+                        Value::String(c) if class.insert(c.clone()) => {}
                         _ => wrong(
                             self,
                             &format!("{}/{i}", p("class")),
@@ -523,7 +526,7 @@ impl Definition {
                 continue;
             }
             let Some(host) = &around.host else { continue };
-            let listed = |class: &str| c.class.iter().any(|c| c == class);
+            let listed = |class: &str| c.class.contains(class);
             if !c.class.is_empty() && !host.class.is_some_and(listed) {
                 continue;
             }
@@ -747,8 +750,33 @@ mod tests {
     use std::cell::Cell;
 
     thread_local! {
+        pub(super) static CLASSES: Cell<usize> = const { Cell::new(0) };
         pub(super) static NAMED: Cell<usize> = const { Cell::new(0) };
         pub(super) static CHECKED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn each_host_class_is_indexed_once_in_declaration_order() {
+        let mut loader = Loader::default();
+        let mut list: Vec<_> = (0..32)
+            .map(|i| Value::String(format!("IfcClass{i}")))
+            .collect();
+        let declaration = |list| {
+            Value::Object(std::collections::BTreeMap::from([
+                ("from".into(), Value::String("parent".into())),
+                ("class".into(), Value::Array(list)),
+            ]))
+        };
+        CLASSES.with(|n| n.set(0));
+        let valid = loader
+            .context(&declaration(list.clone()), "/context/host")
+            .unwrap();
+        assert_eq!(valid.class.len(), list.len());
+        assert_eq!(CLASSES.with(Cell::get), list.len());
+        list.push(list[0].clone());
+        assert!(loader
+            .context(&declaration(list), "/context/host")
+            .is_none());
     }
 
     /// #174: all uses contribute the same set of fields, and the same
