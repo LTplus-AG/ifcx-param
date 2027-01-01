@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.6.1 (2027-01-02)
+
+A patch release without a breaking change. Nothing has to be written anew, and the API is that of 0.6.0.
+
 - Composing an occurrence takes less time and memory where many nodes inherit the same attributes: they share them.
   Results, errors and limits are the same.
 
