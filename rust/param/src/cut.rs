@@ -21,7 +21,7 @@ pub use solids::{cut_host, cut_parts, CutError, CutHost, HostVoid};
 #[cfg(feature = "layer")]
 pub(crate) use solids::{cut_host_in, StampSize};
 
-/// The first of the openings of a host, by the UTF-16 code units of its path, that is pending. The host is then pending too
+/// The first of the openings of a host, by the UTF-16 code units of its path, that is pending. A host that is cut is then pending too
 /// (`spec/cuts.md`, Which host is cut, and when).
 #[cfg(any(feature = "layer", feature = "conformance"))]
 pub(crate) fn first_pending<'a>(

@@ -387,16 +387,20 @@ pub fn write(
         let Some((occurrence, node, evaluation, bake)) = hosts.held.remove(path) else {
             continue;
         };
-        // Its openings may have no result for the same reason, and it would look like a host without any.
-        let opening = hosts.openings.get(path).into_iter().flatten().copied();
-        let opening = first_pending(opening, &writer.pending);
-        if let (Some(opening), None) = (opening, run.stopped()) {
-            writer.waits(occurrence, &node, opening).map_err(one)?;
-            continue;
-        }
-        if let Some(failure) = halted(&run, source.exhausted()) {
-            writer.unevaluated(occurrence, &node, &failure)?;
-            continue;
+        // A host that is not cut has its result already: no opening can change it, and no limit that ends a cut.
+        if not_cut(&evaluation, &bake).is_none() {
+            let openings = || hosts.openings.get(path).into_iter().flatten().copied();
+            let opening = first_pending(openings(), &writer.pending);
+            if let (Some(opening), None) = (opening, run.stopped()) {
+                writer.waits(occurrence, &node, opening).map_err(one)?;
+                continue;
+            }
+            // Nor has a host anything left to do whose openings all failed or take nothing away.
+            let cut = opening.is_some() || openings().any(|o| hosts.known.contains_key(o));
+            if let (true, Some(failure)) = (cut, halted(&run, source.exhausted())) {
+                writer.unevaluated(occurrence, &node, &failure)?;
+                continue;
+            }
         }
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
@@ -682,6 +686,22 @@ impl<'a> CutPlan<'a> {
                 mesh: &void.mesh,
             })
             .collect()
+    }
+}
+
+/// Why the openings in an instance do not cut it, `None` for one that they cut. Its result does not depend on them.
+fn not_cut(evaluation: &Evaluation, bake: &Bake) -> Option<&'static str> {
+    let language = evaluation.source_preimage().get_member("language");
+    let is_body = |name: &String| name.split(['.', '@']).next() == Some("Body");
+    if evaluation.element().is_some() {
+        Some("it is an element, which is not cut: what the openings in it take away is still there")
+    } else if language == Some(&text("ifcx-param/1.0")) {
+        // A record of 1.0 has no `cuts`.
+        Some("its definition is of 1.0, whose objects are not cut: what the openings in it take away is still there")
+    } else if !bake.children().keys().any(is_body) {
+        Some("it draws no Body of its own, so the openings in it cut nothing")
+    } else {
+        None
     }
 }
 
@@ -1922,9 +1942,17 @@ impl<'w> Writer<'w> {
             draws: bake.children().values().any(|child| !child.envelope),
             ..Cuts::default()
         };
+        let not_cut = not_cut(evaluation, bake);
         let mut plan = CutPlan::default();
+        // Whether a host that is not cut has an opening, one that is pending too. It gets no stamp, so none is planned.
+        let mut whole = false;
         if let Some(hosts) = hosted {
-            hosts.plan_voids(path, &mut plan)?;
+            if not_cut.is_none() {
+                hosts.plan_voids(path, &mut plan)?;
+            } else {
+                let mut openings = hosts.openings.get(path).into_iter().flatten();
+                whole = openings.any(|o| hosts.known.contains_key(o) || self.pending.contains(*o));
+            }
         }
         let mut beside = Vec::new();
         let generated = evaluation.generated_children(path);
@@ -1937,6 +1965,8 @@ impl<'w> Writer<'w> {
             let transform = placement.and_then(|placement| matrix(Some(&placement)));
             if drawn.voids().next().is_none() {
                 beside.extend(inner.draws.then_some(at));
+            } else if not_cut.is_some() {
+                whole = true;
             } else if let Some(transform) = transform {
                 for (name, void) in drawn.voids() {
                     plan.add((at, name, void, transform))?;
@@ -1944,21 +1974,9 @@ impl<'w> Writer<'w> {
             }
             cuts.children.insert(site.clone(), inner);
         }
-        if plan.entries.is_empty() {
+        if plan.entries.is_empty() && !whole {
             return Ok(cuts);
         }
-        let language = evaluation.source_preimage().get_member("language");
-        let is_body = |name: &String| name.split(['.', '@']).next() == Some("Body");
-        let not_cut = if evaluation.element().is_some() {
-            Some("it is an element, which is not cut: what the openings in it take away is still there")
-        } else if language == Some(&text("ifcx-param/1.0")) {
-            // A record of 1.0 has no `cuts`.
-            Some("its definition is of 1.0, whose objects are not cut: what the openings in it take away is still there")
-        } else if !bake.children().keys().any(is_body) {
-            Some("it draws no Body of its own, so the openings in it cut nothing")
-        } else {
-            None
-        };
         for at in beside {
             let message = "it is a node of its own in a host with openings, which do not cut it";
             self.issues.push(Issue::plain(at, message.to_string()));

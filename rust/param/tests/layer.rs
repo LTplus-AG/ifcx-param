@@ -1611,7 +1611,7 @@ fn hosts_are_taken_in_the_order_of_the_specification() {
 }
 
 /// Once the file has stopped, an opening without a result would leave its host like one without openings. So a host
-/// that waits for its openings is pending too, whatever stopped the file and whether or not it could be cut.
+/// that its openings cut is pending too, whatever stopped the file. One that is not cut keeps the result it has.
 #[test]
 fn a_stopped_file_leaves_no_host_uncut() {
     let wall = wall();
@@ -1661,7 +1661,7 @@ fn a_stopped_file_leaves_no_host_uncut() {
             vec![host("a_wall", &wall, "z_window"), hole("z_window", &[])],
             &["a_wall", "z_window"],
         ),
-        // Hosts that are not cut, the first with its opening known when a later occurrence stops the file.
+        // A host that is not cut and one with a node of its own, each with its opening known when a later occurrence stops the file.
         (
             vec![
                 host("b_wall", &old, "a_window"),
@@ -1699,6 +1699,45 @@ fn a_stopped_file_leaves_no_host_uncut() {
         }
         // None, all, and some of them.
         assert!(seen.contains(&0) && seen.contains(&paths.len()), "{seen:?}");
+    }
+
+    // The wall of 1.0 is evaluated and then the file stops: it keeps its result, and the other wall does not. An opening that it
+    // never reached takes nothing away from the first either.
+    for (wall_of, kept) in [(&old, true), (&wall, false)] {
+        for opening in ["a_window", "z_window"] {
+            let all = [
+                host("b_wall", wall_of, opening),
+                hole("a_window", &[]),
+                hole("z_window", &[]),
+            ];
+            let limits = FileLimits {
+                instances: 2,
+                ..FileLimits::default()
+            };
+            let layer = write(
+                &with_openings(&all, ""),
+                &bundle,
+                limits,
+                &mut Boxes::default(),
+            );
+            let layer = layer.expect("written");
+            let file = json(&layer.json);
+            let found = codes(&layer.issues);
+            assert_eq!(
+                has(nodes(&file)["b_wall"], "ifcxparam::derived"),
+                kept,
+                "{opening}: {found}"
+            );
+            assert!(
+                !has(nodes(&file)["z_window"], "ifcxparam::derived"),
+                "{opening}: {found}"
+            );
+            assert_eq!(
+                found.contains("b_wall its definition is of 1.0"),
+                kept,
+                "{opening}: {found}"
+            );
+        }
     }
 
     // The cut of the window spends the time of the caller, so the wall is not begun.
@@ -1760,7 +1799,9 @@ fn a_host_waits_for_its_pending_openings() {
     let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
     let deep = |name, low| unfinished(name, ["-10 mm", "310 mm"], low);
     let (waiting, failing) = (deep("waiting", -7), deep("failing", -8));
-    let bundle = Bundle::of(&[&wall, &window, &vent, &waiting, &failing]);
+    let body = solid(["5 m", "300 mm", "3 m"]);
+    let old = using("wall", &body, &[]).replace("ifcx-param/1.1", "ifcx-param/1.0");
+    let bundle = Bundle::of(&[&wall, &window, &vent, &waiting, &failing, &old]);
     let vectors = json(include_str!("../../../spec/vectors/cuts.json"));
     let cases = items(get(&vectors, "settle"));
     assert!(!cases.is_empty());
@@ -1768,6 +1809,7 @@ fn a_host_waits_for_its_pending_openings() {
         let name = text(member(case, &["name"]));
         let [own, outcome] = ["own", "outcome"].map(|key| entries(get(case, key)));
         let hosts = member(case, &["hosts"]);
+        let uncut: Vec<&str> = items(get(case, "uncut")).iter().map(text).collect();
         let mut all = Vec::new();
         for (path, status) in own {
             let openings = items(get(hosts, path));
@@ -1775,6 +1817,7 @@ fn a_host_waits_for_its_pending_openings() {
             let document = match text(status) {
                 "pending" => ("waiting", waiting.as_str()),
                 "failed" => ("failing", failing.as_str()),
+                _ if uncut.contains(&path.as_str()) => ("wall", old.as_str()),
                 _ if path.starts_with("wall") => ("wall", wall.as_str()),
                 _ if path == "vent" => ("vent", vent.as_str()),
                 _ => ("window", window.as_str()),
@@ -1796,8 +1839,11 @@ fn a_host_waits_for_its_pending_openings() {
             let at = format!("{name}, {path}: {}", codes(&issues));
             let derived = has(nodes(&file)[path.as_str()], "ifcxparam::derived");
             assert_eq!(derived, status == "result", "{at}");
-            assert_eq!(here.len(), usize::from(!derived), "{at}");
+            let whole = uncut.contains(&path.as_str());
+            assert_eq!(here.len(), usize::from(!derived || whole), "{at}");
             for issue in here {
+                let named = issue.diagnostic.message.contains("objects are not cut");
+                assert_eq!(named, whole, "{at}");
                 assert_eq!(issue.diagnostic.pending, status == "pending", "{at}");
                 if let Some(opening) = get(outcome, "opening").map(text) {
                     let message = format!("pending: the opening {opening} in it is pending");
@@ -1858,9 +1904,13 @@ fn a_host_waits_for_the_cut_of_its_opening() {
         ],
         r#""Window":"window""#,
     );
-    let (_, issues) = written_by("", &input, &bundle, &mut Deep::default());
-    assert_eq!(of_wall(&issues), [named]);
-    // A wall that is no occurrence has no result to withhold. It is named as one that is not cut.
+    let (file, issues) = written_by("", &input, &bundle, &mut Deep::default());
+    // A wall of 1.0 is not cut, so it keeps its result and is named as that.
+    assert!(has(nodes(&file)["wall"], "ifcxparam::derived"));
+    assert!(of_wall(&issues)
+        .concat()
+        .starts_with("its definition is of 1.0"));
+    // So is a wall that is no occurrence.
     let plain = issues.iter().find(|i| i.node.as_deref() == Some("plain"));
     let message = &plain
         .expect("an issue at the plain wall")
@@ -1869,10 +1919,12 @@ fn a_host_waits_for_the_cut_of_its_opening() {
     assert!(message.contains("it is no occurrence"), "{message}");
 }
 
-/// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is.
+/// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is. A host that is not
+/// cut has the same result and the same issues when its opening is pending.
 #[test]
 fn a_host_that_is_not_cut_is_named() {
     let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let waiting = unfinished("waiting", ["-10 mm", "310 mm"], -7);
     let body = solid(["5 m", "300 mm", "3 m"]);
     let flight = |ops: &str| {
         format!(
@@ -1910,19 +1962,38 @@ fn a_host_that_is_not_cut_is_named() {
         ),
         (&inside, &[], &["it is an element, which is not cut"]),
     ] {
+        let cut = std::ptr::eq(wall, &beside);
         let bundle = Bundle::of(&[wall, &window]);
         let mut all = vec![placed("wall", ("wall", wall), [0.0; 3], children)];
         if !children.is_empty() {
             all.push(placed("window", ("window", &window), [1.0, 0.0, 1.0], &[]));
         }
         let input = with_openings(&all, "");
-        let (_, issues) = written_by("", &input, &bundle, &mut Boxes::default());
+        let (file, issues) = written_by("", &input, &bundle, &mut Boxes::default());
         let found = codes(&issues);
         assert_eq!(issues.len(), want.len(), "{found}");
         assert!(issues.iter().all(|i| i.node.is_some()), "{found}");
         for message in want {
             assert!(found.contains(message), "{found}");
         }
+        if cut || children.is_empty() {
+            continue;
+        }
+        let bundle = Bundle::of(&[wall, &waiting]);
+        all[1] = placed("window", ("waiting", &waiting), [1.0, 0.0, 1.0], &[]);
+        let (late, pending) =
+            written_by("", &with_openings(&all, ""), &bundle, &mut Deep::default());
+        assert!(has(nodes(&late)["wall"], "ifcxparam::derived"));
+        assert_eq!(canon(nodes(&late)["wall"]), canon(nodes(&file)["wall"]));
+        let of_host = |issues: &[Issue]| -> Vec<(Option<String>, String)> {
+            let issues = issues
+                .iter()
+                .filter(|i| i.node.as_deref() != Some("window"));
+            issues
+                .map(|i| (i.node.clone(), i.diagnostic.message.clone()))
+                .collect()
+        };
+        assert_eq!(of_host(&pending), of_host(&issues));
     }
 
     // A node that is no occurrence.
