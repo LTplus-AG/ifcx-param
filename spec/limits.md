@@ -89,6 +89,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). The cut of a host (1.1) has the same two bounds for itself: its vertices are the points of the parts and voids, once, of the operands of its calls and of their results, all but the results counted before the first call; its bytes are those of the cut `Body` children ([The cut](cuts.md#the-cut)). |
 | Bytes of a cut stamp | `limitCutBytes` | evaluation | 4,194,304 bytes (4 MiB) per host | The canonical UTF-8 bytes of the new `cuts` array (1.1), including brackets, separators, escaping, matrices and each occurrence of a repeated path. Count before copying the paths or building the stamp. |
 | Pairs of a cut | `limitCutPairs` | evaluation | 20,000,000 per host | The cut of a host (1.1): the triangles of its parts, summed, times those of its voids, summed, before any is compared ([The cut](cuts.md#the-cut)) (Annex C item 209). |
+| Work of a cut | `limitCutWork` | evaluation | 40,000,000 per host | The kernel calls of the cut of a host (1.1): for each, V² + H² / 100 and what each void adds, all before the first call ([Counting the work of a cut](#counting-the-work-of-a-cut)) (Annex C item 212). |
 
 A table that breaks `limitTable` is split into several data packages
 ([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). The cells its rows leave out are not reported,
@@ -338,6 +339,36 @@ bytes of `limitOutput`. This test follows the count of the result's points. A su
 `union` is counted once, as any placed one, when it is appended. The one operand left of a boolean that
 needs no kernel call ([Geometry calls](ops.md#geometry-calls)) is its result, and its points count
 once.
+
+### Counting the work of a cut
+
+The time a kernel takes for a [cut](cuts.md#the-cut) does not follow from the size of its result, so its work is counted from what it is given. One call
+subtracts the voids that reach a solid from that solid. Its work is
+
+`V * V + floor(H * H / 100) + the sum over its voids of t * m * d * d`
+
+* `H` is the number of triangles of the solid and `V` that of all its voids together.
+* `t` is the number of triangles of one void, `d` the number of voids near it, itself included, and `m` the number of their triangles, its own included.
+* Two voids are **near** each other when their boxes are at most 0.0001 m apart on each axis, so boxes that touch or overlap are near. A box is the least one
+  parallel to the axes of the host around the corners of the triangles of a void, as [step 3](cuts.md#the-cut) places them, without rounding. On each axis, in binary64:
+  `low - 0.0001 <= other high` and `other low - 0.0001 <= high`.
+
+`limitCutWork` bounds the sum over the calls of a host. All numbers are whole, and the count is exact: a tool takes every number of triangles or voids, every
+product and every sum above 40,000,001 as 40,000,001. No product of two such numbers reaches 2^53, so 64-bit integers and the numbers of JavaScript agree on
+every host. This changes no outcome, since no factor is below 1 and no term below 0.
+
+Counting stays cheap. The terms without `t`, `m` and `d` are summed over all calls first, and a host they take past the limit fails there. So boxes are
+compared only where the `V * V` sum to at most 40,000,000, and each void has a triangle or more. That is at most 20,000,000 pairs of boxes for a host, and
+1,250,000 where every void is a closed mesh, which has 4 triangles at least.
+
+What passes, in one wall of 12 triangles whose openings are not near each other: 526 rectangular ones, or 68 round ones of 24 corners. A host over the
+limit passes when its holes have fewer corners, or when it is drawn as several solids side by side, each with some of the openings. Layers do not help, since every
+opening reaches all of them.
+
+The formula and its number are provisional. They were fitted to measured times of the reference kernel, version 41.0.0, native and in wasm32. No cut of more than
+1,000,000 units took longer than 1.8 microseconds for each, so a host at the limit takes about 72 s at worst. Smaller cuts take more for each unit. Voids that are not
+prisms, and hosts with holes or of several solids, are not measured yet. The same measurement with the kernel that 1.1 is released with sets the number. From then
+on it can only be raised.
 
 ## The static recurrence
 
@@ -657,7 +688,8 @@ The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitReco
 `limitUseCount`, `limitNodeOps`, `limitSlotBytes`, `limitCost` and `limitBooleanDepth` in step 4, and of `limitString` on a
 string read from a slot value and on a material.
 The [intake vectors](#intake-vectors) hold the cases of the intake limits.
-The cases of `limitCutPairs` are the `pairs` of [vectors/cuts.json](vectors/cuts.json), which state the numbers of triangles and no mesh.
+The cases of `limitCutPairs` are the `pairs` of [vectors/cuts.json](vectors/cuts.json), which state the numbers of triangles and no mesh. Those of `limitCutWork`
+are its `work`, the units of one call from its numbers, where 40,000,001 stands for all above the limit, and its `near`, which voids are near each other.
 The `flatten` cases of `limitListLength` are of its load part. `flatten-context` reads a field of a context and `flatten-datum` a datum (1.1), in documents. No boundary vectors exist yet for its
 evaluation part, which no construct before 1.2 reaches; its cases come with the 1.2 builtins.
 

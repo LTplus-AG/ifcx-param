@@ -13,7 +13,7 @@ use common::{canon, closed, get, text, volume, Boxes, NoKernel, Scripted};
 use ifcx_param::cut::{cut_host, cut_parts, CutError, HostVoid};
 use ifcx_param::definition::{check_record, Bake, BakedChild, Cut, Evaluation, Stamp};
 use ifcx_param::jcs::Value;
-use ifcx_param::kernel::{KernelFailure, Mesh};
+use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 
 /// A wall of a core and a plaster, and a block as an envelope beside it.
 const WALL: &str = r#"{"form": "source", "kind": "definition", "id": "example.org/test/wall", "version": "1.0.0",
@@ -299,6 +299,54 @@ fn what_has_no_triangle_is_not_compared() {
     let names = (0..MANY).map(|n| (format!("BodyBase.{n}"), &empty));
     let left = cut_parts(&names.collect(), &holes, &mut NoKernel);
     assert_eq!(left, Ok(BTreeMap::new()));
+}
+
+/// `limitCutWork` is the sum over the calls of a host, and is counted before the first call and before the points of the operands.
+/// A void of 4,472 triangles takes 2 x 4,472^2 = 39,997,568 units, its host of 12 one more.
+#[test]
+fn the_work_of_a_cut_is_counted_before_a_call() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let core = &uncut.children()["Body.core"].mesh;
+    // The hole with more triangles, none of them with an area, and points in no triangle.
+    let hole = |triangles: usize, points: usize| {
+        let mut mesh = opening.children()["Void"].mesh.clone();
+        mesh.triangles.resize(triangles, [0, 0, 0]);
+        mesh.points.resize(points, [0.5, 0.1, 0.5]);
+        mesh
+    };
+    let cut = |parts: &[&Mesh], hole: &Mesh, kernel: &mut dyn Kernel| {
+        let voids = [HostVoid {
+            cut: Cut {
+                child: "a".into(),
+                void: "Void".into(),
+                digest: common::ZEROS.into(),
+                transform: at(1.0, 1.0),
+            },
+            mesh: hole,
+        }];
+        let parts = parts.iter().enumerate();
+        let parts = parts.map(|(n, mesh)| (format!("BodyBase.{n}"), *mesh));
+        cut_parts(&parts.collect(), &voids, kernel).map(|left| left.len())
+    };
+    // The script ends the one call that is made.
+    let mut called = Scripted::new([Err(KernelFailure::Pending)]);
+    let part = "BodyBase.0".to_string();
+    let pending = Err(CutError::Pending { part });
+    assert_eq!(cut(&[core], &hole(4472, 8), &mut called), pending);
+    let work = Err(CutError::LimitWork);
+    assert_eq!(cut(&[core], &hole(4473, 8), &mut NoKernel), work);
+    // Each of two calls fits, and their sum does not.
+    assert_eq!(cut(&[core, core], &hole(4472, 8), &mut NoKernel), work);
+    // 500,000 points are read once and would be an operand once more, which is over `limitOutput`.
+    let many = hole(4473, 500_000);
+    assert_eq!(cut(&[core], &many, &mut NoKernel), work);
+    let fewer = hole(12, 500_000);
+    let points = Err(CutError::LimitOutput);
+    assert_eq!(cut(&[core], &fewer, &mut NoKernel), points);
+    assert!(CutError::LimitWork
+        .to_string()
+        .starts_with("limitCutWork: "));
 }
 
 /// A mesh of `points` points and `triangles` triangles, none of them with an area, 10 m off.

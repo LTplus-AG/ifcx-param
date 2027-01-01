@@ -214,6 +214,7 @@ const HINTS = {
   limitValueBytes: ['Place fewer uses, give shared ones shorter strings, material URIs and slot values, or shorten use ids and repeat keys.'],
   limitCutBytes: ['Shorten opening paths or split the host. Its cuts array may occupy up to 4 MiB in canonical JSON (release 1.1).'],
   limitCutPairs: ['Give the host or its openings simpler solids: a cut compares every triangle of the host with every triangle of its voids (release 1.1).'],
+  limitCutWork: ['Give the openings fewer corners, such as fewer segments for a round hole, move openings apart that touch or overlap, or draw the host as several solids side by side, each with some of the openings. Layers do not help (release 1.1).'],
   limitOutput: ['Emit fewer or simpler solids.'],
   inheritsConflict: ['Let only one inherits edge of the node supply the key.'],
   undeclaredKey: ['Use the id of a declared input. param_check\'s document and param_examples show how inputs are named.',

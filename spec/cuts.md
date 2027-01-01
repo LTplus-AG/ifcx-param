@@ -142,7 +142,8 @@ Parts are taken by name, by UTF-16 code units, in every step. The steps are in t
 4. **Operands.** Each part is taken apart into its connected solids, since the records of a part are stored side by side: triangles that share a point of
    the list are connected. When each has every edge once in each direction and a positive volume, each is cut by itself, in the order of their first
    triangles. Otherwise the part is one operand as a whole. A void reaches a solid when their axis-parallel boxes share more than a face. The points
-   of every operand of every call then count towards `limitOutput`, a void as often as it is an operand.
+   of every operand of every call then count towards `limitOutput`, a void as often as it is an operand. Before they do, the
+   [work of all calls](limits.md#counting-the-work-of-a-cut) is counted, and over 40,000,000 units the host fails with `limitCutWork`.
 5. **Calls.** A solid that a void reaches is the first operand of one `difference`, and the voids that reach it are the others, in the order of `cuts`. A solid that none
    reaches stays as it is. What the kernel gives is checked and counted as the [result of a boolean](limits.md#counting-a-mesh) and then rounded. The solids of a part are
    joined in their order. A part that no void reaches keeps its mesh byte for byte.
@@ -222,7 +223,7 @@ warning and no error, since where the host stands is known only to the file.
 
 ## Decisions
 
-Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 211:
+Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 212:
 
 * **C1.** `base` maps names to digests. One digest cannot say what was cut when a host has parts, as a wall of brick and plaster has already in 1.1, and
   layers add more in 1.2. A single digest now would change every stored hash then.
@@ -240,6 +241,8 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
   triangle: the end of a void that slopes across a face has corners far from it and leaves a wedge between them.
   A bound of 1 in 10 on the angle stands for what is an end and what a side. Any bound cuts somewhere: under it a wedge is refused, over it an edge stays.
 * **C9.** The comparison of triangles is bounded by `limitCutPairs`, of its own, since two meshes within `limitOutput` can have 10^12 pairs.
+  The time of the kernel is bounded by `limitCutWork`, counted before the first call. The points and triangles alone do not tell it: openings over each other
+  take far longer than as many apart.
 * **C10.** Each connected solid of a part is cut by itself. Side by side they are no operand, and uniting them first would change the mesh of a wall
   without an opening.
 * **C11.** A reflection in the placement of an opening is refused. A mirrored instance has its handedness in its mesh.

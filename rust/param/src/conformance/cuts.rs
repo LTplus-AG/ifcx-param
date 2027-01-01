@@ -7,13 +7,14 @@
 //! its openings and a list of steps of the parties that write them: after each the host must be pending and current as
 //! `expect` says, and at the end have the stamp of `record`. A `cut` case is a host and its voids as meshes: the cut must
 //! leave the volumes and first moments worked out by hand, each part closed and without a face inside it, or fail with the error, in so many kernel calls. A `pairs` case is the arithmetic
-//! of `limitCutPairs`.
+//! of `limitCutPairs`, a `work` case that
+//! of `limitCutWork` for one call, and a `near` case says which voids are near each other in it.
 
 use super::hashes::{parse_base, parse_cuts};
 use super::*;
 use crate::cut::{
-    cut_parts, differences, is_current, pairs_fit, plain_source_preimage, recut, CutError, CutFrom,
-    HostVoid, Recut,
+    cut_parts, differences, is_current, near, pairs_fit, plain_source_preimage, recut,
+    work_of_call, work_of_void, CutError, CutFrom, HostVoid, Recut,
 };
 use crate::definition::{baked, Cut};
 use crate::hash::value_digest;
@@ -48,6 +49,9 @@ const CASE: Shape = Shape::Object(
         ("part", Shape::Str),
         ("triangles", Shape::Any),
         ("fits", Shape::Bool),
+        ("host", Shape::Any),
+        ("near", Shape::List(&Shape::Any)),
+        ("units", Shape::Any),
     ],
     &["name"],
 );
@@ -59,6 +63,8 @@ pub(super) fn run(list: &str, case: &Value) -> Outcome {
         "plainSource" => plain(case),
         "cut" => cut(case),
         "pairs" => pairs(case),
+        "work" => work(case),
+        "near" => near_voids(case),
         _ => protocol(case),
     });
     checked.map_or_else(Outcome::Fail, |()| Outcome::Pass)
@@ -333,6 +339,45 @@ fn pairs(case: &Value) -> Result<(), String> {
     let count = |key| numbers(get(triangles, key)).map(|list| list.into_iter().map(|n| n as u64));
     let fits = pairs_fit(count("parts")?, count("voids")?);
     same(case, "fits", &Value::Bool(fits))
+}
+
+/// One call: the triangles of its host and of all its voids, and for each void its own, the number of those near it and theirs.
+fn work(case: &Value) -> Result<(), String> {
+    let count = |key| match member(case, key)? {
+        Value::Number(n) => Ok(*n as u64),
+        _ => Err(format!("{key} is no number")),
+    };
+    let mut units = work_of_call(count("host")?, count("triangles")?);
+    for near in items(get(case, "near")) {
+        let [own, near, triangles]: [f64; 3] = numbers(Some(near))?
+            .try_into()
+            .map_err(|_| "not three numbers".to_string())?;
+        units += work_of_void(own as u64, near as u64, triangles as u64);
+    }
+    // The number of every count over the limit.
+    let units = units.min(40_000_001);
+    same(case, "units", &Value::Number(units as f64))
+}
+
+/// For each void its triangles, the number of those near it and theirs.
+fn near_voids(case: &Value) -> Result<(), String> {
+    let void = |v: &Value| -> Result<(Mesh, [[f64; 4]; 4]), String> {
+        let rows = items(get(v, "transform")).iter().map(|row| {
+            let row: Result<[f64; 4], _> = numbers(Some(row))?.try_into();
+            row.map_err(|_| "not four numbers".to_string())
+        });
+        let rows = rows.collect::<Result<Vec<_>, String>>()?;
+        let transform = rows.try_into().map_err(|_| "not four rows".to_string())?;
+        Ok((mesh(member(v, "mesh")?)?, transform))
+    };
+    let voids = items(get(case, "voids")).iter().map(void);
+    let voids = voids.collect::<Result<Vec<_>, String>>()?;
+    let found = near(&voids).map_err(|e| e.to_string())?;
+    let found = voids.iter().zip(found).map(|((mesh, _), (count, theirs))| {
+        let row = [mesh.triangles.len() as u64, count, theirs];
+        Value::Array(row.map(|n| Value::Number(n as f64)).into())
+    });
+    same(case, "near", &Value::Array(found.collect()))
 }
 
 /// A kernel for the cut cases: a convex solid minus convex solids. It cuts the faces of each down to what bounds the result: those of

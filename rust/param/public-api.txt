@@ -149,6 +149,7 @@ pub ifcx_param::cut::CutError::Input(alloc::string::String)
 pub ifcx_param::cut::CutError::LimitBytes
 pub ifcx_param::cut::CutError::LimitOutput
 pub ifcx_param::cut::CutError::LimitPairs
+pub ifcx_param::cut::CutError::LimitWork
 pub ifcx_param::cut::CutError::NonFinite
 pub ifcx_param::cut::CutError::Overshoot
 pub ifcx_param::cut::CutError::Overshoot::child: alloc::string::String

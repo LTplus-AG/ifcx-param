@@ -251,8 +251,28 @@ export function left(mesh, voids) {
     return total;
   }, [0, 0, 0, 0]);
 }
-const PAIRS = Number(/`limitCutPairs` \| [^|]* \| ([\d,]+) /.exec(readFileSync(new URL('../limits.md', import.meta.url), 'utf8'))[1].replaceAll(',', ''));
+const limitOf = (code) => Number(new RegExp(`\`${code}\` \\| [^|]* \\| ([\\d,]+) `).exec(readFileSync(new URL('../limits.md', import.meta.url), 'utf8'))[1].replaceAll(',', ''));
+const [PAIRS, WORK] = ['limitCutPairs', 'limitCutWork'].map(limitOf);
 const pairsFit = (parts, voids) => BigInt(parts.reduce((s, n) => s + n, 0)) * BigInt(voids.reduce((s, n) => s + n, 0)) <= BigInt(PAIRS);
+// `limitCutWork`, in whole numbers of any size: only the sum is cut off, one past the limit. The crate cuts off every count.
+const TOGETHER = 0.0001;
+const unitsOf = (host, triangles, near) => {
+  const [h, v] = [BigInt(host), BigInt(triangles)];
+  const sum = near.reduce((s, [own, count, theirs]) => s + BigInt(own) * BigInt(theirs) * BigInt(count) ** 2n, v * v + h * h / 100n);
+  return Number(sum > BigInt(WORK) ? BigInt(WORK) + 1n : sum);
+};
+const boxOf = (mesh) => { const ps = corners(mesh).flat(); return [0, 1, 2].map((i) => [Math.min(...ps.map((p) => p[i])), Math.max(...ps.map((p) => p[i]))]); };
+// For each of the placed voids its triangles, the number of those near it, itself included, and their triangles.
+function nearOf(placed) {
+  const boxes = placed.map(boxOf); const n = placed.map((v) => v.triangles.length);
+  const near = (a, b) => a.every(([low, high], i) => low - TOGETHER <= b[i][1] && b[i][0] - TOGETHER <= high);
+  return boxes.map((a, i) => { const all = boxes.flatMap((b, k) => (k === i || near(a, b) ? [n[k]] : [])); return [n[i], all.length, all.reduce((s, x) => s + x, 0)]; });
+}
+// The units of a host: each solid with the voids that reach it is a call.
+const unitsOfHost = (parts, placed) => parts.flatMap(solidsOf).reduce((sum, solid) => {
+  const own = boxOf(solid); const reach = placed.filter((v) => boxOf(v).every(([low, high], i) => low < own[i][1] && own[i][0] < high));
+  return reach.length ? sum + unitsOf(solid.triangles.length, reach.reduce((s, v) => s + v.triangles.length, 0), nearOf(reach)) : sum;
+}, 0);
 const upright = (m) => [0, 1].every((i) => m[i][2] === 0 && m[2][i] === 0 && Math.abs(Math.sqrt(m[i][0] * m[i][0] + m[i][1] * m[i][1]) - 1) <= UPRIGHT) && m[2][2] === 1
   && m.every((row, i) => row[3] === (i === 3 ? 1 : 0)) && Math.abs(m[0][0] * m[1][0] + m[0][1] * m[1][1]) <= UPRIGHT && m[0][0] * m[1][1] - m[0][1] * m[1][0] > 0 && m[3].every(Number.isFinite);
 /** What cutting `parts` with `voids` gives: the volume and the first moments of each part that is left, or the error. */
@@ -267,6 +287,7 @@ function cutParts(parts, voids) {
   for (const [i, v] of all.entries()) for (const part of names) {
     if (corners(placed[i]).some((t) => corners(parts[part]).some((h) => fallsShort(t, h)))) return { error: 'voidOvershoot', child: v.child, void: v.void, part };
   }
+  if (unitsOfHost(names.map((n) => parts[n]), placed) > WORK) return { error: 'limitCutWork' };
   return { left: Object.fromEntries(names.map((n) => [n, left(parts[n], placed)]).filter(([, [v]]) => v > 1e-9)) };
 }
 
@@ -391,6 +412,47 @@ const pairCases = [
   ['no opening', [1000000], []],
 ].map(([name, parts, voids]) => ({ name, triangles: { parts, voids }, fits: pairsFit(parts, voids) }));
 
+// The units of one call, whose voids are given by [triangles, voids near it, their triangles]. Each `worked` is the sum by hand.
+const workCases = [
+  ['a wall with one window', 12, [[12, 1, 12]], '12^2 + 12 * 12 + 1'],
+  ['the square of the host over 100 is rounded down', 19, [[4, 1, 4]], '4^2 + 4 * 4 + 3'],
+  ['a host of 9 triangles adds nothing', 9, [[4, 1, 4]], '4^2 + 4 * 4'],
+  ['two voids apart', 12, [[12, 1, 12], [12, 1, 12]], '24^2 + 2 * 12 * 12 + 1'],
+  ['two voids together', 12, [[12, 2, 24], [12, 2, 24]], '24^2 + 2 * 12 * 24 * 2^2 + 1'],
+  ['three in a row, of three sizes', 12, [[12, 2, 40], [28, 3, 132], [92, 2, 120]], '132^2 + 12 * 40 * 2^2 + 28 * 132 * 3^2 + 92 * 120 * 2^2 + 1'],
+  ['526 windows apart', 12, Array(526).fill([12, 1, 12]), '6312^2 + 526 * 12 * 12 + 1'],
+  ['527 windows apart', 12, Array(527).fill([12, 1, 12]), null],
+  ['68 round holes of 24 corners apart', 12, Array(68).fill([92, 1, 92]), '6256^2 + 68 * 92 * 92 + 1'],
+  ['69 round holes of 24 corners apart', 12, Array(69).fill([92, 1, 92]), null],
+  ['at the limit', 36243, [[3665, 1, 3665]], '3665^2 + 3665 * 3665 + 13135550'],
+  ['one past the limit', 22558, [[4178, 1, 4178]], null],
+  ['a host alone at the largest that fits', 63245, [], '39999300'],
+  ['a host alone past it', 63246, [], null],
+  ['a host whose square is past 2^53', 94906267, [[4, 1, 4]], null],
+  ['voids whose square is past 2^53', 12, [[94906267, 1, 94906267]], null],
+  ['a void whose product is past 2^53', 12, [[6000, 1200, 6000]], null],
+  ['a void whose product is past 2^64', 12, [[2 ** 20, 2 ** 20, 2 ** 20]], null],
+].map(([name, host, near, worked]) => ({ worked, vector: { name, host, triangles: near.reduce((s, [n]) => s + n, 0), near, units: unitsOf(host, near.reduce((s, [n]) => s + n, 0), near) } }));
+// Which voids are near each other: a block 1 m wide and high, and others beside it.
+const beside = (x, z = 1, name = 'b') => opening(name, x, z, 1, 1);
+const first = opening('a', 1, 1, 1, 1); const [alone, pair] = [[12, 1, 12], [12, 2, 24]];
+const nearCases = [
+  ['0.099 mm apart', [first, beside(2.000099)], [pair, pair]],
+  ['0.1 mm apart', [first, beside(2.0001)], [pair, pair]],
+  ['0.101 mm apart', [first, beside(2.000101)], [alone, alone]],
+  ['0.101 mm apart, on the other side', [first, beside(-0.000101)], [alone, alone]],
+  ['0.1 mm apart, one over the other', [first, beside(1, 2.0001)], [pair, pair]],
+  ['0.101 mm apart, one over the other', [first, beside(1, 2.000101)], [alone, alone]],
+  ['touching at a face', [first, beside(2)], [pair, pair]],
+  ['touching at an edge', [first, beside(2, 2)], [pair, pair]],
+  ['one in the other', [first, opening('b', 1.25, 1.25, 0.5, 0.5)], [pair, pair]],
+  ['a row of three: the middle one is near both', [first, beside(2), beside(3, 1, 'c')], [pair, [12, 3, 36], pair]],
+  // Turned by the angle whose cosine is 0.8, a void 1 m deep has its nearest corner at x = 2.4 - 0.6, where y is 0.8. At y = 0.31, where
+  // the first ends, it is at x = 2.4 - 0.75 * 0.31, 0.17 m from it.
+  ['boxes that meet, of voids that do not', [first, voidOf('b', block([0, 1], [0, 1], [0, 1]), turned(0.8, 0.6, 2.4, 0, 1))], [pair, pair]],
+  ['a point that no triangle has is in no box', [first, voidOf('b', { points: [...first.mesh.points, [-1, 0, 0]], triangles: first.mesh.triangles }, at(2.5, 0, 1))], [alone, alone]],
+].map(([name, voids, near]) => ({ worked: near, vector: { name, voids: voids.map(({ mesh, transform }) => ({ mesh, transform })), near: nearOf(voids.map((v) => place(v.transform, v.mesh))) } }));
+
 // Each `breaks` names the wrong rule of `wrong` under which its last state is shown as current and is not right.
 const host = (to, stale = []) => ({ do: 'host', base: to, stale });
 const put = (c) => ({ do: 'opening', ...c });
@@ -419,6 +481,7 @@ const protocol = [
 const file = {
   spec: 'spec/cuts.md',
   compare, recut: recuts, plainSource: sources, protocol: protocol.map((p) => p.case), cut: cutCases.map((c) => c.vector), pairs: pairCases,
+  work: workCases.map((c) => c.vector), near: nearCases.map((c) => c.vector),
 };
 
 // ---- Checks ----
@@ -505,12 +568,18 @@ for (const bad of [NaN, Infinity, -Infinity]) for (const cell of [0, 1, 2]) {
   check(jcs(cutParts(wall, [{ ...opening('a', 1, 1, 1, 1), transform: m }])) === jcs({ error: 'voidPlacement', child: 'a' }), `a translation of ${bad}`);
 }
 check(pairCases.map((c) => c.fits).join() === 'true,false,true', 'the pair cases are at the limit and one past it');
+for (const { worked, vector: { name, units } } of workCases) {
+  if (worked && !/^[\d+*^ ]+$/.test(worked)) throw new Error(worked);
+  check(units === (worked ? new Function(`return ${worked.replaceAll('^', '**')}`)() : WORK + 1), `"${name}": ${units} units, worked ${worked}`);
+}
+check(workCases.some((c) => c.vector.units === WORK), 'no case is at limitCutWork');
+for (const { worked, vector: { name, near } } of nearCases) check(jcs(near) === jcs(worked), `"${name}": ${JSON.stringify(near)}, worked ${JSON.stringify(worked)}`);
 
 const path = new URL('../vectors/cuts.json', import.meta.url);
 const line = (x) => JSON.stringify(x).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const text = `{\n${Object.entries(file).map(([k, v]) => `  ${JSON.stringify(k)}: ${Array.isArray(v) ? `[\n${v.map((x) => `    ${line(x)}`).join(',\n')}\n  ]` : line(v)}`).join(',\n')}\n}\n`;
 if (process.argv.includes('--write')) writeFileSync(path, text);
 check(readFileSync(path, 'utf8') === text, 'vectors/cuts.json is not what this tool generates');
-const cases = compare.length + recuts.length + sources.length + protocol.length + cutCases.length + pairCases.length;
+const cases = compare.length + recuts.length + sources.length + protocol.length + cutCases.length + pairCases.length + workCases.length + nearCases.length;
 console.log(`${cases} cut cases, ${found.states} states, ${found.edges} steps, ${failures} failures`);
 process.exit(failures ? 1 : 0);

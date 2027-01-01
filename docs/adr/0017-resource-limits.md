@@ -117,6 +117,11 @@ A failed charge of step 4 names its slot key only where the slot values given ti
 1,000,000. Finding the key goes over the ops again for each slot key, so the product bounds the time, to
 about 2 seconds on the test machine. An instance with many slot values and few ops still gets its key.
 
+Provisional 2027-01-01 (item 212): `limitCutWork` bounds the time a kernel takes to cut a host in 1.1, before the first call.
+Neither the kernel-steps watchdog nor `limitOutput` does: a watchdog leaves a host pending on one machine and not on another, and a few hundred
+triangles of openings over each other can take minutes. The count is made of what every evaluator has, the triangles and boxes of the operands, and not of
+what a kernel reports, so it is the same with every kernel. Its number comes from times of one kernel.
+
 These bounds do not cover what each placement of a `use` reads again: the inputs and the data
 packages of its definition, and the members of its slot value. `limitCost` counts them, for a shared
 placement and for any other (item 142). It does not count how long they are: `limitValueBytes` does, where
