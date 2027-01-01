@@ -34,6 +34,8 @@ voids lie in one plane, look the same way and overlap, each void brings its own 
 triangles are the same. Otherwise both stay, and the surface is not closed. Openings of one family end at the same distance past the wall, so when they overlap,
 their ends are such faces.
 
+`refused.json` has three of the smallest such cuts as plain meshes, with the volume of the right result, and `tests/refused.rs` hands them to the kernel.
+
 Of ordinary upright walls with one to five openings, of 1,000 each:
 
 | Layout | Refused |
