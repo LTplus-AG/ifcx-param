@@ -539,7 +539,7 @@ const FINISH = { finish: { ref: 'material-brass' } };
 const leverKey = (values) => ({ ...FINISH, lever: { ...ref(handle), values } });
 const latchCase = (name, given) => sourceCase(name, latch, { values: given, profile: { representations: ['Body'] }, uses: { handle: evalOf(handle), bound: evalOf(handle) } });
 const latchChild = (name, useSite, values, given = FINISH, doc = latch, handedness = 'normal') => sourceCase(name, handle,
-  { values, profile: { representations: ['Body'] }, context: { handedness }, useSite, root: { doc, given } });
+  { values, profile: { representations: ['Body'] }, context: { handedness, ...(handedness === 'mirrored' && { $mirrorX: true }) }, useSite, root: { doc, given } });
 // A definition that places the latch and sets nothing, so the latch passes its own default URI on to the handle it binds.
 const rack = lower({
   form: 'source', kind: 'definition', id: 'example.org/test/rack', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
@@ -885,6 +885,7 @@ const badPort = { ports: { a: pipePort({ size: 0 }) } };
 const derivedRecord = [
   recordCase('basin B600 (catalog-products.ifcx)', instanceRecord),
   recordCase('generated child handle:sash1, with a context (casement-in-wall.ifcx)', record(casement, P.sash1)),
+  recordCase('a generated child reflected by its parent', recordEdit({ context: { handedness: 'normal', $mirrorX: true } })),
   recordCase('a plain host of 1.1 (casement-in-wall.ifcx)', record(casement, P.wall)),
   recordCase('no output, no use and no package', recordEdit({ outputDigest: {}, dependencies: { definition: instanceRecord.dependencies.definition, uses: {}, packages: {} } })),
   recordCase('a cut host of 1.1 with outputs', later({ outputs: {}, cuts: [cut], baseKnown: true })),
@@ -948,7 +949,7 @@ const bodyKey = [
   bodyCase('holder Body, braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true), 'Body'),
   bodyCase('placed profiles Body, values only a profile frame reads', placedProfiles, { values: {}, profile }, 'Body'),
   ...['normal', 'mirrored'].map((handedness) => bodyCase(`${handedness} generated child, whose body does not read handedness`, handle,
-    { values: { material: { ref: 'material-brass' } }, profile: { representations: ['Body'] }, context: { handedness }, useSite: 'handle' }, 'Body')),
+    { values: { material: { ref: 'material-brass' } }, profile: { representations: ['Body'] }, context: { handedness, ...(handedness === 'mirrored' && { $mirrorX: true }) }, useSite: 'handle' }, 'Body')),
   bodyCase('booleans Body, values only an operand reads', booleans, { values: STEEL, profile }, 'Body'),
   bodyCase('planes Body, values only datums read', planes, { values: {}, profile }, 'Body'),
   bodyCase('contexts Body, a field that only a property reads', reveal, { values: {}, profile: CUT, context: { host: HOST, cut: { height: 1.1 } } }, 'Body'),

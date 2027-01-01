@@ -88,13 +88,13 @@ export function datumErrors(doc) {
 
 /** The signed offset of datum `id` and the field path of an error in it: `value(name)` gives that of another name and
  * `expr(ast)` evaluates an expression. */
-export function datumOffset(id, d, value, expr) {
+export function datumOffset(id, d, value, expr, finite) {
   const form = formOf(d); const path = `/datums/${token(id)}/${{ plane: 'at', offset: 'by' }[form] ?? form}`;
   const offset = {
     plane: () => expr(d.at),
     offset: () => value(d.offset) + expr(d.by),
     midpoint: () => (value(d.midpoint[0]) + value(d.midpoint[1])) / 2,
-    mirror: () => 2 * value(d.about) - value(d.mirror),
+    mirror: () => finite(2 * value(d.about)) - value(d.mirror),
   }[form];
   return { path, offset };
 }

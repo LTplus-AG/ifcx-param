@@ -2091,7 +2091,10 @@ mod hashes {
         // Each other member is a context that is bound, its fields in stored form.
         let mut bound = BTreeMap::new();
         if let Some(Value::Object(m)) = get(case, "context") {
-            for (name, fields) in m.iter().filter(|(name, _)| *name != "handedness") {
+            for (name, fields) in m
+                .iter()
+                .filter(|(name, _)| *name != "handedness" && *name != "$mirrorX")
+            {
                 let Value::Object(fields) = fields else {
                     return Err(format!("the context {name} is not an object"));
                 };
@@ -2105,6 +2108,8 @@ mod hashes {
             bound,
             cut_height: cut_height(bake),
             generated,
+            mirror_x: get(case, "context").and_then(|c| get(c, "$mirrorX"))
+                == Some(&Value::Bool(true)),
             base,
             cuts,
         })

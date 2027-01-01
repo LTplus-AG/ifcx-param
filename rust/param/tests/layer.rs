@@ -943,3 +943,21 @@ fn an_occurrence_that_reads_its_host_has_one() {
     let found = refused(&storey("IfcWall", &ring), &bundle);
     assert!(found.ends_with("it is its own host"), "{found}");
 }
+
+#[test]
+fn generated_children_cannot_replace_the_baked_body() {
+    let original = window();
+    let shared = original.replace(r#""id":"left""#, r#""id":"Body""#);
+    let element = original.replacen(
+        r#""ops":["#,
+        r#""ops":[{"class":"IfcMember","id":"Body","op":"element"},"#,
+        1,
+    );
+    for doc in [shared.replace("ifcx-param/1.1", "ifcx-param/1.0"), element] {
+        let bundle = Bundle::of(&[&doc, HANDLE]);
+        let ty = window_type("type", &doc, "");
+        let occurrence = r#"{"path":"window","type":"type","values":{"mark":"W"}}"#;
+        let why = refused(&input(&ty, occurrence), &bundle);
+        assert!(why.contains("window duplicate child name Body"), "{why}");
+    }
+}

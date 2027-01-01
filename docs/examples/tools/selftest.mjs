@@ -349,6 +349,20 @@ const cases = [
     restamp(f, { source: true }); }, /resolves to an opening/],
   ['casement: a window occurrence with baseKnown true and no BodyBase edge, restamped', 'caught', (f) => {
     const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = true; r.cuts = []; restamp(f, { source: true }); }, /BodyBase/],
+  ...[false, true].map((wrong) => [`casement: flight tag and baked child, wrong digest: ${wrong}`, wrong ? 'caught' : 'ignored', (f) => {
+    const w = windowOcc(f); const path = uuidv5(ID_NS, w.path + '/flight');
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const ops = d.representations[0].ops;
+      const block = ops.find((o) => o.op === 'block');
+      ops.push({ id: 'flight', op: 'element', class: 'IfcStairFlight', ifc: { Tag: { op: 'lit', args: ['F'] } },
+        representations: [{ identifier: 'Body', ops: [{ ...block, id: 'step' }] }] });
+    });
+    const body = node(f, w.children['handle:sash1']).children.Body;
+    f.data.push({ path, children: { Body: body }, attributes: { 'bsi::ifc::class': { code: 'IfcStairFlight', uri: 'x' },
+      [P + 'ifc']: { occurrence: { Tag: 'F' } } } });
+    w.children.flight = path;
+    w.attributes[P + 'derived'].outputDigest['flight/Body'] = wrong ? 'sha256-' + '0'.repeat(64) : node(f, body).attributes[P + 'baked'].outputDigest;
+    restamp(f, { source: true }); }, wrong ? /outputDigest.flight/ : undefined]),
   ['casement: an unconditional element child, which has no pin, repinned and restamped', 'ignored', (f) => {
     const w = windowOcc(f); const p = uuidv5(ID_NS, [w.path, 'e'].join('/'));
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.push({ id: 'e', op: 'element', class: 'IfcMember' }); });
@@ -1522,6 +1536,15 @@ const direct = [
   ['a unit holds at most 64 unit names; a string of other names is no unit', () => {
     const code = (u) => { try { exprOf({ q: '1', u }); return null; } catch (e) { return e.code; } }; const names = (n, x = 'm') => Array(n).fill(x).join('.');
     return code(names(64)) === null && code(names(65)) === 'limitUnitNames' && code(`m/(${names(64)})`) === 'limitUnitNames' && code(names(65, 'furlong')) === undefined; }],
+  ['a datum is a length and a mirror checks its product before reading the other plane', () => {
+    const plane = (at) => ({ plane: 'x', at });
+    const code = (datums, expr) => {
+      try { evaluator({ inputs: {}, datums }, {}).ev(parseExpression(expr)); return null; } catch (e) { return e.code; }
+    };
+    const a = plane(parseExpression('= 1 m / 0'));
+    const b = plane({ op: 'lit', args: [1e308, { m: 1 }] });
+    return code({ c: plane(parseExpression('= 1 m')) }, '= floor(c / 0.0000000000000001 m)') === 'integerOverflow'
+      && code({ a, b, c: { mirror: 'a', about: 'b' } }, '= c') === 'nonFinite'; }],
   ['a rounded lookup, sine, cosine or tangent is a range-checked integer', () => {
     const table = { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' }, v: { role: 'lookup', type: 'dimensionless' } }, rows: { a: { k: 1, v: { q: '1' + '0'.repeat(20), u: '1' } } } };
     const big = '100000000000000000000.0'; const value = 'lookup(t, [1], "v", "exact")';

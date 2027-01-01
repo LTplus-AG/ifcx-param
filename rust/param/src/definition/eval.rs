@@ -995,7 +995,7 @@ impl Definition {
             .collect();
         // A generated child that is mirrored is one on its own too, and no other instance is: what a
         // flex case binds is a value to read.
-        let mirrored = context.generated && context.handedness == super::Handedness::Mirrored;
+        let mirrored = context.generated && context.mirror_x;
         let mut run = Run {
             def: self,
             requested: profile.to_vec(),

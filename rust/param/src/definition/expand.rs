@@ -909,6 +909,7 @@ impl<'d> Run<'d> {
                 handedness,
                 generated: true,
                 bound: BTreeMap::new(),
+                mirror_x: frames.mirrored(),
                 base: None,
                 cuts: Vec::new(),
             };
