@@ -114,6 +114,9 @@ The cut takes the **stored** meshes: the `BodyBase` of each part, or its `Body` 
 evaluated again, so a writer that has only the file cuts as the one that made the host does. With no opening, `Body` is the mesh of `BodyBase` byte
 for byte, and no kernel is needed. A pair of `child` and `void` given twice is refused with `duplicateCut` before anything else, as in a [recut](#recutting).
 
+Before a writer makes a cut that it stamps, it checks each `digest` against the output digest of the stored void mesh,
+invisible and without inherited material, before placement. A mismatch refuses the cut before any kernel call.
+
 The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
 
 1. **Placement.** The opening stands upright in its host. Its `transform` turns about z and moves, and nothing else: the third row is

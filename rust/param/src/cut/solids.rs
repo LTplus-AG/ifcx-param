@@ -10,7 +10,8 @@ use std::fmt;
 
 use super::sorted;
 use crate::definition::{
-    append, baked, checked_mesh, stored_bytes, utf16_cmp, Bake, BakeError, BakedChild, Budget, Cut,
+    append, baked, checked_mesh, mesh_digest, stored_bytes, utf16_cmp, Bake, BakeError, BakedChild,
+    Budget, Cut,
 };
 use crate::kernel::{Kernel, KernelFailure, Mesh};
 
@@ -96,12 +97,12 @@ pub enum CutError {
         /// The part of the host, `#` for a limit of the file.
         part: String,
     },
-    /// A mesh given is none: an index past its points, or a point that is not finite.
+    /// An invalid mesh, or a digest that does not identify the supplied void.
     Input(String),
 }
 
 impl CutError {
-    /// The registry code (`spec/error-codes.md`); none for a host that is pending or a mesh that is none.
+    /// The registry code (`spec/error-codes.md`); none for a pending host or invalid input.
     pub fn code(&self) -> Option<&'static str> {
         Some(match self {
             Self::Duplicate { .. } => "duplicateCut",
@@ -134,7 +135,7 @@ impl fmt::Display for CutError {
             ),
             Self::Rejected { part, reason } => write!(f, "kernelBoolean at {part}: {reason}"),
             Self::Pending { part } => write!(f, "pending at {part}"),
-            Self::Input(what) => write!(f, "a mesh that is none: {what}"),
+            Self::Input(what) => write!(f, "invalid cut input: {what}"),
             _ => f.write_str(self.code().unwrap_or_default()),
         }
     }
@@ -159,7 +160,8 @@ impl From<BakeError> for CutError {
 ///
 /// # Errors
 ///
-/// As [`cut_parts`]; a part is named as its `BodyBase` child.
+/// As [`cut_parts`], with a part named as its `BodyBase` child. A digest that does not
+/// identify its stored void mesh is [`CutError::Input`] before the first kernel call.
 pub fn cut_host(
     bake: &Bake,
     voids: &[HostVoid<'_>],
@@ -185,7 +187,7 @@ pub(crate) fn cut_host_in(
         .collect();
     let parts = bodies.iter();
     let parts = parts.map(|(base, (_, child))| (base.clone(), &child.mesh));
-    let mut left = cut_parts_in(&parts.collect(), voids, kernel, budget)?;
+    let mut left = cut_parts_in(&parts.collect(), voids, kernel, budget, true)?;
     let mut children = bake.children().clone();
     let mut base = BTreeMap::new();
     for (name, (body, child)) in bodies {
@@ -219,7 +221,7 @@ pub fn cut_parts(
     voids: &[HostVoid<'_>],
     kernel: &mut dyn Kernel,
 ) -> Result<BTreeMap<String, Mesh>, CutError> {
-    cut_parts_in(parts, voids, kernel, &mut Budget::default())
+    cut_parts_in(parts, voids, kernel, &mut Budget::default(), false)
 }
 
 fn cut_parts_in(
@@ -227,6 +229,7 @@ fn cut_parts_in(
     voids: &[HostVoid<'_>],
     kernel: &mut dyn Kernel,
     budget: &mut Budget<'_>,
+    stamping: bool,
 ) -> Result<BTreeMap<String, Mesh>, CutError> {
     let mut order: Vec<&HostVoid<'_>> = voids.iter().collect();
     order.sort_by(|a, b| {
@@ -253,6 +256,18 @@ fn cut_parts_in(
     for mesh in given {
         budget.vertices(mesh.points.len(), "")?;
         sound(mesh)?;
+    }
+    // Only cut_host writes a stamp. Hash the stored, unplaced mesh with
+    // the same invisibility and empty inheritance as a baked void.
+    if stamping {
+        for v in &order {
+            if mesh_digest(v.mesh, true, &BTreeMap::new(), &v.cut.void)? != v.cut.digest {
+                return Err(CutError::Input(format!(
+                    "digest of {} of {} does not match its mesh",
+                    v.cut.void, v.cut.child
+                )));
+            }
+        }
     }
     let placed = order.iter().map(|v| place(v.mesh, &v.cut.transform));
     let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;

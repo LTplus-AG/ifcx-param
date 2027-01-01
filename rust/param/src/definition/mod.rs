@@ -91,7 +91,7 @@ use std::sync::Arc;
 
 #[cfg(feature = "layer")]
 pub(crate) use bake::write_geometry;
-pub(crate) use bake::{append, baked, checked as checked_mesh, stored_bytes, Budget};
+pub(crate) use bake::{append, baked, checked as checked_mesh, mesh_digest, stored_bytes, Budget};
 #[cfg(feature = "conformance")]
 pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};

@@ -880,8 +880,7 @@ pub(crate) fn baked(
     inherits: BTreeMap<String, String>,
     name: &str,
 ) -> Result<BakedChild, BakeError> {
-    let digest = output_digest_of(|out| write_own(out, None, &mesh, envelope), &inherits)
-        .map_err(|_| BakeError::Internal(format!("{name}: a point that is not finite")))?;
+    let digest = mesh_digest(&mesh, envelope, &inherits, name)?;
     Ok(BakedChild {
         mesh,
         envelope,
@@ -889,6 +888,17 @@ pub(crate) fn baked(
         path: baked_node_path(&digest),
         output_digest: digest,
     })
+}
+
+/// The stored output digest, also checked when a caller supplies a void to cut a host.
+pub(crate) fn mesh_digest(
+    mesh: &Mesh,
+    envelope: bool,
+    inherits: &BTreeMap<String, String>,
+    name: &str,
+) -> Result<String, BakeError> {
+    output_digest_of(|out| write_own(out, None, mesh, envelope), inherits)
+        .map_err(|_| BakeError::Internal(format!("{name}: a point that is not finite")))
 }
 
 impl BakedChild {

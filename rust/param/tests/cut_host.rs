@@ -138,6 +138,20 @@ fn a_host_without_openings_is_the_uncut_one() {
     assert!(host.cuts.is_empty() && host.base.len() == 2);
 }
 
+/// #180: a stamp must identify the geometry that actually entered the cut.
+#[test]
+fn a_void_cannot_carry_the_digest_of_another_mesh() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, first) = baked(&window("-0.01 m"), &["Body"]);
+    let (_, other) = baked(&window("-0.02 m"), &["Body"]);
+    let mut wrong = void("a", &first.children()["Void"], at(1.0, 1.0));
+    wrong.mesh = &other.children()["Void"].mesh;
+    let mut kernel = Boxes::default();
+    let error = cut_host(&uncut, &[wrong], &mut kernel).unwrap_err();
+    assert!(matches!(error, CutError::Input(reason) if reason.contains("digest")));
+    assert!(kernel.calls.is_empty());
+}
+
 /// What can be refused without a kernel is, before a call for any part.
 #[test]
 fn a_refused_cut_makes_no_call() {
