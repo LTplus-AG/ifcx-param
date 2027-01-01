@@ -223,11 +223,15 @@ input. An importer refuses a row with another.
 | `<name>.IFC4.ifc`, `<name>.IFC4X3_ADD2.ifc` | its two exports | the [reference exporter](../docs/examples/tools/README.md) |
 | `<name>.ids` | what the exports must state | `make-ids.mjs` |
 
+**These are test files for invented products, and no release of definitions.** The IFC and IDS files do not say so
+themselves. Each baked file names the output grant `ifcx-param-output-1.0`, whose text has had no legal review yet
+([ADR 0018](../docs/adr/0018-licence-and-output-grant.md)).
+
 The ETIM files are as invented as the catalogues, and no maker wrote them. Importing one gives the rows of the
 catalogue with two differences. Names carry the language with its country, `en-GB` and `de-DE`. The nominal voltage and
 the rated current of the charging devices are empty, since the ETIM class has no feature for them.
 
-The importer asks before some readings, as the profiles say. These files were made with the answer yes to
+The [commands](../docs/examples/tools/README.md) are in the notes on the tools. The importer asks before some readings, as the profiles say. These files were made with the answer yes to
 `axes` for the charging device, `inlet` for the duct valve and `height` for the vessel.
 
 ## Checks

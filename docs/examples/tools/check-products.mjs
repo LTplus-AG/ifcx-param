@@ -4,7 +4,7 @@
 
 // Checks the expected files of the reference definitions. For each importer profile: the ETIM xChange file is the one
 // make-xchange.mjs writes; the baked IFCX file, which ifc-lite's `param import-etim` and `param batch` made from it,
-// verifies, embeds the definition as it is and every row of the catalogue as far as the class states it, and has a
+// verifies, was evaluated by the version that EVALUATOR names, embeds the definition as it is and every row of the catalogue as far as the class states it, and has a
 // type and an occurrence for each row; its IFC4 and IFC4X3_ADD2 exports are those of export-ifc.mjs, without an
 // error, and check-ifc.mjs finds nothing in them; and its IDS is the one make-ids.mjs writes.
 // Exits 1 on any failure. Usage: node check-products.mjs <reference dir> [--write]
@@ -24,6 +24,8 @@ let checks = 0; const failures = [];
 const check = (what, ok) => { checks++; if (!ok) failures.push(what); };
 const json = (path) => JSON.parse(readFileSync(`${dir}/${path}.json`, 'utf8'));
 const PARAM = 'ifcxparam::';
+// The version that reference/README.md names. A new bake changes both.
+const EVALUATOR = 'ifcx-param@0.6.0';
 // A standard property that the definition names for one schema and the other lacks: its value stays in
 // IfcxParam_Values, and the export reports it (reference/README.md, Expansion vessel).
 const LACKS = { 'expansion-vessel': /not written: the target schema lacks it$/ };
@@ -39,6 +41,9 @@ for (const name of readdirSync(`${dir}/profiles`).filter((f) => f.endsWith('.jso
   const baked = JSON.parse(readFileSync(`${dir}/expected/${name}.ifcx`, 'utf8'));
   const { fails, lines } = verify(structuredClone(baked));
   check(`${name}: ${fails} failures of verify.mjs, first: ${lines.find((l) => /FAIL/.test(l))}`, fails === 0);
+
+  const stamps = new Set(baked.data.flatMap((n) => n.attributes?.[`${PARAM}derived`]?.evaluator ?? []));
+  check(`${name}: evaluated by ${[...stamps].join(', ')}, not by ${EVALUATOR}`, isDeepStrictEqual([...stamps], [EVALUATOR]));
 
   const documents = baked.data.flatMap((n) => n.attributes?.[`${PARAM}definition`] ?? []);
   check(`${name}: the embedded definition is not that of this folder`, documents.includes(jcs(lower(json(name)).doc)));

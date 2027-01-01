@@ -82,8 +82,15 @@ node tools/build.mjs . "$EXT/schemas" "$EXT/build.log"
 node tools/export-ifc.mjs catalog-products.ifcx IFC4 "$EXT/catalog-products.ifc" --time-stamp 2026-12-04T00:00:00Z
 node tools/check-export.mjs . --write
 
-# The expected files of reference/: the ETIM file with its row ids, and, from the baked files there, the rest.
+# The expected files of reference/, here for the duct valve. First the ETIM file with its row ids.
 node tools/make-xchange.mjs ../../reference duct-valve "$EXT/duct-valve.xchange.json" "$EXT/duct-valve.rows.json"
+# Then the import and the bake, with ifc-lite. --accept is axes for the charging device and height for the vessel.
+npx @ifc-lite/cli@0.60.0 param import-etim "$EXT/duct-valve.xchange.json" --definition ../../reference/duct-valve.json \
+  --profile ../../reference/profiles/duct-valve.json --package-version 2026.1.0 --licence CC0-1.0 \
+  --output-grant ifcx-param-output-1.0 --row-ids "$EXT/duct-valve.rows.json" --accept inlet --out "$EXT/imported"
+npx @ifc-lite/cli@0.60.0 param batch ../../reference/duct-valve.json \
+  --package "$EXT/imported/duct-valve-catalog.json" --out ../../reference/expected/duct-valve.ifcx
+# A new bake differs in the time stamp of the header only, which the exports take over. So write these again too.
 node tools/check-products.mjs ../../reference --write
 
 # Offline recomputation and mutation tests.
