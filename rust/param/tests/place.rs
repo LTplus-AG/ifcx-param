@@ -410,9 +410,12 @@ fn a_mirrored_use_gives_a_mirrored_child() {
     );
     let (_, child) = &eval.shared_children()["u"];
     let context = get(child.source_preimage(), "context").expect("a context");
-    assert_eq!(canon(context), r#"{"handedness":"mirrored"}"#);
+    assert_eq!(
+        canon(context),
+        r#"{"$mirrorX":true,"handedness":"mirrored"}"#
+    );
     let key = get(child.body_key_preimage("Body").expect("a key"), "context").expect("a context");
-    assert_eq!(canon(key), r#"{"handedness":"mirrored"}"#);
+    assert_eq!(canon(key), r#"{"$mirrorX":true,"handedness":"mirrored"}"#);
     assert_eq!(records(child), [r#"0 [{"mirror":{"x":0}}]"#]);
     let bake = eval.bake(&mut NoKernel).expect("bakes");
     let body = &bake.shared_children()["u"].children()["Body"].mesh;
@@ -540,5 +543,56 @@ fn a_mirror_plane_is_a_frame() {
     };
     for groups in [1, 30] {
         assert_eq!(evaluate(&nested(groups)).frame_count(), groups + 1);
+    }
+}
+
+#[test]
+fn a_generated_side_is_independent_of_the_local_reflection() {
+    use ifcx_param::definition::{Context, Handedness};
+    let ops = format!(
+        "[{}]",
+        block("b", r#", "when": "= handedness == \"mirrored\"""#)
+    );
+    let source = with("leaf", "", &ops).replace("ifcx-param/1.1", "ifcx-param/1.0");
+    let docs = [("leaf", source.clone())];
+    let given = object(r#"{"mat":{"ref":"steel"}}"#);
+    let run = |text: &str, context: Context| {
+        common::load(text, &docs)
+            .expect("loads")
+            .definition()
+            .evaluate_in(&given, &[], &context, &common::resolver(&docs))
+            .expect("evaluates")
+    };
+    let side = Context {
+        handedness: Handedness::Mirrored,
+        ..Context::default()
+    };
+    let u = shared("u", "");
+    let plain = run(&root(&format!("[{u}]")), side.clone());
+    let reflected = run(
+        &root(&format!(
+            "[{u},{}]",
+            mirror("m", r#""u""#, r#""x": "= 0 m""#, "")
+        )),
+        Context::default(),
+    );
+    let a = &plain.shared_children()["u"].1;
+    let b = &reflected.shared_children()["u"].1;
+    assert_eq!(width(&mesh(a)), [0.0, 1.0]);
+    assert_eq!(width(&mesh(b)), [-1.0, 0.0]);
+    assert_ne!(a.body_key_preimage("Body"), b.body_key_preimage("Body"));
+    assert_ne!(a.source_preimage(), b.source_preimage());
+    for child in [a, b] {
+        let context = get(child.source_preimage(), "context").expect("context");
+        let replay = run(
+            &source,
+            Context {
+                generated: true,
+                mirror_x: get(context, "$mirrorX").is_some(),
+                ..side.clone()
+            },
+        );
+        assert_eq!(records(&replay), records(child));
+        assert_eq!(width(&mesh(&replay)), width(&mesh(child)));
     }
 }

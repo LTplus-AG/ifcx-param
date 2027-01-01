@@ -893,6 +893,7 @@ impl<'d> Run<'d> {
             let child_context = super::context::Context {
                 handedness,
                 generated: true,
+                mirror_x: frames.mirrored(),
                 base: None,
                 cuts: Vec::new(),
             };

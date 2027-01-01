@@ -147,7 +147,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `packages` | each lookup table evaluation reads to its package evaluation digest, keyed by the table name, prefixed for a nested table by its use site and `/` (Annex C item 48) |
 | `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
 | `values` | every declared input of the root after defaults, as below |
-| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; and every [declared context](../docs/spec-sketch.md#context) and field an expression names, in every branch and every member, evaluated or not, so the set does not depend on values (Annex C item 61) |
+| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; `$mirrorX: true` only for a generated child reflected in its local x plane (1.1); and every [declared context](../docs/spec-sketch.md#context) and field an expression names, in every branch and every member, evaluated or not, so the set does not depend on values (Annex C item 61) |
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
 | `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
 
@@ -231,7 +231,7 @@ The preimage is `{"v": "ifcx-param-body/1", "language", "definition", "uses", "p
 "representation", "values", "context", "cuts"}`, plus `slots` when present (below): the `sourceHash` members with `bakeProfile`
 replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, `packages`,
 `values` and `context` restricted to the entries that the representation reads. It leaves out a cut
-host's `base`, which the other members determine. The `context` of a mirrored generated child always has `handedness`, since its
+host's `base`, which the other members determine. The `context` of a mirrored generated child always has `handedness` and `$mirrorX: true`, since its
 meshes are reflected whether or not an expression reads it. A representation reads every name its entries'
 expressions hold, in every branch, closed over derived values; the `Clearance` representation also
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no

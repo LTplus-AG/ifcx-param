@@ -2079,6 +2079,8 @@ mod hashes {
         Ok(crate::definition::Context {
             handedness,
             generated,
+            mirror_x: get(case, "context").and_then(|c| get(c, "$mirrorX"))
+                == Some(&Value::Bool(true)),
             base,
             cuts,
         })
