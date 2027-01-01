@@ -178,16 +178,18 @@ whether the file holds its void:
    decides which hosts are left when a limit of the file ends the cuts.
 2. What becomes of the host of an opening without a result depends on why it has none:
    * The opening is **pending**: a limit of the file, a watchdog or the work budget of a kernel ended its evaluation or its own cut, or it waits for something that is pending.
-     It may still take something away from its host, so the host is pending too. This comes before anything of the cut is looked at, whether or not the host could be
-     cut. A writer says so at the host, once, and names the first pending opening by path, in UTF-16 code units. Where a limit of the file has stopped the
-     evaluation, it names [that limit](limits.md#watchdogs-and-per-file-limits) instead. Other hosts are not affected.
+     It may still take something away from a host that is cut, so that host is pending too. This comes before anything of its cut is looked at.
+     A writer says so at the host, once, and names the first pending opening by path, in UTF-16 code units. Where a limit of the file has stopped the evaluation, it names [that limit](limits.md#watchdogs-and-per-file-limits) instead. Other hosts are not affected.
    * The opening **failed** or is not evaluable: its evaluation or its own cut was refused, and doing it again changes nothing. It has no void in the file, cuts nothing and is in
      no stamp. Its host is cut by the others. The message is at the opening.
+
+   A host that is not cut, as listed below, has the same result whatever its openings have. It keeps it when an opening in it is pending, and when a limit
+   of the file or a watchdog ends the evaluation after its own.
 3. A host that cannot be cut has no result. The openings in it keep theirs. When a generated host cannot be cut, the instance that generates it has no
    result.
 4. Openings that are in each other are refused, at one of them, before anything is evaluated.
 
-These hosts are **not cut**. A writer that leaves one whole although it has an opening with a void says so at its node, every time:
+These hosts are **not cut**. A writer that leaves one whole although it has an opening with a void, or one that is pending, says so at its node, every time:
 
 * a node that is no occurrence, a plain host, unless the writer has authority over it and recuts it as [above](#recutting);
 * an occurrence of a 1.0 definition, whose record has no `cuts`;
@@ -260,6 +262,6 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
 * **C11.** A reflection in the placement of an opening is refused. A mirrored instance has its handedness in its mesh.
 * **C12.** A stored `cuts` out of its order is not current, and is not sorted by the reader. The order is part of what the stamp is hashed
   from, so a list in another order was not written by the rule, and one reader that sorted it would call current what another refuses.
-* **C13.** A host with a pending opening is pending, and one with a failed opening is not. A pending opening gets its void when the evaluation is taken up again with
-  more budget, so a wall cut without it would pass as finished with a hole missing. A failed one stays as it is until someone changes it, and it
+* **C13.** A host that is cut is pending while an opening in it is, and one with a failed opening is not. A host that is never cut keeps its result, since
+  no opening changes it. A pending opening gets its void when the evaluation is taken up again with more budget, so a wall cut without it would pass as finished with a hole missing. A failed one stays as it is until someone changes it, and it
   must not keep a whole wall out of the file.

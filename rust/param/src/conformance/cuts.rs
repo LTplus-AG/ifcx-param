@@ -11,7 +11,7 @@
 //! of `limitCutWork` for one call, and a `near` case says which voids are near each other in it. A `host` case
 //! gives the units of a whole host, its parts and voids as meshes.
 //! A `settle` case has hosts with their openings and how each evaluates by itself: `outcome` says which has a
-//! result, by what it is cut, and which opening a pending host waits for.
+//! result, by what it is cut, and which opening a pending host waits for. The hosts of `uncut` are not cut.
 
 use super::hashes::{parse_base, parse_cuts};
 use super::*;
@@ -405,12 +405,15 @@ fn near_voids(case: &Value) -> Result<(), String> {
     same(case, "near", &Value::Array(found.collect()))
 }
 
-/// Hosts are settled after the openings in them, whichever the case has first.
+/// Hosts are settled after the openings in them, whichever the case has first. Those of `uncut` are not cut, so no opening changes what they have.
 fn settle(case: &Value) -> Result<(), String> {
     let (Value::Object(hosts), Value::Object(own)) = (member(case, "hosts")?, member(case, "own")?)
     else {
         return Err("hosts or own is no object".into());
     };
+    let uncut: Vec<&str> = (items(get(case, "uncut")).iter())
+        .filter_map(|path| string(Some(path)))
+        .collect();
     let status = |path: &str| own.get(path).and_then(|v| string(Some(v)));
     let mut pending = BTreeSet::new();
     let mut done: BTreeMap<&str, Value> = BTreeMap::new();
@@ -426,7 +429,8 @@ fn settle(case: &Value) -> Result<(), String> {
             }
             openings.sort_by(|a, b| utf16_cmp(a, b));
             let waits = first_pending(openings.iter().copied(), &pending);
-            let waits = waits.filter(|_| status(path) == Some("result"));
+            let cut = !uncut.contains(&path.as_str());
+            let waits = waits.filter(|_| cut && status(path) == Some("result"));
             let mut outcome = BTreeMap::new();
             let is = waits.map_or(status(path).unwrap_or_default(), |_| "pending");
             outcome.insert("status".to_string(), string_value(is));
@@ -436,7 +440,7 @@ fn settle(case: &Value) -> Result<(), String> {
             if let Some(opening) = waits {
                 outcome.insert("opening".to_string(), string_value(opening));
             }
-            if is == "result" && hosts.contains_key(path) {
+            if cut && is == "result" && hosts.contains_key(path) {
                 let result = |o: &&str| get(&done[o], "status") == Some(&string_value("result"));
                 let cuts = openings.into_iter().filter(result).map(string_value);
                 outcome.insert("cuts".to_string(), Value::Array(cuts.collect()));

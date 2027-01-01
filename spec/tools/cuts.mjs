@@ -495,11 +495,13 @@ const hostCases = [
   ['a part with a piece that is not closed is one call', { BodyBase: open }, [first], '12^2 + 12 * 12 + 5 + 200 * 35'],
 ].map(([name, parts, voids, worked]) => ({ worked, vector: { name, parts, voids: voids.map(({ mesh, transform }) => ({ mesh, transform })), units: unitsOfHost(Object.keys(parts).sort().map((n) => parts[n]), voids.map((v) => place(v.transform, v.mesh))) } }));
 // Which hosts have a result, when each occurrence by itself has the outcome of `own`. Hosts settle from the inside out: one with a
-// pending opening is pending and names the first, and one without is cut by the openings that have a result.
-function settle(hosts, own) {
+// pending opening is pending and names the first, and one without is cut by the openings that have a result. Those of `uncut` are not
+// cut, so their result does not depend on the openings in them.
+function settle(hosts, own, uncut) {
   const outcome = {};
   const of = (path) => {
     if (outcome[path]) return outcome[path];
+    if (uncut.includes(path)) return (outcome[path] = { status: own[path] });
     const inside = [...(hosts[path] ?? [])].sort(order).map((o) => [o, of(o).status]);
     const waits = own[path] === 'result' && inside.find(([, status]) => status === 'pending');
     if (waits) return (outcome[path] = { status: 'pending', opening: waits[0] });
@@ -508,7 +510,7 @@ function settle(hosts, own) {
   Object.keys(own).forEach(of);
   return outcome;
 }
-// `worked` is each host by hand: the openings that cut it, or `waits` and the pending one that it names.
+// `worked` is each host by hand: the openings that cut it, `waits` and the pending one that it names, or `whole`.
 const [ok, failed, waiting] = ['result', 'failed', 'pending'];
 const settleCases = [
   ['every opening has a result', { wall: ['b', 'a'] }, { a: ok, b: ok }, { wall: 'a b' }],
@@ -521,9 +523,11 @@ const settleCases = [
   ['a window that failed is not pending for its vent', { wall: ['window'], window: ['vent'] }, { window: failed, vent: waiting }, { wall: '' }],
   ['one pending opening in two walls, and a wall without it', { wall: ['a', 'b'], wall2: ['a'], wall3: ['c'] }, { a: waiting, b: ok, c: ok }, { wall: 'waits a', wall2: 'waits a', wall3: 'c' }],
   ['the first of two by UTF-16 code units', { wall: ['\uFF5E', '\u{1F6AA}'] }, { '\uFF5E': waiting, '\u{1F6AA}': waiting }, { wall: 'waits \u{1F6AA}' }],
-].map(([name, hosts, openings, worked]) => {
+  ['a wall that is not cut keeps its result, and one that is cut waits for the same opening', { wall: ['a', 'b'], wall2: ['a', 'b'] }, { a: waiting, b: ok }, { wall: 'whole', wall2: 'waits a' }, ['wall']],
+  ['a wall that is not cut, around a window that waits for its vent', { wall: ['window'], window: ['vent'] }, { window: ok, vent: waiting }, { wall: 'whole', window: 'waits vent' }, ['wall']],
+].map(([name, hosts, openings, worked, uncut]) => {
   const own = { ...Object.fromEntries(Object.keys(hosts).map((h) => [h, ok])), ...openings };
-  return { worked, vector: { name, hosts, own, outcome: settle(hosts, own) } };
+  return { worked, vector: { name, hosts, ...(uncut && { uncut }), own, outcome: settle(hosts, own, uncut ?? []) } };
 });
 
 // Each `breaks` names the wrong rule of `wrong` under which its last state is shown as current and is not right.
@@ -641,7 +645,7 @@ for (const bad of [NaN, Infinity, -Infinity]) for (const cell of [0, 1, 2]) {
   check(jcs(cutParts(wall, [{ ...opening('a', 1, 1, 1, 1), transform: m }])) === jcs({ error: 'voidPlacement', child: 'a' }), `a translation of ${bad}`);
 }
 for (const { worked, vector: { name, hosts, outcome } } of settleCases) {
-  const got = Object.fromEntries(Object.keys(hosts).filter((h) => outcome[h].status !== 'failed').map((h) => [h, outcome[h].opening === undefined ? outcome[h].cuts.join(' ') : `waits ${outcome[h].opening}`]));
+  const got = Object.fromEntries(Object.keys(hosts).filter((h) => outcome[h].status !== 'failed').map((h) => [h, outcome[h].opening === undefined ? outcome[h].cuts?.join(' ') ?? 'whole' : `waits ${outcome[h].opening}`]));
   check(jcs(got) === jcs(worked), `"${name}": ${JSON.stringify(got)}`);
 }
 check(pairCases.map((c) => c.fits).join() === 'true,false,true', 'the pair cases are at the limit and one past it');
