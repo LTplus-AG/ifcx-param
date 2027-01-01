@@ -1,0 +1,1034 @@
+{
+ "SchemaVersion": "2.0",
+ "CatalogueId": "EXAMPLE-1",
+ "CatalogueName": [
+  {
+   "Language": "en-GB",
+   "CatalogueName": "Invented products"
+  }
+ ],
+ "CatalogueType": "FULL",
+ "CatalogueValidityStart": "2026-01-01",
+ "Language": [
+  "en-GB",
+  "de-DE"
+ ],
+ "Supplier": [
+  {
+   "SupplierName": "Example Vessels Ltd",
+   "Product": [
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V0",
+      "ProductGtin": [
+       "9520003000018"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß, bisher nur Maße bekannt"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel, only its sizes known so far"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "940"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "500"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020211"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "33.2"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "30"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V1000",
+      "ProductGtin": [
+       "9520003000094"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 1000 l, Flansch DN 65"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 1000 l, flange DN 65"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "1000"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "10"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "3.5"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "1750"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "1000"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          },
+          {
+           "EtimFeatureCode": "EF010706",
+           "EtimValueNumeric": "430"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV000106"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020114"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "76.1"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "90"
+          },
+          {
+           "EtimFeatureCode": "EF010546",
+           "EtimValueNumeric": "2.9"
+          },
+          {
+           "EtimFeatureCode": "EF021531",
+           "EtimValueNumeric": "185"
+          },
+          {
+           "EtimFeatureCode": "EF010525",
+           "EtimValueNumeric": "18"
+          },
+          {
+           "EtimFeatureCode": "EF021643",
+           "EtimValueNumeric": "145"
+          },
+          {
+           "EtimFeatureCode": "EF021780",
+           "EtimValueNumeric": "18"
+          },
+          {
+           "EtimFeatureCode": "EF021779",
+           "EtimValueNumeric": "8"
+          },
+          {
+           "EtimFeatureCode": "EF010524",
+           "EtimValueNumeric": "22.5"
+          },
+          {
+           "EtimFeatureCode": "EF010527",
+           "EtimValueNumeric": "122"
+          },
+          {
+           "EtimFeatureCode": "EF010528",
+           "EtimValueNumeric": "3"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V140",
+      "ProductGtin": [
+       "9520003000063"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 140 l, 1 Zoll"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 140 l, 1 inch"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "140"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "6"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "1.5"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "940"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "500"
+          },
+          {
+           "EtimFeatureCode": "EF010707",
+           "EtimValueNumeric": "530"
+          },
+          {
+           "EtimFeatureCode": "EF010709",
+           "EtimValueNumeric": "520"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          },
+          {
+           "EtimFeatureCode": "EF010706",
+           "EtimValueNumeric": "205"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020239"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020211"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "33.2"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "30"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V2000",
+      "ProductGtin": [
+       "9520003000100"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 2000 l, Flansch DN 80"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 2000 l, flange DN 80"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "2000"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "10"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "3.5"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "2250"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "1200"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          },
+          {
+           "EtimFeatureCode": "EF010706",
+           "EtimValueNumeric": "520"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV000106"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020115"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "88.9"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "100"
+          },
+          {
+           "EtimFeatureCode": "EF010546",
+           "EtimValueNumeric": "3.2"
+          },
+          {
+           "EtimFeatureCode": "EF021531",
+           "EtimValueNumeric": "200"
+          },
+          {
+           "EtimFeatureCode": "EF010525",
+           "EtimValueNumeric": "20"
+          },
+          {
+           "EtimFeatureCode": "EF021643",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF021780",
+           "EtimValueNumeric": "18"
+          },
+          {
+           "EtimFeatureCode": "EF021779",
+           "EtimValueNumeric": "8"
+          },
+          {
+           "EtimFeatureCode": "EF010524",
+           "EtimValueNumeric": "22.5"
+          },
+          {
+           "EtimFeatureCode": "EF010527",
+           "EtimValueNumeric": "138"
+          },
+          {
+           "EtimFeatureCode": "EF010528",
+           "EtimValueNumeric": "3"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V300",
+      "ProductGtin": [
+       "9520003000070"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 300 l, 1 1/4 Zoll, Innengewinde"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 300 l, 1 1/4 inch, thread inside"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "300"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "6"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "2"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "1200"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "640"
+          },
+          {
+           "EtimFeatureCode": "EF010707",
+           "EtimValueNumeric": "675"
+          },
+          {
+           "EtimFeatureCode": "EF010709",
+           "EtimValueNumeric": "650"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          },
+          {
+           "EtimFeatureCode": "EF010706",
+           "EtimValueNumeric": "270"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020235"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020212"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "50"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF010546",
+           "EtimValueNumeric": "4"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V35",
+      "ProductGtin": [
+       "9520003000025"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 35 l, ohne Füße, 3/4 Zoll"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 35 l, without legs, 3/4 inch"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "35"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "3"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "1.5"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "440"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "360"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": false
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020239"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020210"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "26.4"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "25"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V50",
+      "ProductGtin": [
+       "9520003000032"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 50 l, 3/4 Zoll"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 50 l, 3/4 inch"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "50"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "6"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "1.5"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "560"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "420"
+          },
+          {
+           "EtimFeatureCode": "EF010707",
+           "EtimValueNumeric": "450"
+          },
+          {
+           "EtimFeatureCode": "EF010709",
+           "EtimValueNumeric": "330"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          },
+          {
+           "EtimFeatureCode": "EF010706",
+           "EtimValueNumeric": "170"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020238"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020210"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "26.4"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "25"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V500",
+      "ProductGtin": [
+       "9520003000087"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 500 l, glatter Flansch DN 50"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 500 l, flat flange DN 50"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "500"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "6"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "2"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "1400"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "760"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          },
+          {
+           "EtimFeatureCode": "EF010706",
+           "EtimValueNumeric": "320"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV000106"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020113"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "60.3"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "80"
+          },
+          {
+           "EtimFeatureCode": "EF010546",
+           "EtimValueNumeric": "2.9"
+          },
+          {
+           "EtimFeatureCode": "EF021531",
+           "EtimValueNumeric": "165"
+          },
+          {
+           "EtimFeatureCode": "EF010525",
+           "EtimValueNumeric": "18"
+          },
+          {
+           "EtimFeatureCode": "EF021643",
+           "EtimValueNumeric": "125"
+          },
+          {
+           "EtimFeatureCode": "EF021780",
+           "EtimValueNumeric": "18"
+          },
+          {
+           "EtimFeatureCode": "EF021779",
+           "EtimValueNumeric": "4"
+          },
+          {
+           "EtimFeatureCode": "EF010524",
+           "EtimValueNumeric": "45"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V80",
+      "ProductGtin": [
+       "9520003000049"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "OBSOLETE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 80 l, 1 Zoll"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 80 l, 1 inch"
+       }
+      ]
+     },
+     "ProductRelations": [
+      {
+       "RelationType": "SUCCESSOR",
+       "RelatedProducts": [
+        {
+         "RelatedManufacturerProductNumber": "EX-V80-B"
+        }
+       ]
+      }
+     ],
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "80"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "3"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "1.5"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "640"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "480"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          },
+          {
+           "EtimFeatureCode": "EF010706",
+           "EtimValueNumeric": "195"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020238"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020211"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "33.2"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "25"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Vessels Ltd",
+      "ManufacturerProductNumber": "EX-V80-B",
+      "ProductGtin": [
+       "9520003000056"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Gefäß 80 l, 1 Zoll, mit Rand"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Vessel 80 l, 1 inch, with rim"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC010958",
+       "EtimClassVersion": 6,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF000880",
+         "EtimValueNumeric": "80"
+        },
+        {
+         "EtimFeatureCode": "EF020449",
+         "EtimValueNumeric": "6"
+        },
+        {
+         "EtimFeatureCode": "EF020016",
+         "EtimValueNumeric": "1.5"
+        }
+       ],
+       "EtimModellingClassCode": "MC000037",
+       "EtimModellingClassVersion": 2,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "640"
+          },
+          {
+           "EtimFeatureCode": "EF000551",
+           "EtimValueNumeric": "480"
+          },
+          {
+           "EtimFeatureCode": "EF010707",
+           "EtimValueNumeric": "510"
+          },
+          {
+           "EtimFeatureCode": "EF010709",
+           "EtimValueNumeric": "370"
+          },
+          {
+           "EtimFeatureCode": "EF022185",
+           "EtimValueLogical": true
+          },
+          {
+           "EtimFeatureCode": "EF010706",
+           "EtimValueNumeric": "195"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020238"
+          },
+          {
+           "EtimFeatureCode": "EF022359",
+           "EtimValueCode": "EV020211"
+          },
+          {
+           "EtimFeatureCode": "EF022360",
+           "EtimValueNumeric": "33.2"
+          },
+          {
+           "EtimFeatureCode": "EF022519",
+           "EtimValueNumeric": "25"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

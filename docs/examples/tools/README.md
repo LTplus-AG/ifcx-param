@@ -8,7 +8,7 @@ pinned; the pinned one is `spec/tools/trig.mjs`), and an illustrative mesh bake.
 
 They live under `docs/` so the examples folder can be copied and run on its own. CI runs
 `verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs`, `check-numerics.mjs`, `check-settable.mjs` and `check-export.mjs`,
-and `check-reference.mjs`, `check-lowering.mjs` and `check-settable.mjs` on [reference/](../../../reference/README.md)
+and `check-reference.mjs`, `check-products.mjs`, `check-lowering.mjs` and `check-settable.mjs` on [reference/](../../../reference/README.md)
 (`.github/workflows/ci.yml`, `Docs and examples` job).
 
 | File | Purpose |
@@ -35,6 +35,8 @@ and `check-reference.mjs`, `check-lowering.mjs` and `check-settable.mjs` on [ref
 | `selftest.mjs` | Mutation cases on both IFCX files and direct lowering, example evaluator and verifier cases, each named in the file; each must be caught or correctly ignored. Exits 1 on any disagreement. |
 | `check-settable.mjs` | Checks every IFC attribute the examples set (`ifc.type`, `ifc.occurrence`, `element` op `ifc`, `ifcxparam::ifc`) against the [settable-attribute allowlist](../../../spec/settable-attributes.md), with the value kind of each literal. Exits 1 on any failure. |
 | `check-reference.mjs` | Checks the [reference definitions](../../../reference/README.md): flex cases, each package by itself and against its definition, GTINs and article numbers, every row evaluated, the extent of its solids against a table in the script, and the draft importer profile against the inputs. Exits 1 on any failure. |
+| `make-xchange.mjs` | Writes an ETIM xChange V2.0 file for a reference catalogue, from its draft importer profile read backwards. The file is as invented as the catalogue. |
+| `check-products.mjs` | Checks the [expected files](../../../reference/README.md#expected-files) of the reference definitions: the ETIM file, the exports and the IDS byte for byte, the baked file with `verify.mjs`, its embedded definition and rows against the catalogue, and the exports with `check-ifc.mjs`. It bakes nothing. Exits 1 on any failure. |
 | `export-ifc.mjs` | The reference exporter: one IFCX file to IFC4 or IFC4X3_ADD2, from its baked data alone, by the [export mapping](../../export-ifc4.md). It evaluates nothing and writes no openings. Prints whatever is in the file and not in the export; exits 1 on an export error. |
 | `step.mjs` | The ISO 10303-21 writer it uses: strings, reals, instances. |
 | `standard-sets.json`, `standard-sets.py` | The standard property sets that the definitions of this repository name, for both schemas, and the script that builds the file from the tables of [ifc-gherkin-rules](https://github.com/buildingSMART/ifc-gherkin-rules), whose [MIT licence](standard-sets.LICENSE.txt) covers them. Two IFC4 properties of `Pset_ElectricalDeviceCommon` have no type there, so no value fits them. |
@@ -79,6 +81,17 @@ node tools/build.mjs . "$EXT/schemas" "$EXT/build.log"
 # IFC export: any IFCX file; --time-stamp sets the one of the header. The second line rewrites expected/.
 node tools/export-ifc.mjs catalog-products.ifcx IFC4 "$EXT/catalog-products.ifc" --time-stamp 2026-12-04T00:00:00Z
 node tools/check-export.mjs . --write
+
+# The expected files of reference/, here for the duct valve. First the ETIM file with its row ids.
+node tools/make-xchange.mjs ../../reference duct-valve "$EXT/duct-valve.xchange.json" "$EXT/duct-valve.rows.json"
+# Then the import and the bake, with ifc-lite. --accept is axes for the charging device and height for the vessel.
+npx @ifc-lite/cli@0.60.0 param import-etim "$EXT/duct-valve.xchange.json" --definition ../../reference/duct-valve.json \
+  --profile ../../reference/profiles/duct-valve.json --package-version 2026.1.0 --licence CC0-1.0 \
+  --output-grant ifcx-param-output-1.0 --row-ids "$EXT/duct-valve.rows.json" --accept inlet --out "$EXT/imported"
+npx @ifc-lite/cli@0.60.0 param batch ../../reference/duct-valve.json \
+  --package "$EXT/imported/duct-valve-catalog.json" --out ../../reference/expected/duct-valve.ifcx
+# A new bake differs in the time stamp of the header only, which the exports take over. So write these again too.
+node tools/check-products.mjs ../../reference --write
 
 # Offline recomputation and mutation tests.
 node tools/verify.mjs catalog-products.ifcx

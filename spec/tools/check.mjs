@@ -11,7 +11,7 @@
 // 4. The example tools' core schema and projection equal the newest published ones, every key and type,
 //    their unit table agrees with the schema's unit pattern and per-type unit lists, and their closed
 //    sets of ports and `keyKind` are the common schema's.
-// 5. In every <examples dir>/*.ifcx: each embedded document validates and is canonical, each
+// 5. In every <examples dir>/*.ifcx and every <dir>/expected/*.ifcx: each embedded document validates and is canonical, each
 //    inline ifcxparam:: descriptor equals a published version of the core schema or of the
 //    generated-schema projection (wire-schemas.md, Schema versions); mutation cases of these.
 // 6. Every derived record in those files validates against the record schema, and so does every
@@ -131,7 +131,9 @@ for (const [t, { dim, units }] of Object.entries(VALUE_TYPES).filter(([, v]) => 
 }
 
 const derivedRecords = [];
-for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
+const baked = MORE.map((d) => resolve(d, 'expected')).filter((d) => existsSync(d))
+  .flatMap((d) => readdirSync(d).sort().filter((f) => f.endsWith('.ifcx')).map((f) => resolve(d, f)));
+for (const f of [...files.filter((f) => f.endsWith('.ifcx')), ...baked]) {
   const file = read(f);
   const definitions = [];
   for (const node of file.data) {

@@ -257,6 +257,7 @@ jobs:
         working-directory: docs/examples
         run: |
           node tools/check-reference.mjs ../../reference
+          node tools/check-products.mjs ../../reference
           node tools/check-lowering.mjs ../../spec/vectors/lowering.json ../../reference
           node tools/check-settable.mjs ../../spec/settable-attributes.json ../../reference
       - name: Wire schemas

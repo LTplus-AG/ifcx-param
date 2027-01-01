@@ -1,8 +1,8 @@
 # ifcx-param: parametric building products for IFCX
 
 Author: Louis Trümpler, maintainer of ifc-lite (an open-source IFC toolkit). The decisions here
-are my current position and open to comment. Status: draft, December 2026. "ifcx-param" is a
-working title, not a buildingSMART name. [Licence](#licence).
+are my current position and open to comment. Status: open draft, January 2027. It is not a finished
+standard. "ifcx-param" is a working title, not a buildingSMART name. [Licence](#licence).
 
 ## What is proposed
 
@@ -21,15 +21,31 @@ previews, tables of contents and papers only.
 
 ## What exists today
 
-- [Normative text](../spec/README.md) written for M0 so far: the wire schemas, the text
-  grammar and lowering, value resolution, evaluation order and diagnostics with the error code
-  registry, the op catalogue, transforms and generated identity, and the settable attribute
-  allowlist.
+- [Normative text](../spec/README.md) for v1.0, as a draft: the wire schemas, the text grammar and
+  lowering, types and numbers, builtins, value resolution, evaluation order and diagnostics with the
+  error code registry, the op catalogue, transforms and generated identity, hashes and records, limits,
+  and the settable attribute allowlist. Most parts have test vectors.
+- A [reference evaluator](../rust/param/README.md) in Rust, released as `ifcx-param` 0.6.0 on
+  [crates.io](https://crates.io/crates/ifcx-param) and, for JavaScript, on
+  [npm](https://www.npmjs.com/package/ifcx-param) with [authoring tools](../npm/README.md#tools) for people and AI
+  agents. It loads definitions and data packages and evaluates them. The Rust crate also meshes the result; booleans
+  need a geometry kernel, which the program that uses it supplies. The [Python package](../python/README.md) is in the
+  repository and not on PyPI.
 - [Examples](examples/README.md): definitions, data packages and two IFCX files, with scripts
   that build them and recompute every hash and path from the file alone. Build and check share
-  code, so a pass shows self-consistency only; every digest is illustrative.
+  code, so a pass of these alone shows self-consistency only. The reference evaluator gives the same hashes
+  and meshes for the [catalog example](examples/catalog-products.ifcx).
 - [Reference definitions](../reference/README.md) with invented products: a vehicle charger, an
-  expansion vessel and a non-return valve for a round duct so far.
+  expansion vessel and a non-return valve for a round duct. None was tested on real manufacturer data.
+- IFC4 and IFC4.3 export of v1.0 products, by two programs: the [reference exporter](examples/tools/export-ifc.mjs),
+  which writes from the stored geometry, and ifc-lite, which can also write swept solids with an evaluator.
+  Their files for the catalog example pass the [checks of this repository](export-acceptance.md) and, run locally, the rules of
+  buildingSMART's validation service. On 30 December 2026 the service itself passed 16 files of
+  ifc-lite, four of them of the catalog example, for syntax, schema and normative rules, with warnings on industry practice
+  ([ifc-lite's record](https://github.com/LTplus-AG/ifc-lite/blob/main/docs/guide/parametric-products.md#download-reference-files)).
+  The files of the reference exporter have not been uploaded.
+- [ifc-lite](https://github.com/LTplus-AG/ifc-lite), the first program that uses the format, reads, shows,
+  evaluates and exports such files. The [website](https://param.ifclite.dev/) evaluates products in the browser.
 - A second program, written from the sketch alone and not published, reproduced the embedded
   documents, pins (a definition's id, version and digest), hashes, stored-mesh paths and the v1.0
   flex cases (stored inputs with expected results). Its mesh agreement is weak evidence and its
@@ -37,8 +53,12 @@ previews, tables of contents and papers only.
 - Both IFCX files load in the IFC5 reference validator with 0 errors; it checks attribute values
   against schemas only.
 - One evaluator runs the [conformance suite](../npm/README.md#conformance-suite), the reference evaluator
-  [`rust/param`](../rust/param/README.md). No second one, no adopter, no outside review. The scripts'
-  example evaluator covers a subset and does not conform.
+  [`rust/param`](../rust/param/README.md). There is no second one, no adopter beyond ifc-lite, no outside
+  review and no legal review. The scripts' example evaluator covers a subset and does not conform.
+
+v1.0 is not released. The exit records of its milestones, [M1a](milestones/m1a-exit.md),
+[M1b](milestones/m1b-exit.md) and [M1d](milestones/m1d-exit.md), list what was open on the date each of them
+states. The M1d record is older than the export in ifc-lite.
 
 ## What I ask
 
@@ -59,8 +79,9 @@ host this work.
 
 ## How to comment
 
-Open an issue at [LTplus-AG/ifc-lite](https://github.com/LTplus-AG/ifc-lite/issues), naming the
-document and section.
+Open an issue at [LTplus-AG/ifcx-param](https://github.com/LTplus-AG/ifcx-param/issues), naming the
+document and section. Issues about the ifc-lite viewer or its tools belong to
+[LTplus-AG/ifc-lite](https://github.com/LTplus-AG/ifc-lite/issues).
 
 ## Documents
 
@@ -88,7 +109,7 @@ construct's release.
 
 | Release | Status | Covers |
 |---|---|---|
-| v1.0 catalog products | draft, most detail | Sizes, catalog tables, ports, clearance envelopes, nested definitions, supplied meshes, stored geometry; IFC4 and IFC4.3 export planned |
+| v1.0 catalog products | open draft with the most detail, implemented in the reference evaluator, not released | Sizes, catalog tables, ports, clearance envelopes, nested definitions, supplied meshes, stored geometry; IFC4 and IFC4.3 export |
 | v1.1 hosted openings | direction; example files exist | Doors and windows that cut the wall they sit in, plan symbols, datums (named reference planes), child elements and mirrored copies |
 | v1.2 layered and linear systems | direction | Walls and runs along a path, layer and profile sets, joins |
 | v1.3 generative assemblies | direction | Railings, stairs and other products that repeat child elements |
