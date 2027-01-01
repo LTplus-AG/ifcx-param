@@ -1661,9 +1661,9 @@ fn generated_type_outputs_follow_occurrence_outputs() {
 /// yet loads, and is `unsupported` at the attribute where a shared `use` evaluates it.
 #[test]
 fn an_untyped_type_attribute_is_unsupported_when_shared() {
-    for expr in ["len([1])", "sum([1])", r#"switch(1, 1, \"a\", \"b\")"#] {
+    for expr in ["length(1)", "range(3)", "sum(map([1], x => x))"] {
         let child = definition("leaf", BLOCK)
-            .replace("ifcx-param/1.0", "ifcx-param/1.1")
+            .replace("ifcx-param/1.0", "ifcx-param/1.2")
             .replace("IfcBuildingElementProxy", "IfcFurniture")
             .replace(
                 r#""inputs":"#,
@@ -1672,7 +1672,7 @@ fn an_untyped_type_attribute_is_unsupported_when_shared() {
         evaluate(&child, &[]).expect("a root does not evaluate its ifc.type");
         let root = |shared: &str| {
             let root = definition("root", &format!("[{}]", use_op("u", "leaf", shared)));
-            // The release that has `len` is the child's alone.
+            // The release that has `length` is the child's alone.
             assert!(root.contains("ifcx-param/1.0"));
             root
         };

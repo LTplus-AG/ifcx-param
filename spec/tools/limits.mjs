@@ -23,7 +23,7 @@ for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8'
   TABLE.set(code, { checked: cells[2], numbers });
 }
 // The error kind of each Checked cell, as the registry's Kind column writes it.
-const KIND = { intake: 'validation of the file', 'validation of a node': 'validation', load: 'load', 'load; intake, on an embedded supplied mesh': 'load; validation of the file, on an embedded supplied mesh', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
+const KIND = { intake: 'validation of the file', 'validation of a node': 'validation', load: 'load', 'load; intake, on an embedded supplied mesh': 'load; validation of the file, on an embedded supplied mesh', evaluation: 'evaluation', 'load; evaluation': 'load for `flatten`; evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
 
 // ---- Building blocks ----
 
@@ -130,6 +130,16 @@ for (const last of [7, 8]) {
     { text: `= ${'pow('.repeat(8)}1 m${', 16)'.repeat(7)}, ${last})`, ...(last === 8 ? { typing: true } : {}) },
     last === 7 ? 'ok' : err('limitExponent'));
 }
+// Elements the flatten calls of one expression give: one call over two lists, and a call in a call,
+// whose 3,000 elements count twice.
+for (const n of [limitOf('limitListLength'), limitOf('limitListLength') + 1]) {
+  const zeros = (k) => `[${list(k, () => '0').join(',')}]`;
+  const past = n > limitOf('limitListLength');
+  for (const [id, text] of [['flatten', `= len(flatten([${zeros(5000)}, ${zeros(n - 5000)}]))`],
+    ['flatten-nested', `= len(flatten([flatten([${zeros(3000)}]), ${zeros(n - 6000)}]))`]]) {
+    add('limitListLength', `${id}-${n}`, n, { text, ...(past ? { typing: true } : {}) }, past ? err('limitListLength') : 'ok');
+  }
+}
 // Points: a comb, counter-clockwise: along y = 0, then back along a top edge zigzagging between 1 and 2.
 pair('limitPoints', (n) => {
   const pts = [[0, 0], [n - 3, 0], ...list(n - 2, (i) => [n - 3 - i, 1 + ((n - 3 - i) % 2)])];
@@ -191,6 +201,10 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['mesh', { op: 'mesh', id: 'x', digest: `= if(true, "${ZERO}", "${ZERO}")` }, w('mesh') + 1 + 1 + 2 * 2],
     ...Object.keys(PROFILES).map((p) => [`extrude-${p}`, ...solid('extrude', p)]),
     ['revolve-rectangle', ...solid('revolve', 'rectangle')],
+    // A `when` of 12 nodes, and the 5 elements that its `flatten` gives.
+    ['flatten', { ...block, id: 'x', when: '= len(flatten([[1, 2, 3], [4, 5]])) == 5' }, w('block') + 9 + 12 + 5, { language: 'ifcx-param/1.1' }],
+    // The same in the key of a repeat of 3, whose every iteration counts both.
+    ['flatten-key', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, key: '= format(k + len(flatten([[1], [2, 3]])), "0")', body: [] }, w('repeat') + 1 + 3 * (12 + 3), { language: 'ifcx-param/1.1' }],
     // Three blocks beside a boolean of them, which counts its own weight and one for each name, and not its operands again.
     ...['union', 'difference'].map((op) => [op, { op: 'group', id: 'x', ops: [{ op, id: 'y', of: ['p', 'q', 't'] }, ...['p', 'q', 't'].map((id) => ({ ...block, id }))] },
       w('group', op) + 3 + 3 * (w('block') + 9)]),
@@ -398,17 +412,18 @@ const recount = {
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
   // Every op's weight and the nodes of its lowered expressions, a repeat's body `max` times. It
-  // holds for these shapes: a key only where `max` is 0, one case or none that costs. A use adds what
+  // holds for these shapes: a key only where `max` is 0 or the body is empty, one case or none that costs. A use adds what
   // it places: the inputs and the cost of its definition. A name in an `of` counts 1, and so do an
-  // iteration, an entry and a port that hold nothing to count.
+  // iteration, an entry and a port that hold nothing to count, and each element a `flatten` gives.
   limitCost: function cost(c) {
     const { doc: d } = lower(c.document);
     const placed = (d) => entriesOf(lower(d).doc) + cost({ ...c, document: d });
     const costed = (x) => {
       if (x === null || typeof x !== 'object') return 0;
+      if (x.op === 'flatten') return 1 + x.args[0].args.reduce((s, l) => s + l.args.length, 0) + costed(x.args);
       if (isAstNode(x)) return x.op === 'lit' ? 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0) : 1 + costed(x.args);
-      const { body: inner, key: _, ...own } = x;
-      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * Math.max(1, costed(inner)) : 0);
+      const { body: inner, key, ...own } = x;
+      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * Math.max(1, costed(key) + costed(inner)) : 0);
     };
     const each = (list) => Object.values(list ?? {}).reduce((s, x) => s + Math.max(1, costed(x)), 0);
     return costed(d.derived) + each(d.representations) + each(d.interface?.ports);
@@ -456,6 +471,8 @@ const recount = {
   // The max call, its arguments, and the derived literal, read from the text so the recount does
   // not depend on the lowering it checks; it holds for this one shape.
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
+  // Each element is a 0; those of the inner call, if there is one, count twice.
+  limitListLength: (c) => c.text.match(/0/g).length + (/flatten\(\[flatten\(\[\[([^\]]*)/.exec(c.text)?.[1].split(',').length ?? 0),
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
@@ -467,7 +484,7 @@ const recount = {
     s + Object.keys(c.scope.tables[t].rows).length * (c.scope.tables[t].keys.length + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
 };
 // The codes the example tools enforce, and how their errors read.
-const byCode = Object.fromEntries(['limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent']
+const byCode = Object.fromEntries(['limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent', 'limitListLength']
   .map((code) => [code, (e) => e.code === code]));
 const ENFORCED = { ...byCode, limitPow: (e) => /pow takes an integer literal exponent/.test(e.message) };
 const { validate } = load();

@@ -47,6 +47,8 @@ expression.
 | `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
 | `unsetCell` | evaluation | any | using the result of a `lookup` that found its row and read a `null` cell in its column (Annex C item 60) | [Builtin catalogue](builtins.md#lookup) |
 | `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key ([B1](builtins.md#decisions)) | [Builtin catalogue](builtins.md#lookup) |
+| `switchMiss` | evaluation | any | a `switch` builtin whose first argument equals no key and that has no default (1.1) | [Builtin catalogue](builtins.md#switch) |
+| `listIndex` | evaluation | any | `at` with an index below 0 or past the last element (1.1) | [Builtin catalogue](builtins.md#lists) |
 | `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
 | `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
 | `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |
@@ -110,7 +112,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitTable` | load | table rows or cells |
 | `limitPoints` | load | points of one polygon |
 | `limitRepeat` | load | `max` of one `repeat` |
-| `limitListLength` | evaluation | length of a list built at evaluation (1.2) |
+| `limitListLength` | load for `flatten`; evaluation | elements the `flatten` calls of one expression give (1.1); length of a list built at evaluation (1.2) |
 | `limitLookup` | evaluation | `lookup` units |
 | `limitString` | evaluation | string length |
 | `limitListBytes` | evaluation | aggregate list bytes |
@@ -233,7 +235,6 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | a shared `use` in the body of a `repeat`; `emit: false` on a shared `use` or on an op that holds one | 1.1 |
 | the ops `place`, `mirror`, `element`, `line`, `arc`, `polyline` | 1.1 |
 | the representations `FootPrint` and `Annotation` | 1.1 |
-| the builtins `switch`, `len`, `at`, `sum`, `flatten` | 1.1 |
 | the ops `sweep`, `sweepLayers`, `polyline3`; `clips` on a solid | 1.2 |
 | the representation `Axis` | 1.2 |
 | the types `path`, `layerSet`, `profileSet`, of an input or a column | 1.2 |

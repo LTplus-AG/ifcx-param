@@ -41,12 +41,12 @@ macro_rules! vectors {
 
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
-    ("builtins.json", Expressions, 108, 108),
-    ("file-limits.json", FileLimits, 113, 113),
+    ("builtins.json", Expressions, 179, 179),
+    ("file-limits.json", FileLimits, 115, 115),
     ("hashes.json", Hashes, 268, 268),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
-    ("limits.json", Limits, 125, 125),
+    ("limits.json", Limits, 133, 133),
     ("load.json", Load, 138, 138),
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 135, 135),
@@ -774,6 +774,16 @@ fn evaluation_errors_carry_their_codes() {
         ("lookup-unset-equal", "unsetCell"),
         ("concat-over-cap", "limitString"),
         ("format-over-cap", "limitString"),
+        ("switch-miss", "switchMiss"),
+        ("switch-on-error", "divisionByZero"),
+        ("switch-selected-error", "divisionByZero"),
+        ("len-evaluates", "divisionByZero"),
+        ("at-past", "listIndex"),
+        ("at-negative", "listIndex"),
+        ("at-other-element-error", "divisionByZero"),
+        ("at-list-error-first", "divisionByZero"),
+        ("sum-overflow", "integerOverflow"),
+        ("sum-not-finite", "nonFinite"),
     ];
     let mut coded = 0;
     for v in VECTORS.iter().filter(|v| v.kind == Kind::Expressions) {
@@ -1506,6 +1516,12 @@ fn limit_cases_check_what_they_pin() {
     let case =
         |code: &str, rest: &str| format!(r#"{{"id": "c", "code": "{code}", "count": 0, {rest}}}"#);
     let failed = |c: &str| matches!(outcome(c), Outcome::Fail(_));
+    // #167: accepting an expression which the vector says exceeds the flatten
+    // limit is a failed check, even though the expression itself is valid.
+    assert!(failed(&case(
+        "limitListLength",
+        r#""text": "= flatten([[1]])", "outcome": {"kind": "load", "code": "limitListLength"}"#
+    )));
     // A type left pending is not accepted.
     assert!(failed(&case(
         "limitAstDepth",

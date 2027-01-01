@@ -126,6 +126,12 @@ const wide = (max) => ({ op: 'repeat', id: 'r', index: 'i', count: '= n', max,
   body: { op: 'repeat', id: 's', index: 'j', count: 128, max: 128, body: listing('g', 'wide', 128) } });
 const narrow = { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: listing('h', 'narrow', 1) };
 define('lists', [wide(128), narrow], LISTS);
+// 128 × n lists that `flatten` gives, each of 126 elements from four lists: with the lists it reads,
+// 8 × (126 + 4 + 126) = 2,048 bytes an iteration. And m of one element, as above.
+define('flat-lists', [{ op: 'repeat', id: 'r', index: 'i', count: '= n', max: 64,
+  body: { op: 'repeat', id: 's', index: 'j', count: 128, max: 128, body: { op: 'group', id: 'g', ops: [],
+    when: `= len(flatten([${[32, 32, 32, 30].map((k) => `[${Array(k).fill(0)}]`).join(', ')}])) == 0` } } }, narrow],
+{ inputs: counters('n', 'm'), tables: { narrow: LISTS.tables.narrow }, language: 'ifcx-param/1.1' });
 // 10 × n blocks and m more, a record each.
 const tens = (max) => ({ op: 'repeat', id: 'r', index: 'i', count: '= n', max, body: { op: 'repeat', id: 's', index: 'j', count: 10, max: 10, body: block('a') } });
 const more = { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: block('c') };
@@ -397,6 +403,7 @@ const metered = (limit, least, id, name, within, past, n, slot) => {
 };
 metered('listBytes', 8, 'list-bytes', 'lists', { n: 128 }, { n: 128, m: 1 });
 metered('listBytes', 8, 'shared-list-bytes', 'lists-twice', { n: 64 }, { n: 64, m: 1 });
+metered('listBytes', 8, 'flatten-bytes', 'flat-lists', { n: 64 }, { n: 64, m: 1 });
 metered('records', 1, 'records', 'blocks', { n: 10_000 }, { n: 10_000, m: 1 }, 800_000);
 metered('records', 1, 'shared-records', 'blocks-twice', { n: 5000 }, { n: 5000, m: 1 }, 800_000);
 metered('bytes', 1, 'bytes', 'brim', { width: 10, depth: 10 }, { width: 1, depth: 100 }, 640_846);
@@ -821,11 +828,11 @@ const rooted = (site, path) => (!site ? path : path.startsWith('#') ? site + pat
 // The tables of d by name, a pinned one as its data package.
 const tablesOf = (d) => Object.fromEntries(Object.entries(d.tables ?? {}).map(([name, t]) => [name, t.package ? packages[t.package] : t]));
 
-// The charges of evaluating an expression: 8 bytes for each element of a list, and the units of each
+// The charges of evaluating an expression: 8 bytes for each element of a list, and of what `flatten` gives, and the units of each
 // lookup, R × (K + L), then the key of a data package that `reads` does not hold yet, for d placed at `site`.
 function* chargesOf(n, d, ev, reads, site) {
   if (!isAstNode(n) || n.op === 'lit') return;
-  if (['if', '&&', '||'].includes(n.op)) unknown('a charge a branch may skip');
+  if (['if', '&&', '||', 'switch'].includes(n.op)) unknown('a charge a branch may skip');
   if (n.op === 'list') yield ['listBytes', 8 * n.args.length];
   if (n.op === 'lookup') {
     const [table, keys] = n.args;
@@ -838,6 +845,7 @@ function* chargesOf(n, d, ev, reads, site) {
     return;
   }
   for (const a of n.args) yield* chargesOf(a, d, ev, reads, site);
+  if (n.op === 'flatten') yield ['listBytes', 8 * ev(n).length];
 }
 
 // The mesh of each solid op, from its evaluated members.

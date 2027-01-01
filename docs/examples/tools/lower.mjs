@@ -33,15 +33,16 @@ const known = (name) => { if (!KNOWN_OPS.has(name)) throw new Error('unknown fun
 // Names callable in expression text: the builtins. Operators and the AST-only nodes are not.
 const BUILTINS = new Set([...KNOWN_OPS].filter((o) => /^[a-z]/i.test(o) && !['lit', 'ref', 'list', 'neg', 'get', 'lambda'].includes(o)));
 const builtin = (name) => { if (!BUILTINS.has(name)) throw new Error('not a builtin: ' + name); return name; };
-// Arity [min, max] of every operator and of the builtins whose signature the sketch gives; the
-// rest (signature pending, all of a later release than 1.0) are not checked.
+// Arity [min, max] of every operator and of the builtins whose signature spec/builtins.md gives;
+// the rest (signature pending, all of release 1.2) are not checked.
 const ARITY = {};
 for (const [range, names] of [
-  [[1, 1], ['neg', '!', 'abs', 'floor', 'ceil', 'round', 'sqrt', 'sin', 'cos', 'tan', 'isSet', 'isBound']],
-  [[2, 2], ['roundTo', 'pow', 'div', 'mod', 'atan2', 'format', 'get', 'lambda', ...Object.keys(PRIO).filter((o) => o !== '=>')]],
+  [[1, 1], ['neg', '!', 'abs', 'floor', 'ceil', 'round', 'sqrt', 'sin', 'cos', 'tan', 'isSet', 'isBound', 'len', 'sum', 'flatten']],
+  [[2, 2], ['roundTo', 'pow', 'div', 'mod', 'atan2', 'format', 'at', 'get', 'lambda', ...Object.keys(PRIO).filter((o) => o !== '=>')]],
   [[3, 3], ['if', 'approx']],
   [[4, 4], ['lookup']],
   [[2, Infinity], ['min', 'max', 'concat']],
+  [[3, Infinity], ['switch']],
 ]) for (const name of names) ARITY[name] = range;
 export const CMP = { '<': (x, y) => x < y, '<=': (x, y) => x <= y, '>': (x, y) => x > y, '>=': (x, y) => x >= y };
 const ORDERING = new Set(Object.keys(CMP));
@@ -55,12 +56,15 @@ const DOCUMENT_DEPTH = 600;
 const AST_DEPTH = 256;
 const coded = (code, message) => Object.assign(new Error(message), { code });
 const tooDeep = () => coded('limitAstDepth', `an expression deeper than ${AST_DEPTH} nodes`);
+// The keys of a `switch` over its arguments: each one that a value follows, after `on`.
+export const switchKeys = (args) => args.filter((_, i) => i % 2 === 1 && i + 1 < args.length);
 // Builtins whose arguments must be literals or names: [test over the arguments, error].
 const ARG_RULES = {
   pow: [(a) => isLitOf(a[1], (v) => Number.isSafeInteger(v) && v >= 0 && v <= POW_MAX), `pow takes an integer literal exponent from 0 to ${POW_MAX}`],
   lookup: [(a) => isName(a[0]) && a[1].op === 'list' && isLitOf(a[2], (v) => typeof v === 'string')
     && isLitOf(a[3], (v) => ['exact', 'nearest', 'range'].includes(v)), 'lookup takes a table name, a list, a column literal and a mode literal'],
   format: [(a) => isLitOf(a[1], (v) => typeof v === 'string' && /^0+(\.0+)?$/.test(v)), 'format takes a pattern literal'],
+  switch: [(a) => switchKeys(a).every((k) => k.op === 'lit'), 'switch takes literal keys'],
   isSet: [(a) => isName(a[0]), 'isSet takes a name'],
   isBound: [(a) => isName(a[0]), 'isBound takes a name'],
   get: [(a) => typeof a[1] === 'string', 'get takes a value and a field name'],

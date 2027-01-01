@@ -271,9 +271,9 @@ the result.
     [builtin](builtins.md#catalogue) is an error, and so is a call to a name that is
     only an AST node: `lit`, `ref`, `list`, `neg`, `lambda`, and `get`
     ([G1](#decisions)). Builtin arity, literal-only arguments and argument types are
-    checked at load, in untaken branches too. For a builtin whose signature a later milestone specifies (M2 or M3), only its
+    checked at load, in untaken branches too. For a builtin whose signature a later milestone specifies (M3), only its
     name, its release and the constraints in its Builtins row are checked at load, and an
-    expression containing the call is not typechecked further (Annex C items 6 and 37).
+    expression containing the call is not typechecked further (Annex C item 37).
 11. **Operators.** A binary operator lowers to its symbol with the left and right operand nodes; a
     lambda lowers to `{"op": "lambda", "args": ["<variable>", <body>]}` (1.2). Lower a lambda only as a
     direct argument of `map` or as the whole body of another lambda. The meaning of the latter

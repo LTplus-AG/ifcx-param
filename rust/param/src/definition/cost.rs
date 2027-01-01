@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use super::body_key::Slots;
 use super::{LoadError, Op, OpKind, Solid, Target};
-use crate::expr::{Lit, Node, NodeKind};
+use crate::expr::{Lit, Node, NodeKind, Type, Typed};
 use crate::jcs::Value;
 
 /// `limitCost`: the weighted cost of the root definition.
@@ -75,6 +75,16 @@ pub(super) fn nodes(node: &Node) -> u64 {
             1 + args.iter().map(nodes).sum::<u64>()
         }
     }
+}
+
+/// What Cost(d) counts in an expression beside its [`nodes`]: the elements that its `flatten` calls
+/// give, those of an untaken branch too, since each evaluation may type the expression anew.
+pub(super) fn flattened(typed: &Typed<'_>) -> u64 {
+    let given = match (&typed.node.kind, &typed.ty) {
+        (NodeKind::Call { op, .. }, Type::List(items)) if op.name == "flatten" => items.len(),
+        _ => 0,
+    };
+    given as u64 + typed.args.iter().map(flattened).sum::<u64>()
 }
 
 /// Uses(d), Cost(d), Slots(d, R), Placed(d) and Booleans(d) of one definition; Depth(d) is read off

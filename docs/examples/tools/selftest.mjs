@@ -943,7 +943,7 @@ const direct = [
     return good.every((c) => wrong(...c) === '') && bare.every((c) => /is not a literal of the value's type; a quantity has a unit, as \{"q": "0\.35", "u": "1"\}/.test(wrong(...c)))
       && other.every((c) => /is not a literal of the value's type$/.test(wrong(...c))) && wrong('derived', 'r', 0.5) === 'r: expected 0.5, computed 0.35'; }],
   ['an expected property whose type is pending is not judged, and the case does not pass', () => {
-    const doc = { language: 'ifcx-param/1.1', properties: { 'x::P': '= if(true, 2 m, sum([1 m]))' } };
+    const doc = { language: 'ifcx-param/1.2', properties: { 'x::P': '= if(true, 2 m, length(1))' } };
     return [2, { q: '2', u: 's' }, { q: '2', u: 'm' }].every((want) => runFlex(lowered({ ...doc, flex: [{ values: {}, expect: { properties: { 'x::P': want } } }] }))[0].problems.join() === "property x::P: not judged, the tools cannot work out the value's type"); }],
   ['flex cases check ranges, steps, ports, properties and expected errors', () => {
     const base = { inputs: { w: { type: 'length', default: len('1'), range: [len('0.4'), len('3')], step: { q: '100', u: 'mm' } } },
@@ -981,20 +981,20 @@ const direct = [
     const written = 'evaluation ended in an error, so no ports or properties are written, but the case expects some';
     const nonZero = { checks: { nonZero: { expr: '= w > 0 m', severity: 'error' } }, properties: { 'x::R': '= 1 m / w' } };
     const port = (size) => ({ frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'PIPE', flow: 'SINK', size });
-    const ports = (order) => problems({ inputs: { ...w, ...n }, interface: { ports: Object.fromEntries(order.map((k) => [k, port({ u: '= len(n)', v: '= 1 m / (w - 1 m)' }[k])])) },
+    const ports = (order) => problems({ inputs: { ...w, ...n }, interface: { ports: Object.fromEntries(order.map((k) => [k, port({ u: '= length(n)', v: '= 1 m / (w - 1 m)' }[k])])) },
       flex: [{ values: {}, expect: { error: 'evaluation', geometry: 'none' } }] });
     return problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('0') }, expect: { checks: { nonZero: 'fail' }, geometry: 'none' } }] }) === ''
       && problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('0') }, expect: { checks: { nonZero: 'fail' }, geometry: 'none', properties: { 'x::R': len('1') } } }] }) === written
       && problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('5') }, expect: { error: 'range', geometry: 'none', properties: { 'x::R': len('1') } } }] }) === written
-      && problems({ inputs: { ...w, ...n }, derived: { d: { type: 'length', expr: '= w' } }, properties: { 'x::L': '= len(n)' },
-        flex: [{ values: {}, expect: { derived: { d: len('1') } } }] }) === 'property x::L: evaluator does not implement len'
+      && problems({ inputs: { ...w, ...n }, derived: { d: { type: 'length', expr: '= w' } }, properties: { 'x::L': '= length(n)' },
+        flex: [{ values: {}, expect: { derived: { d: len('1') } } }] }) === 'property x::L: evaluator does not implement length'
       && problems({ inputs: w, properties: { 'x::A': '= 1 m / (w - 1 m)', 'x::B': '= w' },
         flex: [{ values: { w: len('1') }, expect: { error: 'evaluation', geometry: 'none', properties: { 'x::B': len('7') } } }] }) === written
-      && ports(['u', 'v']) === 'port u: evaluator does not implement len' && ports(['v', 'u']) === ports(['u', 'v'])
-      && problems({ inputs: { ...w, ...n }, derived: { d: { type: 'length', expr: '= w' } }, checks: { c: { expr: '= len(n) > 0', severity: 'error' }, k: { expr: '= w > 0 m', severity: 'warning' } },
-        flex: [{ values: {}, expect: { derived: { d: len('2') }, checks: { k: 'fail' } } }] }) === 'check c: evaluator does not implement len'
-      && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= len(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { checks: { c: 'pass' } } }] }) === 'check c: evaluator does not implement len'
-      && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= len(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { geometry: 'none' } }] }) === 'check c: evaluator does not implement len'
+      && ports(['u', 'v']) === 'port u: evaluator does not implement length' && ports(['v', 'u']) === ports(['u', 'v'])
+      && problems({ inputs: { ...w, ...n }, derived: { d: { type: 'length', expr: '= w' } }, checks: { c: { expr: '= length(n) > 0', severity: 'error' }, k: { expr: '= w > 0 m', severity: 'warning' } },
+        flex: [{ values: {}, expect: { derived: { d: len('2') }, checks: { k: 'fail' } } }] }) === 'check c: evaluator does not implement length'
+      && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= length(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { checks: { c: 'pass' } } }] }) === 'check c: evaluator does not implement length'
+      && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= length(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { geometry: 'none' } }] }) === 'check c: evaluator does not implement length'
       && [true, 5, []].every((m) => problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('0') }, expect: { checks: { nonZero: 'fail' }, geometry: 'none', ports: m } }] }) === written); }],
   ['a fault in one flex case stays in that case', () => {
     const [bad, good] = runFlex({ inputs: {}, flex: [{ values: null, expect: {} }, { values: {}, expect: {} }] });
@@ -1009,7 +1009,7 @@ const direct = [
     return furlong === 'property x::W: unknown unit furlong' && next === 'property x::W: expected 2, computed 1'
       && flex({ properties: proto('= w') }, { values: {}, expect: { properties: proto(len('2')) } })[0] === 'property __proto__: expected 2, computed 1'
       && flex({ interface: { ports: proto(port('= w')) } }, { values: {}, expect: { ports: proto({ ...port(1), size: 1 }) } })[0] === ''
-      && flex({ inputs: { ...w, n: { type: 'string', default: 'ab' } }, interface: { ports: { u: port('= len(n)') } } }, { values: {}, expect: { ports: { u: {} } } })[0] === 'port u: evaluator does not implement len'
+      && flex({ inputs: { ...w, n: { type: 'string', default: 'ab' } }, interface: { ports: { u: port('= length(n)') } } }, { values: {}, expect: { ports: { u: {} } } })[0] === 'port u: evaluator does not implement length'
       && flex({ checks: { c: { expr: '= w > 1 m', severity: 'error' } } }, { values: {}, expect: { checks: { c: 'fail' }, geometry: 'none', ports: {}, properties: {} } })[0] === ''
       && [[], null, 5, true, [{ 'x::W': len('1') }], 'ab'].every((m) => flex({ properties: { 'x::W': '= w' } }, { values: {}, expect: { properties: m } })[0] === 'properties: expected a map')
       // Also once when the case ends in an error.
@@ -1565,7 +1565,7 @@ const direct = [
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const w = { w: { type: 'integer', default: 1 } };
     const docs = [body(b, { op: 'place', id: 'p', of: ['b'] }), body(b, { op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 0 m' } }), body({ op: 'element', id: 'e', class: 'IfcMember' }),
-      ...['switch(w)', 'len([w])', 'at([w], 0)', 'sum([w])', 'flatten([[w]])'].map((x) => ({ inputs: w, derived: { n: { type: 'integer', expr: '= ' + x } } }))];
+      ...['switch(w, 1, w)', 'len([w])', 'at([w], 0)', 'sum([w])', 'flatten([[w]])'].map((x) => ({ inputs: w, derived: { n: { type: 'integer', expr: '= ' + x } } }))];
     return docs.every((d) => rejects({ language: 'ifcx-param/1.0', inputs: {}, ...d }, /(op|builtin) \w+ needs ifcx-param\/1\.1/) && loads('1.1', d)); }],
   ['an of names an op of its own scope once, forms no cycle, and holds no supplied mesh in a difference and no shared use', () => {
     const b = (id) => ({ op: 'block', id, x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' });

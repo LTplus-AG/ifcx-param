@@ -82,6 +82,8 @@ const block = (members) => ({ op: 'block', x: ['= 0 mm', '= 100 mm'], y: ['= 0 m
 const extrude = (profile, members) => op([{ op: 'extrude', profile, depth: '= 100 mm', ...members }]);
 const square = { op: 'rectangle', x: '= 100 mm', y: '= 100 mm' };
 const property = (expr) => ({ properties: { 'org.example::prop::Value': expr } });
+/** The language of a fragment that uses what a later release adds. */
+const release = (v) => ({ language: `ifcx-param/${v}` });
 const integer = (n) => ({ type: 'integer', default: n });
 const width = (members) => ({ width: { type: 'length', default: V('600'), ...members } });
 const ports = (members) => ({ interface: { ports: { mains: { frame: {}, domain: 'CABLE', flow: 'SINK', size: '= 10 mm', ...members } } } });
@@ -117,6 +119,10 @@ const HINTS = {
     table(sizes(null), '= lookup(sizes, [15], "od", "exact")'), table(sizes(V('18')), '= lookup(sizes, [15], "od", "exact")')],
   lookupMiss: ['Add the row the key asks for, look up a key the table has, or use the mode "nearest" or "range" if the product allows it.',
     table(sizes(V('18')), '= lookup(sizes, [20], "od", "exact")'), table(sizes(V('18')), '= lookup(sizes, [15], "od", "exact")')],
+  switchMiss: ['Add a pair for the value the first argument has, or a default as the last argument: switch(n, 1, a, 2, b, c).',
+    { ...release('1.1'), ...property('= switch(3, 1, 10, 2, 20)') }, { ...release('1.1'), ...property('= switch(3, 1, 10, 2, 20, 30)') }],
+  listIndex: ['Give at an index from 0 to the number of elements less one: at(list, len(list) - 1) is the last.',
+    { ...release('1.1'), ...property('= at([10, 20], 2)') }, { ...release('1.1'), ...property('= at([10, 20], 1)') }],
   contextField: ['Read only fields the bound context provides (release 1.1).'],
   contextUnbound: ['Guard the read of an optional context with isBound (release 1.1).'],
   ifcEnumeration: ['Make the expression give a member of the attribute\'s IFC enumeration, in upper case, or USERDEFINED.'],
@@ -187,7 +193,7 @@ const HINTS = {
   limitTable: ['Split the table into several data packages.'],
   limitPoints: ['Use at most 10,000 points in one polygon.'],
   limitRepeat: ['Use a max of at most 10,000.', repeat({ max: 10001 }), repeat({ max: 10000 })],
-  limitListLength: ['Build shorter lists (release 1.2).'],
+  limitListLength: ['Flatten fewer elements: the flatten calls of one expression give at most 10,000 in all.'],
   limitLookup: ['Look up once in a derived value instead of in every iteration, or split the table.'],
   limitString: ['Keep strings, and the node path or URI of a material, at 4,096 characters or fewer.'],
   limitListBytes: ['Build fewer or shorter lists, and share one through a derived value.'],

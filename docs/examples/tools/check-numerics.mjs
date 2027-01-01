@@ -46,7 +46,11 @@ const TYPING = new Set([
   'eq-enum-enum-other', 'eq-list', 'and-int', 'not-int', 'neg-string', 'if-int-length',
   'if-cond-int', 'if-list-length', 'min-int-length', 'div-decimal', 'mod-length', 'sqrt-odd',
   'floor-string', 'sin-int', 'sin-length', 'atan2-length-angle', 'abs-bool', 'roundto-length-int',
-  'approx-mixed', 'isset-table', 'lookup-key-type', 'concat-int', 'format-length', 'format-string'
+  'approx-mixed', 'isset-table', 'lookup-key-type', 'concat-int', 'format-length', 'format-string',
+  'switch-key-type', 'switch-key-dimension', 'switch-key-twice', 'switch-key-twice-real',
+  'switch-key-twice-unit', 'switch-values-type', 'switch-untaken-type', 'switch-on-list',
+  'len-string', 'at-real-index', 'at-mixed', 'at-empty', 'at-string', 'sum-empty', 'sum-mixed',
+  'sum-strings', 'sum-number', 'sum-lists', 'flatten-mixed', 'flatten-mixed-long', 'flatten-flat', 'flatten-empty-sum'
 ]);
 const show = (v) => { const t = JSON.stringify(v); return t.length > 80 ? `${t.slice(0, 77)}...` : t; };
 const same = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i])) : Object.is(a, b));

@@ -116,9 +116,9 @@ pub(crate) use report::MAX_ERRORS;
 pub use type_node::{TypeNode, TypeNodes};
 
 use crate::expr::{
-    builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
-    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type, TypeEnv, Unit,
-    Val, AREA, VOLTAGE,
+    after, builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck,
+    Defaults, Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type,
+    TypeEnv, Unit, Val, AREA, MAX_LIST_LENGTH, VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -197,6 +197,29 @@ fn item_node(node: &Node, mut fails: impl FnMut(&Node) -> bool) -> (String, &Nod
         n = failed;
     }
     (out, n)
+}
+
+/// As [`item_node`], for an expression over `limitListLength`, which the `flatten` calls of an array's items
+/// count towards in order. Where items pass it only together, no text holds the error, and a later item that
+/// passes it alone is not the one: `node` itself.
+fn past_list_length<'n>(node: &'n Node, env: &TypeEnv) -> (String, &'n Node) {
+    let mut work = vec![(String::new(), node)];
+    let mut total = 0u64;
+    while let Some((at, n)) = work.pop() {
+        if let (None, NodeKind::List(items)) = (n.span, &n.kind) {
+            let items = items.iter().enumerate().rev();
+            work.extend(items.map(|(i, item)| (format!("{at}/{i}"), item)));
+            continue;
+        }
+        match typecheck(n, env) {
+            Ok(typed) => total += typed.as_ref().map_or(0, cost::flattened),
+            Err(_) => return (at, n),
+        }
+        if total > MAX_LIST_LENGTH as u64 {
+            break;
+        }
+    }
+    (String::new(), node)
 }
 
 impl fmt::Display for LoadError {
@@ -755,6 +778,11 @@ const MAX_AST_NODES: usize = 100_000;
 /// Why an expression that typing leaves pending ([`typecheck`]) is unsupported.
 const UNTYPED: &str = "an expression typing does not cover yet";
 
+/// Why an expression that typing leaves pending and that calls `flatten` is unsupported in a member that
+/// nothing evaluates too: its elements count towards `limitListLength` and Cost (`spec/limits.md`), and
+/// only typing counts them.
+const UNCOUNTED: &str = "flatten in an expression typing does not cover yet";
+
 /// `limitRepeat`: the largest `max` of a `repeat`.
 const MAX_REPEAT: i64 = 10_000;
 
@@ -768,21 +796,23 @@ fn count(node: &Node) -> usize {
     }
 }
 
+/// Whether `node` calls `flatten`, in any branch.
+fn calls_flatten(node: &Node) -> bool {
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        match &n.kind {
+            NodeKind::Lit(_) | NodeKind::Ref(_) => {}
+            NodeKind::Get(inner, _) | NodeKind::Lambda(_, inner) => stack.push(inner),
+            NodeKind::Call { op, .. } if op.name == "flatten" => return true,
+            NodeKind::Call { args, .. } | NodeKind::List(args) => stack.extend(args),
+        }
+    }
+    false
+}
+
 /// The release a `language` such as `ifcx-param/1.0` names.
 fn release_of(language: &str) -> &str {
     language.strip_prefix("ifcx-param/").unwrap_or(language)
-}
-
-/// Whether release `since` comes after `release`; both are `major.minor`.
-fn after(since: &str, release: &str) -> bool {
-    let parse = |r: &str| {
-        let (major, minor) = r.split_once('.').unwrap_or((r, "0"));
-        (
-            major.parse::<u32>().unwrap_or(0),
-            minor.parse::<u32>().unwrap_or(0),
-        )
-    };
-    parse(since) > parse(release)
 }
 
 /// An op of `node` that a release later than `release` adds, if any.
@@ -792,7 +822,7 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
         let op = match &n.kind {
             NodeKind::Lit(_) | NodeKind::Ref(_) => None,
             NodeKind::List(args) => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 None
             }
             NodeKind::Get(inner, _) => {
@@ -804,7 +834,7 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
                 builtin("lambda")
             }
             NodeKind::Call { op, args } => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 Some(*op)
             }
         };
@@ -1277,6 +1307,7 @@ impl Loader<'_> {
             return Err(self.finish().into());
         };
         self.release = release_of(known);
+        self.scope.in_release(self.release);
         const READ: &[&str] = &[
             "form",
             "kind",
@@ -2299,8 +2330,9 @@ impl Loader<'_> {
     }
 
     /// Lowers and types one expression member, which must fit `want` when given. Typing that
-    /// stays pending (a 1.1 builtin, a field path) is unsupported for a member the slice
-    /// evaluates, and no obstacle for one it only types (`evaluated` false). An expression that
+    /// stays pending (a 1.2 builtin, a field path) is unsupported for a member the slice
+    /// evaluates, and for one it only types (`evaluated` false) where it calls `flatten`, whose
+    /// elements would go uncounted; no obstacle there otherwise. An expression that
     /// reads a broken name is lowered and counted, then gives None with nothing more reported.
     fn typed(
         &mut self,
@@ -2345,7 +2377,8 @@ impl Loader<'_> {
                 }
             }
         } else {
-            self.keep(Node::from_json(v).map_err(|e| expr_error(path, e)))?
+            let node = Node::from_json_in(v, self.release).map_err(|e| expr_error(path, e));
+            self.keep(node)?
         };
         let reads_broken = self.reads_broken(&node);
         // Names and releases are checked whether typing covers the expression or not (lowering
@@ -2354,8 +2387,7 @@ impl Loader<'_> {
             self.keep(resolve_names(&node, &self.scope).map_err(|e| expr_error(path, e)))?;
         }
         if let Some(op) = later_op(&node, self.release) {
-            let message = format!("{op} is not in release {}", self.release);
-            let e = Error::new(ErrorCode::UnknownFunction, message);
+            let e = Error::not_in(op, self.release);
             // The call is somewhere in the text: the span of the whole string that holds it.
             let release = self.release;
             let (at, text) = item_node(&node, |n| later_op(n, release).is_some());
@@ -2386,15 +2418,31 @@ impl Loader<'_> {
             Ok(t) => t,
             Err(e) => {
                 let env = &self.env;
-                let at = item(&node, |n| typecheck(n, env).is_err());
-                let source = SourceSpan::of(format!("{pointer}{at}"), e.span);
+                let (at, text) = match e.code {
+                    ErrorCode::ListLengthLimit => past_list_length(&node, env),
+                    _ => item_node(&node, |n| typecheck(n, env).is_err()),
+                };
+                // Only the combined length of several items can leave a
+                // flatten error without a single expression to point to.
+                // Other errors keep their span even if an item types alone.
+                let span = e
+                    .span
+                    .filter(|_| e.code != ErrorCode::ListLengthLimit || text.span.is_some());
+                let source = SourceSpan::of(format!("{pointer}{at}"), span);
                 self.report(located_error(path, e, source));
                 return None;
             }
         };
+        if let Some(typed) = &typed {
+            self.weight += cost::flattened(typed);
+        }
         match (typed, want) {
             (Some(t), Some(want)) if t.ty.fits(want) => {}
             (Some(_), None) => {}
+            (None, _) if calls_flatten(&node) => {
+                self.report(unsupported(path, UNCOUNTED));
+                return None;
+            }
             (None, _) if !evaluated => {}
             (None, _) => {
                 self.report(unsupported(path, UNTYPED));

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+The first constructs of v1.1. A definition that uses one declares `"language": "ifcx-param/1.1"`; a 1.0 document
+evaluates to the same bytes as before.
+
+* The builtins `switch`, `len`, `at`, `sum` and `flatten`
+  ([builtin catalogue](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/builtins.md)), with the error codes
+  `switchMiss` and `listIndex`, and `limitListLength` at load. Cost counts each element that a `flatten` gives.
+  A call to `flatten` in an expression the crate cannot type is `unsupported`, including in an anchor, an
+  `ifc.type` attribute or a `ui` flag. New in the API: `ErrorCode::ListLengthLimit`,
+  `EvalErrorCode::SwitchMiss` and `EvalErrorCode::ListIndex`.
+
 ## 0.6.1 (2027-01-01)
 
 A patch release without a breaking change. Nothing has to be written anew, and the API is that of 0.6.0.

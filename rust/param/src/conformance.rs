@@ -1439,7 +1439,10 @@ mod expressions {
             Err(e)
                 if matches!(
                     e.code,
-                    ErrorCode::Type | ErrorCode::Lookup | ErrorCode::ExponentLimit
+                    ErrorCode::Type
+                        | ErrorCode::Lookup
+                        | ErrorCode::ExponentLimit
+                        | ErrorCode::ListLengthLimit
                 ) =>
             {
                 Loaded::TypeError(e.to_string(), e.code.registry_code())
@@ -2526,7 +2529,8 @@ mod limits {
             // Every expression case expected to pass is evaluated.
             (_, Some(_), Want::Ok) => verdict(file, case, typing, true),
             (
-                "limitAstDepth" | "limitPow" | "limitDigits" | "limitUnitNames" | "limitExponent",
+                "limitAstDepth" | "limitPow" | "limitDigits" | "limitUnitNames" | "limitExponent"
+                | "limitListLength",
                 Some(_),
                 Want::Load(_),
             ) => match verdict(file, case, typing, false) {

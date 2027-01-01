@@ -242,6 +242,226 @@ fn a_typing_error_points_at_the_item_of_an_array() {
     assert_eq!((s.span.start, s.span.end), (1, 6));
 }
 
+/// A material alone types as an input, but an array reads it as a value.
+/// Preserve the 1.0 diagnostic at the array, with offsets in the item.
+#[test]
+fn a_bare_material_in_an_array_keeps_its_source_position() {
+    for items in [r#"["= mat"]"#, r#"["=w", "= mat"]"#] {
+        let d = errors(&source(&block(items)));
+        assert_eq!(d.len(), 1, "{d:?}");
+        let s = d[0].source.as_ref().expect("a span");
+        assert_eq!(s.pointer, "/representations/0/ops/0/x");
+        assert_eq!((s.span.start, s.span.end), (2, 5));
+    }
+}
+
+/// The items of an array are one expression, whose `flatten` calls may pass `limitListLength` only
+/// together: no item holds the error then, so it has a path and no span.
+#[test]
+fn an_error_of_a_whole_array_has_no_span() {
+    let item = |n: usize| format!("= len(flatten([[{}]])) * w", vec!["0"; n].join(", "));
+    let of = |lengths: &[usize]| {
+        let items: Vec<_> = lengths.iter().map(|&n| format!("{:?}", item(n))).collect();
+        let text = source(&block(&format!("[{}]", items.join(", "))));
+        errors(&text.replace("ifcx-param/1.0", "ifcx-param/1.1"))
+    };
+    // Nor does a later one that passes the limit by itself.
+    for lengths in [
+        &[6_000, 6_000][..],
+        &[5_000, 5_000, 1],
+        &[6_000, 6_000, 10_001],
+    ] {
+        let d = of(lengths);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert_eq!(d[0].code, Some("limitListLength"));
+        assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
+        assert_eq!(d[0].source, None);
+    }
+    let d = of(&[1, 10_001]);
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
+    assert!(s.span.end > s.span.start);
+}
+
+/// A call to a builtin of a later release is that error, whatever arguments it has.
+#[test]
+fn a_builtin_of_a_later_release_is_reported_before_its_arguments() {
+    for call in [
+        "len(1, 2)",
+        "switch(w, 7)",
+        "switch(1, w, 2)",
+        "isBound(1, 2)",
+    ] {
+        let text = source(&block(&format!(r#"["=0 m", "=1 + {call}"]"#)));
+        let d = errors(&text);
+        assert_eq!(d.len(), 1, "{d:?}");
+        let name = call.split('(').next().unwrap();
+        let message = format!("{name} is not in release 1.0");
+        assert!(d[0].message.contains(&message), "{:?}", d[0].message);
+        let s = d[0].source.as_ref().expect("a span");
+        assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
+        assert_eq!((s.span.start, s.span.end), (1, 5 + call.len()));
+    }
+    // A canonical document has the same order.
+    let canonical = load(&source(&block(r#"["=0 m", "=1 m"]"#)));
+    let (read, call) = (
+        r#"{"args":["mat"],"op":"ref"}"#,
+        r#"{"args":[],"op":"len"}"#,
+    );
+    let text = canonical.canonical().to_string();
+    assert!(text.contains(read), "{text}");
+    let d = errors(&text.replace(read, call));
+    assert!(d[0].message.contains("len is not in release 1.0"), "{d:?}");
+}
+
+#[test]
+fn embedded_calls_have_the_same_release_errors_in_both_forms() {
+    let doc = load(&source(&block(r#"["=0 m", "=1 m"]"#)));
+    let read = r#"{"args":["mat"],"op":"ref"}"#;
+    for (call, expected) in [
+        (r#"{"op":"len","args":[]}"#, "len is not in release 1.0"),
+        (
+            r#"{"op":"isBound","args":[{"op":"lit","args":[0]}]}"#,
+            "isBound is not in release 1.0",
+        ),
+        (
+            r#"{"op":"list","args":[{"op":"sum","args":[]}]}"#,
+            "sum is not in release 1.0",
+        ),
+        (r#"{"op":"min","args":[]}"#, "min takes 2 or more arguments"),
+        (
+            r#"{"op":"isSet","args":[{"op":"lit","args":[0]}]}"#,
+            "isSet takes a name",
+        ),
+    ] {
+        let canonical = doc.canonical().replace(read, call);
+        let embedded = canonical.replace(r#""form":"canonical""#, r#""form":"source""#);
+        assert_ne!(embedded, canonical);
+        let a = errors(&canonical);
+        let b = errors(&embedded);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(b.len(), 1, "{b:?}");
+        assert!(a[0].message.contains(expected), "{a:?}");
+        assert_eq!(b[0].message, a[0].message);
+        assert_eq!(b[0].path, a[0].path);
+        assert_eq!(b[0].code, a[0].code);
+    }
+    // An error in source text belongs to that item, even beside a later builtin.
+    let text = source(&block(r#"["= min(1)", {"op":"len","args":[]}]"#));
+    let d = errors(&text);
+    assert!(
+        d[0].message.contains("min takes 2 or more arguments"),
+        "{d:?}"
+    );
+    assert_eq!(
+        d[0].source.as_ref().unwrap().pointer,
+        "/representations/0/ops/0/x/0"
+    );
+}
+
+#[test]
+fn array_call_errors_belong_to_the_failing_item_in_both_forms() {
+    let doc = load(&source(&block(r#"["=0 m", "=1 m"]"#)));
+    let read = r#"{"args":["mat"],"op":"ref"}"#;
+    let min = r#"{"op":"min","args":[]}"#;
+    let len = r#"{"op":"len","args":[]}"#;
+    let ok = r#"{"op":"lit","args":[0]}"#;
+    let list = |items: &str| format!(r#"{{"op":"list","args":[{items}]}}"#);
+    for (items, expected) in [
+        (format!("{min},{len}"), "min takes 2 or more arguments"),
+        (format!("{ok},{len}"), "len is not in release 1.0"),
+        (format!("{ok},{min},{len}"), "min takes 2 or more arguments"),
+        (format!("{len},{min}"), "len is not in release 1.0"),
+    ] {
+        for nested in [false, true] {
+            let (array, node) = if nested {
+                (
+                    format!("[{ok},[{items}]]"),
+                    list(&format!("{ok},{}", list(&items))),
+                )
+            } else {
+                (format!("[{items}]"), list(&items))
+            };
+            let canonical = doc.canonical().replace(read, &node);
+            let embedded = doc
+                .canonical()
+                .replace(read, &array)
+                .replace(r#""form":"canonical""#, r#""form":"source""#);
+            let a = errors(&canonical);
+            let b = errors(&embedded);
+            assert_eq!(a.len(), 1, "{a:?}");
+            assert_eq!(b.len(), 1, "{b:?}");
+            assert!(a[0].message.contains(expected), "{a:?}");
+            assert_eq!(b[0].message, a[0].message);
+            assert_eq!(b[0].code, a[0].code);
+            assert_eq!(b[0].path, a[0].path);
+        }
+    }
+    // Only text has a span. The first unsupported call supplies both its name and its pointer.
+    for (items, suffix) in [
+        (r#"["=len(w)", "=isBound(w)"]"#, "/0"),
+        (r#"["=w", "=len(w)", "=isBound(w)"]"#, "/1"),
+        (r#"["=w", ["=len(w)", "=isBound(w)"]]"#, "/1/0"),
+    ] {
+        let d = errors(&source(&block(items)));
+        assert!(d[0].message.contains("len is not in release 1.0"), "{d:?}");
+        assert_eq!(
+            d[0].source.as_ref().unwrap().pointer,
+            format!("/representations/0/ops/0/x{suffix}")
+        );
+    }
+}
+
+#[test]
+fn a_pending_ui_expression_cannot_leave_flatten_uncounted() {
+    let ui = |release: &str, expression: &str| {
+        format!(
+            r#"{{"form":"source","kind":"definition","id":"example.org/test/window",
+            "version":"1.0.0","language":"ifcx-param/{release}",
+            "inputs":{{"w":{{"type":"integer","default":1,"ui":{{"visible":"={expression}"}}}}}}}}"#
+        )
+    };
+    let expr = "len(flatten([[0]])) == (1).x";
+    // Field access after a value lowers to get, introduced in 1.2.
+    let earlier = errors(&ui("1.1", expr));
+    assert_eq!(earlier[0].code, Some("load"));
+    assert!(
+        earlier[0].message.contains("get is not in release 1.1"),
+        "{earlier:?}"
+    );
+    load(&ui("1.1", "len(flatten([[0]])) == 1"));
+    load(&ui("1.2", "1 == (1).x"));
+    let d = errors(&ui("1.2", expr));
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, Some("unsupported"));
+    assert_eq!(d[0].path.as_deref(), Some("#/inputs/w/ui/visible"));
+    assert!(d[0].message.contains("flatten"), "{d:?}");
+}
+
+/// The elements that a `flatten` gives count in Cost, in an untaken branch too: each evaluation
+/// of the expression may type it anew.
+#[test]
+fn the_elements_a_flatten_gives_count_in_cost() {
+    let list = format!("[{}]", vec!["0"; 125].join(", "));
+    let inner = (0..79).fold(format!("flatten([{list}])"), |f, _| {
+        format!("flatten([{f}])")
+    });
+    let of = |max: usize| {
+        let when = format!("= false && len({inner}) == 0");
+        let text = format!(
+            r#""representations": [{{"identifier": "Body", "ops": [{{"op": "repeat", "index": "i",
+            "count": {max}, "max": {max}, "body": {{"op": "group", "when": "{when}", "ops": []}}}}]}}]"#
+        );
+        source(&text).replace("ifcx-param/1.0", "ifcx-param/1.1")
+    };
+    let d = errors(&of(1_000));
+    assert_eq!(d[0].code, Some("limitCost"), "{d:?}");
+    assert!(load(&of(900))
+        .flex(&BTreeMap::new(), &[])
+        .diagnostics()
+        .is_empty());
+}
+
 #[test]
 fn a_typing_error_in_a_derived_value_has_its_span() {
     let text = source(

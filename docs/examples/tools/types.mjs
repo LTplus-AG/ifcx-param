@@ -62,6 +62,26 @@ const product = (sign) => (t) => {
 const equal = ([a, b]) => (Array.isArray(a) || unify(a, b) === undefined ? undefined : 'boolean');
 const rounded = number((a) => (same(dimOf(a), {}) ? 'integer' : a));
 const trig = ([a]) => (same(a, { rad: 1 }) ? {} : undefined);
+// limitListLength, which the `flatten` calls of one expression share at load (spec/limits.md).
+const LIST_LENGTH = 10000;
+let flattened = 0;
+// The one type the elements of a list unify to, left to right; an empty list has none.
+const element = (list) => (Array.isArray(list) && list.length ? list.reduce((a, b) => (a === undefined ? a : unify(a, b))) : undefined);
+// switch(on, key, value, ..., default): each key comparable with `on` and equal to no other, the
+// values unified.
+const switched = ([on, ...rest], [, ...args]) => {
+  const keys = []; const values = [];
+  rest.forEach((t, i) => (i % 2 === 0 && i + 1 < rest.length ? keys : values).push([t, args[i].args?.[0]]));
+  const given = keys.map(([, v]) => (typeof v === 'object' ? v.member : v));
+  if (!keys.every(([t]) => equal([on, t])) || new Set(given).size !== given.length) return undefined;
+  return element(values.map(([t]) => t));
+};
+const flatten = ([lists]) => {
+  if (!Array.isArray(lists) || !lists.every(Array.isArray)) return undefined;
+  flattened += lists.reduce((n, l) => n + l.length, 0);
+  if (flattened > LIST_LENGTH) throw new IllTyped(`the flatten calls of one expression give more than ${LIST_LENGTH} elements`, 'limitListLength');
+  return lists.flat();
+};
 const SIGNATURES = {
   neg: number((a) => a), abs: number((a) => a),
   '!': allOf('boolean', 'boolean'), '&&': allOf('boolean', 'boolean'), '||': allOf('boolean', 'boolean'),
@@ -73,6 +93,8 @@ const SIGNATURES = {
   pow: number((a, args) => scaleDim(dimOf(a), (e) => e * args[1].args[0])),
   div: allOf('integer', 'integer'), mod: allOf('integer', 'integer'),
   sin: trig, cos: trig, tan: trig, atan2: unifiedTo({ rad: 1 }),
+  switch: switched, len: ([a]) => (Array.isArray(a) ? 'integer' : undefined), at: ([a, i]) => (i === 'integer' ? element(a) : undefined),
+  sum: ([a]) => { const t = element(a); return isNumber(t) ? t : undefined; }, flatten,
   concat: allOf('string', 'string'), format: number((a) => (same(dimOf(a), {}) ? 'string' : undefined)),
 };
 const nameType = (doc, name) => {
@@ -98,7 +120,7 @@ function pending(n, doc) {
 // The type of the lowered expression `n` in document `doc`, or null where typing is pending. An
 // ill-typed expression throws an IllTyped. `doc.indices`, where given, is the set of repeat indices
 // in scope, each an integer.
-export const typeOf = (n, doc) => (pending(n, doc) ? null : check(n, doc));
+export const typeOf = (n, doc) => { flattened = 0; return pending(n, doc) ? null : check(n, doc); };
 function check(n, doc) {
   const a = n.args;
   const values = (xs) => {
