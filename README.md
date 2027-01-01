@@ -1,14 +1,37 @@
 # ifcx-param
 
-A draft open standard for parametric building products carried in IFCX, the JSON encoding of
-IFC5, with a reference evaluator and a conformance suite. Start with the
-[overview](docs/README.md) or try it live at [param.ifclite.dev](https://param.ifclite.dev/) (`website/`).
+An open draft of a format for parametric building products. One file holds a product's inputs, sizes, formulas and
+geometry rules, and a program computes each variant from them. It travels inside IFCX, the JSON encoding of IFC5,
+beside stored meshes that a program without an evaluator still shows.
+
+Try it live at [param.ifclite.dev](https://param.ifclite.dev/) or start with the [overview](docs/README.md).
+
+**Status:** v1.0, for catalog products, is a draft and not released. The rules can still change. It is not a
+finished standard and not one of buildingSMART.
+
+## What is here
+
+| Path | What |
+|---|---|
+| [docs/](docs/README.md) | The proposal, the spec sketch, the decisions and the state of each milestone |
+| [spec/](spec/README.md) | The normative text, with schemas and test vectors |
+| [docs/examples/](docs/examples/README.md), [reference/](reference/README.md) | Example products, all invented |
+| [rust/param/](rust/param/README.md) | The reference evaluator, `ifcx-param` on crates.io |
+| [npm/](npm/README.md) | The same for JavaScript but without meshes, `ifcx-param` on npm, with authoring tools, an MCP server and the conformance suite |
+| [python/](python/README.md) | The same for Python, not on PyPI yet |
+| [website/](website/README.md) | The website |
 
 ## Reference evaluator
 
-`rust/param` holds `ifcx-param`, the reference evaluator. Today it lowers, types and evaluates
-expressions; the plan lists what lands in each milestone. [ifc-lite](https://github.com/LTplus-AG/ifc-lite) integrates it in
-its IFCX loader, viewer and IFC export.
+It loads a definition and its data packages, checks them, evaluates a variant with its checks, ports and properties,
+and meshes the geometry. Results are meant to be the same bits on every platform, which CI checks on x86_64,
+aarch64 and wasm32. Booleans need a geometry kernel, which the program that uses it supplies.
+[ifc-lite](https://github.com/LTplus-AG/ifc-lite) uses it in its IFCX loader, viewer and IFC4 and IFC4.3 export. No second
+evaluator passes the suite yet.
+
+## Comments
+
+Open an [issue](https://github.com/LTplus-AG/ifcx-param/issues), naming the document and section.
 
 ## Licence
 
