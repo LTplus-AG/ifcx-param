@@ -62,7 +62,8 @@ export async function messagesOnly(path) {
     to.on('close', () => on.destroy());
     from.pipe(on);
   });
-  // The name of a socket is at most 107 bytes, which a temporary directory's may exceed.
+  // The name of a socket is at most 107 bytes, which a temporary directory's may exceed. Linux only,
+  // as is the sandbox; run.mjs stops on any other system before it comes here.
   const dir = openSync(dirname(path), 'r');
   await new Promise((resolve, reject) => { server.on('error', reject).listen(`/proc/self/fd/${dir}/${basename(path)}`, resolve); });
   closeSync(dir);
