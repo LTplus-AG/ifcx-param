@@ -2152,7 +2152,7 @@ fn a_host_that_is_not_cut_is_named() {
             written_by("", &with_openings(&all, ""), &bundle, &mut Boxes::default());
         let refused = issues
             .iter()
-            .any(|i| i.diagnostic.code.as_deref() == Some("limitCutBytes"));
+            .any(|i| i.diagnostic.code == Some("limitCutBytes"));
         assert_eq!(refused, stamped);
         assert_eq!(has(nodes(&file)["wall"], "ifcxparam::derived"), !stamped);
     }
