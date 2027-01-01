@@ -152,6 +152,10 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
 | `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), an object from the name of each `BodyBase` child to its digest ([The stamp](cuts.md#the-stamp)); absent when the host has no `BodyBase` (`baseKnown: false`) |
 
+For `handedness`, count expressions in the root definition and in every definition reached
+through `ref` at any depth, whether the `use` is shared or not. A `use` through `slot` does not
+add its candidate's expressions to this test, even when the slot has a default.
+
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
 except where [V5](value-resolution.md#decisions) writes the default URI string; a slot's
@@ -236,9 +240,15 @@ host's `base`, which the other members determine. The `context` of a mirrored ge
 meshes are reflected whether or not an expression reads it. A representation reads every name its entries'
 expressions hold, in every branch, closed over derived values, but for what an `element` holds, which is the geometry of another node; the `Clearance` representation also
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
-geometry to cache. The restriction is [H4](#decisions). A slot that a non-shared `use` reads
-through `slot` enters the key with its candidate pin and stored `values`, in the form of the
-`sourceHash` `values` member. The preimage then also holds `slots`, an object that maps each slot
+geometry to cache. The restriction is [H4](#decisions).
+
+The body key skips shared uses. For `handedness`, it follows the same representation through
+non-shared uses by `ref`. For each slot in `slots` below, it also counts the candidate's reads
+using the [`sourceHash`](#sourcehash) rule. This can retain `handedness` in `context` only
+if the instance's `sourceHash` already contains it.
+
+A slot read by a non-shared `use` enters the key with its candidate pin and stored `values`,
+in the form of the `sourceHash` `values` member. The preimage also holds `slots`, which maps each slot
 path to its candidate's evaluation digest, for every such slot and every slot value nested in its
 `values`, at any depth, whether or not the branch that would expand it is taken. A slot path is the
 slot input's id, and for a nested slot the outer path, `.` and the nested input's id, as
@@ -448,7 +458,8 @@ part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47
 
 Only solids that are drawn count here: an operand and a solid that `emit: false` hides, itself or
 through an op around it, join no part and mix no key (ruled 2026-12-22, Annex C item 129). A drawn
-boolean joins its part where it stands, also when it turns out empty (the same item).
+boolean is tested for `partMaterial` where it stands, even if it turns out empty (the same item).
+At evaluation only records count for `mixedPartition`. An empty boolean contributes none.
 
 ## Worked examples
 
@@ -508,7 +519,13 @@ that of a new bake.
 
 ## Vectors
 
-[vectors/hashes.json](vectors/hashes.json) holds, by section:
+Resolve a `definition` in [vectors/hashes.json](vectors/hashes.json) by `id@version` among the canonical
+`text` entries in `documents`, the `document` objects in `evaluation` and the `ifcxparam::definition`
+strings in [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) and
+[casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx). When a pin names different documents,
+`documentDigest` selects one.
+
+The file holds these sections.
 
 | Section | Cases |
 |---|---|
