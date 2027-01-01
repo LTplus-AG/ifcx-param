@@ -289,14 +289,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba66b7138b3c354b25ef100b08a26d46ae5ae595422186376eae1a9f9f455189"
 dependencies = [
  "ifc-lite-geometry",
- "ifcx-param 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
-]
-
-[[package]]
-name = "ifcx-param"
-version = "0.6.0"
-dependencies = [
- "unicode-normalization",
+ "ifcx-param 0.6.0",
 ]
 
 [[package]]
@@ -309,12 +302,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ifcx-param"
+version = "0.6.1"
+dependencies = [
+ "unicode-normalization",
+]
+
+[[package]]
 name = "ifcx-param-cut-check"
 version = "0.0.0"
 dependencies = [
  "ifc-lite-ifcx-kernel",
  "ifcx-param 0.6.0",
- "ifcx-param 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "ifcx-param 0.6.1",
  "serde_json",
 ]
 
