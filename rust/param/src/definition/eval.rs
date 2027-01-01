@@ -2001,7 +2001,7 @@ impl Run<'_> {
         };
         let mut r = BTreeMap::from([("record".to_string(), Value::String(kind.into()))]);
         if !matches!(solid, Solid::Boolean(_)) {
-            r.insert("path".into(), Value::String(op.path.clone()));
+            r.insert("path".into(), Value::String(op.path.to_string()));
         }
         let mut ears = None;
         // `material` is read where its name falls among the members.
