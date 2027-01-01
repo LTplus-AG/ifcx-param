@@ -19,7 +19,7 @@ thread_local! {
     pub(super) static EDGES: Cell<usize> = const { Cell::new(0) };
     /// The bakes of generated children looked into for openings and for cuts.
     pub(super) static WALKED: Cell<usize> = const { Cell::new(0) };
-    /// The nodes composed whole to read attributes of them.
+    /// The nodes of several `inherits` edges that a field was looked for along all of them.
     pub(super) static COMPOSED: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -165,7 +165,7 @@ fn generated_children_are_looked_into_once() {
     }
 }
 
-/// The hosts of a shared opening give it their fields, and it its placement, without a whole node composed.
+/// The hosts of a shared opening give it their fields, and it its placement, without a look along several edges.
 #[test]
 fn a_shared_opening_composes_none_of_its_hosts() {
     const COUNT: usize = 8;

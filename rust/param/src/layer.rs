@@ -43,6 +43,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
+#[cfg(test)]
+use crate::carrier::composed;
 use crate::carrier::{Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
 use crate::cut::{CutError, CutHost, HostVoid};
 use crate::definition::{
@@ -254,7 +256,8 @@ pub fn write(
     let mut outputs: BTreeMap<&str, (&crate::definition::Definition, Option<Value>)> =
         BTreeMap::new();
     let evaluated: BTreeSet<&str> = order.iter().map(|o| o.path).collect();
-    let mut hosts = Hosts::new(&input, &order, &documents).map_err(one)?;
+    let mut hosts = Hosted::new(&input, &order, &documents).map_err(one)?;
+    let mut fields = Hosts::default();
     'occurrences: for occurrence in order {
         let path = occurrence.path;
         let node = &nodes[path];
@@ -289,13 +292,13 @@ pub fn write(
             None
         } else if definition.declares_voids() {
             parents
-                .opening_height(&nodes, path, &mut heights)
+                .opening_height(&nodes, path, &mut heights, &fields)
                 .map_err(one)?
         } else {
-            parents.elevation(&nodes, path, &mut elevations)
+            parents.elevation(&nodes, path, &mut elevations, &fields)
         };
         let mut bind = |parent: Option<&str>, comparison| {
-            let attrs = parent.and_then(|host| HostAttributes::new(&nodes, host));
+            let attrs = parent.and_then(|host| HostAttributes::new(&nodes, host, &fields));
             let host = attrs.as_ref().map(|node| HostNode {
                 class: match node.get(CLASS).and_then(|c| c.get_member("code")) {
                     Some(Value::String(code)) => Some(code),
@@ -372,13 +375,14 @@ pub fn write(
                 let before = waits.then(|| node.clone());
                 // Later hosted occurrences compose the properties just written.
                 let own = &mut nodes.get_mut(path).expect("occurrence node").attributes;
+                fields.published(path, own, evaluation.properties());
                 own.extend(evaluation.properties().clone());
                 match before {
                     Some(node) => {
                         let held = (occurrence, node, evaluation, bake);
                         hosts.held.insert(path, held);
                     }
-                    None => found.extend(hosts.keep(&nodes, path, bake).err()),
+                    None => found.extend(hosts.keep(&nodes, path, bake, &fields).err()),
                 }
             }
             Err(failure) => {
@@ -408,7 +412,7 @@ pub fn write(
             kernel,
         );
         match result {
-            Ok(true) => found.extend(hosts.keep(&nodes, path, bake).err()),
+            Ok(true) => found.extend(hosts.keep(&nodes, path, bake, &fields).err()),
             Ok(false) => {}
             Err(issue) => found.push(issue),
         }
@@ -438,52 +442,108 @@ pub fn write(
     Ok(Layer { json, issues })
 }
 
-/// A node with every attribute it inherits, for what [`HostAttributes`] cannot look up.
-fn composed<'n>(
-    nodes: &'n BTreeMap<String, Node>,
-    path: &'n str,
-) -> Option<crate::carrier::Composed<'n>> {
-    #[cfg(test)]
-    work_tests::COMPOSED.with(|n| n.set(n.get() + 1));
-    crate::carrier::composed(nodes, path)
+/// Inheritance is fixed for the entire write. A result can add or
+/// shadow a property, so discard the suppliers of just those keys.
+#[derive(Default)]
+struct Hosts {
+    heights: std::cell::RefCell<BTreeMap<String, usize>>,
+    inherited: std::cell::RefCell<BTreeSet<String>>,
+    suppliers: std::cell::RefCell<BTreeMap<String, Suppliers>>,
 }
 
-/// Look up only the fields the child requests. Along a single inheritance
-/// chain the closest definition wins. Multiple edges need full composition
-/// to resolve conflicts, even when they eventually share a target.
-enum HostAttributes<'a> {
-    Chain(Vec<&'a Node>),
-    Composed(BTreeMap<&'a str, &'a Value>),
+type Suppliers = BTreeMap<String, Option<String>>;
+
+impl Hosts {
+    fn published(&mut self, path: &str, own: &Attributes, properties: &Attributes) {
+        // No cached fork can depend on a node reached only as a root.
+        // An overwrite changes the value but keeps the same supplier.
+        if self.inherited.get_mut().contains(path) {
+            for key in properties.keys().filter(|k| !own.contains_key(*k)) {
+                self.suppliers.get_mut().remove(key);
+            }
+        }
+    }
+}
+
+/// Look up only requested fields. Cache the supplying node at a fork,
+/// including an absent or ambiguous result. A chain takes at most
+/// MAX_DEPTH edges and needs no attribute map.
+struct HostAttributes<'a> {
+    nodes: &'a BTreeMap<String, Node>,
+    path: &'a str,
+    hosts: &'a Hosts,
 }
 
 impl<'a> HostAttributes<'a> {
-    fn new(nodes: &'a BTreeMap<String, Node>, path: &'a str) -> Option<Self> {
-        let mut chain = Vec::new();
-        let mut node = nodes.get(path)?;
-        loop {
-            chain.push(node);
-            if node.inherits.is_empty() {
-                break;
-            }
-            if chain.len() > crate::carrier::MAX_DEPTH {
-                return None;
-            }
-            if node.inherits.len() > 1 {
-                return Some(Self::Composed(composed(nodes, path)?.attrs));
-            }
-            let Some(next) = nodes.get(node.inherits.values().next()?) else {
-                break;
-            };
-            node = next;
+    fn new(nodes: &'a BTreeMap<String, Node>, path: &'a str, hosts: &'a Hosts) -> Option<Self> {
+        nodes.get(path)?;
+        let host = Self { nodes, path, hosts };
+        host.height(path, 0, &mut hosts.heights.borrow_mut())?;
+        Some(host)
+    }
+
+    fn height(
+        &self,
+        path: &str,
+        depth: usize,
+        heights: &mut BTreeMap<String, usize>,
+    ) -> Option<usize> {
+        use crate::carrier::MAX_DEPTH;
+        if depth > MAX_DEPTH {
+            return None;
         }
-        Some(Self::Chain(chain))
+        if let Some(&h) = heights.get(path) {
+            return (depth + h <= MAX_DEPTH).then_some(h);
+        }
+        let mut height = 0;
+        if let Some(node) = self.nodes.get(path) {
+            for target in node.inherits.values() {
+                let mut inherited = self.hosts.inherited.borrow_mut();
+                if !inherited.contains(target) {
+                    inherited.insert(target.clone());
+                }
+                drop(inherited);
+                height = height.max(1 + self.height(target, depth + 1, heights)?);
+            }
+        }
+        heights.insert(path.into(), height);
+        Some(height)
     }
 
     fn get(&self, key: &str) -> Option<&'a Value> {
-        match self {
-            Self::Chain(nodes) => nodes.iter().find_map(|node| node.attributes.get(key)),
-            Self::Composed(attrs) => attrs.get(key).copied(),
+        let source = self.supplier(self.path, key)?;
+        self.nodes.get(source)?.attributes.get(key)
+    }
+
+    fn supplier(&self, path: &'a str, key: &str) -> Option<&'a str> {
+        let node = self.nodes.get(path)?;
+        if node.attributes.contains_key(key) {
+            return Some(path);
         }
+        if node.inherits.len() <= 1 {
+            return self.supplier(node.inherits.values().next()?, key);
+        }
+        let cache = &self.hosts.suppliers;
+        if let Some(known) = cache.borrow().get(key).and_then(|map| map.get(path)) {
+            return Some(self.nodes.get_key_value(known.as_deref()?)?.0);
+        }
+        #[cfg(test)]
+        work_tests::COMPOSED.with(|n| n.set(n.get() + 1));
+        let mut sources = node.inherits.values().filter_map(|p| self.supplier(p, key));
+        let first = sources.next();
+        let result = if sources.next().is_some() {
+            None
+        } else {
+            first
+        };
+        let mut fields = cache.borrow_mut();
+        if !fields.contains_key(key) {
+            fields.insert(key.into(), Suppliers::new());
+        }
+        fields
+            .get_mut(key)?
+            .insert(path.into(), result.map(str::to_owned));
+        result
     }
 }
 
@@ -492,7 +552,7 @@ type Held<'i> = (&'i InputOccurrence<'i>, Node, Evaluation, Bake);
 type Placed = ([[f64; 4]; 4], BTreeMap<String, BakedChild>);
 
 /// The nodes that openings are in, and what the openings take away.
-struct Hosts<'i> {
+struct Hosted<'i> {
     /// Each occurrence with openings and its openings, each once however many names it has there.
     openings: BTreeMap<&'i str, BTreeSet<&'i str>>,
     /// The same of each plain node.
@@ -505,7 +565,7 @@ struct Hosts<'i> {
     known: BTreeMap<&'i str, Placed>,
 }
 
-impl<'i> Hosts<'i> {
+impl<'i> Hosted<'i> {
     /// Fails for an opening that is in itself, through others.
     fn new(
         input: &'i Input<'i>,
@@ -571,12 +631,13 @@ impl<'i> Hosts<'i> {
         nodes: &BTreeMap<String, Node>,
         path: &'i str,
         bake: Bake,
+        fields: &Hosts,
     ) -> Result<(), Issue> {
         let voids = bake.into_voids();
         if voids.is_empty() {
             return Ok(());
         }
-        let placement = HostAttributes::new(nodes, path).and_then(|node| node.get(XFORM));
+        let placement = HostAttributes::new(nodes, path, fields).and_then(|node| node.get(XFORM));
         let transform = matrix(placement)
             .ok_or_else(|| Issue::plain(path, "its usd::xformop holds no matrix".to_string()))?;
         self.known.insert(path, (transform, voids));
@@ -826,6 +887,7 @@ impl<'i> Parents<'i> {
         nodes: &BTreeMap<String, Node>,
         path: &'i str,
         heights: &mut BTreeMap<&'i str, Option<f64>>,
+        hosts: &Hosts,
     ) -> Result<Option<f64>, Issue> {
         let mut next = vec![(path, None::<f64>)];
         while let Some((at, delta)) = next.pop() {
@@ -845,7 +907,7 @@ impl<'i> Parents<'i> {
             heights.insert(at, None);
             #[cfg(test)]
             elevation_tests::VISITS.with(|v| v.set(v.get() + 1));
-            let Some(node) = HostAttributes::new(nodes, at) else {
+            let Some(node) = HostAttributes::new(nodes, at, hosts) else {
                 continue;
             };
             if node.get(CLASS).and_then(|c| c.get_member("code"))
@@ -872,6 +934,7 @@ impl<'i> Parents<'i> {
         nodes: &BTreeMap<String, Node>,
         path: &'i str,
         cache: &mut BTreeMap<&'i str, Option<f64>>,
+        hosts: &Hosts,
     ) -> Option<f64> {
         let mut heights = Vec::new();
         let mut at = path;
@@ -884,7 +947,7 @@ impl<'i> Parents<'i> {
             cache.insert(at, None);
             #[cfg(test)]
             elevation_tests::VISITS.with(|v| v.set(v.get() + 1));
-            let node = HostAttributes::new(nodes, at)?;
+            let node = HostAttributes::new(nodes, at, hosts)?;
             let class = node.get(CLASS).and_then(|c| c.get_member("code"));
             if class == Some(&text("IfcBuildingStorey")) {
                 cache.insert(at, Some(0.0));
@@ -1802,7 +1865,7 @@ impl<'w> Writer<'w> {
         &mut self,
         written: &Written<'_, '_>,
         (evaluation, bake): (&Evaluation, &Bake),
-        hosted: Option<&Hosts<'_>>,
+        hosted: Option<&Hosted<'_>>,
         run: &mut FileRun,
         kernel: &mut dyn Kernel,
     ) -> Result<bool, Issue> {
@@ -1838,7 +1901,7 @@ impl<'w> Writer<'w> {
         &mut self,
         path: &str,
         (evaluation, bake): (&Evaluation, &Bake),
-        hosted: Option<&Hosts<'_>>,
+        hosted: Option<&Hosted<'_>>,
         run: &mut FileRun,
         kernel: &mut dyn Kernel,
     ) -> Result<Cuts, CutError> {
@@ -2393,9 +2456,10 @@ mod elevation_tests {
         let mut host = Node::default();
         host.attributes.insert(CLASS.into(), super::text("wall"));
         let nodes = BTreeMap::from([("host".to_string(), host)]);
+        let hosts = super::Hosts::default();
         COMPOSED.with(|v| v.set(0));
         for _ in 0..16 {
-            let host = super::HostAttributes::new(&nodes, "host").unwrap();
+            let host = super::HostAttributes::new(&nodes, "host", &hosts).unwrap();
             assert_eq!(host.get(CLASS), Some(&super::text("wall")));
         }
         assert_eq!(COMPOSED.with(Cell::get), 0);
@@ -2419,14 +2483,66 @@ mod elevation_tests {
         branch.inherits.insert("one".into(), "1".into());
         branch.inherits.insert("two".into(), "2".into());
         nodes.insert("both".into(), branch);
+        let mut duplicate = Node::default();
+        duplicate.inherits.insert("one".into(), "0".into());
+        duplicate.inherits.insert("two".into(), "0".into());
+        nodes.insert("duplicate".into(), duplicate);
+        let mut shadow = Node::default();
+        shadow.inherits.insert("base".into(), "0".into());
+        shadow.attributes.insert("Width".into(), super::Value::Null);
+        nodes.insert("shadow".into(), shadow);
+        for (name, target) in [("x", "y"), ("y", "x")] {
+            let mut node = Node::default();
+            node.inherits.insert("base".into(), target.into());
+            nodes.insert(name.into(), node);
+        }
+        for i in 1..=crate::carrier::MAX_DEPTH + 1 {
+            let mut node = Node::default();
+            node.inherits.insert("base".into(), format!("d{}", i - 1));
+            nodes.insert(format!("d{i}"), node);
+        }
+        let hosts = super::Hosts::default();
         for path in nodes.keys() {
             let expected = super::composed(&nodes, path);
-            let host = super::HostAttributes::new(&nodes, path);
+            let host = super::HostAttributes::new(&nodes, path, &hosts);
             assert_eq!(expected.is_some(), host.is_some());
             assert_eq!(
                 host.as_ref().and_then(|h| h.get("Width")),
                 expected.and_then(|n| n.attrs.get("Width").copied())
             );
+        }
+    }
+
+    #[test]
+    fn shared_hosts_resolve_each_requested_field_once() {
+        for size in [16, 32] {
+            let mut nodes = BTreeMap::new();
+            let mut host = Node::default();
+            for i in 0..size {
+                let name = format!("p{i}");
+                let mut parent = Node::default();
+                parent.attributes.insert(name.clone(), super::text(&name));
+                host.inherits.insert(name.clone(), name.clone());
+                nodes.insert(name, parent);
+            }
+            nodes.insert("host".into(), host);
+            let mut hosts = super::Hosts::default();
+            let added = BTreeMap::from([("p0".to_string(), super::text("another"))]);
+            COMPOSED.with(|n| n.set(0));
+            for i in 0..size {
+                let host = super::HostAttributes::new(&nodes, "host", &hosts).unwrap();
+                assert_eq!(host.get("p0"), Some(&super::text("p0")));
+                let child = format!("child{i}");
+                let own = &mut nodes.entry(child.clone()).or_default().attributes;
+                hosts.published(&child, own, &added);
+                own.extend(added.clone());
+            }
+            assert_eq!(COMPOSED.with(Cell::get), 1);
+            hosts.published("p1", &nodes["p1"].attributes, &added);
+            nodes.get_mut("p1").unwrap().attributes.extend(added);
+            let host = super::HostAttributes::new(&nodes, "host", &hosts).unwrap();
+            assert_eq!(host.get("p0"), None);
+            assert_eq!(COMPOSED.with(Cell::get), 2);
         }
     }
 
@@ -2468,6 +2584,7 @@ mod elevation_tests {
             nodes.insert(name.into(), node);
         }
         let mut cache = BTreeMap::new();
+        let hosts = super::Hosts::default();
         VISITS.with(|v| v.set(0));
         for (name, expected) in [
             ("c", Some(1.0)),
@@ -2476,7 +2593,10 @@ mod elevation_tests {
             ("z", None),
             ("y", None),
         ] {
-            assert_eq!(parents.elevation(&nodes, name, &mut cache), expected);
+            assert_eq!(
+                parents.elevation(&nodes, name, &mut cache, &hosts),
+                expected
+            );
         }
         assert_eq!(VISITS.with(Cell::get), nodes.len());
 
@@ -2485,7 +2605,7 @@ mod elevation_tests {
             let mut heights = BTreeMap::new();
             VISITS.with(|v| v.set(0));
             for name in order {
-                let height = parents.opening_height(&nodes, name, &mut heights);
+                let height = parents.opening_height(&nodes, name, &mut heights, &hosts);
                 assert_eq!(height.ok(), Some(cache[name]), "{name}");
             }
             assert_eq!(VISITS.with(Cell::get), nodes.len());
