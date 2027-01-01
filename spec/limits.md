@@ -496,11 +496,13 @@ where both do (Annex C item 141):
 The instance then fails ahead of `slotCycle` and the charges, and of the validation errors of the slot
 values, which it leaves unfinished. The diagnostic names no slot key. An instance of a definition that has no slot
 input and reaches none by `ref`, at any depth, has no nodes to count, since no slot value changes what its load counted.
+In any other instance a nested definition without slots is a node like the rest.
 
 Two uses reach one node when these are the same:
 
 * the definition, by its `<id>@<version>` and its digest, whichever definitions use it;
-* the instance's slot input whose value holds the slot value that selects it, if one does;
+* the instance's slot input whose value holds the slot value that selects it, if one does: a value the instance
+  gives, not a `default` of the root definition;
 * for each slot input set from above, by a slot value's `values` or by the bindings of a `use` with
   `ref`, the slot value in effect and its holder. A binding to an unset slot input sets it too, to no slot
   value, which differs from no binding. The holder is the place in the instance's values, or

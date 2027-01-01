@@ -259,7 +259,8 @@ Annex C items 153 to 155 and 157.
    when such a key has another diagnostic on either, or when an own value it compares fails its
    [value test](#range-step-and-allowed), which step 4 reports. No table checks either after `rowUnknown`,
    `rowAmbiguous` or `rowMismatch`. One mistake then gives one message, and one on the occurrence does not
-   hide one on the type node.
+   hide one on the type node. A `rowNoMatch` of the type node does not keep the table from checking the
+   occurrence: each node has its own.
 6. **Another row** (Annex C item 155). The order number of an object comes from the row its type node names, so
    a node whose values are those of other rows of that table is `rowMismatch`. The table checks the type node
    and the occurrence under the conditions of rules 3 and 5, before any other table does. Each compared

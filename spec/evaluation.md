@@ -200,7 +200,7 @@ free text and is not compared.
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a check that is false | a [registry](error-codes.md) code |
 | `path` | an evaluation error, one that reached the failed check included (Annex C item 185), other than a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`), except that `kernelBoolean` on the `union` that an op named by an `of` stands for ([Procedural records](hashes-records.md#procedural-records), Annex C item 124) is at that op itself, which has no `of` (Annex C item 132); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
-| `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
+| `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the member outside `derived` that read the derived value, directly or through other derived values, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node, and for `inheritsMissing`, `typeAmbiguous` and `limitInherits`; Annex C item 188); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; Annex C item 135) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values`; `catalogField` on `ifcxparam::catalog`, whose member may be missing (Annex C item 175); `recordShape`, `portShape` and `portDigest` (Annex C items 146 and 190) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
@@ -276,7 +276,8 @@ has: a quantity (`q`, `u`), an enum member (`enum`, `member`), a material (`uri`
 `digest`, `values`), of those that may stand there. The error is at the member that is missing, unknown or
 malformed: `{"enum": "Hand"}` lacks `/member`. A missing member comes before the others, and each group is in name order. An
 object that has a member of none of these literals, or of several, is an error at the object itself. So is any
-other value that is no literal.
+other value that is no literal. A cell that the [`cell` schema](schemas/common-1.schema.json) takes, but its input does not, is an
+error at the cell: `{"uri": "http://example.org/oak"}` is a localised text to that schema.
 
 #### What stops a load
 
@@ -468,7 +469,9 @@ line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins`
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
 field path of the document, cut as the [load report](#load-report) says. `total` is the number
 of errors in all, present when that is more than the 1,000 listed. A runner loads the document from its canonical bytes and
-compares the list and the total. A data package loads [by itself](#data-packages); `definition`, which only such a
+compares the list and the total. A pin of a definition whose digest is all zeros is found in
+`bundle` by its `id@version` alone; every other pin is compared with the digest of its document. A case whose document declares
+a release after 1.0 is for a loader of that release, and one of 1.0 runs it as if it knew the release. A data package loads [by itself](#data-packages); `definition`, which only such a
 case has, names the definition of `bundle` it is then checked against. Each document passes the wire schemas, or fails them only in these
 ways, so a schema validator's choice of failures does not enter a case:
 

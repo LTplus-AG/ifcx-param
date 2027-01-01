@@ -276,7 +276,7 @@ the result.
     expression containing the call is not typechecked further (Annex C items 6 and 37).
 11. **Operators.** A binary operator lowers to its symbol with the left and right operand nodes; a
     lambda lowers to `{"op": "lambda", "args": ["<variable>", <body>]}` (1.2), allowed only as a
-    direct argument of `map` (a lambda as a lambda's body is specified with the release that adds it, Annex C item 37).
+    direct argument of `map` (a lambda as a lambda's body lowers alike; its meaning is specified with the release that adds it, Annex C item 37).
 
 A construct marked 1.1 or 1.2 above lowers as shown in every document; the
 [release rule](../docs/spec-sketch.md#definition-documents) then rejects it in a document that
