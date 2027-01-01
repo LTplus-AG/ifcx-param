@@ -1,0 +1,1075 @@
+{
+ "SchemaVersion": "2.0",
+ "CatalogueId": "EXAMPLE-1",
+ "CatalogueName": [
+  {
+   "Language": "en-GB",
+   "CatalogueName": "Invented products"
+  }
+ ],
+ "CatalogueType": "FULL",
+ "CatalogueValidityStart": "2026-01-01",
+ "Language": [
+  "en-GB",
+  "de-DE"
+ ],
+ "Supplier": [
+  {
+   "SupplierName": "Example Air Ltd",
+   "Product": [
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-C-160",
+      "ProductGtin": [
+       "9520002000095"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 160 mm, weites Gehäuse 180 mm"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 160 mm, wide casing 180 mm"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "180"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.5"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "110"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "70"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "110"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "70"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-R-200-160",
+      "ProductGtin": [
+       "9520002000088"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe, Rohr 200 mm auf 160 mm"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve, duct 200 mm to 160 mm"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "200"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.5"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "200"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "105"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "65"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "100"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "60"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-V-100",
+      "ProductGtin": [
+       "9520002000019"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 100 mm"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 100 mm"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "100"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.5"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "100"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "35"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "60"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "25"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "100"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "35"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "60"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "25"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-V-125",
+      "ProductGtin": [
+       "9520002000026"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 125 mm"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 125 mm"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "125"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.5"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "125"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "35"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "70"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "35"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "125"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "35"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "70"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "35"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-V-160",
+      "ProductGtin": [
+       "9520002000033"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 160 mm, ohne Rand"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 160 mm, without rims"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.5"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "85"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "45"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "85"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "45"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-V-160-A",
+      "ProductGtin": [
+       "9520002000101"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "OBSOLETE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 160 mm, frühere Bauart mit Rand"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 160 mm, earlier design with rims"
+       }
+      ]
+     },
+     "ProductRelations": [
+      {
+       "RelationType": "SUCCESSOR",
+       "RelatedProducts": [
+        {
+         "RelatedManufacturerProductNumber": "EX-V-160"
+        }
+       ]
+      }
+     ],
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.5"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "38"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "83"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "45"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "38"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "83"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "45"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-V-200",
+      "ProductGtin": [
+       "9520002000040"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 200 mm"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 200 mm"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "200"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.5"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "200"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "105"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "65"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "200"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "40"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "3"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "105"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "65"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-V-250",
+      "ProductGtin": [
+       "9520002000057"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 250 mm, Achse außer Mitte"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 250 mm, axis off the middle"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "250"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.6"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "250"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "60"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "4"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "120"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "60"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "250"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "60"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "4"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "100"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-V-315",
+      "ProductGtin": [
+       "9520002000064"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 315 mm, Maße auf ganze Millimeter gerundet"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 315 mm, sizes rounded to whole millimetres"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "315"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.7"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "315"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "60"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "4"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "183"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "122"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "315"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "60"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "4"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "183"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "122"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Air Ltd",
+      "ManufacturerProductNumber": "EX-V-400",
+      "ProductGtin": [
+       "9520002000071"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Rückschlagklappe 400 mm, Enden kleiner als das Rohr"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Non-return valve 400 mm, ends made smaller than the duct"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC011281",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000092",
+       "EtimModellingClassVersion": 3,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000015",
+           "EtimValueNumeric": "398"
+          },
+          {
+           "EtimFeatureCode": "EF006112",
+           "EtimValueNumeric": "0.8"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 1,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "400"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "80"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "5"
+          },
+          {
+           "EtimFeatureCode": "EF020151",
+           "EtimValueNumeric": "240"
+          },
+          {
+           "EtimFeatureCode": "EF020153",
+           "EtimValueNumeric": "160"
+          }
+         ]
+        },
+        {
+         "EtimModellingPortcode": 2,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000443",
+           "EtimValueCode": "EV020338"
+          },
+          {
+           "EtimFeatureCode": "EF020311",
+           "EtimValueNumeric": "400"
+          },
+          {
+           "EtimFeatureCode": "EF020279",
+           "EtimValueNumeric": "80"
+          },
+          {
+           "EtimFeatureCode": "EF010038",
+           "EtimValueNumeric": "5"
+          },
+          {
+           "EtimFeatureCode": "EF020152",
+           "EtimValueNumeric": "240"
+          },
+          {
+           "EtimFeatureCode": "EF020154",
+           "EtimValueNumeric": "160"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

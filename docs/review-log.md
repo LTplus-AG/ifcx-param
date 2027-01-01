@@ -57,6 +57,22 @@ The code and outputs of these runs are not published, and none is an outside rev
   - `ids-tool` 1.0.126 found no fault in the four IDS files, and ifctester 0.9.0 passed the eight exports.
 
   Not run: the validation service itself, and an export with an evaluator.
+- **From an ETIM file to IFC, 2027-01-01.** `make-xchange.mjs` wrote an ETIM xChange V2.0 file of the ten invented products of
+  each [reference catalogue](../reference/README.md#expected-files). Released tools did the rest: `@ifc-lite/cli`
+  0.60.0 with `ifcx-param` 0.6.0. `param import-etim` and `param batch` turned all 30 products into baked IFCX, and
+  `convert` wrote IFC4 and IFC4.3 from the stored geometry and, with the evaluator, as solids. The same exports were made of the
+  catalog example.
+  - The ETIM files are valid against the schema V2.0 of ETIM International, without its checks of text formats.
+  - `verify.mjs` found no fault in the three baked files. Their rows are those of the catalogues, but for the two
+    values that the ETIM class of the charging device lacks.
+  - `check-ifc.mjs` found no fault in the 16 exports of ifc-lite, with `--any-geometry` for the 8 with solids.
+    Two exports of one file had the same GlobalIds.
+  - `validate-ifc.py` at the pinned versions, on Linux, over these 16 and the 6 of the reference exporter: 106
+    rules on each file, no error and no unlisted warning. Rule PSE001 did not check
+    `Pset_ElectricalDeviceCommon` in the IFC4 files of the charging device.
+  - ifctester 0.9.0 passed all 22 files against their IDS.
+
+  These files were not uploaded to the validation service itself.
 - **ifc-lite parser.** Beyond the `check-ifclite.mjs` run in
   [examples/README.md](examples/README.md), a further run of ifc-lite's IFCX parser read both
   files with no warnings and gave the same result with the two files loaded in either order.

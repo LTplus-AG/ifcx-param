@@ -1,0 +1,784 @@
+{
+ "SchemaVersion": "2.0",
+ "CatalogueId": "EXAMPLE-1",
+ "CatalogueName": [
+  {
+   "Language": "en-GB",
+   "CatalogueName": "Invented products"
+  }
+ ],
+ "CatalogueType": "FULL",
+ "CatalogueValidityStart": "2026-01-01",
+ "Language": [
+  "en-GB",
+  "de-DE"
+ ],
+ "Supplier": [
+  {
+   "SupplierName": "Example Charging Ltd",
+   "Product": [
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-D30-DC",
+      "ProductGtin": [
+       "9520001000072"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Ladegerät 30 kW für ein Gleichstromnetz"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Charger 30 kW for a direct current network"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "700",
+         "EtimValueRangeUpper": "800"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000461"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "16",
+         "EtimValueRangeUpper": "50"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "30"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "600"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "800"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "300"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-D60-DC",
+      "ProductGtin": [
+       "9520001000089"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Ladesäule 60 kW für ein Gleichstromnetz"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Charging post 60 kW for a direct current network"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "700",
+         "EtimValueRangeUpper": "800"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000461"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "35",
+         "EtimValueRangeUpper": "95"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "60"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "700"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "1800"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "600"
+          },
+          {
+           "EtimFeatureCode": "EF010979",
+           "EtimValueCoordinateX": "0",
+           "EtimValueCoordinateY": "-100",
+           "EtimValueCoordinateZ": "200"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-P150-3",
+      "ProductGtin": [
+       "9520001000096"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Schnellladesäule 150 kW"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Fast charging post 150 kW"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "400",
+         "EtimValueRangeUpper": "400"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000460"
+        },
+        {
+         "EtimFeatureCode": "EF025053",
+         "EtimValueCode": "EV007010"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "95",
+         "EtimValueRangeUpper": "240"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "150"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "900"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "2100"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "800"
+          },
+          {
+           "EtimFeatureCode": "EF010979",
+           "EtimValueCoordinateX": "0",
+           "EtimValueCoordinateY": "150.5",
+           "EtimValueCoordinateZ": "250"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-P44-3",
+      "ProductGtin": [
+       "9520001000065"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Ladesäule 44 kW, zwei Fahrzeuge"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Charging post 44 kW, two vehicles"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "400",
+         "EtimValueRangeUpper": "400"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000460"
+        },
+        {
+         "EtimFeatureCode": "EF025053",
+         "EtimValueCode": "EV007010"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "10",
+         "EtimValueRangeUpper": "35"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "44"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "400"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "1500"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "250"
+          },
+          {
+           "EtimFeatureCode": "EF010979",
+           "EtimValueCoordinateX": "0",
+           "EtimValueCoordinateY": "0",
+           "EtimValueCoordinateZ": "150"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-W0",
+      "ProductGtin": [
+       "9520001000102"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Ladegerät, bisher nur Maße bekannt"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Charger, only its sizes known so far"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "300"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "450"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "150"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-W11-3",
+      "ProductGtin": [
+       "9520001000034"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Wandladegerät 11 kW, dreiphasig, Kabel von unten"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Wall charger 11 kW, three phases, cable from below"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "380",
+         "EtimValueRangeUpper": "415"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000460"
+        },
+        {
+         "EtimFeatureCode": "EF025053",
+         "EtimValueCode": "EV007010"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "2.5",
+         "EtimValueRangeUpper": "10"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "11"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "300"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "450"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "150"
+          },
+          {
+           "EtimFeatureCode": "EF010979",
+           "EtimValueCoordinateX": "-60",
+           "EtimValueCoordinateY": "-37.5",
+           "EtimValueCoordinateZ": "0"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-W20-3",
+      "ProductGtin": [
+       "9520001000041"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "OBSOLETE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Wandladegerät 20 kW, dreiphasig"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Wall charger 20 kW, three phases"
+       }
+      ]
+     },
+     "ProductRelations": [
+      {
+       "RelationType": "SUCCESSOR",
+       "RelatedProducts": [
+        {
+         "RelatedManufacturerProductNumber": "EX-W22-3"
+        }
+       ]
+      }
+     ],
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "400",
+         "EtimValueRangeUpper": "400"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000460"
+        },
+        {
+         "EtimFeatureCode": "EF025053",
+         "EtimValueCode": "EV007010"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "6",
+         "EtimValueRangeUpper": "16"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "20"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "320"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "480"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "160"
+          },
+          {
+           "EtimFeatureCode": "EF010979",
+           "EtimValueCoordinateX": "-60",
+           "EtimValueCoordinateY": "-40",
+           "EtimValueCoordinateZ": "0"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-W22-3",
+      "ProductGtin": [
+       "9520001000058"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Wandladegerät 22 kW, dreiphasig, Kabel von unten"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Wall charger 22 kW, three phases, cable from below"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "400",
+         "EtimValueRangeUpper": "400"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000460"
+        },
+        {
+         "EtimFeatureCode": "EF025053",
+         "EtimValueCode": "EV007010"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "6",
+         "EtimValueRangeUpper": "16"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "22"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "300"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "450"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "150"
+          },
+          {
+           "EtimFeatureCode": "EF010979",
+           "EtimValueCoordinateX": "-60",
+           "EtimValueCoordinateY": "-37.5",
+           "EtimValueCoordinateZ": "0"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-W7-1",
+      "ProductGtin": [
+       "9520001000010"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Wandladegerät 7,4 kW, einphasig"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Wall charger 7.4 kW, one phase"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "220",
+         "EtimValueRangeUpper": "240"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000460"
+        },
+        {
+         "EtimFeatureCode": "EF025053",
+         "EtimValueCode": "EV008524"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "2.5",
+         "EtimValueRangeUpper": "10"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "7.4"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "220"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "360"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "110"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ProductIdentification": {
+      "ManufacturerName": "Example Charging Ltd",
+      "ManufacturerProductNumber": "EX-W7-1B",
+      "ProductGtin": [
+       "9520001000027"
+      ]
+     },
+     "ProductDetails": {
+      "ProductStatus": "ACTIVE",
+      "ProductDescriptions": [
+       {
+        "DescriptionLanguage": "de-DE",
+        "MinimalProductDescription": "Wandladegerät 7,4 kW, einphasig oder Gleichstrom, Kabel von unten"
+       },
+       {
+        "DescriptionLanguage": "en-GB",
+        "MinimalProductDescription": "Wall charger 7.4 kW, one phase or direct current, cable from below"
+       }
+      ]
+     },
+     "EtimClassification": [
+      {
+       "EtimReleaseVersion": "10.0",
+       "EtimClassCode": "EC002883",
+       "EtimClassVersion": 4,
+       "EtimFeatures": [
+        {
+         "EtimFeatureCode": "EF003840",
+         "EtimValueRangeLower": "220",
+         "EtimValueRangeUpper": "240"
+        },
+        {
+         "EtimFeatureCode": "EF002991",
+         "EtimValueCode": "EV000509"
+        },
+        {
+         "EtimFeatureCode": "EF025053",
+         "EtimValueCode": "EV008524"
+        },
+        {
+         "EtimFeatureCode": "EF008200",
+         "EtimValueRangeLower": "2.5",
+         "EtimValueRangeUpper": "10"
+        },
+        {
+         "EtimFeatureCode": "EF002136",
+         "EtimValueNumeric": "7.4"
+        }
+       ],
+       "EtimModellingClassCode": "MC000481",
+       "EtimModellingClassVersion": 1,
+       "EtimModellingPorts": [
+        {
+         "EtimModellingPortcode": 0,
+         "EtimModellingFeatures": [
+          {
+           "EtimFeatureCode": "EF000008",
+           "EtimValueNumeric": "220"
+          },
+          {
+           "EtimFeatureCode": "EF000040",
+           "EtimValueNumeric": "360"
+          },
+          {
+           "EtimFeatureCode": "EF000049",
+           "EtimValueNumeric": "110"
+          },
+          {
+           "EtimFeatureCode": "EF010979",
+           "EtimValueCoordinateX": "0",
+           "EtimValueCoordinateY": "-30",
+           "EtimValueCoordinateZ": "0"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
