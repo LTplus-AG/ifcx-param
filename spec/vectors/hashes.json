@@ -112,6 +112,30 @@
       "digest": "sha256-71330b581bc893c6480804b43b07b3e95f7f0702405f2ce7f3a5736df4b9ce2e"
     },
     {
+      "name": "nested definition that reads handedness",
+      "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/handed\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"side\",\"op\":\"group\",\"ops\":[],\"when\":{\"args\":[{\"args\":[\"handedness\"],\"op\":\"ref\"},{\"args\":[\"normal\"],\"op\":\"lit\"}],\"op\":\"==\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-c98bb55d185f3dccc3c64622b1b417b0893f621ddd89651867149d6e0088b3eb"
+    },
+    {
+      "name": "root with a non-shared reference",
+      "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/handed-root\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"inner\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/handed@1.0.0\",\"digest\":\"sha256-c98bb55d185f3dccc3c64622b1b417b0893f621ddd89651867149d6e0088b3eb\"},\"shared\":false}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-f9521fe68ad469b88a4a7fe7ae28daca4c8bada0aa7d2c54887f45391016ef93"
+    },
+    {
+      "name": "root with a shared reference",
+      "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/handed-shared\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"inner\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/handed@1.0.0\",\"digest\":\"sha256-c98bb55d185f3dccc3c64622b1b417b0893f621ddd89651867149d6e0088b3eb\"},\"shared\":true}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-2a99909f081d9c75aa46d800774fc722b414da9a2868b9aedc4ca9646a60fc35"
+    },
+    {
+      "name": "root with a slot default",
+      "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/handed-slot\",\"inputs\":{\"part\":{\"default\":{\"definition\":\"example.org/test/handed@1.0.0\",\"digest\":\"sha256-c98bb55d185f3dccc3c64622b1b417b0893f621ddd89651867149d6e0088b3eb\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcPipeFitting\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"inner\",\"op\":\"use\",\"slot\":\"part\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-247b35311fa8cf1edda779e50606ba9ead9b579770b4ea6bcb5ae12ebcffca60"
+    },
+    {
       "name": "the lever handle pretty-printed is not canonical",
       "text": "{\n  \"class\": \"IfcDiscreteAccessory\",\n  \"form\": \"canonical\",\n  \"id\": \"example.org/hardware/lever-handle\",\n  \"inputs\": {\n    \"leverLength\": {\n      \"default\": {\n        \"q\": \"120\",\n        \"u\": \"mm\"\n      },\n      \"label\": {\n        \"en\": \"Lever length\"\n      },\n      \"type\": \"length\"\n    },\n    \"material\": {\n      \"default\": {\n        \"uri\": \"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL\"\n      },\n      \"type\": \"material\"\n    },\n    \"projection\": {\n      \"default\": {\n        \"q\": \"65\",\n        \"u\": \"mm\"\n      },\n      \"label\": {\n        \"en\": \"Projection\"\n      },\n      \"range\": [\n        {\n          \"q\": \"40\",\n          \"u\": \"mm\"\n        },\n        {\n          \"q\": \"100\",\n          \"u\": \"mm\"\n        }\n      ],\n      \"type\": \"length\"\n    },\n    \"roseDiameter\": {\n      \"default\": {\n        \"q\": \"52\",\n        \"u\": \"mm\"\n      },\n      \"label\": {\n        \"en\": \"Rose size\"\n      },\n      \"type\": \"length\"\n    }\n  },\n  \"interface\": {\n    \"anchors\": {\n      \"spindle\": {\n        \"point\": {\n          \"args\": [\n            {\n              \"args\": [\n                0,\n                {\n                  \"m\": 1\n                }\n              ],\n              \"op\": \"lit\"\n            },\n            {\n              \"args\": [\n                0,\n                {\n                  \"m\": 1\n                }\n              ],\n              \"op\": \"lit\"\n            },\n            {\n              \"args\": [\n                0,\n                {\n                  \"m\": 1\n                }\n              ],\n              \"op\": \"lit\"\n            }\n          ],\n          \"op\": \"list\"\n        }\n      }\n    }\n  },\n  \"kind\": \"definition\",\n  \"language\": \"ifcx-param/1.0\",\n  \"licence\": \"Apache-2.0\",\n  \"manufacturer\": \"Example Hardware Ltd\",\n  \"outputGrant\": \"ifcx-param-output-1.0\",\n  \"representations\": [\n    {\n      \"identifier\": \"Body\",\n      \"ops\": [\n        {\n          \"id\": \"rose\",\n          \"material\": {\n            \"args\": [\n              \"material\"\n            ],\n            \"op\": \"ref\"\n          },\n          \"op\": \"block\",\n          \"x\": {\n            \"args\": [\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      {\n                        \"args\": [\n                          \"roseDiameter\"\n                        ],\n                        \"op\": \"ref\"\n                      }\n                    ],\n                    \"op\": \"neg\"\n                  },\n                  {\n                    \"args\": [\n                      2\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"/\"\n              },\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      \"roseDiameter\"\n                    ],\n                    \"op\": \"ref\"\n                  },\n                  {\n                    \"args\": [\n                      2\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"/\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"y\": {\n            \"args\": [\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      {\n                        \"args\": [\n                          \"roseDiameter\"\n                        ],\n                        \"op\": \"ref\"\n                      }\n                    ],\n                    \"op\": \"neg\"\n                  },\n                  {\n                    \"args\": [\n                      2\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"/\"\n              },\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      \"roseDiameter\"\n                    ],\n                    \"op\": \"ref\"\n                  },\n                  {\n                    \"args\": [\n                      2\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"/\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"z\": {\n            \"args\": [\n              {\n                \"args\": [\n                  0,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  0.01,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              }\n            ],\n            \"op\": \"list\"\n          }\n        },\n        {\n          \"id\": \"neck\",\n          \"material\": {\n            \"args\": [\n              \"material\"\n            ],\n            \"op\": \"ref\"\n          },\n          \"op\": \"block\",\n          \"x\": {\n            \"args\": [\n              {\n                \"args\": [\n                  -0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"y\": {\n            \"args\": [\n              {\n                \"args\": [\n                  -0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"z\": {\n            \"args\": [\n              {\n                \"args\": [\n                  0.01,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      \"projection\"\n                    ],\n                    \"op\": \"ref\"\n                  },\n                  {\n                    \"args\": [\n                      0.02,\n                      {\n                        \"m\": 1\n                      }\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"-\"\n              }\n            ],\n            \"op\": \"list\"\n          }\n        },\n        {\n          \"id\": \"lever\",\n          \"material\": {\n            \"args\": [\n              \"material\"\n            ],\n            \"op\": \"ref\"\n          },\n          \"op\": \"block\",\n          \"x\": {\n            \"args\": [\n              {\n                \"args\": [\n                  -0.01,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  0.01,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"y\": {\n            \"args\": [\n              {\n                \"args\": [\n                  -0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  \"leverLength\"\n                ],\n                \"op\": \"ref\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"z\": {\n            \"args\": [\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      \"projection\"\n                    ],\n                    \"op\": \"ref\"\n                  },\n                  {\n                    \"args\": [\n                      0.02,\n                      {\n                        \"m\": 1\n                      }\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"-\"\n              },\n              {\n                \"args\": [\n                  \"projection\"\n                ],\n                \"op\": \"ref\"\n              }\n            ],\n            \"op\": \"list\"\n          }\n        }\n      ]\n    }\n  ],\n  \"uri\": \"https://example.org/ifcx-param/hardware/lever-handle/1.0.0.json\",\n  \"version\": \"1.0.0\"\n}",
       "canonical": false
@@ -7216,6 +7240,87 @@
       },
       "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-ec5b20248acbc149501e9ecdbc0c46a442c23660f7ce3df98c85c73271dfd40f\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"mount\":\"sha256-3772e28d0afbae5316786189d209f172754067fde38a912a87f5802d7eafff39\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"frame\":{\"definition\":\"example.org/test/frame\",\"values\":{\"bracket\":{\"definition\":\"example.org/test/bracket\",\"values\":{}}}}}}",
       "digest": "sha256-c688343cda14c1fbee6667418caa304ebd5ef33ba56ff0d69cdcec08032418b3"
+    },
+    {
+      "name": "only the target of a non-shared ref reads handedness",
+      "definition": "example.org/test/handed-root@1.0.0",
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-b41b98c791fd12fb782dcc9157e8db0e16913c4b4f5c9540ceb37b4122cc8539",
+        "uses": {
+          "inner": "sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {
+          "handedness": "normal"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-b41b98c791fd12fb782dcc9157e8db0e16913c4b4f5c9540ceb37b4122cc8539\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"inner\":\"sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-7ffbbe9729aa7544a4126ce727ad2763889f42c2417851ce903d58a1b8f280bf"
+    },
+    {
+      "name": "only the target of a shared ref reads handedness",
+      "definition": "example.org/test/handed-shared@1.0.0",
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-39ab2bf73b2efcf2081d74f47f2a63d691ba1f6122b3f8a837464f856bd9c91a",
+        "uses": {
+          "inner": "sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {
+          "handedness": "normal"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-39ab2bf73b2efcf2081d74f47f2a63d691ba1f6122b3f8a837464f856bd9c91a\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"inner\":\"sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-52f440f1f2fd73f05a1194476c4af3371097d425fcb09a9add3356c0e5878b04"
+    },
+    {
+      "name": "only the slot candidate reads handedness",
+      "definition": "example.org/test/handed-slot@1.0.0",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-6fdbaf42a99a13df250301d12ee336fea04bfc2fe847fca03ce6d0f27dd80496",
+        "uses": {
+          "inner": "sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "part": {
+            "definition": "example.org/test/handed",
+            "values": {}
+          }
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-6fdbaf42a99a13df250301d12ee336fea04bfc2fe847fca03ce6d0f27dd80496\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"inner\":\"sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"part\":{\"definition\":\"example.org/test/handed\",\"values\":{}}}}",
+      "digest": "sha256-226d4b94922563f0c4fe167c8f59210d530ef2b591061b39e53682dd3c7855ff"
     },
     {
       "name": "holder, a braced frame, nested bracket 1.0.0 at mount/brace",

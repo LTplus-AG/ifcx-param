@@ -92,7 +92,7 @@ export function cos(x) {
 // Every sin and cos vector of the reference library in [0, 2π], bit for bit
 // (types-numerics.md, Elementary functions). Returns how many it checked.
 export function checkTrig() {
-  const url = new URL('../../rust/param/tests/vectors/math.txt', import.meta.url);
+  const url = new URL('../vectors/math.txt', import.meta.url);
   const double = (hex) => { view.setBigUint64(0, BigInt(`0x${hex}`)); return view.getFloat64(0); };
   let checked = 0;
   for (const line of readFileSync(url, 'utf8').split('\n')) {
