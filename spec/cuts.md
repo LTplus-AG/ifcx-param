@@ -29,6 +29,8 @@ A reader compares `cuts` with the openings as composed, and evaluates nothing. T
 
 * A void that only the openings have is **added**, one that only `cuts` has is **removed**, and one in both whose `digest` or `transform` differs
   is **changed**. Numbers of a `transform` are compared as doubles, so `-0` equals `0`, and there is no tolerance.
+* Each pair of `child` and `void` occurs once. A repeated pair on either side counts as **changed** once,
+  even when the entries agree. No entry can hide an earlier one.
 * A host with any of these is **cut pending**.
 
 Comparing paths alone is not enough: an opening that got wider or moved keeps its path.

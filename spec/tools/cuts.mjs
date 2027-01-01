@@ -21,10 +21,18 @@ const same = (a, b) => a.digest === b.digest && a.transform.every((row, i) => ro
 
 /** What differs between the `cuts` of a host and the voids of its openings as composed. */
 export function differences(stored, composed) {
-  const [a, b] = [stored, composed].map((cuts) => new Map(cuts.map((c) => [key(c), c])));
-  return sorted([...a.values(), ...composed.filter((c) => !a.has(key(c)))]).flatMap((c) => {
+  const repeated = new Set();
+  const [a, b] = [stored, composed].map((cuts) => {
+    const map = new Map();
+    for (const c of cuts) {
+      if (map.has(key(c))) repeated.add(key(c));
+      map.set(key(c), c);
+    }
+    return map;
+  });
+  return sorted([...a.values(), ...[...b.values()].filter((c) => !a.has(key(c)))]).flatMap((c) => {
     const [was, is] = [a.get(key(c)), b.get(key(c))];
-    const change = !was ? 'added' : !is ? 'removed' : same(was, is) ? null : 'changed';
+    const change = repeated.has(key(c)) ? 'changed' : !was ? 'added' : !is ? 'removed' : same(was, is) ? null : 'changed';
     return change ? [{ child: c.child, void: c.void, change }] : [];
   });
 }

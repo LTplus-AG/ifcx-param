@@ -246,3 +246,23 @@ fn a_zero_has_no_sign() {
     assert_eq!(differences(&one, &other), []);
     assert_eq!(sorted(&other), other);
 }
+
+#[test]
+fn duplicate_void_keys_are_never_current() {
+    let one = cuts(&[Some((1, 1)), None]);
+    let mut other = one[0].clone();
+    other.digest = "different".into();
+    for first in [other, one[0].clone()] {
+        let two = [first, one[0].clone()];
+        for (stamp, openings) in [
+            (&two[..], &one[..]),
+            (&one[..], &two[..]),
+            (&two[..], &two[..]),
+        ] {
+            assert!(!is_current(false, stamp, openings, false));
+            let diff = differences(stamp, openings);
+            assert_eq!(diff.len(), 1);
+            assert_eq!(diff[0].change, Change::Changed);
+        }
+    }
+}
