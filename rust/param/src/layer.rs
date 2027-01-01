@@ -49,7 +49,7 @@ use crate::carrier::{Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_N
 use crate::cut::{first_pending, CutError, CutHost, HostVoid};
 use crate::definition::{
     input_key, utf16_cmp, utf16_order, write_geometry, Bake, BakeError, BakedChild, Catalogs, Cut,
-    ElementChild, Evaluation, Failure, FileLimits, FileRun, Given, HostNode, Instance,
+    ElementChild, Evaluation, Failure, FileLimits, FileRun, FileStop, Given, HostNode, Instance,
     InstanceFailure, Member, Meshes, Resolve, Stamp, Surroundings,
 };
 use crate::document::{checks_json, report, Diagnostic, Document, Flex};
@@ -274,7 +274,7 @@ pub fn write(
             .any(|host| evaluated.contains(host) && !outputs.contains_key(host));
         // One that would not be evaluated is not composed either.
         if let Some(failure) = halted(&run, source.exhausted() || waits) {
-            writer.unevaluated(occurrence, node, &failure)?;
+            writer.unevaluated(occurrence, node, &failure, run.stopped())?;
             continue;
         }
         let composition =
@@ -312,11 +312,12 @@ pub fn write(
                 comparison,
                 |name| attrs.as_ref()?.get(name),
             )
+            .map_err(|failure| (failure, run.stopped().cloned()))
         };
         let context = match bind(sources.first().copied(), false) {
             Ok(context) => context,
-            Err(failure) => {
-                writer.unevaluated(occurrence, node, &failure)?;
+            Err((failure, stop)) => {
+                writer.unevaluated(occurrence, node, &failure, stop.as_ref())?;
                 continue;
             }
         };
@@ -324,8 +325,8 @@ pub fn write(
             match bind(Some(other), true) {
                 Ok(given) if given == context => {}
                 Ok(_) => return Err(one(Parents::conflict(path))),
-                Err(failure) => {
-                    writer.unevaluated(occurrence, node, &failure)?;
+                Err((failure, stop)) => {
+                    writer.unevaluated(occurrence, node, &failure, stop.as_ref())?;
                     continue 'occurrences;
                 }
             }
@@ -347,7 +348,10 @@ pub fn write(
                     let message = format!("the values are those of row {row} of table {table}");
                     Issue::plain(path, message)
                 }));
-                let waits = hosts.openings.contains_key(path);
+                // A host that no opening can change does not wait for those in it.
+                let opened = hosts.openings.contains_key(path);
+                let waits = opened && not_cut(&evaluation, &bake).is_none();
+                let mut written_whole = true;
                 if !waits {
                     let written = Written {
                         occurrence,
@@ -356,8 +360,11 @@ pub fn write(
                         document,
                     };
                     let baked = (&evaluation, &bake);
-                    match writer.settle(&written, baked, None, &mut run, kernel) {
+                    let hosted = opened.then_some(&hosts);
+                    match writer.settle(&written, baked, hosted, &mut run, kernel) {
                         Ok(true) => {}
+                        // The openings in a host that cannot be cut keep their results.
+                        Ok(false) if opened => written_whole = false,
                         Ok(false) => continue,
                         Err(issue) => found.push(issue),
                     }
@@ -373,34 +380,40 @@ pub fn write(
                         let held = (occurrence, node, evaluation, bake);
                         hosts.held.insert(path, held);
                     }
-                    None => found.extend(hosts.keep(&nodes, path, bake, &fields).err()),
+                    None if written_whole => {
+                        found.extend(hosts.keep(&nodes, path, bake, &fields).err());
+                    }
+                    None => {}
                 }
             }
             Err(failure) => {
-                if let Err(why) = writer.unevaluated(occurrence, node, &failure) {
+                if let Err(why) = writer.unevaluated(occurrence, node, &failure, run.stopped()) {
                     found.extend(why);
                 }
             }
         }
     }
     for path in std::mem::take(&mut hosts.order) {
+        let openings = || hosts.openings.get(path).into_iter().flatten().copied();
+        if let Some(notices) = writer.opened.remove(path) {
+            if openings().any(|o| hosts.known.contains_key(o) || writer.pending.contains(o)) {
+                writer.issues.extend(notices);
+            }
+            continue;
+        }
         let Some((occurrence, node, evaluation, bake)) = hosts.held.remove(path) else {
             continue;
         };
-        // A host that is not cut has its result already: no opening can change it, and no limit that ends a cut.
-        if not_cut(&evaluation, &bake).is_none() {
-            let openings = || hosts.openings.get(path).into_iter().flatten().copied();
-            let opening = first_pending(openings(), &writer.pending);
-            if let (Some(opening), None) = (opening, run.stopped()) {
-                writer.waits(occurrence, &node, opening).map_err(one)?;
-                continue;
-            }
-            // Nor has a host anything left to do whose openings all failed or take nothing away.
-            let cut = opening.is_some() || openings().any(|o| hosts.known.contains_key(o));
-            if let (true, Some(failure)) = (cut, halted(&run, source.exhausted())) {
-                writer.unevaluated(occurrence, &node, &failure)?;
-                continue;
-            }
+        let opening = first_pending(openings(), &writer.pending);
+        if let (Some(opening), None) = (opening, run.stopped()) {
+            writer.waits(occurrence, &node, opening).map_err(one)?;
+            continue;
+        }
+        // A host has nothing left to do whose openings all failed or take nothing away.
+        let cut = opening.is_some() || openings().any(|o| hosts.known.contains_key(o));
+        if let (true, Some(failure)) = (cut, halted(&run, source.exhausted())) {
+            writer.unevaluated(occurrence, &node, &failure, run.stopped())?;
+            continue;
         }
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
@@ -739,6 +752,8 @@ struct Cuts {
     children: BTreeMap<String, Cuts>,
     /// Whether it draws something that is seen, itself or through its generated children.
     draws: bool,
+    /// What there is to say if it is not cut and an opening occurrence in it has a void or is pending.
+    opened: Vec<Issue>,
 }
 
 /// The `transform` of a `usd::xformop`, the identity for a node without one.
@@ -1037,6 +1052,14 @@ fn pending(message: String) -> Diagnostic {
     }
 }
 
+/// Every instance that is pending for a limit of the file says which, and where it was passed.
+fn halt(stop: Option<&FileStop>) -> Diagnostic {
+    pending(match stop {
+        Some(stop) => format!("pending: {stop}"),
+        None => InstanceFailure::Stopped.to_string(),
+    })
+}
+
 /// Why an instance did not bake.
 fn bake_diagnostic(e: &BakeError) -> Diagnostic {
     let evaluation = |code| Diagnostic::new(Some("evaluation"), Some(code), e.to_string());
@@ -1059,7 +1082,11 @@ fn bake_diagnostic(e: &BakeError) -> Diagnostic {
 }
 
 /// The marker of an occurrence that did not evaluate or bake, and why.
-fn explain(path: &str, failure: &InstanceFailure) -> (Option<Value>, Vec<Issue>) {
+fn explain(
+    path: &str,
+    failure: &InstanceFailure,
+    stop: Option<&FileStop>,
+) -> (Option<Value>, Vec<Issue>) {
     let on = Issue::on(path);
     let node_error = |e: &NodeError| {
         Issue::on(&e.node)(Diagnostic {
@@ -1072,7 +1099,7 @@ fn explain(path: &str, failure: &InstanceFailure) -> (Option<Value>, Vec<Issue>)
         InstanceFailure::Bake(e) => {
             return (e.marker(), vec![on(bake_diagnostic(e))]);
         }
-        InstanceFailure::Stopped => return (None, vec![on(pending(failure.to_string()))]),
+        InstanceFailure::Stopped => return (None, vec![on(halt(stop))]),
     };
     match failure {
         NodeFailure::NotEvaluable(errors) => (None, errors.iter().map(node_error).collect()),
@@ -1738,6 +1765,9 @@ struct Writer<'w> {
     issues: Vec<Issue>,
     /// The path of every occurrence that is pending.
     pending: BTreeSet<String>,
+    /// What there is to say of each host that is not cut and is written before the openings in it are settled, if one of them has a
+    /// void or is pending.
+    opened: BTreeMap<String, Vec<Issue>>,
     /// The path of every node of the input with a material, and of the first with each URI.
     material_nodes: BTreeSet<&'w str>,
     materials: BTreeMap<&'w str, &'w str>,
@@ -1770,6 +1800,7 @@ impl<'w> Writer<'w> {
             documents: BTreeMap::new(),
             issues: Vec::new(),
             pending: BTreeSet::new(),
+            opened: BTreeMap::new(),
             material_nodes,
             materials,
             meshes: BTreeMap::new(),
@@ -1898,21 +1929,27 @@ impl<'w> Writer<'w> {
         kernel: &mut dyn Kernel,
     ) -> Result<bool, Issue> {
         let path = written.occurrence.path;
+        // Of nodes that are in the file only with the result.
+        let mut notices = Vec::new();
         // Asked once, here: `cuts` takes every generated child once and looks into none of them.
         let cuts = match hosted.is_some() || generates_voids(bake) {
-            true => self.cuts(path, (evaluation, bake), hosted, run, kernel),
+            true => self.cuts(path, (evaluation, bake), hosted, run, kernel, &mut notices),
             false => Ok(Cuts::default()),
         };
         match cuts {
-            Ok(cuts) => self
-                .occurrence(written, evaluation, bake, &cuts)
-                .map(|()| true),
+            Ok(mut cuts) => {
+                self.issues.append(&mut notices);
+                if !cuts.opened.is_empty() {
+                    let opened = std::mem::take(&mut cuts.opened);
+                    self.opened.insert(path.to_string(), opened);
+                }
+                self.occurrence(written, evaluation, bake, &cuts)
+                    .map(|()| true)
+            }
             Err(e) => {
                 let why = match e.code() {
                     Some(code) => Diagnostic::new(Some("evaluation"), Some(code), e.to_string()),
-                    None if run.stopped().is_some() => {
-                        pending(InstanceFailure::Stopped.to_string())
-                    }
+                    None if run.stopped().is_some() => halt(run.stopped()),
                     None => pending(e.to_string()),
                 };
                 if why.pending {
@@ -1927,14 +1964,16 @@ impl<'w> Writer<'w> {
         }
     }
 
-    /// The cuts of the instance at `path` and of the generated children in it, those first.
+    /// The cuts of the instance at `path` and of the generated children in it, those first. Adds to `notices` what there is to say of
+    /// those that are not cut.
     fn cuts(
-        &mut self,
+        &self,
         path: &str,
         (evaluation, bake): (&Evaluation, &Bake),
         hosted: Option<&Hosted<'_>>,
         run: &mut FileRun,
         kernel: &mut dyn Kernel,
+        notices: &mut Vec<Issue>,
     ) -> Result<Cuts, CutError> {
         #[cfg(test)]
         work_tests::WALKED.with(|n| n.set(n.get() + 1));
@@ -1944,21 +1983,16 @@ impl<'w> Writer<'w> {
         };
         let not_cut = not_cut(evaluation, bake);
         let mut plan = CutPlan::default();
-        // Whether a host that is not cut has an opening, one that is pending too. It gets no stamp, so none is planned.
+        // Whether a host that is not cut generates an opening. It gets no stamp, so none is planned.
         let mut whole = false;
-        if let Some(hosts) = hosted {
-            if not_cut.is_none() {
-                hosts.plan_voids(path, &mut plan)?;
-            } else {
-                let mut openings = hosts.openings.get(path).into_iter().flatten();
-                whole = openings.any(|o| hosts.known.contains_key(o) || self.pending.contains(*o));
-            }
+        if let (Some(hosts), None) = (hosted, not_cut) {
+            hosts.plan_voids(path, &mut plan)?;
         }
         let mut beside = Vec::new();
         let generated = evaluation.generated_children(path);
         for (site, (_, child)) in utf16_order(evaluation.shared_children()) {
             let (at, drawn) = (&generated[site].path, &bake.shared_children()[site]);
-            let inner = self.cuts(at, (child, drawn), None, run, kernel)?;
+            let inner = self.cuts(at, (child, drawn), None, run, kernel, notices)?;
             cuts.draws |= inner.draws;
             // A placement that is not finite is refused where the child is written.
             let placement = evaluation.shared_transform(site);
@@ -1974,17 +2008,24 @@ impl<'w> Writer<'w> {
             }
             cuts.children.insert(site.clone(), inner);
         }
-        if plan.entries.is_empty() && !whole {
+        let opened = hosted.is_some() && not_cut.is_some();
+        if plan.entries.is_empty() && !whole && !opened {
             return Ok(cuts);
         }
+        let mut own = Vec::new();
         for at in beside {
             let message = "it is a node of its own in a host with openings, which do not cut it";
-            self.issues.push(Issue::plain(at, message.to_string()));
+            own.push(Issue::plain(at, message.to_string()));
         }
-        if let Some(message) = not_cut {
-            self.issues.push(Issue::plain(path, message.to_string()));
+        own.extend(not_cut.map(|message| Issue::plain(path, message.to_string())));
+        if not_cut.is_some() {
+            match whole {
+                true => notices.append(&mut own),
+                false => cuts.opened = own,
+            }
             return Ok(cuts);
         }
+        notices.append(&mut own);
         if self.source.exhausted() {
             let part = "#".to_string();
             return Err(CutError::Pending { part });
@@ -2057,15 +2098,16 @@ impl<'w> Writer<'w> {
         self.node(path, &attributes, &node.inherits, children)
     }
 
-    /// Writes an occurrence without a result, marked if it failed. Fails with why, and nothing written,
+    /// Writes an occurrence without a result, marked if it failed. `stop` is the limit that stopped the file. Fails with why, and nothing written,
     /// when it is not evaluable.
     fn unevaluated(
         &mut self,
         occurrence: &InputOccurrence<'_>,
         node: &Node,
         failure: &InstanceFailure,
+        stop: Option<&FileStop>,
     ) -> Result<(), Vec<Issue>> {
-        let (marker, why) = explain(occurrence.path, failure);
+        let (marker, why) = explain(occurrence.path, failure, stop);
         if why.iter().any(Issue::refuses) {
             return Err(why);
         }
