@@ -272,3 +272,13 @@ fn duplicate_void_keys_are_never_current() {
         }
     }
 }
+
+#[test]
+fn a_transform_without_a_source_hash_is_never_current() {
+    let mut stamp = cuts(&[Some((1, 1)), None]);
+    for coordinate in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        stamp[0].transform[3][1] = coordinate;
+        assert_eq!(ifcx_param::cut::plain_source_hash(None, &stamp), None);
+        assert!(!is_current(false, &stamp, &stamp, false));
+    }
+}
