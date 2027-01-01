@@ -267,9 +267,12 @@ const drawnDoc = (id, ...representations) => ({ document: doc(id, { ...V11, repr
 pair('limitDrawn', (n) => [['drawn', drawnDoc(`drawn-${n}`, drawnEntry('Body', n))]]);
 for (const mode of ['zero', 'elsewhere', 'entries']) {
   const n = limitOf('limitDrawn') + 1;
-  const entries = mode === 'entries'
-    ? [drawnEntry('Body', 500000), drawnEntry('Axis', n - 500000)]
-    : [drawnEntry('Body', n, mode)];
+  // In the last walk the name of an operand outside the list still
+  // counts. The limit stops that walk before its sibling check.
+  let entries;
+  if (mode === 'elsewhere') entries = [drawnEntry('Body', n - 1000), drawnEntry('Clearance', 1000, mode)];
+  else if (mode === 'entries') entries = [drawnEntry('Body', 500000), drawnEntry('Clearance', n - 500000)];
+  else entries = [drawnEntry('Body', n, mode)];
   add('limitDrawn', `drawn-${mode}`, n, drawnDoc(`drawn-${mode}`, ...entries), err('limitDrawn'));
 }
 pair('limitBooleanDepth', (n) => {

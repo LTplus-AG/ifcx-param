@@ -115,7 +115,8 @@ The one walk counts five units, three ops and two names. If the `place` also nam
 its own walk adds one unit, for six in all.
 
 At 1,000,001 stop the walks and report `limitDrawn` at `#`. Checks that need the unfinished lists
-can give fewer errors. The order of the [load report](evaluation.md#load-report) is unchanged.
+can give fewer errors. In the [load report](evaluation.md#load-report) this code follows
+`limitBooleanDepth` at the same path. The other codes keep their order.
 
 ### Counting at intake
 

@@ -1508,6 +1508,40 @@ fn every_hash_vector_bytes_member_is_checked() {
     );
 }
 
+// #170. The runner looks for a matching code anywhere in the report.
+// These vectors must isolate one failure, including the last walk that
+// would otherwise find a misplaced operand.
+#[test]
+fn drawn_vectors_have_no_other_load_errors() {
+    let vectors = VECTORS.iter().find(|v| v.file == "limits.json").unwrap();
+    let Value::Object(file) = parse(vectors.source).unwrap() else {
+        panic!()
+    };
+    let Value::Array(cases) = &file["cases"] else {
+        panic!()
+    };
+    let mut checked = 0;
+    for case in cases {
+        let Value::Object(case) = case else { panic!() };
+        if case["code"] != Value::String("limitDrawn".into()) {
+            continue;
+        }
+        let text = canonical_string(&case["document"]).unwrap();
+        let result = Document::load(&text);
+        if case["outcome"] == Value::String("ok".into()) {
+            result.unwrap();
+        } else {
+            let errors = result.unwrap_err();
+            assert_eq!(errors.total(), 1, "{:?}: {errors:?}", case["id"]);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            assert_eq!(errors[0].code, Some("limitDrawn"), "{errors:?}");
+            assert_eq!(errors[0].path.as_deref(), Some("#"));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 5);
+}
+
 #[test]
 fn limit_cases_check_what_they_pin() {
     use ifcx_param::conformance::{NotYet, Outcome};

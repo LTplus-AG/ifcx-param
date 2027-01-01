@@ -191,6 +191,7 @@ const HINTS = {
   limitUnitNames: ['Write the quantity in a named unit.'],
   limitExponent: ['Remove nested pow calls on a quantity with a dimension.'],
   limitCost: ['Lower the max of nested repeats, and compute shared expressions once in derived values.'],
+  limitDrawn: ['Reuse the same op in `place` and `mirror` instead of naming separate copies. Each distinct target counts its ops and boolean operand names toward the 1,000,000 limit, even in a repeat with max zero.'],
   limitBooleanDepth: ['Nest booleans at most 256 deep: name more operands in one `of` instead of chaining them.'],
   limitTable: ['Split the table into several data packages.'],
   limitPoints: ['Use at most 10,000 points in one polygon.'],
