@@ -50,8 +50,10 @@ in parallel. Three rules fix what it observes:
    effect.
 2. **Operand order.** The operands of an operator, the arguments of a call and the elements of a `list`
    evaluate in AST order, so of two that fail the left one raises its error
-   ([Operators](types-numerics.md#operators), [Calls](builtins.md#calls)).
-3. **Reported failure.** The instance's failure is the first one in the canonical order below. A
+   ([Operators](types-numerics.md#operators), [Calls](builtins.md#calls)). A `list` node charges
+   [`limitListBytes`](limits.md#the-table) for all its elements before evaluating the first.
+3. **Reported failure.** Report the first failure in canonical order. Within an op, a limit metered
+   per instance takes effect at the point of its charge. A
    derived value is evaluated on demand: an error in one takes effect at the first vertex in the
    canonical order that reads it, and only there. An error in a derived value nothing reads has no
    effect. Charge a derived value's lookups and lists on its first actual read only. An unread
@@ -206,7 +208,7 @@ free text and is not compared.
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a check that is false | a [registry](error-codes.md) code |
 | `path` | an evaluation error, one that reached the failed check included (Annex C item 185), other than a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`), except that `kernelBoolean` on the `union` that an op named by an `of` stands for ([Procedural records](hashes-records.md#procedural-records), Annex C item 124) is at that op itself, which has no `of` (Annex C item 132); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
-| `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
+| `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the member outside `derived` that read the derived value, directly or through other derived values, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node, and for `inheritsMissing`, `typeAmbiguous` and `limitInherits`; Annex C item 188); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)); `schemaDiffers` (`attribute` alone; Annex C item 135) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values`; `catalogField` on `ifcxparam::catalog`, whose member may be missing (Annex C item 175); `recordShape`, `portShape` and `portDigest` (Annex C items 146 and 190) | the JSON Pointer within the key's value, as `/values/projection` or `/ports/waste/size` |
@@ -282,7 +284,9 @@ has: a quantity (`q`, `u`), an enum member (`enum`, `member`), a material (`uri`
 `digest`, `values`), of those that may stand there. The error is at the member that is missing, unknown or
 malformed: `{"enum": "Hand"}` lacks `/member`. A missing member comes before the others, and each group is in name order. An
 object that has a member of none of these literals, or of several, is an error at the object itself. So is any
-other value that is no literal.
+other value that is no literal. If the [cell schema](schemas/common-1.schema.json#/$defs/cell) accepts a
+cell but the type of its `input`, `lookup` or `property` column rejects it, report the cell itself.
+For example, `{"uri": "http://example.org/oak"}` passes as localised text but fails as a material.
 
 #### What stops a load
 
@@ -404,8 +408,8 @@ named here:
   The composed `ifcxparam::ref` names the definition.
 * **Flex subject**: `definition`, a key of `definitions`, and `flex`, `{values}` as a flex case's
   `values`. A value that is no typed literal of its input's type is a validation error, `valueType`
-  or `enumMember`. No node holds a value, so a diagnostic on one has the input id as `attribute`
-  and no `node`.
+  or `enumMember`. An explicit `null` in `flex.values` gives `valueType`. A diagnostic on a value
+  has the input id as `attribute` and no `node`.
 * **Row subject**: `definition`, a key of `definitions`, and `row`, `{id, package?, digest?, values?}`: the
   row a writer writes a type node from ([Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node),
   steps 1 to 5), the data package it pins, whose pin has both members or neither, and the values it
@@ -473,9 +477,14 @@ line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins`
 `bundle` of canonical definitions and data packages keyed by `id@version`, and `expect`, the document's
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
 field path of the document, cut as the [load report](#load-report) says. `total` is the number
-of errors in all, present when that is more than the 1,000 listed. A runner loads the document from its canonical bytes and
-compares the list and the total. A data package loads [by itself](#data-packages); `definition`, which only such a
-case has, names the definition of `bundle` it is then checked against. Each document passes the wire schemas, or fails them only in these
+of errors in all, present when that is more than the 1,000 listed. Compare the list and total for the
+document's canonical bytes with a loader that supports its declared [release](../docs/spec-sketch.md#definition-documents).
+
+In these cases the runner looks up definitions in `bundle` by `id@version`. A definition digest of
+`sha256-` and 64 zeros is a placeholder only in the vectors. A pinned data package must match
+its digest.
+A data package loads [by itself](#data-packages). Only a package case can name a `definition` in
+`bundle` to check the package against. Each document passes the wire schemas, or fails them only in these
 ways, so a schema validator's choice of failures does not enter a case:
 
 - it lacks a required member, which the case expects at that member;
