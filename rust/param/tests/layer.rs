@@ -1779,6 +1779,27 @@ fn a_stopped_file_leaves_no_host_uncut() {
         }
     }
 
+    // Nothing is left to cut in a wall whose opening failed, so a later stop does not withhold it. The stop is named.
+    let failing = unfinished("failing", ["-10 mm", "310 mm"], -8);
+    let all = [
+        host("b_wall", &wall, "a_window"),
+        placed("a_window", ("failing", &failing), [1.0, 0.0, 1.0], &[]),
+        hole("z_window", &[]),
+    ];
+    let limits = FileLimits {
+        instances: 2,
+        ..FileLimits::default()
+    };
+    let bundle = Bundle::of(&[&wall, &window, &vent, &failing]);
+    let input = with_openings(&all, "");
+    let layer = write(&input, &bundle, limits, &mut Deep::default()).expect("written");
+    let file = json(&layer.json);
+    assert!(has(nodes(&file)["b_wall"], "ifcxparam::derived"));
+    assert_eq!(
+        codes(&layer.issues),
+        "a_window kernelBoolean; z_window pending: evaluation stopped at the per-file limit on instances evaluated, at instance z_window"
+    );
+
     // The cut of the window spends the time of the caller, so the wall is not begun.
     let spent = Cell::new(false);
     let watched = Watched(&bundle, &spent);
@@ -2089,6 +2110,53 @@ fn a_host_that_is_not_cut_is_named() {
                 .collect()
         };
         assert_eq!(of_host(&pending), of_host(&issues));
+    }
+
+    // What is said of the nodes of a host goes with its result: without it they are not in the file.
+    let parts = flight(&format!("{body}, {hole}"));
+    let wall = using("wall", &format!("{body}, {parts}"), &uses);
+    let bundle = Bundle::of(&[&wall, &window]);
+    let all = [
+        placed("wall", ("wall", &wall), [0.0; 3], &["window"]),
+        placed("window", ("window", &window), [1.0, 0.0, 1.0], &[]),
+    ];
+    let input = with_openings(&all, "");
+    let (_, issues) = written_by("", &input, &bundle, &mut Boxes::default());
+    let found = codes(&issues);
+    for message in [
+        "it is an element, which is not cut",
+        "a node of its own in a host with openings",
+    ] {
+        assert!(found.contains(message), "{found}");
+    }
+    assert_eq!(issues.len(), 2, "{found}");
+    for failure in [KernelFailure::Rejected("no".into()), KernelFailure::Pending] {
+        let waits = matches!(failure, KernelFailure::Pending);
+        let mut kernel = Scripted::new([Err(failure)]);
+        let (file, issues) = written_by("", &input, &bundle, &mut kernel);
+        let [issue] = &issues[..] else {
+            panic!("{}", codes(&issues));
+        };
+        assert_eq!(issue.node.as_deref(), Some("wall"));
+        assert_eq!(issue.diagnostic.pending, waits);
+        assert!(!has(nodes(&file)["wall"], "ifcxparam::derived"));
+    }
+
+    // Nothing is stamped for a wall of 1.0, so the limit on the stamp is not for it.
+    let long = "w".repeat(4 << 20);
+    for (wall, stamped) in [(&self::wall(), true), (&old, false)] {
+        let bundle = Bundle::of(&[wall, &window]);
+        let all = [
+            placed("wall", ("wall", wall), [0.0; 3], &[&long]),
+            placed(&long, ("window", &window), [1.0, 0.0, 1.0], &[]),
+        ];
+        let (file, issues) =
+            written_by("", &with_openings(&all, ""), &bundle, &mut Boxes::default());
+        let refused = issues
+            .iter()
+            .any(|i| i.diagnostic.code.as_deref() == Some("limitCutBytes"));
+        assert_eq!(refused, stamped);
+        assert_eq!(has(nodes(&file)["wall"], "ifcxparam::derived"), !stamped);
     }
 
     // A node that is no occurrence.

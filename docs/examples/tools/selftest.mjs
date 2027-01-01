@@ -109,6 +109,14 @@ for (const body of [(op) => op, (op) => [op]]) {
   assert.deepEqual(ofErrors(doc), []);
 }
 
+// A void that is one op and no list counts like the list of it.
+for (const wrap of [(op) => op, (op) => [op]]) {
+  const body = [{ op: 'group', id: 'g', ops: [] }, { op: 'place', id: 'p', of: ['g'] }];
+  const hole = { op: 'group', id: 'h', ops: [{ op: 'group', id: 'i', ops: [] }, { op: 'group', id: 'j', ops: [] }, { op: 'place', id: 'q', of: ['i', 'j'] }] };
+  const doc = { interface: { voids: { hole: wrap(hole) } }, representations: [{ identifier: 'Body', ops: body }] };
+  assert.equal(drawnCount(doc), 3);
+}
+
 // Reading singleton draws need not scan unrelated siblings.
 for (const size of [16, 32]) {
   let reads = 0;
@@ -766,6 +774,12 @@ const direct = [
     const f = structuredClone(casement); plainHost(f).children.Second = 'another';
     f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: { ...(status && { [P + 'stale']: { status, reason: 'kernelBoolean' } }) } });
     const r = verify(f); return r.fails === 0 && r.lines.some((l) => l.includes('may lack an opening: another')) === !status; })],
+  ['a plain host is warned too, and a failed marker of the type node hides nothing', () => {
+    const f = structuredClone(casement); const w = windowOcc(f);
+    f.data.push({ path: 'another', inherits: { ...w.inherits }, attributes: {} }, { path: 'plain-host', children: { Vent: 'another' } });
+    const warned = () => verify(f).lines.filter((l) => l.startsWith('warning: plain-host may lack an opening: another')).length;
+    const before = warned(); node(f, w.inherits.windowType).attributes[P + 'stale'] = { status: 'failed', reason: 'kernelBoolean' };
+    return before === 1 && warned() === 1; }],
   ['each opening under a node that has two heights is reported', () => {
     const f = structuredClone(casement); const w = windowOcc(f);
     f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'].cutHeight = 1;

@@ -464,14 +464,24 @@ export function verify(file) {
 
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
+  // Whether the occurrence at a path can be a pending opening, worked out once however many hosts it has. Its own `failed` counts
+  // and not one of its type node.
+  const unfinished = new Map();
+  const lacksResult = (path) => {
+    if (!unfinished.has(path)) {
+      const occ = nodes.get(path); const A = occ?.attributes ?? {};
+      unfinished.set(path, !!occ && !typeNodes.has(path) && !A['ifcxparam::derived'] && A['ifcxparam::stale']?.status !== 'failed'
+        && Object.keys(docs.get(hostField(occ, 'ifcxparam::ref')?.digest)?.interface?.voids ?? {}).length > 0);
+    }
+    return unfinished.get(path);
+  };
   for (const n of data) {
     const rec = n.attributes?.['ifcxparam::derived'];
     if (!Array.isArray(rec?.cuts) && openings(n).length) ok(false, `cut pending: ${n.path} has openings but no stamp`);
-    // No entry of `cuts` shows an opening that is pending, so the host can look finished without it.
-    if (rec) for (const child of new Set(Object.values(n.children ?? {}))) {
-      const occ = nodes.get(child); if (!occ || typeNodes.has(child) || occ.attributes?.['ifcxparam::derived']) continue;
-      const A = composed(occ); if (!Object.keys(pinned(A)?.interface?.voids ?? {}).length || A['ifcxparam::stale']?.status === 'failed') continue;
-      lines.push(`warning: ${n.path} may lack an opening: ${child} has neither a result nor a failed marker`);
+    // No entry of `cuts` shows an opening that is pending, so the host can look finished without it. An occurrence without a result
+    // does not, and a plain host never has one.
+    if (rec || !hostField(n, 'ifcxparam::ref')) for (const child of new Set(Object.values(n.children ?? {}))) {
+      if (lacksResult(child)) lines.push(`warning: ${n.path} may lack an opening: ${child} has neither a result nor a failed marker`);
     }
     if (rec) {
       const edges = bakedOutputs(n);
