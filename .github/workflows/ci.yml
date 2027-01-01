@@ -146,6 +146,24 @@ jobs:
           [ "$RUST_RESULT" = success ] && [ "$NATIVE_DONE" = true ] &&
             [ "$WASM_RESULT" = success ] && [ "$WASM_DONE" = true ]
 
+  # Random hosts and openings cut by a real kernel and compared with an independent answer
+  # (rust/cut-check/README.md). A failure prints the seed and the scenes.
+  cut-check:
+    name: Cut check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: rust/cut-check
+      - run: cargo fmt --manifest-path rust/cut-check/Cargo.toml -- --check
+      - run: cargo test --manifest-path rust/cut-check/Cargo.toml --locked --no-fail-fast -- --nocapture
+      - run: cargo clippy --manifest-path rust/cut-check/Cargo.toml --all-targets --locked -- -D warnings
+
   package:
     name: Package, API and minimum Rust
     runs-on: ubuntu-latest

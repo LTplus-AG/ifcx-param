@@ -56,6 +56,13 @@ pub struct CutHost {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CutError {
+    /// `duplicateCut`: a pair of opening and void is given twice, and a stamp names each once.
+    Duplicate {
+        /// The node path of the opening.
+        child: String,
+        /// The name of its void child.
+        void: String,
+    },
     /// `voidPlacement`: the opening does not stand upright in its host.
     Placement {
         /// The node path of the opening.
@@ -97,6 +104,7 @@ impl CutError {
     /// The registry code (`spec/error-codes.md`); none for a host that is pending or a mesh that is none.
     pub fn code(&self) -> Option<&'static str> {
         Some(match self {
+            Self::Duplicate { .. } => "duplicateCut",
             Self::Placement { .. } => "voidPlacement",
             Self::Overshoot { .. } => "voidOvershoot",
             Self::LimitPairs => "limitCutPairs",
@@ -111,6 +119,9 @@ impl CutError {
 impl fmt::Display for CutError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Duplicate { child, void } => {
+                write!(f, "duplicateCut: {void} of {child} is given twice")
+            }
             Self::Placement { child } => {
                 write!(
                     f,
@@ -201,7 +212,7 @@ pub(crate) fn cut_host_in(
 ///
 /// # Errors
 ///
-/// In this order: an opening that is not upright, the limits, a void that falls short, all of them before the first
+/// In this order: a void given twice, an opening that is not upright, the limits, a void that falls short, all of them before the first
 /// call; then what a call gives.
 pub fn cut_parts(
     parts: &BTreeMap<String, &Mesh>,
@@ -222,6 +233,12 @@ fn cut_parts_in(
         let (a, b) = (&a.cut, &b.cut);
         utf16_cmp(&a.child, &b.child).then_with(|| utf16_cmp(&a.void, &b.void))
     });
+    let same =
+        |v: &&[&HostVoid<'_>]| v[0].cut.child == v[1].cut.child && v[0].cut.void == v[1].cut.void;
+    if let Some(twice) = order.windows(2).find(same) {
+        let Cut { child, void, .. } = twice[0].cut.clone();
+        return Err(CutError::Duplicate { child, void });
+    }
     if let Some(v) = order.iter().find(|v| !upright(&v.cut.transform)) {
         let child = v.cut.child.clone();
         return Err(CutError::Placement { child });

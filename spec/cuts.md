@@ -89,7 +89,10 @@ A host that is not current keeps its stored `Body` in display, clash and quantit
 
 Only a writer with authority over the host recuts it.
 
-1. It reads the host and its openings once, and cuts what it read.
+1. It reads the host and its openings once, and cuts what it read. If the composed openings repeat a pair of `child` and
+   `void`, even with identical entries, the writer MUST refuse the recut with `duplicateCut` at the first repeated pair in
+   the order of `cuts`. This check precedes the base check. A repeat confined to the old stamp counts as a change,
+   so a writer with a known base can replace that stamp from a composition with unique pairs.
 2. **The stamp names what was read**, not what stands in the file when the result is written. When an opening changed in between, the host is then cut pending, which is
    true.
 3. With `baseKnown` true, `Body` is `BodyBase` minus every void, in the order of `cuts`. It is never cut from an earlier `Body`, from which
@@ -109,7 +112,7 @@ opening. Moving or removing an opening of a host with `baseKnown` false is refus
 
 The cut takes the **stored** meshes: the `BodyBase` of each part, or its `Body` while `baseKnown` is false, and the void of each opening. Nothing is
 evaluated again, so a writer that has only the file cuts as the one that made the host does. With no opening, `Body` is the mesh of `BodyBase` byte
-for byte, and no kernel is needed.
+for byte, and no kernel is needed. A pair of `child` and `void` given twice is refused with `duplicateCut` before anything else, as in a [recut](#recutting).
 
 The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
 
@@ -128,7 +131,36 @@ The steps are in this order. Everything in 1 to 4 is done before the first kerne
    reaches stays as it is. What the kernel gives is checked and counted as the [result of a boolean](limits.md#counting-a-mesh) and then rounded. The solids of a part are
    joined in their order. A part that no void reaches keeps its mesh byte for byte.
 
-A kernel that rejects a call is `kernelBoolean` at the host. One whose work budget ends leaves the host as it was, pending. An `element` of a host is a node of its own and is not cut.
+A kernel that rejects a call is `kernelBoolean` at the host. One whose work budget ends leaves the host as it was, pending. Either way nothing
+of the host is written but the failure, as for any instance that fails.
+
+What a cut reads and makes also counts towards the vertices of the [file](limits.md#watchdogs-and-per-file-limits), each number before its points are
+made. When that limit ends the cut, the host is pending and so is each host after it.
+
+### Which host is cut, and when
+
+An opening is a child occurrence of its host, or a child that the host itself generates, as a shared `use` does. Both cut it alike, in one stamp: `child` is the node
+path of either, and the `transform` of a generated one is that of its node.
+
+A writer of a file settles its hosts **from the inside out**. A host can be an opening itself, as a window with a vent in it is, and only when it is cut is it known
+whether the file holds its void:
+
+1. It evaluates every occurrence first. Then it cuts each host after the openings in it, and a generated host before the one that generates it.
+2. An opening that has no result, because it does not evaluate or cannot itself be cut, has no void in the file. It cuts nothing and is in no stamp. Its host is cut by
+   the others.
+3. A host that cannot be cut has no result. The openings in it keep theirs. When a generated host cannot be cut, the instance that generates it has no
+   result.
+4. Openings that are in each other are refused, at one of them, before anything is evaluated.
+
+These hosts are **not cut**. A writer that leaves one whole although it has an opening with a void says so at its node, every time:
+
+* a node that is no occurrence, a plain host, unless the writer has authority over it and recuts it as [above](#recutting);
+* an occurrence of a 1.0 definition, whose record has no `cuts`;
+* an [`element`](ops.md#child-elements) with an opening in it;
+* a host with no `Body` of its own, where there is nothing to cut.
+
+A cut host may draw other nodes, an `element` or a shared child that is no opening. The cut of the host does not reach them, and a writer says so at each
+that draws something, whether or not an opening reaches it. A host that is not cut has openings and no stamp, so a reader shows it as cut pending.
 
 ### Overshoot
 
@@ -159,7 +191,10 @@ Where the numbers come from:
 It holds at every face: at the foot of a wall for a door, and where two parts of a host meet for a niche that ends there. It says nothing of a void that
 ends well inside its host. That is a niche, or a hole made for a thinner wall, and the opening is then stale.
 
-An authoring tool tests the same when it can see the host, and says so before the cut.
+An authoring tool has no host to measure. It evaluates the definition of the opening in its flex cases and at its defaults, and looks at each void along the axes on which
+it grows with a length that the definition reads of its host, as `host.thickness`. It warns of one that is less than 2 mm deeper than that length, which
+cannot be 1 mm past both faces, and of one that ends less than 1 mm from 0 or from that length, where a host that starts at the origin has its faces. It is a
+warning and no error, since where the host stands is known only to the file.
 
 ## Decisions
 
@@ -179,6 +214,7 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
 * **C8.** Overshoot is measured between triangles and not by the depth of a void, which a void of any shape does not have. It is refused on both sides of a face: a
   hole that stops 0.5 mm before the far side of a wall is as wrong as one that stops on it. It is measured point by point and not at the corners of a
   triangle: the end of a void that slopes across a face has corners far from it and leaves a wedge between them.
+  A bound of 1 in 10 on the angle stands for what is an end and what a side. Any bound cuts somewhere: under it a wedge is refused, over it an edge stays.
 * **C9.** The comparison of triangles is bounded by `limitCutPairs`, of its own, since two meshes within `limitOutput` can have 10^12 pairs.
 * **C10.** Each connected solid of a part is cut by itself. Side by side they are no operand, and uniting them first would change the mesh of a wall
   without an opening.

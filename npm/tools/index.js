@@ -11,7 +11,7 @@ import { bounded, size } from './bounded.js';
 import { bounds } from './bounds.js';
 import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObject, own, parse, problem, refuse, reported, short, stringify, token, tokens, withDocument, withParsed } from './document.js';
 import { fragmentsFor, hintFor } from './hints.js';
-import { digestsIn, frameWarnings, keyWarnings, meshWarnings, nameWarnings } from './lint.js';
+import { digestsIn, frameWarnings, keyWarnings, meshWarnings, nameWarnings, voidWarnings } from './lint.js';
 import { MAX_OPS, patch } from './patch.js';
 import { bareExpected, bareNumbers, rejectedValues } from './values.js';
 
@@ -66,6 +66,14 @@ function checkLoaded(env, loaded, json) {
   const { diagnostics, total, left } = rejectedValues(loaded, json, Date.now() + env.casesMs, MAX_CASE);
   const message = `the values of this case and those after it are not checked: the cases before took ${env.casesMs / 1000} s`;
   const atDefaults = (part) => loaded.flex({}, { part, maxBytes: MAX_RESULT });
+  const inHost = (values, context, handedness) => {
+    try {
+      return loaded.flex(values, { handedness, context, part: 'geometry', maxBytes: MAX_RESULT });
+    } catch {
+      // A case whose values or context the definition does not take is reported by its own check.
+      return undefined;
+    }
+  };
   const canonical = JSON.parse(loaded.canonical);
   const names = nameWarnings(canonical, each(own(canonical, 'tables')).flatMap(([name, t]) => (own(t, 'columns') ? [[`#/tables/${token(name)}`, t.columns]] : [])));
   const meshes = meshWarnings(digestsIn(json), (digest) => meshOf(env, digest));
@@ -76,6 +84,7 @@ function checkLoaded(env, loaded, json) {
     ...meshes.warnings,
     ...keys.warnings,
     ...frameWarnings(json, atDefaults, (digest) => env.bundle().entries.get(digest).json),
+    ...voidWarnings(json, inHost, (digest) => env.bundle().entries.get(digest).json),
   ];
   return {
     ok: !total, diagnostics,
