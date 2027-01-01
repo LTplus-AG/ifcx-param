@@ -60,7 +60,6 @@ mod compose;
 mod context;
 mod cost;
 mod datum;
-mod draw;
 mod element;
 mod eval;
 mod expand;
@@ -577,8 +576,8 @@ struct Drawn {
     /// Its graph slot.
     op: usize,
     /// It and the operands that booleans in it name beside it, in document order: what is evaluated
-    /// to draw it. Every `place` of the op shares the set or its sibling edges.
-    with: draw::Members,
+    /// to draw it. Every `place` of the op shares the list.
+    with: Arc<[usize]>,
     /// How many keyed `repeat`s enclose it where it stands, whose keys its use sites have.
     keys: usize,
 }
@@ -1300,8 +1299,8 @@ struct Loader<'r> {
     of_scopes: usize,
     /// The slots of the entries with a boolean, each op after those it holds and names.
     ranked: Vec<usize>,
-    /// Tree visits spent on placement plans across all entries of this document.
-    draw_work: usize,
+    /// Work counted by `limitDrawn` across every entry of the definition.
+    drawn: usize,
     /// What the ops of each record-set key hold.
     holds: BTreeMap<String, boolean::Holds>,
     /// The scope of each `repeat` body, entry 0 the document's, created at the first `repeat`.

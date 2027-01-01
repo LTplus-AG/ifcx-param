@@ -69,20 +69,16 @@ function* standing(ops, around = [], keys = 0) {
  * undefined where there is none. `with` lists that op and the operands beside it that the booleans drawn
  * name, as [op, path] in document order, and is undefined when one of them stands elsewhere. `keys` is
  * how many keyed `repeat`s enclose the op where it stands. */
-export function placements(ops) {
-  return placementIndex(ops).draws;
-}
-
-function placementIndex(ops) {
-  const all = [...standing(ops)]; const ids = new Map(all.filter((s) => s.op?.id !== undefined).map((s) => [s.op.id, s]));
+export function placements(ops, meter = { count: 0 }) {
+  const all = [...standing(ops)];
+  if (!all.some((s) => isPlacing(s.op))) return new Map();
   const byList = new Map();
   const positions = new Map(all.map((s, i) => [s.op, i]));
   const targets = new Map();
-  let local = true;
-  for (const { op, lists: [list] } of all) if (isBoolean(op)) {
-    const operands = listed(op.of).map((id) => ids.get(id)).filter(Boolean);
-    if (operands.some((s) => s.lists[0] !== list)) local = false;
-    targets.set(op, operands);
+  if (all.some((s) => isBoolean(s.op))) {
+    for (const { ids, booleans } of scopes(ops)) for (const [op] of booleans) {
+      targets.set(op, listed(op.of).map((id) => ids.get(id)).filter(Boolean));
+    }
   }
   const find = (list, id) => {
     if (!byList.has(list)) {
@@ -92,8 +88,9 @@ function placementIndex(ops) {
     }
     return byList.get(list).get(id);
   };
-  // Only consumers that need the actual draw expand its siblings.
-  // Do not retain every prefix of a chain in the placement index.
+  // One walk per distinct root, including roots in untaken cases
+  // and walks that will fail the sibling check. The document owns the meter.
+  const plans = new Map();
   const drawnWith = ({ op, lists: [list] }) => {
     const drawn = new Set([op]); const within = new Set(); const wanted = new Set();
     const stack = [op];
@@ -101,12 +98,17 @@ function placementIndex(ops) {
       const next = stack.pop();
       if (within.has(next)) continue;
       within.add(next);
-      if (!local) for (const h of held(next, '')) for (const [child] of h.ops) stack.push(child);
-      for (const s of targets.get(next) ?? []) {
-        if (s.lists[0] === list) {
-          drawn.add(s.op);
-          stack.push(s.op);
-        } else wanted.add(s.op);
+      meter.count += 1 + (isBoolean(next) ? listed(next.of).length : 0);
+      if (meter.count > MAX_DRAWN) {
+        meter.count = MAX_DRAWN + 1;
+        throw Object.assign(new Error(`more than ${MAX_DRAWN} units for placed ops`), { code: 'limitDrawn', path: '#' });
+      }
+      for (const h of held(next, '')) for (const [child] of h.ops) stack.push(child);
+      for (const target of targets.get(next) ?? []) {
+        if (all[positions.get(target)].lists[0] === list) {
+          if (!drawn.has(target)) stack.push(target);
+          drawn.add(target);
+        } else wanted.add(target);
       }
     }
     for (const target of wanted) if (!within.has(target)) return undefined;
@@ -120,10 +122,24 @@ function placementIndex(ops) {
       if (found) break;
     }
     if (!found) return { id, op: undefined };
-    const s = ids.get(id);
-    return { id, op: found[0], get with() { return drawnWith(s); }, keys: s.keys };
+    const s = all[positions.get(found[0])];
+    if (!plans.has(s.op)) plans.set(s.op, drawnWith(s));
+    return { id, op: s.op, with: plans.get(s.op), keys: s.keys };
   })]));
-  return { draws, local };
+  return draws;
+}
+
+const MAX_DRAWN = 1_000_000;
+
+// The recount stops at the first unit over, just as lowering does.
+export function drawnCount(doc) {
+  const meter = { count: 0 };
+  try {
+    ofErrors(doc, undefined, meter);
+  } catch (error) {
+    if (error.code !== 'limitDrawn') throw error;
+  }
+  return meter.count;
 }
 
 /** The ids that every `of` of a `place` or `mirror` in `x` names and no `of` of a boolean does: the ops
@@ -182,7 +198,7 @@ const repeated = (of) => {
  * from each op to those it holds and then to those its `of` names, the last `of` on the way when it
  * returns to an op it comes from. `nested(pin)` gives the document a `ref` pins, where the caller has
  * it. */
-export function ofErrors(doc, nested = () => undefined) {
+export function ofErrors(doc, nested = () => undefined, meter = { count: 0 }) {
   const errors = new Map();
   const add = (path, why, cycle = false) => {
     const known = errors.get(`${path}/of`);
@@ -205,7 +221,7 @@ export function ofErrors(doc, nested = () => undefined) {
         paths.set(op, path);
       }
     }
-    const { draws: placed, local } = placementIndex(top); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
+    const placed = placements(top, meter); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
     for (const [op, draws] of placed) {
       const path = where.get(op); const of = listed(op.of);
       if (!of.length) add(path, 'an empty of');
@@ -228,7 +244,7 @@ export function ofErrors(doc, nested = () => undefined) {
     };
     top.forEach(([op]) => visit(op));
     if (placed.size && errors.size === known) {
-      if (!local) for (const [op, draws] of placed) if (draws.some((d) => d.op && !d.with)) add(where.get(op), 'a boolean it draws names an operand that stands elsewhere than the op named');
+      for (const [op, draws] of placed) if (draws.some((d) => d.op && !d.with)) add(where.get(op), 'a boolean it draws names an operand that stands elsewhere than the op named');
       const only = placedIds(entry); const ranges = new Map();
       const mark = ([op], holder) => {
         const range = { first: ranges.size, holder };
