@@ -34,7 +34,8 @@ validation error. In a document that declares `ifcx-param/1.0`, `handedness` is 
 context, and a `context` member on a definition or a `use` op is a load error.
 
 * **Host from the parent.** A hosted occurrence is a child of its host, as in hello-wall (the public
-  IFCX sample).
+  IFCX sample). A shared opening occurrence must get the same [context](../../spec/context.md#host) from every parent,
+  including its local view cut (1.1, provisional).
 * **Other context** binds through
   `ifcxparam::bind::<definitionKey>::<contextName>` to a node and an optional anchor
   (`{node: {ref: <path>}, anchor?}`). Several bindings of one kind are allowed by name

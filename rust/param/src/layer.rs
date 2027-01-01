@@ -176,7 +176,10 @@ pub fn write(
     let source = Source::new(resolver);
     let documents = load(&input, &source)?;
     let mut found = Vec::new();
-    let parents = Parents::new(&input);
+    let openings = documents
+        .values()
+        .any(|d| d.document.definition().declares_voids());
+    let parents = Parents::new(&input, openings);
     let mut writer = Writer::new(&input, &source, &parents);
 
     // The nodes the values are composed over, by path.
@@ -249,15 +252,20 @@ pub fn write(
         BTreeMap::new();
     let evaluated: BTreeSet<&str> = order.iter().map(|o| o.path).collect();
     let mut hosts = Hosts::new(&input, &order, &documents).map_err(one)?;
-    for occurrence in order {
+    'occurrences: for occurrence in order {
         let path = occurrence.path;
         let node = &nodes[path];
         let document = &documents[&input.pin(occurrence)].document;
         let definition = document.definition();
-        let parent = parents.of(path).filter(|_| definition.reads_host());
-        // Without the result of its host it has none yet.
-        let waits =
-            parent.is_some_and(|host| evaluated.contains(host) && !outputs.contains_key(host));
+        let sources = if definition.reads_host() {
+            parents.all(path)
+        } else {
+            &[]
+        };
+        // Without the result of every host it reads it has none yet.
+        let waits = sources
+            .iter()
+            .any(|host| evaluated.contains(host) && !outputs.contains_key(host));
         // One that would not be evaluated is not composed either.
         let stopped = match run.stopped() {
             Some(_) => Some(InstanceFailure::Stopped),
@@ -274,36 +282,54 @@ pub fn write(
         }
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
-        let host = parent.and_then(|host| composed(&nodes, host));
-        let host = host.map(|node| HostNode {
-            class: match node.attrs.get(CLASS).and_then(|c| c.get_member("code")) {
-                Some(Value::String(code)) => Some(code),
-                _ => None,
-            },
-            outputs: parent.and_then(|host| outputs.get(host)?.1.as_ref()),
-            definition: parent
-                .and_then(|host| outputs.get(host))
-                .map(|(def, _)| *def),
-            attributes: node.attrs,
-        });
-        let context = run.bind_host(
-            path,
-            definition,
-            &Surroundings {
-                host,
-                cut_height: input.cut_height,
-                elevation: (definition.reads_view_cut())
-                    .then(|| parents.elevation(&nodes, path))
-                    .flatten(),
-            },
-        );
-        let context = match context {
+        let elevation = if !definition.reads_view_cut() || input.cut_height.is_none() {
+            None
+        } else if definition.declares_voids() {
+            parents.opening_height(&nodes, path).map_err(one)?
+        } else {
+            parents.elevation(&nodes, path)
+        };
+        let mut bind = |parent: Option<&str>, comparison| {
+            let host = parent.and_then(|host| composed(&nodes, host));
+            let host = host.map(|node| HostNode {
+                class: match node.attrs.get(CLASS).and_then(|c| c.get_member("code")) {
+                    Some(Value::String(code)) => Some(code),
+                    _ => None,
+                },
+                outputs: parent.and_then(|host| outputs.get(host)?.1.as_ref()),
+                definition: parent
+                    .and_then(|host| outputs.get(host))
+                    .map(|(def, _)| *def),
+                attributes: node.attrs,
+            });
+            run.bind_host(
+                path,
+                definition,
+                &Surroundings {
+                    host,
+                    cut_height: input.cut_height,
+                    elevation,
+                },
+                comparison,
+            )
+        };
+        let context = match bind(sources.first().copied(), false) {
             Ok(context) => context,
             Err(failure) => {
                 writer.unevaluated(occurrence, node, &failure)?;
                 continue;
             }
         };
+        for &other in sources.iter().skip(1) {
+            match bind(Some(other), true) {
+                Ok(given) if given == context => {}
+                Ok(_) => return Err(one(Parents::conflict(path))),
+                Err(failure) => {
+                    writer.unevaluated(occurrence, node, &failure)?;
+                    continue 'occurrences;
+                }
+            }
+        }
         let instance = Instance {
             path,
             definition,
@@ -586,17 +612,30 @@ fn matrix(placement: Option<&Value>) -> Option<[[f64; 4]; 4]> {
     rows.try_into().ok()
 }
 
-/// The node that each node of the input is a child of.
-struct Parents<'i>(BTreeMap<&'i str, &'i str>);
+/// The supplied child edges, in host path order where there is a choice.
+struct Parents<'i> {
+    first: BTreeMap<&'i str, &'i str>,
+    shared: BTreeMap<&'i str, Vec<&'i str>>,
+}
 
 impl<'i> Parents<'i> {
-    /// The first parent in the order of the input. [`Parents::order`] refuses a second one where it matters.
-    fn new(input: &'i Input<'_>) -> Self {
-        let mut out = BTreeMap::new();
+    fn new(input: &'i Input<'_>, openings: bool) -> Self {
+        let mut first = BTreeMap::new();
+        let mut shared = BTreeMap::new();
         for (path, child) in Self::edges(input) {
-            out.entry(child).or_insert(path);
+            let parent = *first.entry(child).or_insert(path);
+            if openings && parent != path {
+                shared
+                    .entry(child)
+                    .or_insert_with(|| vec![parent])
+                    .push(path);
+            }
         }
-        Self(out)
+        for paths in shared.values_mut() {
+            paths.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+            paths.dedup();
+        }
+        Self { first, shared }
     }
 
     fn edges(input: &'i Input<'_>) -> impl Iterator<Item = (&'i str, &'i str)> {
@@ -607,12 +646,24 @@ impl<'i> Parents<'i> {
     }
 
     fn of(&self, path: &str) -> Option<&'i str> {
-        self.0.get(path).copied()
+        self.first.get(path).copied()
+    }
+
+    fn all(&self, path: &str) -> &[&'i str] {
+        match self.shared.get(path) {
+            Some(hosts) => hosts,
+            None => self.first.get(path).map_or(&[], std::slice::from_ref),
+        }
+    }
+
+    fn conflict(path: &str) -> Issue {
+        let why = "its parents give the opening different contexts".to_string();
+        Issue::node(path, "validation", "openingContext", why)
     }
 
     /// The occurrences in the order they are evaluated (`spec/limits.md`, Watchdogs and per-file limits): by
     /// path, by UTF-16 code units, and before one that reads its host the host. Fails for one that
-    /// reads its host and has two parents, or is its own host through others.
+    /// reads its host and has two parents (except openings), or is its own host through others.
     fn order(
         &self,
         input: &'i Input<'i>,
@@ -621,35 +672,98 @@ impl<'i> Parents<'i> {
         let mut sorted: Vec<_> = input.occurrences.iter().collect();
         sorted.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
         let by_path: BTreeMap<&str, _> = sorted.iter().map(|o| (o.path, *o)).collect();
-        let reads = |o: &InputOccurrence<'_>| {
-            let document = &documents[&input.pin(o)].document;
-            document.definition().reads_host()
-        };
+        let def = |o: &InputOccurrence<'i>| documents[&input.pin(o)].document.definition();
         for (path, child) in Self::edges(input) {
-            if self.of(child) != Some(path) && by_path.get(child).is_some_and(|o| reads(o)) {
+            if self.of(child) != Some(path)
+                && by_path
+                    .get(child)
+                    .is_some_and(|o| def(o).reads_host() && !def(o).declares_voids())
+            {
                 let message = "it reads its host, and is a child of two nodes";
                 return Err(Issue::plain(child, message.to_string()));
             }
         }
-        let (mut out, mut done) = (Vec::new(), BTreeSet::new());
+        // Visit every host before an opening that reads it. A common
+        // ancestor is evaluated once, even when many paths reach it.
+        let (mut out, mut done) = (Vec::new(), BTreeMap::new());
+        let mut next = Vec::new();
         for first in sorted {
-            // It and the hosts it waits for, the last of them first in the result.
-            let mut chain = Vec::new();
-            let mut next = Some(first);
-            while let Some(o) = next.filter(|o| done.insert(o.path)) {
-                chain.push(o);
-                next = match reads(o) {
-                    true => self.of(o.path).and_then(|host| by_path.get(host).copied()),
-                    false => None,
-                };
+            if !def(first).reads_host() {
+                if done.insert(first.path, true).is_none() {
+                    out.push(first);
+                }
+                continue;
             }
-            if let Some(again) = next.filter(|again| chain.iter().any(|o| o.path == again.path)) {
-                let message = "it is its own host".to_string();
-                return Err(Issue::plain(again.path, message));
+            next.push((first, false));
+            while let Some((o, leave)) = next.pop() {
+                if leave {
+                    done.insert(o.path, true);
+                    out.push(o);
+                    continue;
+                }
+                match done.get(o.path) {
+                    Some(true) => continue,
+                    Some(false) => return Err(Issue::plain(o.path, "it is its own host".into())),
+                    None => {}
+                }
+                done.insert(o.path, false);
+                next.push((o, true));
+                if def(o).reads_host() {
+                    for &host in self.all(o.path).iter().rev() {
+                        if let Some(&parent) = by_path.get(host) {
+                            next.push((parent, false));
+                        }
+                    }
+                }
             }
-            out.extend(chain.into_iter().rev());
         }
         Ok(out)
+    }
+
+    /// Work out a shared opening's height along every route to a storey.
+    /// Fold heights from the storey down, as for a single route. Memoising
+    /// each node avoids expanding all paths through shared ancestors.
+    fn opening_height(
+        &self,
+        nodes: &BTreeMap<String, Node>,
+        path: &'i str,
+    ) -> Result<Option<f64>, Issue> {
+        let mut heights: BTreeMap<&str, Option<f64>> = BTreeMap::new();
+        let mut next = vec![(path, None::<f64>)];
+        while let Some((at, delta)) = next.pop() {
+            if let Some(z) = delta {
+                let mut values = self.all(at).iter().map(|p| heights[p].map(|h: f64| h + z));
+                let height = values.next().flatten();
+                if values.any(|other| other != height) {
+                    return Err(Self::conflict(path));
+                }
+                heights.insert(at, height);
+                continue;
+            }
+            // No storey above a missing node, tilt or cycle.
+            if heights.contains_key(at) {
+                continue;
+            }
+            heights.insert(at, None);
+            let Some(node) = composed(nodes, at) else {
+                continue;
+            };
+            if node.attrs.get(CLASS).and_then(|c| c.get_member("code"))
+                == Some(&text("IfcBuildingStorey"))
+            {
+                heights.insert(at, Some(0.0));
+                continue;
+            }
+            let z = match node.attrs.get(XFORM) {
+                Some(placement) => upright(placement),
+                None => Some(0.0),
+            };
+            if let Some(z) = z {
+                next.push((at, Some(z)));
+                next.extend(self.all(at).iter().rev().map(|&p| (p, None)));
+            }
+        }
+        Ok(heights[path])
     }
 
     /// How far the origin of the node at `path` lies above its storey ([`Surroundings::elevation`]).

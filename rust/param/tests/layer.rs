@@ -1359,6 +1359,79 @@ fn a_cut_is_charged_to_the_file() {
     }
 }
 
+/// #180: each parent must give the same declared bindings. The opening
+/// sorts before either wall, so a host output also tests dependency order.
+#[test]
+fn a_shared_opening_has_one_context_in_either_order() {
+    let wall = wall();
+    let cut = r#""cut":{"kind":"viewCut","provides":{"height":{"type":"length"}}}"#;
+    let host = r#""host":{"from":"parent","provides":{"thickness":{"type":"length","from":{"output":"thickness"}}}}"#;
+    for (declaration, height, want) in [
+        (cut, "cut.height", r#"{"cut":{"height":1}}"#),
+        (host, "host.thickness", r#"{"host":{"thickness":0.3}}"#),
+    ] {
+        let pane = hosting(
+            "pane",
+            &format!(
+                r#""class":"IfcWindow","inputs":{{}},
+            "context":{{{declaration}}},
+            "interface":{{"voids":{{"hole":{{"id":"h","op":"block",
+                "x":"= [0 m, 1 m]","y":"= [-10 mm, 310 mm]","z":"= [0 m, {height}]"}}}}}},
+            "representations":[{{"identifier":"Body","ops":[{}]}}]"#,
+                solid(["1 m", "50 mm", "1 m"])
+            ),
+        );
+        let bundle = Bundle::of(&[&wall, &pane]);
+        for differs in [false, true] {
+            let z = if differs && declaration == cut {
+                0.5
+            } else {
+                0.0
+            };
+            let mut other = placed("other", ("wall", &wall), [0.0, 0.0, z], &["a-pane"]);
+            if differs && declaration == host {
+                other = other.replace(r#""ref":"#, r#""values":{"w":{"q":"250","u":"mm"}},"ref":"#);
+            }
+            let mut occurrences = [
+                placed("wall", ("wall", &wall), [0.0; 3], &["a-pane"]),
+                other,
+                placed("a-pane", ("pane", &pane), [1.0, 0.0, 0.5], &[]),
+            ];
+            for _ in 0..2 {
+                occurrences.swap(0, 1);
+                let input = json(
+                    &canon(&with_openings(&occurrences, ""))
+                        .replace(r#""Wall":"wall""#, r#""Wall":"wall","Other":"other""#),
+                );
+                if differs {
+                    let result = write(
+                        &input,
+                        &bundle,
+                        FileLimits::default(),
+                        &mut Boxes::default(),
+                    );
+                    assert_eq!(
+                        codes(&result.expect_err("conflicting contexts")),
+                        "a-pane openingContext"
+                    );
+                } else {
+                    let name = if declaration == host {
+                        "cut-shared"
+                    } else {
+                        "cut-view"
+                    };
+                    let (file, issues) = written_by(name, &input, &bundle, &mut Boxes::default());
+                    assert_eq!(codes(&issues), "");
+                    assert_eq!(context(&file, "a-pane"), want);
+                    for path in ["wall", "other"] {
+                        assert_eq!(stamped(&file, path).unwrap(), ["a-pane"]);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// An opening that a host generates cuts it, beside those that are occurrences in it, and so in a wall that is
 /// generated itself.
 #[test]

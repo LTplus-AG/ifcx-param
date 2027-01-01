@@ -194,19 +194,21 @@ pub struct FileRun {
 
 impl FileRun {
     /// Preflight the context against both limits before copying fields from the host.
-    /// The evaluation charges it to its own meter, so only a failed reservation stays charged.
+    /// The evaluation charges the chosen binding. Each additional binding
+    /// compared for a shared opening stays charged to the file here.
     #[cfg(feature = "layer")]
     pub(crate) fn bind_host(
         &mut self,
         path: &str,
         def: &Definition,
         around: &super::Surroundings<'_>,
+        comparison: bool,
     ) -> Result<Context, InstanceFailure> {
         let left = &self.meter.left[FileLimit::ValueBytes as usize];
         let before = left.get();
         let mut meter = super::eval::Meter::new(Some(&self.meter), None);
         let result = def.bind_host(around, &mut meter);
-        if result.is_ok() {
+        if result.is_ok() && !comparison {
             left.set(before);
         }
         if !self.settle(Some(path)) {

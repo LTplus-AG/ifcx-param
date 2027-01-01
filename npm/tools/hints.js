@@ -179,6 +179,7 @@ const HINTS = {
   portShape: ['Do not edit the ports of a derived record by hand. Evaluate the object again and write its record anew.'],
   portDigest: ['The ports of the derived record were changed after it was written, or an older writer left out portsDigest. Evaluate the object again and write its record anew.'],
   voidOvershoot: ['Let the void reach at least 1 mm past each face of the host it opens, or end at least 1 mm before it: no face of a void may lie on a face of the host (release 1.1).'],
+  openingContext: ['Give the opening separate occurrences where host fields or local view cuts differ (release 1.1).'],
   generatedOpening: ['Give this host its own opening occurrence. A generated opening cuts only the product that generates it (release 1.1).'],
   voidPlacement: ['Place the opening upright in its host: turned about z and moved, not tilted, scaled, sheared or reflected (release 1.1).'],
   duplicateCut: ['Keep one entry for each opening path and void name in the composed openings before recutting (release 1.1).'],

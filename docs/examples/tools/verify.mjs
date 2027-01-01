@@ -342,13 +342,66 @@ export function verify(file) {
   // A record is a snapshot. Resolve host fields from the composed parent before comparing it.
   const parents = new Map();
   for (const parent of data) for (const path of Object.values(parent.children ?? {})) {
-    if (parents.has(path) && parents.get(path) !== parent) parents.set(path, null);
-    else parents.set(path, parent);
+    if (!parents.has(path)) parents.set(path, new Set());
+    parents.get(path).add(parent);
+  }
+  // Visit each ancestor once, since several routes can reach the same storey.
+  function openingHeight(n) {
+    const heights = new Map();
+    const stack = [[n]];
+    while (stack.length) {
+      const [at, rise] = stack.pop();
+      if (rise !== undefined) {
+        const values = new Set();
+        for (const p of parents.get(at.path) ?? []) {
+          const h = heights.get(p);
+          values.add(h === undefined ? undefined : h + rise);
+        }
+        ok(values.size <= 1, `ambiguous view cut of ${n.path}`);
+        heights.set(at, values.values().next().value);
+        continue;
+      }
+      if (heights.has(at)) continue;
+      heights.set(at, undefined);
+      const attrs = composed(at);
+      if (attrs['bsi::ifc::class']?.code === 'IfcBuildingStorey') {
+        heights.set(at, 0);
+        continue;
+      }
+      const place = attrs['usd::xformop'];
+      if (place !== undefined) {
+        const m = place?.transform;
+        if (!Array.isArray(m) || m.length !== 4 || !m.every((r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))) continue;
+        const [[c, s, x, u], [a, b, y, v], [i, j, z, w], [,,, k]] = m;
+        if (x || y || i || j || u || v || w || z !== 1 || k !== 1 ||
+            Math.abs(c * c + s * s - 1) > 1e-12 || Math.abs(a + s) > 1e-12 || Math.abs(b - c) > 1e-12) continue;
+      }
+      stack.push([at, place?.transform[3][2] ?? 0]);
+      for (const p of parents.get(at.path) ?? []) stack.push([p]);
+    }
+    return heights.get(n);
   }
   function currentContext(n, doc, rec) {
-    const bound = { ...rec.context };
     const site = generatedUses.get(n.path);
-    const parent = site?.root ?? parents.get(n.path);
+    const hosts = [...(parents.get(n.path) ?? [])];
+    const opening = Object.keys(doc.interface?.voids ?? {}).length > 0;
+    const bound = { ...rec.context };
+    if (opening && site) ok(hosts.every((p) => p === site.root), `outside host of generated opening ${n.path}`);
+    if (opening && !site) {
+      for (const [name, decl] of Object.entries(doc.context ?? {})) {
+        if (decl.kind !== 'viewCut') continue;
+        const z = profile?.cutHeight === undefined ? undefined : openingHeight(n);
+        delete bound[name];
+        if (z !== undefined && profile?.cutHeight !== undefined) bound[name] = { height: profile.cutHeight - z };
+      }
+    }
+    const current = fromHost(doc, { ...bound }, site, site?.root ?? hosts[0]);
+    if (!site && hosts.length > 1 && Object.values(doc.context ?? {}).some((c) => c.from === 'parent')) {
+      ok(opening && hosts.slice(1).every((p) => same(current, fromHost(doc, { ...bound }, site, p))), `ambiguous host of ${n.path}`);
+    }
+    return current;
+  }
+  function fromHost(doc, bound, site, parent) {
     const attrs = parent && composed(parent);
     const outer = pinned(attrs);
     const stamp = attrs?.['ifcxparam::derived'];
@@ -356,7 +409,7 @@ export function verify(file) {
     for (const [name, decl] of Object.entries(doc.context ?? {})) {
       if (decl.from !== 'parent') continue;
       delete bound[name];
-      if (!ok(parent !== null, `ambiguous host of ${n.path}`) || !parent) continue;
+      if (!parent) continue;
       if (site) {
         if (!use?.context?.includes(name) || !own(stamp?.context, name)) continue;
       } else if (decl.class && !decl.class.includes(attrs['bsi::ifc::class']?.code)) continue;

@@ -150,7 +150,7 @@ partial results and, like the remaining ones, keeps its stored geometry and is
 [pending](../docs/spec-sketch.md#instance-status). Top-level instances evaluate in the order of
 their node paths, sorted by code units as [preimage members](hashes-records.md#preimages) are, so
 which instances remain is fixed. From v1.1 one that [reads its host](context.md#host) comes after the host: at its turn in that order its host is evaluated first,
-where it is an instance that has not been, and before that the host's own where that reads one. Within a top-level instance, generated children keep their evaluation
+where it is an instance that has not been, and before that the host's own where that reads one. Visit the hosts of a shared opening in the same path order, each once. Within a top-level instance, generated children keep their evaluation
 order, index order for a `repeat`. A shared child's generated children are evaluated in index
 order at its first use site in definition order within each top-level instance; a later use site there
 reuses them only when everything the child reads is identical to the first site's: values, slot
@@ -288,7 +288,8 @@ before it evaluates the next.
   context and field names, even if missing, since each installs a value or a deferred error. Add the UTF-8
   length of each supplied string or enum member before copying it. A passed field counts only if its type
   matches. The reserved `handedness` has no charge. A writer checks the same budget before gathering the
-  host fields. The binding counts once, including when the parent and child share an instance.
+  host fields. The binding counts once, including when the parent and child share an instance. Each additional
+  host binding compared for a shared opening counts separately against the file's value bytes, before copying.
 * **a key of `uses`**, the use site in quotes: for each `use` that is expanded, shared or not, hidden or not,
   after its bindings, value tests and [table checks](value-resolution.md#tables-that-check-themselves);
 * **the `values` of a shared child**: next, before the child is evaluated;
