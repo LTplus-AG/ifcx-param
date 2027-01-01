@@ -56,6 +56,18 @@
       "digest": "sha256-545e123e12f8087844853a610897f7e14310c61100246c29c2fe7f93411f6ba0"
     },
     {
+      "name": "gate",
+      "text": "{\"class\":\"IfcDoor\",\"form\":\"canonical\",\"id\":\"example.org/test/gate\",\"inputs\":{\"n\":{\"default\":2,\"type\":\"integer\"},\"t\":{\"default\":{\"q\":\"0.3\",\"u\":\"m\"},\"type\":\"length\"},\"w\":{\"default\":{\"q\":\"1.2\",\"u\":\"m\"},\"type\":\"length\"}},\"interface\":{\"voids\":{\"daylight\":{\"id\":\"hole\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[-0.01,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[\"t\"],\"op\":\"ref\"},{\"args\":[0.01,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"+\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"none\":[{\"id\":\"never\",\"op\":\"block\",\"when\":{\"args\":[{\"args\":[\"n\"],\"op\":\"ref\"},{\"args\":[3],\"op\":\"lit\"}],\"op\":\">\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"t\"],\"op\":\"ref\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"sill\":[{\"id\":\"tray\",\"of\":[\"bed\",\"lip\"],\"op\":\"difference\"},{\"id\":\"bed\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[-0.1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[\"w\"],\"op\":\"ref\"},{\"args\":[0.1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[-0.01,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"t\"],\"op\":\"ref\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[-0.1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"lip\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[-0.2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[\"w\"],\"op\":\"ref\"},{\"args\":[0.2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[\"t\"],\"op\":\"ref\"},{\"args\":[0.02,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"-\"},{\"args\":[{\"args\":[\"t\"],\"op\":\"ref\"},{\"args\":[0.02,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"+\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[-0.2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[-0.05,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"body\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"+\"},{\"args\":[0.4,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[-0.2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[{\"args\":[\"t\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},\"id\":\"pin\",\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[0.02,{\"m\":1}],\"op\":\"lit\"}}},\"count\":{\"args\":[\"n\"],\"op\":\"ref\"},\"id\":\"pins\",\"index\":\"i\",\"max\":4,\"op\":\"repeat\"},{\"id\":\"spare\",\"op\":\"block\",\"when\":{\"args\":[{\"args\":[\"n\"],\"op\":\"ref\"},{\"args\":[3],\"op\":\"lit\"}],\"op\":\">\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"t\"],\"op\":\"ref\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"leaf\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0.04,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-2c64aa700c40bfaef8e14f63714cd22911139471dd2b39d59d06eaf7d109c1de"
+    },
+    {
+      "name": "slot",
+      "text": "{\"class\":\"IfcWindow\",\"form\":\"canonical\",\"id\":\"example.org/test/slot\",\"inputs\":{\"w\":{\"default\":{\"q\":\"0.5\",\"u\":\"m\"},\"type\":\"length\"}},\"interface\":{\"voids\":{\"through\":{\"id\":\"hole\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[-0.01,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0.31,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-90caccc9c40524aef138f18dc1cb82603e7da024d5e1b99e6ce6a9f5ddc11e34"
+    },
+    {
       "name": "mesh placer",
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-placer\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"a\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7\"],\"op\":\"lit\"},\"id\":\"b\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"c\",\"op\":\"mesh\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -3408,6 +3420,156 @@
         },
         "Clearance.works": {
           "envelope": "works",
+          "inherits": {}
+        }
+      }
+    },
+    {
+      "name": "voids, one of them empty",
+      "definition": "example.org/test/gate@1.0.0",
+      "digest": "sha256-2c64aa700c40bfaef8e14f63714cd22911139471dd2b39d59d06eaf7d109c1de",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [0, 1.2],
+                "y": [0, 0.04],
+                "z": [0, 2]
+              }
+            }
+          ],
+          "Void.daylight": [
+            {
+              "record": "extrude",
+              "path": "#/interface/voids/daylight",
+              "frames": [],
+              "block": {
+                "x": [0, 1.2],
+                "y": [-0.01, 0.31],
+                "z": [0, 2]
+              }
+            }
+          ],
+          "Void.sill": [
+            {
+              "record": "boolean",
+              "path": "#/interface/voids/sill/0",
+              "frames": [],
+              "operation": "difference",
+              "operands": [
+                {
+                  "record": "extrude",
+                  "path": "#/interface/voids/sill/1",
+                  "frames": [],
+                  "block": {
+                    "x": [-0.1, 1.3],
+                    "y": [-0.01, 0.3],
+                    "z": [-0.1, 0]
+                  }
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/interface/voids/sill/2",
+                  "frames": [],
+                  "block": {
+                    "x": [-0.2, 1.4],
+                    "y": [0.27999999999999997, 0.32],
+                    "z": [-0.2, -0.05]
+                  }
+                }
+              ]
+            },
+            {
+              "record": "extrude",
+              "path": "#/interface/voids/sill/3/body",
+              "frames": [
+                {
+                  "origin": [0.4, 0, -0.2],
+                  "axis": [0, 1, 0],
+                  "refDirection": [1, 0, 0]
+                }
+              ],
+              "profile": {
+                "profile": "circle",
+                "origin": [0, 0],
+                "radius": 0.02
+              },
+              "depth": 0.15
+            },
+            {
+              "record": "extrude",
+              "path": "#/interface/voids/sill/3/body",
+              "frames": [
+                {
+                  "origin": [0.8, 0, -0.2],
+                  "axis": [0, 1, 0],
+                  "refDirection": [1, 0, 0]
+                }
+              ],
+              "profile": {
+                "profile": "circle",
+                "origin": [0, 0],
+                "radius": 0.02
+              },
+              "depth": 0.15
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "records": [0],
+          "inherits": {}
+        },
+        "Void.daylight": {
+          "representation": "Void.daylight",
+          "records": [0],
+          "inherits": {}
+        },
+        "Void.sill": {
+          "representation": "Void.sill",
+          "records": [0, 1, 2],
+          "inherits": {}
+        }
+      }
+    },
+    {
+      "name": "one void and no Body",
+      "definition": "example.org/test/slot@1.0.0",
+      "digest": "sha256-90caccc9c40524aef138f18dc1cb82603e7da024d5e1b99e6ce6a9f5ddc11e34",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Void": [
+            {
+              "record": "extrude",
+              "path": "#/interface/voids/through",
+              "frames": [],
+              "block": {
+                "x": [0, 0.5],
+                "y": [-0.01, 0.31],
+                "z": [0, 1]
+              }
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Void": {
+          "representation": "Void",
+          "records": [0],
           "inherits": {}
         }
       }

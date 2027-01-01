@@ -772,9 +772,9 @@ and `depth`), an envelope takes the common op members `id`, `when`, `at`, `label
 [mesh rules](../spec/ops.md#solids-1) of its op, invisible and without a kernel; no envelope is
 subtracted from anything.
 v1.0 cuts no host: a `cutOut` is stored and exported like the other envelopes, and the host is
-unchanged. From v1.1 a void cuts the host ([Hosts and cutting](#hosts-and-cutting)), and a v1.1
-definition declares a void instead of a `cutOut` envelope, not beside it
-([Annex C](#annex-c-open-items) item 68). Each kind takes the ISO 16757-2 clause 5.3 definition of
+unchanged. From v1.1 a [void](../spec/cuts.md#voids) cuts the host ([Hosts and cutting](#hosts-and-cutting)), and a v1.1
+definition declares a void instead of a `cutOut` envelope: a `cutOut` beside a void is a load error
+([Annex C](#annex-c-open-items) items 68 and 206). Each kind takes the ISO 16757-2 clause 5.3 definition of
 the space type it maps to: `installation` to installation, `functional` to minimum operation,
 `operation` and `maintenance` to access ([Annex C](#annex-c-open-items) item 81). Placement and
 transportation has no kind in v1.0. The ISO overall space, one primitive that encloses the product
@@ -1206,7 +1206,7 @@ Three stages, in this order, so no cycle arises:
 1. **Host evaluation** produces the uncut body, stored as `BodyBase`, and the host's
    [`interface.outputs`](../spec/context.md#outputs-of-a-host) (a wall's `thickness`), recorded in its derived record.
 2. **Opening evaluation** reads the host's outputs through context and produces each
-   opening's `Void`, whatever the bake profile; `Void` is stored as a child but is not part of
+   opening's [`Void`](../spec/cuts.md#voids), whatever the bake profile; `Void` is stored as a child but is not part of
    the hashed effective profile.
 3. **Cutting** produces `Body` = `BodyBase` minus every hosted `Void` at its
    occurrence-to-host transform (for an opening that is a child of the host, its own
@@ -1250,7 +1250,7 @@ Additions to Part 1: the `at` of a 2D op, or of a group of them, has an `origin`
 - [Derived values and checks](#derived-values-and-checks): a derived value and an interface
   output are each `{type, expr}`; interface outputs take the [value types](#values-types-and-units).
 - [Representations](#representations): `interface.voids` is an id map; each value is one op or
-  a list of ops.
+  a list of ops ([Voids](../spec/cuts.md#voids)).
 - [Ops](#ops) and [Builtins](../spec/builtins.md#catalogue): the ops `place`, `mirror` and `element` and the builtins
   `switch`, `len`, `at`, `sum` and `flatten`. Their rows and rules are in the catalogues. A `mirror` follows the reflection and winding rules of
   [Transforms and generated identity](../spec/transforms-identity.md#mirror-planes), and an `element` child takes
@@ -1723,3 +1723,6 @@ Each item names the section it belongs to.
 201. **Provisional since 2027-01-01 (M2).** `base` in the `sourceHash` of a cut host is an object from the name of each `BodyBase` child to its digest, not one digest: a host with parts has several already in 1.1, and a layered wall in 1.2 ([The stamp](../spec/cuts.md#the-stamp)).
 202. **Provisional since 2027-01-01 (M2).** A host is shown as current only when it is not cut pending and none of its openings is stale. Its writer can recut it with the stored void of another party, and then its stamp matches while the void belongs to the host's former thickness ([Is the cut current](../spec/cuts.md#is-the-cut-current)).
 203. **Provisional since 2027-01-01 (M2).** With `baseKnown: false` an added void is cut from the stored `Body`; a changed or removed one is refused with `baseUnknown` ([Recutting](../spec/cuts.md#recutting)).
+204. **Provisional since 2027-01-01 (M2).** The child of a void is `Void` in a definition that declares one and `Void.<id>` in one that declares several, whatever they draw. An op of a void has no `material` or `part` and is no `mesh`, `use` or `element`; each can be allowed later ([Voids](../spec/cuts.md#voids)).
+205. **Provisional since 2027-01-01 (M2).** The solids of a void are united by one kernel call when it is baked, so that its stored mesh is one operand for every writer that cuts with it ([Voids](../spec/cuts.md#voids)).
+206. **Provisional since 2027-01-01 (M2).** Item 68 is a load error only for a `cutOut` beside a void. A 1.1 definition with a `cutOut` and no void still loads, since 0.6.0 takes it; read to the letter, item 68 refuses it. Recommended: as written here, with advice from the authoring tools ([Voids](../spec/cuts.md#voids)).

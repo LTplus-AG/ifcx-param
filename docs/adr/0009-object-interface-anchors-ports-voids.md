@@ -95,6 +95,9 @@ Amended 2027-01-01 (provisional, M2; Annex C items 201 to 203): [Cut hosts](../.
 inputs the cut read, its `base` maps each `BodyBase` child to a digest, and a cut that does not finish writes nothing. A reader shows a host
 as current only when it is not cut pending and none of its openings is stale.
 
+Amended 2027-01-01 (provisional, M2; Annex C items 204 to 206): [Voids](../../spec/cuts.md#voids) specifies `interface.voids`: the names of the
+children, what an op of a void may be, and that a `cutOut` is refused only beside a void.
+
 ### Consequences
 
 * Hosting, connection and clash become data other tools read without

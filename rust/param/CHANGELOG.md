@@ -37,6 +37,10 @@ evaluates to the same bytes as before.
   **Breaking:** `definition::Context::base` maps the name of each `BodyBase` child to its digest, where it was one digest. The `sourceHash` of a cut
   host, which is 1.1, changes with it.
 
+* `interface.voids` ([voids](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#voids)): what a product takes away from its
+  host, baked as the invisible child `Void`, or `Void.<id>` where a definition declares several, whatever the bake profile. Several solids of a
+  void are one kernel `union`. A `cutOut` envelope beside a void is a load error.
+
 ## 0.6.0 (2026-12-23)
 
 Rules that were provisional in 0.5.0 are decided, and several are stricter. Stored files need their derived records

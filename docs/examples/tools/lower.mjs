@@ -4,7 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
-import { everyEntry, hiddenSharedUses, misplacedElements, ofErrors } from './booleans.mjs';
+import { everyEntry, hiddenSharedUses, misplacedElements, ofErrors, voidErrors } from './booleans.mjs';
 import { datumErrors } from './datums.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
@@ -773,8 +773,10 @@ function loadChecks(d, checkNames, checkFields) {
     if (!kind) throw new Error(`interface.envelopes.${id}: unknown kind ${e.kind}`);
     if (e.op !== kind.op) throw new Error(`interface.envelopes.${id}: a ${e.kind} envelope is one ${kind.op} op`);
     closed(e, ['kind', 'op', 'id', ...kind.members, 'when', 'at', ...TEXT_MEMBERS], `interface.envelopes.${id}`);
+    if (e.kind === 'cutOut' && Object.keys(d.interface.voids ?? {}).length) throw new Error(`interface.envelopes.${id}: a cutOut beside interface.voids`);
     if (e.kind === 'cutOut' && e.profile?.op !== 'circle') throw new Error(`interface.envelopes.${id}: a cutOut is an extrude of a circle`);
   }
+  for (const { path, what } of voidErrors(d)) throw new Error(`${path}: ${what}`);
   for (const [i, c] of (d.flex || []).entries()) {
     if (!isPlainObject(c) || !isPlainObject(c.values) || !isPlainObject(c.expect) || (Object.hasOwn(c, 'context') && !isPlainObject(c.context))) {
       throw new Error(`flex[${i}] is an object with values and expect, and context when present, as objects`);

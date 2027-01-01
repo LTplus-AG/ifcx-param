@@ -14,7 +14,7 @@ pub(crate) fn matcher(pattern: &str) -> Option<fn(&str) -> bool> {
         "^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$" => crate::expr::is_id,
         "^(?:0*[1-9][0-9]*(?:\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$" => positive_decimal,
         SEMVER => semver,
-        "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$" => representation_key,
+        "^(?:(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?|Void(?:\\.[A-Za-z][A-Za-z0-9_]*)?)$" => representation_key,
         "^(?:[^=]|$)" => structural,
         TARGET => property_target,
         "^[^=]" => stated,
@@ -80,8 +80,15 @@ pub(crate) fn decimal(s: &str) -> bool {
     }
 }
 
-/// A representation identifier, then `@` and anything without a line terminator.
+/// A representation identifier, then `@` and anything without a line terminator; or `Void`, then a dot and an id.
 fn representation_key(s: &str) -> bool {
+    if let Some(void) = s.strip_prefix("Void") {
+        let id = void.strip_prefix('.').unwrap_or("v");
+        let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        return (void.is_empty() || void.starts_with('.'))
+            && id.starts_with(|c: char| c.is_ascii_alphabetic())
+            && id.chars().all(word);
+    }
     let (identifier, view) = match s.split_once('@') {
         Some((i, v)) => (i, Some(v)),
         None => (s, None),
@@ -348,11 +355,29 @@ mod tests {
 
     #[test]
     fn representation_keys_and_structural_strings() {
-        let key = "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$";
+        let key = "^(?:(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?|Void(?:\\.[A-Za-z][A-Za-z0-9_]*)?)$";
         check(
             key,
-            &["Body", "Axis@", "Body@Plan view", "Body@a@b"],
-            &["", "body", "Bodies", "Body@a\nb", "Body@\u{2028}"],
+            &[
+                "Body",
+                "Axis@",
+                "Body@Plan view",
+                "Body@a@b",
+                "Void",
+                "Void.a_1",
+            ],
+            &[
+                "",
+                "Void.",
+                "Void.1",
+                "Voids",
+                "Void@a",
+                "Void.a.b",
+                "body",
+                "Bodies",
+                "Body@a\nb",
+                "Body@\u{2028}",
+            ],
         );
         check("^(?:[^=]|$)", &["", "a", "a=b", "\n"], &["=", "=a"]);
     }

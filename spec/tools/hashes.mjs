@@ -252,6 +252,31 @@ const downlight = lower({
   } },
 }).doc;
 
+// Voids (cuts.md): `daylight` is one op; `sill` a list of a boolean, an op that is its operand, a repeat and an op that is
+// switched off; `none` draws nothing, so it has no child. Evaluated whatever the bake profile.
+const gate = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/gate', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcDoor',
+  inputs: { w: { type: 'length', default: { q: '1.2', u: 'm' } }, t: { type: 'length', default: { q: '0.3', u: 'm' } }, n: { type: 'integer', default: 2 } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'leaf', op: 'block', x: ['= 0 m', '= w'], y: ['= 0 m', '= 40 mm'], z: ['= 0 m', '= 2 m'] }] }],
+  interface: { voids: {
+    sill: [
+      { id: 'tray', op: 'difference', of: ['bed', 'lip'] },
+      { id: 'bed', op: 'block', x: ['= -0.1 m', '= w + 0.1 m'], y: ['= -10 mm', '= t'], z: ['= -0.1 m', '= 0 m'] },
+      { id: 'lip', op: 'block', x: ['= -0.2 m', '= w + 0.2 m'], y: ['= t - 20 mm', '= t + 20 mm'], z: ['= -0.2 m', '= -50 mm'] },
+      { id: 'pins', op: 'repeat', index: 'i', count: '= n', max: 4, body: { id: 'pin', op: 'extrude', depth: '= t / 2', profile: { op: 'circle', radius: '= 20 mm' }, at: { origin: ['= (i + 1) * 0.4 m', '= 0 m', '= -0.2 m'], axis: [0, 1, 0], refDirection: [1, 0, 0] } } },
+      { id: 'spare', op: 'block', when: '= n > 3', x: ['= 0 m', '= w'], y: ['= 0 m', '= t'], z: ['= 2 m', '= 3 m'] },
+    ],
+    daylight: { id: 'hole', op: 'block', x: ['= 0 m', '= w'], y: ['= -10 mm', '= t + 10 mm'], z: ['= 0 m', '= 2 m'] },
+    none: [{ id: 'never', op: 'block', when: '= n > 3', x: ['= 0 m', '= w'], y: ['= 0 m', '= t'], z: ['= 2 m', '= 3 m'] }],
+  } },
+}).doc;
+// A definition that declares one void, whose child is `Void` whatever its id.
+const slot = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/slot', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcWindow',
+  inputs: { w: { type: 'length', default: { q: '0.5', u: 'm' } } },
+  interface: { voids: { through: { id: 'hole', op: 'block', x: ['= 0 m', '= w'], y: ['= -10 mm', '= 0.31 m'], z: ['= 0 m', '= 1 m'] } } },
+}).doc;
+
 // Booleans (Annex C item 4, H2, O2, O6). `cut` names ops before and after it, in `of` order rather
 // than list order, one of them another boolean and one that is never drawn whatever its `emit`;
 // `far` stands in a frame that encloses none of its operands; `spare` is hidden; `never` is empty,
@@ -1117,6 +1142,8 @@ try {
     recordExample('contexts, none bound', reveal, {}, CUT),
     recordExample('contexts, a host and a view cut', reveal, {}, CUT, {}, { context: { host: HOST, cut: { height: 1.1 } } }),
     recordExample('cutOut envelopes', downlight, {}, profile),
+    recordExample('voids, one of them empty', gate, {}, { representations: ['Body'] }),
+    recordExample('one void and no Body', slot, {}, profile),
     recordExample('supplied meshes, one placed twice', meshPlacer, {}, profile),
   ];
 } finally { Object.assign(Math, realTrig); }
@@ -1126,7 +1153,7 @@ const records = {
   documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
     docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
     docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight)),
-    docCase('placed ops', jcs(placedOps)), docCase('elements', jcs(steps)), docCase('contexts', jcs(reveal)), docCase('mesh placer', jcs(meshPlacer))],
+    docCase('placed ops', jcs(placedOps)), docCase('elements', jcs(steps)), docCase('contexts', jcs(reveal)), docCase('gate', jcs(gate)), docCase('slot', jcs(slot)), docCase('mesh placer', jcs(meshPlacer))],
   // The supplied meshes the examples place, which are their pin list too.
   meshes: placed.slice(0, 2).map(([id, mesh]) => { const { bytes, digest } = vec(mesh); return { name: `mesh ${id}`, bytes, digest }; }),
   trig: [...trigUsed.values()],

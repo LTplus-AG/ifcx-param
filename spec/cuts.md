@@ -1,11 +1,35 @@
 # Cut hosts
 
-Normative for v1.1. How a host keeps the cut of its openings, and how a reader sees whether the cut is still the right one. This is the
+Normative for v1.1. What an opening takes away from its host, how a host keeps the cut of its openings, and how a reader sees whether the cut is still the right one. This is the
 contract behind [Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting) and
 [ADR 0009](../docs/adr/0009-object-interface-anchors-ports-voids.md). Cases are in [vectors/cuts.json](vectors/cuts.json).
 
 A **host** is a node with a derived record that has `cuts`. An **opening** of it is a child with a stored `Void`. Different parties may write the
 two, so neither can rely on the other having been written in the same step.
+
+## Voids
+
+`interface.voids` maps an id to what the product takes away from its host: one op, or a list of ops. Its field paths are
+`#/interface/voids/<id>` for one op and `#/interface/voids/<id>/<i>` for those of a list. An op in a void is an op of a representation entry, with
+these differences:
+
+* It has no `material` and no `part`, at any depth, and it is no `mesh`, `use` or `element`. Each is a load error, at the member or at the `op`.
+* The ops of one void are a scope of their own for `of`. Their ids are those of the definition, like all others.
+
+**Evaluation.** Every void is evaluated whatever the [bake profile](../docs/spec-sketch.md#ifcx-carrier) asks for, after the last representation
+entry and before the envelopes, in id order by UTF-16 code units. A void is in no body key and not in the effective bake profile.
+A `use` that is not shared takes no void of the definition it uses; a shared child has its own.
+
+**Child.** A void is baked as one child of the occurrence. A definition that declares one void names it `Void`. One that declares several names each
+`Void.<id>`, also when only one of them draws something, so that a name does not depend on a value. The child is invisible, has empty `inherits` and is in
+`outputDigest`. A void that draws nothing has no child and cuts nothing.
+
+**One solid.** The records of a void are not stored side by side as those of a representation are. Two or more that are not empty become one solid
+by a single kernel `union` in record order, whose failure is at the path of the void. One record is stored as it is, without a call. So the stored mesh
+of a void is always one operand.
+
+**`cutOut`.** A definition declares a void instead of a `cutOut` envelope. A `cutOut` in a definition that declares a void is a load error at its
+`kind`. A 1.1 definition with a `cutOut` and no void loads and cuts nothing, as in 1.0; a tool advises to declare the void.
 
 ## The stamp
 
@@ -69,10 +93,15 @@ opening. Moving or removing an opening of a host with `baseKnown` false is refus
 
 ## Decisions
 
-Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 203:
+Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 206:
 
 * **C1.** `base` maps names to digests. One digest cannot say what was cut when a host has parts, as a wall of brick and plaster has already in 1.1, and
   layers add more in 1.2. A single digest now would change every stored hash then.
 * **C2.** A host is current only when none of its openings is stale. ADR 0009 defines cut pending by the host's own stamp, which stays as it is:
   this adds a condition for what a reader shows, and no state to the record.
 * **C3.** With `baseKnown` false an added void is cut from `Body`, and nothing else is. ADR 0009 refuses only moving and removing.
+* **C4.** The child names go by the voids a definition declares, not by those it draws. The entries of `cuts` are compared by name, and a second void
+  that is switched on would otherwise rename the first and show it as removed.
+* **C5.** The solids of a void are united when it is baked. A reader that recuts with stored voids has only their meshes, and overlapping shells in
+  one mesh are no operand a kernel has to take.
+* **C6.** `cutOut` is refused only beside a void. Refusing it in every 1.1 definition would refuse files that released readers take.

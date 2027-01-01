@@ -1049,7 +1049,15 @@ impl Definition {
         run.checks(&mut trace.checks)?;
         let profile = self.effective_profile(&run.requested);
         run.profile.clone_from(&profile);
-        let (representations, entries) = run.drawn(&self.entries)?;
+        let (mut representations, mut entries) = run.drawn(&self.entries)?;
+        if !self.voids.is_empty() {
+            // Whatever the bake profile, which does not name them: a host is cut by what the record states.
+            run.profile.push(super::VOID.into());
+            let (voids, ranges) = run.drawn(&self.voids)?;
+            run.profile.pop();
+            representations.extend(voids);
+            entries.extend(ranges);
+        }
         let mut envelopes = BTreeMap::new();
         if profile.iter().any(|p| p == "Clearance") {
             for (id, op) in &self.envelopes {

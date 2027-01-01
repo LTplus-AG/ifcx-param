@@ -293,7 +293,7 @@ preimage and no digest (Annex C items 144 and 160).
 ### Counting a mesh
 
 Step 7 counts each record's mesh before it makes the next one, in the order it bakes them: the
-representation entries in order and the records of each in op order, then the envelopes in id order,
+representation entries in order and the records of each in op order, then the [voids](cuts.md#voids) (1.1) in id order, then the envelopes in id order,
 then the shared children, each in the same way
 ([Canonical order](evaluation.md#canonical-order) item 5). For each mesh, in this order:
 

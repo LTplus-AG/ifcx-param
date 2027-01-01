@@ -431,7 +431,7 @@ A representation's records split into baked children by part
 whose records all have one part is stored unsplit under the key; otherwise each part is stored
 as `<key>.<part>`, holding that part's records in their order. Each part's baked node inherits its
 material node through an `inherits` edge named `material`, the path in the part's `material` `ref`.
-Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part` comes
+Each envelope is the child `Clearance.<id>` with no `material` edge, and each [void](cuts.md#voids) (1.1) the child `Void`, or `Void.<id>` where the definition declares several; its records are under that name in `representations`. A record without `part` comes
 from a solid with neither `material` nor `part`: a key whose records all lack `part` is stored unsplit with no
 `material` edge, so its baked node takes the object's material. A representation whose own
 solids mix split and unsplit is a load error; a mix that arises only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot, is the evaluation error `mixedPartition` at that occurrence (Annex C item 47). `Clearance` is reserved for
@@ -464,6 +464,7 @@ earlier `of`; one whose operands `when` leaves out; one in a `repeat` body and i
 `switch` and a block named twice: two or more records each, one each, and an empty first operand.
 One has two `cutOut` envelopes, one in no frame and one turned by its `at`, beside a `block`
 envelope: each `cutOut` is an `extrude` record of a `circle`, without `material` or `part`.
+One has three voids of which one is empty, under a profile of `Body` alone, and one has one void and no `Body`.
 The last places three supplied meshes, two of them one mesh: three `mesh` records in frames, unsplit.
 `documents` holds the definitions no example carrier embeds, and `meshes` the bytes and digest of each
 supplied mesh, which is on the pin list.

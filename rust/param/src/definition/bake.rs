@@ -92,9 +92,9 @@ impl std::error::Error for BakeError {}
 pub struct BakedChild {
     /// Its mesh as it is stored, each point placed and rounded.
     pub mesh: Mesh,
-    /// Whether it is an envelope, which is stored invisible.
+    /// Whether it is an envelope, or a void or the uncut base of a host (1.1), all stored invisible.
     pub envelope: bool,
-    /// Its `inherits`: `material` to the material node, empty for an envelope.
+    /// Its `inherits`: `material` to the material node, empty for an envelope or a void.
     pub inherits: BTreeMap<String, String>,
     /// Its outputDigest.
     pub output_digest: String,
@@ -242,6 +242,12 @@ impl Evaluation {
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
         for (key, range) in &self.entries {
             let list = self.records.representations.get(key);
+            if is_void(key) {
+                let records = list.and_then(|list| list.get(range.clone()));
+                let records = records.ok_or_else(|| missing(key))?;
+                solids.void(records, meshes.entry(key).or_default())?;
+                continue;
+            }
             for i in range.clone() {
                 let record = list.and_then(|list| list.get(i));
                 let record = record.ok_or_else(|| missing(key))?;
@@ -265,7 +271,8 @@ impl Evaluation {
             let inherits: BTreeMap<String, String> = members(part.get_member("inherits"))
                 .map(|(k, v)| (k.clone(), text(Some(v)).to_string()))
                 .collect();
-            let envelope = part.get_member("envelope").is_some();
+            let void = is_void(text(part.get_member("representation")));
+            let envelope = void || part.get_member("envelope").is_some();
             let child = baked(mesh, envelope, inherits, name)?;
             children.insert(name.clone(), child);
         }
@@ -522,6 +529,11 @@ fn holds_mesh(record: &Record) -> Result<bool, String> {
     }
 }
 
+/// Whether the record-set key `key` is that of a void, `Void` or `Void.<id>`.
+fn is_void(key: &str) -> bool {
+    key.split('.').next() == Some(super::VOID)
+}
+
 fn is_difference(boolean: &Record) -> bool {
     text(boolean.get_member("operation")) == "difference"
 }
@@ -571,6 +583,47 @@ impl<'a> Solids<'a, '_, '_> {
                 let local = rule_mesh(record, path, self.budget)?;
                 place(&local, record, path, mesh, self.budget)
             }
+        }
+    }
+
+    /// Appends the solid of a void to `mesh`: that of its one record, or the union of several in record order, so
+    /// that what cuts a host is one operand (`spec/cuts.md`, Voids). A record that is empty is left out.
+    fn void(&mut self, records: &[Record], mesh: &mut Mesh) -> Result<(), BakeError> {
+        let mut meshes = Vec::new();
+        let mut from = "";
+        for record in records {
+            // Load refuses a supplied mesh in a void.
+            let (solid, by) = match text(record.get_member("record")) {
+                "boolean" => self.boolean(record, &mut Vec::new())?,
+                _ => (self.operand(record)?, record),
+            };
+            if !solid.triangles.is_empty() {
+                meshes.push(solid);
+                from = text(by.get_member("path"));
+            }
+        }
+        if meshes.len() > 1 {
+            // `#/interface/voids/<id>`: an id in a path has no `/`.
+            from = from
+                .match_indices('/')
+                .nth(3)
+                .map_or(from, |(at, _)| &from[..at]);
+            let union = self.kernel.union(&meshes).and_then(checked);
+            let union = union.map_err(|e| match e {
+                KernelFailure::Rejected(reason) => BakeError::Rejected {
+                    path: from.into(),
+                    reason,
+                },
+                KernelFailure::Pending => BakeError::Pending { path: from.into() },
+            })?;
+            self.budget.returned(&union, from)?;
+            meshes = vec![union];
+        }
+        match meshes.first() {
+            Some(solid) if !solid.triangles.is_empty() => {
+                append(solid, (&[], false), from, mesh, self.budget)
+            }
+            _ => Ok(()),
         }
     }
 

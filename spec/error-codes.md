@@ -239,7 +239,6 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | Construct | Release |
 |---|---|
 | `frame` and `in` of a datum | 1.3 |
-| `interface.voids` | 1.1 |
 | the ops `line`, `arc`, `polyline` | 1.1 |
 | the representations `FootPrint` and `Annotation` | 1.1 |
 | the ops `sweep`, `sweepLayers`, `polyline3`; `clips` on a solid | 1.2 |

@@ -367,6 +367,9 @@ pub struct Definition {
     /// their index here.
     graph: Vec<Op>,
     entries: Vec<Entry>,
+    /// Each void of `interface.voids` (1.1) in id order, as an entry of identifier [`VOID`] whose key is the name of its
+    /// child.
+    voids: Vec<Entry>,
     /// The representation identifiers of the entries of its elements, which count as declared.
     element_reps: BTreeSet<String>,
     /// How deep its elements nest.
@@ -462,6 +465,9 @@ struct Input {
     /// Its `range` and `step`, `allowed` or `steps`, if it states any.
     test: Option<value_test::ValueTest>,
 }
+
+/// The identifier of the voids a definition declares, no representation identifier of a document.
+const VOID: &str = "Void";
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -1520,8 +1526,12 @@ impl Loader<'_> {
                 ));
             }
         }
+        let voids = self.voids(interface, &inputs);
         let envelope_ops: Vec<usize> = envelopes.iter().map(|(_, slot)| *slot).collect();
-        let entry_ops: Vec<usize> = entries.iter().flat_map(|e| e.ops.iter().copied()).collect();
+        // The ops of a void count as those of an entry.
+        let entry_ops: Vec<usize> = (entries.iter().chain(&voids))
+            .flat_map(|e| e.ops.iter().copied())
+            .collect();
         self.datum_slots(&envelope_ops);
         self.datum_slots(&entry_ops);
         let mut bounds = cost::bounds(
@@ -1701,6 +1711,7 @@ impl Loader<'_> {
             outputs,
             graph,
             entries,
+            voids,
             element_reps: self.element_reps,
             element_depth: self.nested.elements,
             envelopes,
@@ -2707,7 +2718,13 @@ impl Loader<'_> {
             self.weight += cost::LEAST;
         }
         let (identifier, key) = (entry.identifier.clone(), entry.key.clone());
-        let ops = self.op_tree(ops, &format!("{path}/ops"), inputs, identifier, key);
+        let ops = self.op_tree(
+            (ops, false),
+            &format!("{path}/ops"),
+            inputs,
+            identifier,
+            key,
+        );
         entry.complete(ops)
     }
 
@@ -2783,13 +2800,13 @@ impl Loader<'_> {
         Some((entry, ops))
     }
 
-    /// Loads the ops of `list`, at `<path>/<i>`, and every op they hold into the graph, depth
+    /// Loads the ops of `list`, at `<path>/<i>` or with `single` the one op at `path`, and every op they hold into the graph, depth
     /// first in document order, and returns their slots. `identifier` and `key`, its record-set key, are
     /// the entry's.
     /// Iterative, since ops nest as deep as the document does.
     fn op_tree(
         &mut self,
-        list: &[Value],
+        (list, single): (&[Value], bool),
         path: &str,
         inputs: &BTreeMap<String, Input>,
         identifier: Option<String>,
@@ -2806,7 +2823,14 @@ impl Loader<'_> {
             entry: self.arounds.len() - 1,
             ..self.of_scope(None)
         };
-        let slots = self.reserve(list, path, 0, &mut work);
+        let slots = match list {
+            [op] if single => {
+                let slot = self.slot(None);
+                work.push((slot, op, path.to_string(), 0));
+                vec![slot]
+            }
+            list => self.reserve(list, path, 0, &mut work),
+        };
         // Every op in document order, for the booleans once all have loaded.
         let mut written = Vec::new();
         let mut stopped = false;
@@ -2943,6 +2967,22 @@ impl Loader<'_> {
     ) -> Option<Op> {
         let m = self.keep(obj(v, path))?;
         let name = self.keep(str_member(m, "op", path))?;
+        if self.in_void() {
+            // Its child has no material and is one solid, so nothing names a part of it.
+            for k in ["material", "part"]
+                .into_iter()
+                .filter(|k| m.contains_key(*k))
+            {
+                self.report(invalid(&format!("{path}/{k}"), format!("a {k} in a void")));
+            }
+            if ["use", "element", "mesh"].contains(&name) {
+                self.report(invalid(
+                    &format!("{path}/op"),
+                    format!("a {name} in a void"),
+                ));
+                return None;
+            }
+        }
         match name {
             "group" | "switch" | "repeat" => self.structure(name, m, path, work),
             "place" | "mirror" if !after("1.1", self.release) => {
@@ -3313,7 +3353,7 @@ impl Loader<'_> {
             return (envelopes, ports, outputs);
         };
         for k in ["outputs", "voids"] {
-            if m.contains_key(k) && (k == "voids" || after("1.1", self.release)) {
+            if m.contains_key(k) && after("1.1", self.release) {
                 let e = self.beyond("1.1", &format!("/interface/{k}"), format!("interface {k}"));
                 self.report(e);
             }
@@ -3381,6 +3421,62 @@ impl Loader<'_> {
             }
         }
         (envelopes, ports, outputs)
+    }
+
+    /// The voids of `interface` (1.1, `spec/cuts.md`, Voids), in id order: each one op or a list of them. A definition
+    /// that declares one has no `cutOut` beside it.
+    fn voids(&mut self, interface: Option<&Value>, inputs: &BTreeMap<String, Input>) -> Vec<Entry> {
+        let Some(Value::Object(m)) = interface.filter(|_| !after("1.1", self.release)) else {
+            return Vec::new();
+        };
+        let Some(voids) = m.get("voids") else {
+            return Vec::new();
+        };
+        let Some(voids) = self.keep(obj(voids, "/interface/voids")) else {
+            return Vec::new();
+        };
+        if let (false, Some(Value::Object(envelopes))) = (voids.is_empty(), m.get("envelopes")) {
+            for (id, envelope) in utf16_order(envelopes) {
+                if envelope.get_member("kind") == Some(&Value::String("cutOut".into())) {
+                    self.report(invalid(
+                        &format!("/interface/envelopes/{}/kind", token(id)),
+                        "a cutOut beside interface.voids, which takes its place",
+                    ));
+                }
+            }
+        }
+        let mut entries = Vec::new();
+        for (id, ops) in utf16_order(voids) {
+            let path = format!("/interface/voids/{}", token(id));
+            self.id(id, &path);
+            let key = match voids.len() {
+                1 => VOID.to_string(),
+                _ => format!("{VOID}.{id}"),
+            };
+            let (list, single) = match ops {
+                Value::Array(list) => (list.as_slice(), false),
+                op => (std::slice::from_ref(op), true),
+            };
+            if list.is_empty() {
+                self.weight += cost::LEAST;
+            }
+            let (identifier, name) = (Some(VOID.to_string()), Some(key.clone()));
+            let ops = self.op_tree((list, single), &path, inputs, identifier, name);
+            entries.push(Entry {
+                path: format!("#{path}"),
+                identifier: VOID.to_string(),
+                key,
+                when: None,
+                ops,
+            });
+        }
+        entries
+    }
+
+    /// Whether the op being loaded is one of a void.
+    fn in_void(&self) -> bool {
+        let around = self.arounds.get(self.place.entry);
+        around.is_some_and(|around| around.identifier.as_deref() == Some(VOID))
     }
 
     /// An envelope: a cutOut is one extrude of a circle, any other kind one block.
