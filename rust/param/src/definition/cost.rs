@@ -128,17 +128,26 @@ pub(super) fn held(op: &Op) -> Box<dyn Iterator<Item = &usize> + '_> {
 pub(super) struct Past {
     pub(super) bounds: Bounds,
     pub(super) errors: Vec<LoadError>,
+    /// Named only by a `place` or `mirror`, so counted where drawn, not where it stands.
+    pub(super) placed: bool,
 }
 
 // A placement target contributes where drawn, not where it stands.
-fn stands(op: &impl GraphSlot) -> bool {
-    op.op().is_none_or(|op| op.fate != Fate::Placed)
+fn stands(op: &impl GraphSlot, past: Option<&Past>) -> bool {
+    match op.op() {
+        Some(op) => op.fate != Fate::Placed,
+        None => past.is_none_or(|p| !p.placed),
+    }
 }
 
 /// Slots whose Uses and Cost reach an entry. Follow the same edges as
 /// `bounds`, including placements that draw an earlier op.
-pub(super) fn counted(graph: &[Option<Op>], entries: &[usize]) -> Vec<bool> {
-    let standing = |&&slot: &&usize| stands(&graph[slot]);
+pub(super) fn counted(
+    graph: &[Option<Op>],
+    past: &BTreeMap<usize, Past>,
+    entries: &[usize],
+) -> Vec<bool> {
+    let standing = |&&slot: &&usize| stands(&graph[slot], past.get(&slot));
     let mut work: Vec<_> = entries.iter().filter(standing).copied().collect();
     let mut counted = vec![false; graph.len()];
     let mut drawn = vec![false; graph.len()];
@@ -244,7 +253,10 @@ pub(super) fn bounds(
     let mut sums = BTreeMap::new();
     let add = |a: [u64; 3], b: [u64; 3]| std::array::from_fn(|i| a[i].saturating_add(b[i]));
     let sum = |of: &[u64], ops: &[usize]| {
-        let costs = ops.iter().filter(|&&i| stands(&graph[i])).map(|&i| of[i]);
+        let costs = ops
+            .iter()
+            .filter(|&&i| stands(&graph[i], past.get(&i)))
+            .map(|&i| of[i]);
         costs.fold(0, u64::saturating_add)
     };
     let most = |of: &[u64], cases: &BTreeMap<String, Vec<usize>>| {
