@@ -349,14 +349,14 @@ A procedural record is what an op emits for the bake to mesh
 ([ADR 0005](../docs/adr/0005-geometry-ops-emit-procedural-tier.md)); a canonical record is its RFC
 8785 bytes. An evaluator passes on bit-identical canonical records
 ([ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)). Records are internal to
-the evaluator: files store meshes, never records. [record-1.schema.json](schemas/record-1.schema.json)
+the evaluator: files store baked meshes and curves. [record-1.schema.json](schemas/record-1.schema.json)
 `#/$defs/record` is the schema; its layout is as [H1](#decisions) decides, and a later alignment with IFC5 draft PR #93 takes a new record schema version.
 
 Every record has these members:
 
 | Member | Value |
 |---|---|
-| `record` | `extrude`, `revolve`, `boolean` or `mesh` |
+| `record` | `extrude`, `revolve`, `boolean`, `mesh` or, from 1.1, `line`, `arc` or `polyline` |
 | `path` | the [field path](evaluation.md#field-paths) of the op that emitted it, its pointer naming the op: `#/representations/0/ops/1`, `#/interface/envelopes/functional`, `leaf:left#/representations/0/ops/2` |
 | `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]`, and an `at` gives both `axis` and `refDirection` or neither, one alone being a load error (Annex C item 72). An op or enclosing op without `at` adds no frame. A `place` or `mirror` (1.1) gives its `at` to what it draws, and a `mirror` its plane before that, as `{"mirror": {"x": c}}` with the evaluated length c, or with `y` or `z`. The records of a mirrored generated child end with `{"mirror": {"x": 0}}` ([Mirror planes](transforms-identity.md#mirror-planes)). |
 | `material` | on a solid or `mesh` op that has one: its value as stored, `{"ref": "<node path>"}`, or `{"uri": ...}` where V5 gives the default URI |
@@ -371,6 +371,14 @@ And by kind:
 | `revolve` | `revolve` | `profile`, `angle` in radians |
 | `difference`, `union` | `boolean` | `operation` (`difference` or `union`), `operands`: the record of each op `of` names, in `of` order, an empty one left out ([H2](#decisions)) |
 | `mesh` | `mesh` | `digest`, the mesh digest |
+| `line` | `line` | `class`, `style`, `from`, `to` |
+| `polyline` | `polyline` | `class`, `style`, `points`, `closed` including its default |
+| `arc` | `arc` | `class`, `style`, `center`, `radius`, `start`, `end` |
+
+Curve records keep their local pairs and angles in radians. A planar frame writes its
+origin with a trailing zero. Reflections remain frames until [sampling](ops.md#curves).
+The `curves` cases of records.json supply a source document and either a load error path,
+an evaluation code and path or the records, partition and baked values for both 2D identifiers.
 
 A block-form record carries the six bounds exactly as evaluated and is told from an extrude of a
 rectangle by having `block` and no `profile`, as [Solids](ops.md#solids) requires: its mesh is
@@ -426,7 +434,13 @@ records of every entry with that identifier and view in the effective profile, i
 
 Each `element` (1.1) is partitioned by itself, as an instance is, and its baked children stand under its own node.
 
-A representation's records split into baked children by part
+For curves, group the merged record list by style and class, preserving order in each group.
+Each non-empty group, even the only one, gives `<key>.<style>.<class>`, for example
+`FootPrint@PLAN_VIEW.door-swing.projection`. The partition entry holds `representation`,
+zero-based `records` indices and empty `inherits`. The view cut is part of the effective
+profile as before. A Body key reads only the context fields its own geometry depends on.
+
+For solids, a representation's records split into baked children by part
 ([Baked children](../docs/spec-sketch.md#ifcx-carrier)): a record's `part` names its part. A key
 whose records all have one part is stored unsplit under the key; otherwise each part is stored
 as `<key>.<part>`, holding that part's records in their order. Each part's baked node inherits its

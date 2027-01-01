@@ -155,6 +155,8 @@ const HINTS = {
     op([block({ at: { axis: [0, 0, 1], refDirection: [0, 0, 1] } })]), op([block({ at: { axis: [0, 0, 1], refDirection: [1, 0, 0] } })])],
   profileFrame: ['Keep the profile in its plane: an origin with z 0, an axis of [0, 0, 1], or [0, 0, -1] to turn it over, and a refDirection with z 0. Tilt or lift the solid with its own at.',
     extrude({ ...square, at: { axis: [0, 1, 0], refDirection: [1, 0, 0] } }), extrude({ ...square, at: { axis: [0, 0, -1], refDirection: [1, 0, 0] } })],
+  arcSweep: ['Give an end angle greater than start and no more than 360 degrees beyond it.'],
+  curvePoints: ['Use different line ends. Give two distinct polyline points or at least three for a closed one. Leave out the repeated closing point.'],
   revolveAngle: ['Give an angle above 0 deg and at most 360 deg.',
     op([{ op: 'revolve', profile: square, angle: '= 400 deg' }]), op([{ op: 'revolve', profile: square, angle: '= 360 deg' }])],
   revolveProfile: ['Move the profile to x >= 0, with part of it at x > 0, for example with its origin: the axis is local y through the origin.',

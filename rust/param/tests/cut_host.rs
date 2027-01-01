@@ -21,7 +21,9 @@ const WALL: &str = r#"{"form": "source", "kind": "definition", "id": "example.or
     "inputs": {
         "core": {"type": "material", "default": {"uri": "https://example.org/brick"}},
         "plaster": {"type": "material", "default": {"uri": "https://example.org/plaster"}}},
-    "representations": [{"identifier": "Body", "ops": [
+    "representations": [{"identifier":"FootPrint","targetView":"PLAN_VIEW","ops":[
+        {"op":"line","class":"cut","style":"wall","from":["= 0 m","= 0 m"],"to":["= 4 m","= 0 m"]}]},
+        {"identifier": "Body", "ops": [
         {"id": "a", "op": "block", "x": ["= 0 m", "= 4 m"], "y": ["= 0 m", "= 0.28 m"], "z": ["= 0 m", "= 3 m"], "material": "= core"},
         {"id": "b", "op": "block", "x": ["= 0 m", "= 4 m"], "y": ["= 0.28 m", "= 0.3 m"], "z": ["= 0 m", "= 3 m"], "material": "= plaster"}]}],
     "interface": {"envelopes": {"room": {"kind": "installation", "op": "block",
@@ -78,7 +80,7 @@ const STAMP: Stamp<'_> = Stamp {
 /// Each part has its uncut base and its cut body, one call each; the record states the stamp and no digest that is not there.
 #[test]
 fn a_host_keeps_its_base_and_gets_a_body() {
-    let (wall, uncut) = baked(WALL, &["Body", "Clearance"]);
+    let (wall, uncut) = baked(WALL, &["Body", "Clearance", "FootPrint"]);
     let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
     let hole = &opening.children()["Void"];
     let mut kernel = Boxes::default();
@@ -91,7 +93,15 @@ fn a_host_keeps_its_base_and_gets_a_body() {
         "BodyBase.core",
         "BodyBase.plaster",
         "Clearance.room",
+        "FootPrint@PLAN_VIEW.wall.cut",
     ];
+    let bytes = |child: &BakedChild| {
+        let mut out = String::new();
+        child.write_attributes(&mut out).unwrap();
+        out
+    };
+    let plan = "FootPrint@PLAN_VIEW.wall.cut";
+    assert_eq!(bytes(&uncut.children()[plan]), bytes(&host.children[plan]));
     assert_eq!(names, want);
     assert_eq!(kernel.calls.len(), 2);
     for (name, thick) in [("core", 0.28), ("plaster", 0.02)] {

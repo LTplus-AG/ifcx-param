@@ -283,6 +283,10 @@ pub fn run_with(kind: Kind, source: &str, documents: &[&str]) -> Result<Report, 
     let mut report = Report::default();
     let mut ids = BTreeSet::new();
     for &list in layout.lists {
+        // A records file written before 1.1 has no planar cases.
+        if list == "curves" && !top.contains_key(list) {
+            continue;
+        }
         let Some(Value::Array(cases)) = top.get(list) else {
             return Err(format!("{list:?} is missing or not an array"));
         };
@@ -510,7 +514,7 @@ fn layout(kind: Kind) -> Layout {
         ),
         Kind::Hashes => (HASHES, &["spec"], hashes::run),
         Kind::Records => (
-            &["trig", "examples"],
+            &["trig", "examples", "curves"],
             &["spec", "documents", "meshes"],
             records::run,
         ),
@@ -2326,7 +2330,72 @@ mod records {
         &[],
     );
 
+    fn curve(case: &Value) -> Result<Outcome, String> {
+        use crate::definition::Failure;
+        let text = canonical_string(get(case, "document").ok_or("missing document")?)
+            .map_err(|e| e.to_string())?;
+        let loaded = crate::document::Document::load(&text);
+        if let Some(path) = string(get(case, "load")) {
+            let errors = loaded.err().ok_or("expected a load error")?;
+            return if errors
+                .iter()
+                .any(|e| e.code == Some("load") && e.path.as_deref() == Some(path))
+            {
+                Ok(Outcome::Pass)
+            } else {
+                Err(format!("expected load at {path}, got {errors:?}"))
+            };
+        }
+        let doc = loaded.map_err(|e| format!("{e:?}"))?;
+        let eval = doc
+            .definition()
+            .evaluate(&BTreeMap::new(), &["FootPrint".into(), "Annotation".into()]);
+        if let Some(want) = string(get(case, "code")) {
+            return match eval {
+                Err(Failure::Evaluation { code, path, .. })
+                    if code == want && Some(path.as_str()) == string(get(case, "path")) =>
+                {
+                    Ok(Outcome::Pass)
+                }
+                _ => Err(format!("expected {want} at the stated path")),
+            };
+        }
+        let eval = eval.map_err(|e| e.to_string())?;
+        let bake = eval.bake(&mut NoBooleans).map_err(|e| e.to_string())?;
+        let mut children = BTreeMap::new();
+        for (name, child) in bake.children() {
+            let mut written = String::new();
+            child
+                .write_attributes(&mut written)
+                .map_err(|e| e.to_string())?;
+            let attrs = child.to_attributes();
+            if written != canon(&Value::Object(attrs.clone())) {
+                return Err(format!("attribute bytes of {name}"));
+            }
+            children.insert(
+                name.clone(),
+                attrs
+                    .get("usd::usdgeom::basiscurves")
+                    .ok_or("missing curves")?
+                    .clone(),
+            );
+        }
+        for (key, got) in [
+            ("records", eval.records()),
+            ("partition", eval.partition().clone()),
+            ("baked", Value::Object(children)),
+        ] {
+            if get(case, key) != Some(&got) {
+                return Err(format!("unexpected {key}: {}", canon(&got)));
+            }
+        }
+        Ok(Outcome::Pass)
+    }
+
     pub(super) fn run(ctx: &Ctx, list: &str, case: &Value) -> Outcome {
+        if list == "curves" {
+            return curve(case).unwrap_or_else(Outcome::Fail);
+        }
         if let Err(why) = super::check(case, CASE, "case") {
             return Outcome::Fail(why);
         }

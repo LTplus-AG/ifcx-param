@@ -85,11 +85,9 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | Context declaration (1.1) | exactly one of `from` and `kind` |
 | Field of `provides` (1.1) | `type`; of its `from`, at least one of `output` and `attribute` |
 | Interface output (1.1) | `type`, `expr` |
+| `line`, `arc`, `polyline` (1.1) | `class`, `style` and the expressions in [Curves](ops.md#curves) |
 
-The ops of later releases (the 2D ops, `sweep`, `sweepLayers`, `polyline3`)
-require nothing beyond `op`, since their members' meaning is specified with the milestone that
-adds them: M2 for the 2D ops, M3 for the sweeps and `polyline3` (Annex C
-items 4, 37, 39).
+The later ops `sweep`, `sweepLayers` and `polyline3` require only `op` until M3.
 
 ### Closed sets
 

@@ -156,6 +156,9 @@ for (const f of [...files.filter((f) => f.endsWith('.ifcx')), ...baked]) {
   }
 }
 
+for (const c of JSON.parse(readFileSync(new URL('../vectors/records.json', import.meta.url), 'utf8')).curves) {
+  if (c.records) ok(validateRecordSet(c.records), `curve records ${c.id}: ${errors(validateRecordSet, 2)}`);
+}
 const recordSets = JSON.parse(readFileSync(new URL('../vectors/records.json', import.meta.url), 'utf8')).examples;
 for (const e of recordSets) {
   const sets = (x) => [x.records, ...Object.values(x.elements ?? {}).flatMap(sets)];

@@ -17,6 +17,7 @@ import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
   bakeProfilePreimage, inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, readContext, si, evaluator,
 } from '../../docs/examples/tools/lib.mjs';
+import { checkDrawings, curves } from './curve-cases.mjs';
 import { emitInstance, emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
 import { load } from './schemas.mjs';
 
@@ -1159,7 +1160,9 @@ const records = {
   meshes: placed.slice(0, 2).map(([id, mesh]) => { const { bytes, digest } = vec(mesh); return { name: `mesh ${id}`, bytes, digest }; }),
   trig: [...trigUsed.values()],
   examples,
+  curves,
 };
+checkDrawings();
 
 // ---- part (1): the files on their own ----
 

@@ -45,6 +45,9 @@ fn op_weight(kind: &OpKind) -> u64 {
         OpKind::Place { .. } => 1,
         OpKind::Use { .. } | OpKind::Element(_) => 13,
         OpKind::Solid { solid, .. } => match solid {
+            Solid::Curve { kind: "arc", .. } => 669,
+            Solid::Curve { kind: "line", .. } => 49,
+            Solid::Curve { .. } => 55,
             Solid::Block(_) => 49,
             Solid::Mesh(_) => 69,
             Solid::Boolean(_) => 1,

@@ -719,6 +719,14 @@ const PORT_MEMBERS: &[&str] = &[
 
 #[derive(Debug, Clone)]
 enum Solid {
+    /// A planar leaf shares expansion, placement and record accounting with solids.
+    Curve {
+        kind: &'static str,
+        class: String,
+        style: String,
+        closed: bool,
+        members: Vec<(&'static str, Node)>,
+    },
     Block([Node; 3]),
     Extrude {
         profile: Profile,
@@ -2746,7 +2754,17 @@ impl Loader<'_> {
         let m = self.keep(obj(v, path))?;
         let mut later = false;
         let identifier = match self.keep(str_member(m, "identifier", path)) {
-            Some(i) if body_key::REPS.contains(&i) => Some(i.to_string()),
+            Some(i @ ("Body" | "Clearance")) => Some(i.to_string()),
+            Some(i @ ("FootPrint" | "Annotation")) if !after("1.1", self.release) => {
+                if !matches!(m.get("targetView"), Some(Value::String(v)) if matches!(v.as_str(), "PLAN_VIEW" | "ELEVATION_VIEW" | "SECTION_VIEW"))
+                {
+                    self.report(invalid(
+                        &format!("{path}/targetView"),
+                        "a 2D entry needs a plan, elevation or section view",
+                    ));
+                }
+                Some(i.to_string())
+            }
             Some(i @ ("FootPrint" | "Annotation" | "Axis")) => {
                 let since = if i == "Axis" { "1.2" } else { "1.1" };
                 let e = self.beyond(since, &format!("{path}/identifier"), i);
@@ -2975,6 +2993,22 @@ impl Loader<'_> {
     ) -> Option<Op> {
         let m = self.keep(obj(v, path))?;
         let name = self.keep(str_member(m, "op", path))?;
+        if self.planar() {
+            match name {
+                "line" | "arc" | "polyline" => return self.curve(name, m, path),
+                "group" | "switch" | "repeat" | "place" | "mirror" => {}
+                _ => {
+                    self.report(invalid(
+                        &format!("{path}/op"),
+                        "only curves and their placements in a 2D entry",
+                    ));
+                    return None;
+                }
+            }
+        } else if matches!(name, "line" | "arc" | "polyline") && !after("1.1", self.release) {
+            self.report(invalid(&format!("{path}/op"), "a curve outside a 2D entry"));
+            return None;
+        }
         if self.in_void() && ["use", "element", "mesh"].contains(&name) {
             let message = format!("a {name} in a void");
             self.report(invalid(&format!("{path}/op"), message));
@@ -3166,7 +3200,20 @@ impl Loader<'_> {
         let when = m
             .get("when")
             .map(|w| self.expr(Some(w), &p("when"), &Type::Boolean));
-        let at = m.get("at").map(|at| self.frame(at, &p("at")));
+        let at = m.get("at").map(|at| {
+            if envelope || !self.planar() {
+                return self.frame(at, &p("at"));
+            }
+            let f = self.keep(obj(at, &p("at")))?;
+            self.only(f, &["origin"], &p("at"));
+            let origin = f
+                .get("origin")
+                .map(|v| self.list(Some(v), &p("at/origin"), 2, length()));
+            Some(Frame {
+                origin: present(origin)?,
+                axes: None,
+            })
+        });
         Some((present(when)?, present(at)?))
     }
 
@@ -3476,6 +3523,82 @@ impl Loader<'_> {
             });
         }
         entries
+    }
+
+    fn planar(&self) -> bool {
+        matches!(
+            self.arounds
+                .get(self.place.entry)
+                .and_then(|a| a.identifier.as_deref()),
+            Some("FootPrint" | "Annotation")
+        )
+    }
+
+    fn curve(&mut self, name: &str, m: &BTreeMap<String, Value>, path: &str) -> Option<Op> {
+        let (kind, fields): (_, &[&str]) = match name {
+            "line" => ("line", &["from", "to"]),
+            "arc" => ("arc", &["center", "end", "radius", "start"]),
+            _ => ("polyline", &["closed", "points"]),
+        };
+        let (when, at) =
+            self.common(m, path, &[&["class", "style"][..], fields].concat(), false)?;
+        let class = self.keep(str_member(m, "class", path))?;
+        if !matches!(class, "cut" | "projection") {
+            self.report(invalid(
+                &format!("{path}/class"),
+                "expected cut or projection",
+            ));
+        }
+        let style = self.keep(str_member(m, "style", path))?;
+        if !style
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+            || !style
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            || style.len() > 64
+        {
+            self.report(invalid(&format!("{path}/style"), "expected a style role of up to 64 ASCII letters, digits, underscores or hyphens, starting with a letter"));
+        }
+        let mut closed = false;
+        let mut members = Vec::new();
+        for &k in fields {
+            let p = format!("{path}/{k}");
+            let v = m.get(k);
+            let node = match k {
+                "closed" => {
+                    match v {
+                        Some(Value::Bool(b)) => closed = *b,
+                        None => {}
+                        _ => self.report(invalid(&p, "expected a boolean")),
+                    }
+                    continue;
+                }
+                "points" => self.points(v, &p),
+                "start" | "end" => self.expr(v, &p, &angle()),
+                "radius" => self.expr(v, &p, &length()),
+                _ => self.list(v, &p, 2, length()),
+            }?;
+            members.push((k, node));
+        }
+        Some(Op {
+            path: format!("#{path}"),
+            when,
+            at,
+            fate: Fate::of(m.get("emit")),
+            rank: 0,
+            kind: OpKind::Solid {
+                material: None,
+                solid: Solid::Curve {
+                    kind,
+                    class: class.into(),
+                    style: style.into(),
+                    closed,
+                    members,
+                },
+            },
+        })
     }
 
     /// Whether the op being loaded is one of a void.

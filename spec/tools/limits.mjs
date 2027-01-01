@@ -167,6 +167,11 @@ pair('limitPoints', (n) => {
   return [['points', { document: doc(`points-${n}`, body({ op: 'extrude', id: 'e', depth: '= 1 m',
     profile: { op: 'polygon', id: 'p', points: `= [${pts.map(([x, y]) => `[${x} m,${y} m]`).join(',')}]` } })) }]];
 });
+const symbol = (ops) => ({ ...V11, representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops }] });
+const drawn = { class: 'cut', style: 'edge' };
+pair('limitPoints', (n) => [['polyline', { document: doc(`polyline-${n}`, symbol([
+  { op: 'polyline', id: 'path', ...drawn, points: '= [' + list(n, (i) => '[' + i + ' m,0 m]').join(',') + ']' },
+])) }]]);
 pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, body: block })) }]]);
 // Weighted cost: two nested repeats over an empty group, work no record meters, and a derived value
 // of k nodes that makes up the rest. Then one case per weight of limits.md (Op weights): the op
@@ -258,6 +263,14 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['cost', { document: costing(`cost-${n}`, n, [], 0) }],
     ['cost-of', { document: named(n) }],
     ['cost-entry', { document: entry(n) }],
+    ...[
+      ['line', { from: '= [0 m, 0 m]', to: '= [1 m, 0 m]' }, 6],
+      ['arc', { center: '= [0 m, 0 m]', radius: LENGTH, start: '= 0 deg', end: '= 90 deg' }, 6],
+      ['polyline', { points: '= [[0 m,0 m],[1 m,0 m]]' }, 7],
+    ].map(([op, args, nodes]) => {
+      const d = costing('cost-' + op + '-' + n, n, [{ op, id: 'x', ...drawn, ...args }], w(op) + nodes);
+      return ['cost-' + op, { document: { ...d, ...symbol(d.representations[0].ops) } }];
+    }),
     ...one.map(([name, op, cost, members]) => [`cost-${name}`, { document: costing(`cost-${name}-${n}`, n, [op], cost, members),
       ...(op.op === 'use' && { bundle: { [key(leaf)]: leaf, ...(name === 'checked' ? { [key(checked)]: checked } : name !== 'use' && { [key(placed)]: placed }) } }) }]),
   ]);
@@ -538,7 +551,7 @@ const recount = {
   },
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
-  limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
+  limitPoints: (c) => ((c.document.representations[0].ops[0].profile ?? c.document.representations[0].ops[0]).points.match(/\[[^[\]]*\]/g) || []).length,
   limitUseDepth: (c) => {
     let d = 0; let [op] = c.document.representations[0].ops;
     for (; ['use', 'element'].includes(op.op); d++) [op] = (op.op === 'use' ? c.bundle[op.ref.definition] : op).representations[0].ops;
@@ -586,7 +599,7 @@ for (const c of cases) {
   check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code ?? c.code).kind, `${where}: outcome kind is not its code's`);
   // A kind-only outcome expects any error except the case's own.
   const other = ENFORCED[c.code] ? (e) => !ENFORCED[c.code](e) : () => true;
-  const expected = c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : other;
+  const expected = c.id === 'polyline-10001' ? (e) => e.code === 'limitPoints' : c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : other;
   if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
   else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}`);
 }

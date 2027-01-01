@@ -11,7 +11,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { boundContext, evaluator, consumedIds, placedIds, placements, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
 import { isWritten, nameReads, propExpr } from '../../docs/examples/tools/lower.mjs';
-import { profileLoops, profileFrame } from './geometry.mjs';
+import { cos, sin } from './trig.mjs';
+import { profileLoops, profileFrame, sweepSegments, round6, recordFrame, applyAll } from './geometry.mjs';
 
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve', mesh: 'mesh', difference: 'boolean', union: 'boolean' };
 const PROFILES = {
@@ -26,6 +27,7 @@ function frameRecord(at, ev) {
   const other = Object.keys(at).find((m) => !['origin', 'axis', 'refDirection'].includes(m));
   if (other !== undefined) throw new Error(`the reference emitter does not implement a frame with ${other}`);
   const f = { origin: at.origin === undefined ? [0, 0, 0] : ev(at.origin) };
+  if (f.origin.length === 2) f.origin = [...f.origin, 0];
   if ((at.axis === undefined) !== (at.refDirection === undefined)) throw new Error('axis without refDirection');
   if (at.axis !== undefined) { f.axis = ev(at.axis); f.refDirection = ev(at.refDirection); }
   return f;
@@ -66,6 +68,23 @@ function materialAndPart(op, values, doc) {
 // The record of one solid op with the frames that enclose it, innermost first; a boolean's without
 // its operands.
 function solidRecord(op, path, frames, ev, values, doc) {
+  if (['arc', 'line', 'polyline'].includes(op.op)) {
+    const r = { record: op.op, path, frames: withAt(op, frames, ev), style: op.style, class: op.class };
+    const error = (code, member) => { throw Object.assign(new Error(code), { code, path: path + '/' + member }); };
+    if (op.op === 'arc') {
+      for (const k of ['center', 'end', 'radius', 'start']) r[k] = ev(op[k]);
+      if (r.radius <= 0) error('nonPositiveSize', 'radius');
+      if (!(r.end > r.start && r.end - r.start <= 2 * Math.PI)) error('arcSweep', 'end');
+    } else if (op.op === 'line') {
+      r.from = ev(op.from); r.to = ev(op.to);
+      if (r.from.every((x, i) => x === r.to[i])) error('curvePoints', 'to');
+    } else {
+      r.points = ev(op.points); r.closed = op.closed ?? false;
+      if (r.points.length > 10000) error('limitPoints', 'points');
+      if (r.points.length < (r.closed ? 3 : 2) || new Set(r.points.map((p) => JSON.stringify(p))).size !== r.points.length) error('curvePoints', 'points');
+    }
+    return r;
+  }
   const kind = SOLID_RECORDS[op.op];
   if (!kind) throw new Error(`no record for op ${op.op}`);
   const r = { record: kind, path, frames: withAt(op, frames, ev) };
@@ -250,6 +269,13 @@ export function suppliedMeshes(doc, values, profile, documents = {}) {
 export function partition(set, report) {
   const children = {};
   for (const [key, list] of Object.entries(set.representations)) {
+    if (/^(FootPrint|Annotation)@/.test(key)) {
+      list.forEach((r, i) => {
+        const name = [key, r.style, r.class].join('.');
+        (children[name] ??= { representation: key, records: [], inherits: {} }).records.push(i);
+      });
+      continue;
+    }
     const parts = new Map();
     list.forEach((r, i) => {
       if (!parts.has(r.part)) parts.set(r.part, { records: [], material: r.material });
@@ -349,4 +375,39 @@ export function bodyKeyPreimage(doc, opts, representation) {
     values: pick(pre.values, read), context, cuts: pre.cuts,
     ...(Object.keys(slots).length && { slots }),
   };
+}
+
+// Assemble the planar records in each partition, in record order. Count before sampling.
+export function bakeCurves(set, limit = 1000000) {
+  const result = {};
+  for (const [name, part] of Object.entries(partition(set))) {
+    if (!/^(FootPrint|Annotation)@/.test(name)) continue;
+    const points = []; const curveVertexCounts = [];
+    result[name] = { points, curveVertexCounts, type: 'linear', wrap: 'nonperiodic' };
+    for (const index of part.records) {
+      const r = set.representations[part.representation][index];
+      const count = r.record === 'line' ? 2 : r.record === 'arc' ? 1 + sweepSegments(r.end - r.start) : r.points.length + Number(r.closed);
+      limit -= count;
+      if (limit < 0) throw Object.assign(new Error('limitOutput'), { code: 'limitOutput' });
+      curveVertexCounts.push(count);
+      const frames = r.frames.map(recordFrame);
+      const reverse = frames.filter((f) => f.mirrors).length % 2;
+      for (let k = 0; k < count; ++k) {
+        let xy;
+        if (r.record === 'line') xy = k ? r.to : r.from;
+        else if (r.record === 'polyline') xy = r.points[k % r.points.length];
+        else {
+          const n = count - 1; const j = reverse ? n - k : k;
+          const span = r.end - r.start; const turn = Math.PI * 2;
+          let t = (j === n ? (span === turn ? r.start : r.end) : r.start + span * j / n) % turn;
+          if (t < 0) t += turn;
+          xy = [r.center[0] + r.radius * cos(t), r.center[1] + r.radius * sin(t)];
+        }
+        const p = applyAll(frames, [...xy, 0]).map(round6);
+        if (!p.every(Number.isFinite)) throw Object.assign(new Error('nonFinite'), { code: 'nonFinite', path: r.path });
+        points.push(p);
+      }
+    }
+  }
+  return result;
 }

@@ -205,7 +205,11 @@ impl<'d> Run<'d> {
         self.made = self.made.and(more);
         within(self.made.records <= MAX_RECORDS, "limitRecords")?;
         within(self.made.frames <= MAX_INSTANCE_FRAMES, "limitFrames")?;
-        within(self.made.text <= MAX_RECORD_TEXT, "limitRecordText")
+        within(self.made.text <= MAX_RECORD_TEXT, "limitRecordText")?;
+        within(
+            self.made.curve_points <= super::bake::LIMIT_VERTICES,
+            "limitOutput",
+        )
     }
 
     /// The end of `scope`: gives each op that an `of` names and that expands others its one

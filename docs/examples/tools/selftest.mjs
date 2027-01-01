@@ -1190,7 +1190,9 @@ const direct = [
       ['1.1', { datums: { a: { plane: 'x', at: '= 0 m' } } }],
       ['1.1', { interface: { outputs: { t: { type: 'length', expr: '= 1 m' } } } }],
       ['1.1', { interface: { voids: { v: b } } }],
-      ['1.1', body({ op: 'line', id: 'l', from: '= [0 m, 0 m]', to: '= [1 m, 0 m]', class: 'cut' })],
+      ['1.1', { representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops: [
+        { op: 'line', id: 'l', from: '= [0 m, 0 m]', to: '= [1 m, 0 m]', class: 'cut', style: 'frame' },
+      ] }] }],
       ['1.1', { context: { host: HOST }, ...body({ op: 'use', id: 'u', slot: 's', context: ['host'] }) }],
       ['1.1', { derived: { n: { type: 'boolean', expr: { op: 'isBound', args: [ref('cut')] } } } }],
       ['1.2', { inputs: { p: { type: 'path', optional: true } } }],
@@ -1321,7 +1323,7 @@ const direct = [
     const a = lowered({ enums: { E: ['x', { id: 'y', label: { en: 'Y' } }] } }); const b = lowered({ enums: { E: [{ id: 'x' }, { id: 'y', label: { en: 'Y' } }] } });
     return jcs(a) === jcs(b) && jcs(a.enums.E[0]) === '{"id":"x"}' && jcs(lowered(a)) === jcs(a); }],
   ['a representation identifier loads from its release; any other identifier is in no release', () => {
-    const rep = (identifier) => ({ representations: [{ identifier, ops: [] }] });
+    const rep = (identifier) => ({ representations: [{ identifier, targetView: 'PLAN_VIEW', ops: [] }] });
     return ['Body', 'Clearance'].every((i) => loads('1.0', rep(i)))
       && ['FootPrint', 'Annotation'].every((i) => !loads('1.0', rep(i)) && loads('1.1', rep(i)))
       && !loads('1.1', rep('Axis')) && loads('1.2', rep('Axis'))

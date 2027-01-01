@@ -313,7 +313,7 @@ function given({ op, scope, split, empty, kids, at }) {
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use', 'element', 'place', 'mirror']);
-const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh', 'difference', 'union']);
+const SOLIDS = new Set(['line', 'arc', 'polyline', 'block', 'extrude', 'revolve', 'mesh', 'difference', 'union']);
 const PROFILES = new Set(['rectangle', 'rectangleHollow', 'circle', 'circleHollow']);
 // The result of `f`, a geometry error in it being the failure `code` at `path`.
 function geometryTest(ctx, code, path, f) {
@@ -406,6 +406,9 @@ function walkOp(ctx, op, ptr) {
       if (m === 'digest') ctx.meshes.add(v[m]);
     }
   }
+  if (op.op === 'line' && v.from.every((n, i) => n === v.to[i])) fail(ctx, 'curvePoints', ptr + '/to');
+  if (op.op === 'polyline' && (v.points.length < (op.closed ? 3 : 2) || new Set(v.points.map((p) => p.join(','))).size < v.points.length)) fail(ctx, 'curvePoints', ptr + '/points');
+  if (op.op === 'arc' && !(v.end > v.start && v.end - v.start <= 2 * Math.PI)) fail(ctx, 'arcSweep', ptr + '/end');
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'block') {

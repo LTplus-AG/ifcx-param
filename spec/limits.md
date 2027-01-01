@@ -68,7 +68,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Digits | `limitDigits` | load | 400 | Each numeral in expression text and each `q` of a quantity literal: its decimal digits before and after the point, leading and trailing zeros included. The sign and the point do not count. A JSON number is not counted: the JSON parser reads it as the nearest binary64 with no unit factor, and the document limits bound its length. |
 | Unit names | `limitUnitNames` | load | 64 | Each unit string, the `u` of a quantity literal, a `displayUnit` or a unit after a numeral in expression text: the unit names it holds, on both sides of the `/` ([Compound units](types-numerics.md#compound-units)). A named unit has one. |
 | Dimension exponent | `limitExponent` | load | 2,147,483,647 | The magnitude of every exponent of every dimension the load step reads or computes: a unit's dimension, a `lit` node's dimension object, and the dimension typing gives each expression and subexpression ([Types](types-numerics.md#types)). |
-| Polygon points | `limitPoints` | load | 10,000 | The points of each `polygon` op: the length of its `points` list ([Profiles](ops.md#profiles)), fixed at load since a list's length is part of its type. |
+| Polygon points | `limitPoints` | load | 10,000 | The points of each `polygon` or `polyline` op: the length of its `points` list ([Profiles](ops.md#profiles)), fixed at load since a list's length is part of its type. |
 | `repeat` max | `limitRepeat` | load | 10,000 | The `max` of each `repeat` op. |
 | Table size | `limitTable` | load | 10,000 rows; 1,000,000 cells | Each table, inline or in a data package, when the document that holds it loads. Rows: the members of `rows`. Cells: rows times the members of `columns`. |
 | `inherits` depth | `limitInherits` | validation of a node | 8 | `inherits` edges from an occurrence to the farthest node of its [composition](value-resolution.md#composition), over the longest path; a cycle has no end and is past it (Annex C item 188). |
@@ -84,7 +84,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | List length | `limitListLength` | load; evaluation | 10,000 | At load, the elements that the `flatten` calls (1.1) of one expression give, summed over the calls, one in an untaken branch or in another's argument included. An array of texts is one expression. At evaluation, the elements of a list whose length is known only then, as the 1.2 builtins `range` and `map` build. No v1.0 list is either: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
 | Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. A record a boolean holds counts too, each copy again, and so does the union a composed operand stands for ([Counting records](#counting-records)). |
 | Frames | `limitFrames` | evaluation | 64 on one record or placed shared child; 250,000 per instance | The [frames](hashes-records.md#procedural-records) that place a record or a placed shared child: one for the `at` of its op and of each op around it, enclosing uses included. Per instance: those of all records that `limitRecords` counts, copies included, and of all placed shared children ([Counting frames](#counting-frames)) (Annex C item 158). |
-| Text of records | `limitRecordText` | evaluation | 33,554,432 bytes (32 MiB) per instance | For each record that `limitRecords` counts, copies included: the RFC 8785 bytes of the values of its `path`, `material` and `part`, as the [record form](hashes-records.md#procedural-records) writes them. A member the record lacks counts nothing ([Counting record text](#counting-record-text)) (Annex C item 159). |
+| Text of records | `limitRecordText` | evaluation | 33,554,432 bytes (32 MiB) per instance | For each record that `limitRecords` counts, copies included: the RFC 8785 bytes of the values of its `path`, `material`, `part`, `style` and `class`, as the [record form](hashes-records.md#procedural-records) writes them. A member the record lacks counts nothing ([Counting record text](#counting-record-text)) (Annex C item 159). |
 | Values and use sites | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | What the [`sourceHash`](hashes-records.md#sourcehash) preimages of the instance and of the shared children it places hold as RFC 8785 bytes in two places, plus [context bindings](#counting-values-and-use-sites) from 1.1: the `values` of each shared child, defaults and nested slot values included, and each key of `uses` and `packages` ([Counting values and use sites](#counting-values-and-use-sites)) (Annex C items 144 and 160). |
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). The cut of a host (1.1) has the same two bounds for itself: its vertices are the points of the parts and voids, once, of the operands of its calls and of their results, all but the results counted before the first call; its bytes are those of the cut `Body` children ([The cut](cuts.md#the-cut)). |
 | Pairs of a cut | `limitCutPairs` | evaluation | 20,000,000 per host | The cut of a host (1.1): the triangles of its parts, summed, times those of its voids, summed, before any is compared ([The cut](cuts.md#the-cut)) (Annex C item 209). |
@@ -107,9 +107,9 @@ Annex C items 161 to 164.
   then the only error of the file, also where another fault stands before the byte. A reader that is given
   a decoded text and not the bytes cannot check this, and the rule falls to whoever decoded it.
 * An attribute counts by its key as a direct member of an entry's `attributes`: `usd::usdgeom::mesh` for
-  a baked mesh, `ifcxparam::definition` and `ifcxparam::mesh` for an embedded document or mesh, a
+  a baked mesh, `usd::usdgeom::basiscurves` for a curve, `ifcxparam::definition` and `ifcxparam::mesh` for an embedded document or mesh, a
   string. The same key anywhere else means nothing here.
-* The points of a mesh are the elements of the list that is the member `points` of its object, each
+* The points of a mesh or curve are the elements of the list that is the member `points` of its object, each
   element one, whatever it is.
 * The nesting of an embedded mesh counts `[` and `{` up and `]` and `}` down outside strings, a
   backslash in a string escaping the next character, whether or not the text is JSON, as for the
@@ -444,6 +444,17 @@ Example of Booleans: a `union` of a `group` that holds a `union` of a block coun
 Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
 of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
 
+### Curve budgets
+
+Count a line as two points, an arc as its segment count plus one and a polyline as its input
+length plus one if closed. Before keeping a record in step 6, charge these counts against the
+1,000,000 points of `limitOutput` across the instance. Step 7 starts its combined count at zero.
+It charges the points again alongside meshes, against both the file and instance budgets, before
+sampling or placing them. Count the canonical bytes of each basiscurves value, including its
+counts, type and wrap, towards the same byte limit as meshes. A record also pays for its frames,
+text and expressions as other records do. The provisional weights follow the block, circle and
+polygon respectively. The point limits bound the work that varies with run length.
+
 ### Op weights
 
 One unit is 4,000 wasm instructions of the reference evaluator, about what one expression node costs
@@ -472,6 +483,9 @@ larger supplied mesh. `limitOutput` bounds that work.
 | `mirror` | 1 |
 | `use` | 13 |
 | `element` | 13 |
+| `line` | 49 |
+| `arc` | 669 |
+| `polyline` | 55 |
 | `block` | 49 |
 | `extrude` | 1 |
 | `revolve` | 309 |
@@ -814,7 +828,7 @@ the classes above, and takes their stored hashes as they stand.
 
 No vector exists yet for (Annex C item 164):
 
-* a baked curve, since no attribute key for one is specified;
+* a baked curve in a large intake file. Count its `usd::usdgeom::basiscurves.points` as mesh points.
 * an escaped lone surrogate in an embedded string, whose UTF-8 length is not defined.
 
 ```sh

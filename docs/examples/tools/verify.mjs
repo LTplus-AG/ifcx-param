@@ -6,6 +6,7 @@
 // preimages in ../../spec-sketch.md, and re-evaluates the scalar parts it can (flex cases, ports,
 // properties, envelopes) with the small evaluator in evaluate.mjs. Scope: one layer, composition over
 // one `*Type` edge. Usage: node verify.mjs <file.ifcx>; exits 1 on any failure.
+import { drawCurves } from './curves.mjs';
 import { isUtf8 } from 'node:buffer';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -160,7 +161,14 @@ export function verify(file) {
     const { 'ifcxparam::baked': _, ...attributes } = n.attributes;
     // A valid mesh: finite 3D points, triangle indices that are integers within the points.
     const mesh = attributes['usd::usdgeom::mesh']; const P = mesh?.points; const F = mesh?.faceVertexIndices;
-    ok(Array.isArray(P) && P.length > 0 && Array.isArray(F) && F.length > 0, `non-empty mesh ${n.path}`);
+    const curves = attributes['usd::usdgeom::basiscurves'];
+    if (curves) {
+      const { points, curveVertexCounts: counts } = curves;
+      ok(!mesh && !Object.keys(n.inherits ?? {}).length && curves.type === 'linear' && curves.wrap === 'nonperiodic'
+        && Array.isArray(points) && points.length <= 1000000 && points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+        && Array.isArray(counts) && counts.length && counts.every((k) => Number.isSafeInteger(k) && k >= 2)
+        && counts.reduce((a, b) => a + b, 0) === points.length, `linear curves ${n.path}`);
+    } else ok(Array.isArray(P) && P.length > 0 && Array.isArray(F) && F.length > 0, `non-empty mesh ${n.path}`);
     if (Array.isArray(P) && Array.isArray(F)) {
       ok(P.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)), `mesh points are finite 3D points ${n.path}`);
       ok(F.length % 3 === 0 && F.every((i) => Number.isInteger(i) && i >= 0 && i < P.length), `mesh indices are triangles within the points ${n.path}`);
@@ -510,6 +518,11 @@ export function verify(file) {
         ok(Object.keys(rec.outputDigest || {}).some((c) => c === key || c.startsWith(`${key}.`)), `representation ${key} of ${n.path} is baked`);
       }
       checkBakedMaterials(n, rec, doc, values, consumed, ev);
+      const entries = doc.representations.filter((r) => eff.representations.includes(r.identifier));
+      const curves = drawCurves(entries, { evWith });
+      const storedCurves = Object.fromEntries(Object.entries(n.children ?? {}).filter(([k]) => /^(FootPrint|Annotation)@/.test(k))
+        .map(([k, p]) => [k, nodes.get(p)?.attributes?.['usd::usdgeom::basiscurves']]));
+      ok(same(storedCurves, curves), `authored curves of ${n.path}`);
       // Generated children: exactly the names the definition's use and element ops produce, each
       // pinning the use's ref or the slot value.
       // A non-shared use whose definition generates children, or is not embedded, is not expanded here.

@@ -1239,9 +1239,7 @@ Additions to Part 1: cutting is step 8 of [Evaluation](#evaluation-and-errors).
 The bake profile's `cutHeight` is measured from the occurrence's storey, and a `viewCut`
 context gives it as a [plane in the object frame](../spec/context.md#view-cut). Authored 2D ops (`line`, `arc`,
 `polyline`) carry `class: cut | projection` and a `style` role
-([ADR 0016](adr/0016-2d-symbols-and-representations.md)); `fill` and `textAnchor` are named and
-specified in M2 ([Annex C](#annex-c-open-items) item 37). The members of the 2D ops are specified
-in M2 against the 2D shapes of IFC5 draft PR #93 ([Annex C](#annex-c-open-items) item 39). A child
+([ADR 0016](adr/0016-2d-symbols-and-representations.md)); `fill` and `textAnchor` remain outside 1.1 ([Annex C](#annex-c-open-items) item 37). [Curves](../spec/ops.md#curves) specifies the 2D members ([Annex C](#annex-c-open-items) item 39). A child
 holds curves of one style; curves of several styles go into one child per style
 ([Annex C](#annex-c-open-items) item 28).
 
@@ -1733,3 +1731,9 @@ Each item names the section it belongs to.
 209. **Provisional since 2027-01-01 (M2).** `limitCutPairs` is 20,000,000 pairs of triangles, a placeholder like the numbers of the other limits until it is measured ([Limits](../spec/limits.md#the-table)).
 210. **Provisional since 2027-01-01 (M2).** An opening that is tilted, scaled, sheared or placed by a reflection is `voidPlacement`, with 10^-6 for the length of its axes and the angle between them ([The cut](../spec/cuts.md#the-cut)).
 211. **Open (M2).** An `element` in a host is a node of its own and is not cut. Whether the openings of a host should cut the elements in it, such as the studs of a wall, waits for a case. Recommended: no, such a host makes room for its openings by itself.
+212. **Provisional since 2027-01-01 (M2).** Always use `<identifier>@<view>.<style>.<class>`, with the view and ASCII style rules in [Curves](../spec/ops.md#curves). This keeps names sortable, unambiguous and stable when another style appears.
+213. **Provisional since 2027-01-01 (M2).** Cut and projected lines of one style split so a drawing reader can tell them apart without an evaluator.
+214. **Provisional since 2027-01-01 (M2).** Keep exact arc arguments in records. Bake linear nonperiodic runs with the revolve segment rule and pinned trigonometry. Add run counts, type and wrap to the points-only basiscurves descriptor to prevent connecting unrelated lines.
+215. **Provisional since 2027-01-01 (M2).** A 2D frame translates in its plane. Store a zero z in the existing frame format. Reverse arc samples after an odd number of mirrors to keep positive sweep without recomputing angles.
+216. **Provisional since 2027-01-01 (M2).** Reject coincident ends, repeated or too few points, nonpositive radii and sweeps outside (0, 360 degrees]. These would give ambiguous closure or degenerate runs.
+217. **Provisional since 2027-01-01 (M2).** Weigh line, arc and polyline at 49, 669 and 55 by analogy with block, circle and polygon. Apply the existing point, text and output limits before retaining or sampling runs so repetition cannot build unbounded geometry.
