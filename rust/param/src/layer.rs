@@ -236,7 +236,8 @@ pub fn write(
 
     let mut run = FileRun::new(limits);
     // The outputs of every occurrence with a result so far.
-    let mut outputs: BTreeMap<&str, Option<Value>> = BTreeMap::new();
+    let mut outputs: BTreeMap<&str, (&crate::definition::Definition, Option<Value>)> =
+        BTreeMap::new();
     let evaluated: BTreeSet<&str> = order.iter().map(|o| o.path).collect();
     for occurrence in order {
         let path = occurrence.path;
@@ -269,7 +270,10 @@ pub fn write(
                 Some(Value::String(code)) => Some(code),
                 _ => None,
             },
-            outputs: parent.and_then(|host| outputs.get(host)?.as_ref()),
+            outputs: parent.and_then(|host| outputs.get(host)?.1.as_ref()),
+            definition: parent
+                .and_then(|host| outputs.get(host))
+                .map(|(def, _)| *def),
             attributes: node.attrs.clone(),
         });
         let context = definition.context_from(&Surroundings {
@@ -291,7 +295,7 @@ pub fn write(
         let (_, result) = result.expect("one instance gives one result");
         match result {
             Ok((evaluation, bake)) => {
-                outputs.insert(path, evaluation.outputs().cloned());
+                outputs.insert(path, (definition, evaluation.outputs().cloned()));
                 (writer.issues).extend(evaluation.other_row().map(|other| {
                     let (table, row) = (&other.table, &other.row);
                     let message = format!("the values are those of row {row} of table {table}");
@@ -306,6 +310,9 @@ pub fn write(
                 if let Err(issue) = writer.occurrence(&written, &evaluation, &bake) {
                     found.push(issue);
                 }
+                // Later hosted occurrences compose the properties just written.
+                let own = &mut nodes.get_mut(path).expect("occurrence node").attributes;
+                own.extend(evaluation.properties().clone());
             }
             Err(failure) => {
                 if let Err(why) = writer.unevaluated(occurrence, node, &failure) {

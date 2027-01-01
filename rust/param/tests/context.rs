@@ -112,6 +112,7 @@ fn the_surroundings_bind_the_contexts() {
     let (width, tag) = (Value::Number(0.2), json(r#""W1""#));
     let host = |class, outputs| HostNode {
         class,
+        definition: None,
         outputs,
         attributes: BTreeMap::from([("a::Width", &width), ("a::Tag", &tag)]),
     };
@@ -185,4 +186,38 @@ fn a_flex_case_binds_contexts() {
         canon(&result)
     );
     assert!(Document::load(&case(r#"{"wall": {}}"#)).is_err());
+}
+
+#[test]
+fn a_slot_cannot_turn_a_host_angle_into_a_length_or_a_view_cut() {
+    let outer = format!(
+        r#"{{"form":"source","kind":"definition","id":"example.org/test/outer","version":"1.0.0",
+        "language":"ifcx-param/1.1","class":"IfcDoor","inputs":{{"insert":{{"type":{{"slot":{{"class":"IfcFurniture","requires":{{}}}}}},
+        "default":{{"definition":"example.org/test/inner@1.0.0","digest":"{}"}}}}}},
+        "context":{{"host":{{"from":"parent","provides":{{"height":{{"type":"angle"}}}}}}}},
+        "representations":[{{"identifier":"Body","ops":[{{"id":"u","op":"use","slot":"insert","shared":true,"context":["host"]}}]}}]}}"#,
+        common::ZEROS
+    );
+    for (kind, code) in [
+        (r#""from":"parent""#, "contextField"),
+        (r#""kind":"viewCut""#, "contextUnbound"),
+    ] {
+        let inner = format!(
+            r#"{{"form":"source","kind":"definition","id":"example.org/test/inner","version":"1.0.0",
+            "language":"ifcx-param/1.1","class":"IfcFurniture","inputs":{{}},
+            "context":{{"host":{{{kind},"provides":{{"height":{{"type":"length"}}}}}}}},
+            "representations":[{{"identifier":"Body","ops":[{{"id":"b","op":"block","x":"= [0 m, host.height]","y":"= [0 m, 1 m]","z":"= [0 m, 1 m]"}}]}}]}}"#
+        );
+        let bundle = [("inner", inner)];
+        let doc = common::load(&outer, &bundle).expect("loads");
+        let mut context = Context::default();
+        context.bound.insert(
+            "host".into(),
+            BTreeMap::from([("height".into(), Value::Number(0.3))]),
+        );
+        let result =
+            doc.definition()
+                .evaluate_in(&BTreeMap::new(), &[], &context, &resolver(&bundle));
+        assert!(format!("{result:?}").contains(code), "{result:?}");
+    }
 }

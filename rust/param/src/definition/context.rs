@@ -105,6 +105,8 @@ pub struct HostNode<'a> {
     pub class: Option<&'a str>,
     /// The `outputs` of its current derived record, `None` for a plain host.
     pub outputs: Option<&'a Value>,
+    /// The host definition for type checking its outputs. Without it the caller supplies checked values.
+    pub definition: Option<&'a Definition>,
     /// Its composed attributes.
     pub attributes: BTreeMap<&'a str, &'a Value>,
 }
@@ -501,9 +503,22 @@ impl Definition {
                 continue;
             }
             let fields = c.provides.iter().filter_map(|(f, d)| {
-                let output = (d.output.as_ref()).and_then(|o| host.outputs?.get_member(o));
-                let attribute = || host.attributes.get(d.attribute.as_deref()?).copied();
-                Some((f.clone(), output.or_else(attribute)?.clone()))
+                let output = d
+                    .output
+                    .as_ref()
+                    .and_then(|o| Some((o, host.outputs?.get_member(o)?)));
+                let value = if let Some((id, value)) = output {
+                    if let Some(def) = host.definition {
+                        let ty = def.interface_outputs.as_ref()?.types.get(id)?;
+                        if ty != &d.ty {
+                            return None;
+                        }
+                    }
+                    value
+                } else {
+                    *host.attributes.get(d.attribute.as_deref()?)?
+                };
+                Some((f.clone(), value.clone()))
             });
             bound.insert(name.clone(), fields.collect());
         }
@@ -573,12 +588,22 @@ impl Definition {
     }
 
     /// The bindings of a nested definition that a `use` of this one passes `names` to.
-    pub(super) fn pass(nested: &Definition, names: &[String], from: &Bindings) -> Bindings {
-        let bound = names.iter().filter_map(|name| {
-            let fields = from.get(name)?.iter().map(|(f, v)| (f.clone(), json(v)));
-            Some((name.clone(), fields.collect()))
-        });
-        nested.bindings(&bound.collect())
+    pub(super) fn pass(&self, nested: &Definition, names: &[String], from: &Bindings) -> Bindings {
+        names
+            .iter()
+            .filter_map(|name| {
+                let target = nested.contexts.get(name).filter(|c| c.parent)?;
+                let source = self.contexts.get(name)?;
+                let given = from.get(name)?;
+                let fields = target.provides.iter().filter_map(|(f, d)| {
+                    if source.provides.get(f)?.ty != d.ty || matches!(d.ty, Type::Enum(_)) {
+                        return None;
+                    }
+                    Some((f.clone(), given.get(f)?.clone()))
+                });
+                Some((name.clone(), fields.collect()))
+            })
+            .collect()
     }
 
     /// Puts what the contexts give in `values`: whether each is bound, and each field. A read of a field of

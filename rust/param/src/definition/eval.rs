@@ -1065,7 +1065,7 @@ impl Definition {
         // properties for a tool and the attributes for the layer writer. A failure fails the
         // instance.
         let mut published = BTreeMap::new();
-        for out in self.interface_outputs.iter().flatten() {
+        for out in self.interface_outputs.iter().flat_map(|o| &o.ordered) {
             if let (Some(v), Some(id)) = (run.output(out)?, &out.property) {
                 published.insert(id.clone(), v);
             }
