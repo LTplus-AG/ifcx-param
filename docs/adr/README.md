@@ -6,7 +6,7 @@ evidence behind it. MADR 4 records considered options and consequences, so each 
 gets one file. Data shapes, hash preimages and limit tables are in the
 [spec sketch](../spec-sketch.md); terms are defined in its [glossary](../spec-sketch.md#glossary).
 
-ADRs 0001 to 0018 and 0023 decide the standard. ADRs under
+ADRs 0001 to 0018, 0023 and 0024 decide the standard. ADRs under
 [implementation/](#implementation-decisions-ifc-lite) decide how ifc-lite builds it and bind no
 other implementation.
 
@@ -20,8 +20,8 @@ group has agreed to it. The last column names the main choices an ADR records.
 The ADRs of v1.0 are accepted since 2026-12-23, except 0018. Where one of them also describes a later release,
 that part is a direction and can still change, unless a dated note or
 [Annex C](../spec-sketch.md#annex-c-open-items) says that it is decided.
-Four are drafts: 0008 and 0016 belong to v1.1, 0018 waits for the legal review of the output grant, and 0023 is a
-proposal for v1.2.
+Five are drafts: 0008 and 0016 belong to v1.1, 0018 waits for the legal review of the output grant, 0023 is a
+proposal for v1.2 and 0024 one for v1.3.
 
 Each ADR has a `**Release:**` line that summarises the [releases](../README.md#releases) it
 covers. The release of each construct is in the Release columns of the
@@ -50,6 +50,7 @@ gives each one's release and binds no other implementation.
 | [0017](0017-resource-limits.md) | Resource profile | v1.0 | accepted | semantic counters and watchdogs; per-file limits leave instances pending |
 | [0018](0018-licence-and-output-grant.md) | Licences, output grant and disclaimer | v1.0 | draft | specification text CC BY 4.0, reference code MPL-2.0; SPDX `licence` per document; recommended output grant, required on a data package; catalog fields may travel inside project data only; `disclaimer` |
 | [0023](0023-paths-sweeps-layers-and-joins.md) | Paths, sweeps, layer sets and wall joins | v1.2 | draft | mitred sweeps fixed by formula; joins as end planes in place of `clips`; exterior on the right of travel; level height in the object frame |
+| [0024](0024-repeated-elements-and-assemblies.md) | Repeated elements, frame datums and rotation | v1.3 | draft | the author's key stays the identity; `rotate` evaluates to an ordinary frame; lists of scalars as inputs; five products written out as tests |
 
 ## Implementation decisions (ifc-lite)
 
