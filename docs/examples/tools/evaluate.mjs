@@ -449,9 +449,8 @@ export function slotDefaultErrors(doc, id, candidate, value) {
   return [...whole, ...members.flatMap(([k, v]) => (bound.has(k) ? [{ code: 'slotBound', pointer: `/values/${k}` }] : slotValueErrors(candidate, { [k]: v })))];
 }
 // Why a stored slot value's member `v` is no stored value of input type `t` on `candidate`
-// (value-resolution.md, Stored values): `nullValue`, `valueType`, `enumMember`, `notNfc` or null.
+// (value-resolution.md, Slots and nested values): `valueType`, `enumMember`, `notNfc` or null.
 const storedValueError = (candidate, t, v) => {
-  if (v === null) return 'nullValue';
   if (isPlainObject(t) && 'enum' in t) {
     if (typeof v !== 'string') return 'valueType';
     return candidate.enums[t.enum].some((m) => m.id === v) ? null : 'enumMember';

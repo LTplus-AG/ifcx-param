@@ -956,6 +956,10 @@ const cases = [
     windowOcc(f).attributes[CASEMENT_SLOT] = slot;
     restamp(f, { source: true });
   }, /: \/values\/roseDiameter slotBound$/],
+  ['casement: stored slot key holds null for an unbound input', 'caught', (f) => {
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: null };
+    restamp(f, { source: true });
+  }, /: \/values\/material valueType$/],
   ['casement: the slot value sets the material of the handles, whose Body inherits none, restamped', 'caught', (f) => {
     const glass = materialNode(f, 'GLASS'); typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: { ref: glass } };
     handleKeys(f, { material: { ref: glass } }); restamp(f, { source: true }); }, /inherits the material node of its part/],
