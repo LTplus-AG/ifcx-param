@@ -20,7 +20,7 @@ import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
-import { booleanDepth, drawnCount, held, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import { booleanDepth, drawnCount, generatedSites, held, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
 import { drawCurves } from './curves.mjs';
 import { bodyKeyPreimage, suppliedMeshes } from '../../../spec/tools/emit.mjs';
 import assert from 'node:assert/strict';
@@ -972,11 +972,28 @@ const cases = [
     second.attributes[CASEMENT_SLOT] = { ...typeRow(f, 'W15H12').attributes[CASEMENT_SLOT], values: { roseDiameter: 0.09 } };
   }, /: \/values\/roseDiameter slotBound$/],
   ['casement: stored slot key holds a nested slot value that is no pin', 'caught', (f) => {
-    editDoc(f, 'example.org/hardware/lever-handle', (d) => { d.inputs.other = { type: { slot: { class: 'IfcMember' } } }; });
+    editDoc(f, 'example.org/hardware/lever-handle', (d) => { d.inputs.other = { type: { slot: { class: 'IfcMember' } }, optional: true }; });
     typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].digest = sha(docNode(f, 'example.org/hardware/lever-handle').attributes[P + 'definition']);
     typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { other: { definition: 'bad', digest: 'bad' } };
     restamp(f, { source: true });
   }, /: \/values\/other valueType$/],
+  ...[['of another class', 'IfcDoor', undefined, /: \/values\/other slotClass$/], ['not embedded', 'IfcDiscreteAccessory', 'sha256-' + '0'.repeat(64), /: \/values\/other is not embedded$/],
+    ['that fits', 'IfcDiscreteAccessory', undefined, undefined]].map(([what, cls, digest, note]) => [`casement: unrecorded window with a nested slot value ${what}`, note ? 'caught' : 'ignored', (f) => {
+    const [second] = failedWindow(f, 'empty'); const plain = docNode(f, 'example.org/hardware/lever-handle');
+    const h = { ...structuredClone(getDoc(plain)), version: '1.1.0' }; h.inputs.other = { type: { slot: { class: cls } }, optional: true };
+    const bytes = jcs(h); const d = sha(bytes); const path = uuidv5(ID_NS, 'definition/' + d);
+    f.data.push({ path, attributes: { [P + 'definition']: bytes } });
+    f.data.find((n) => n.attributes?.['bsi::ifc::class']?.code === 'IfcProject').children['definition:' + d.slice(7)] = path;
+    const inner = typeRow(f, 'W15H12').attributes[CASEMENT_SLOT];
+    second.attributes[CASEMENT_SLOT] = { definition: `${h.id}@${h.version}`, digest: d, values: { other: { definition: inner.definition, digest: digest ?? inner.digest } } };
+  }, note]),
+  ...['width', 'noSuchSlot'].map((id) => [`casement: unrecorded window with the slot key ${id}`, 'caught', (f) => {
+    const [second] = failedWindow(f, 'empty');
+    second.attributes[CASEMENT_SLOT.replace(/::[^:]*$/, '::' + id)] = typeRow(f, 'W15H12').attributes[CASEMENT_SLOT];
+  }, /names a declared input of example\.org\/windows\/casement/]),
+  ['casement: a handle whose record states no handedness, rehashed', 'caught', (f) => {
+    const h = node(f, windowOcc(f).children['handle:sash1']).attributes[P + 'derived']; delete h.context; restamp(f, { source: true });
+  }, /^FAIL generated child handle:sash1 handedness matches its use site$/],
   ['casement: stored slot key holds null for an unbound input', 'caught', (f) => {
     typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: null };
     restamp(f, { source: true });
@@ -1591,6 +1608,13 @@ const direct = [
     return jcs(Object.keys(ports)) === '["b"]' && ports.b.code === '1' && jcs(ports.b.connectionTypes) === '["https://example.org/ct"]' && !('size' in ports.b)
       && throws(() => lowered({ interface: { ports: { c: { frame: '= f', domain: 'PIPE', flow: 'SINK' } } } }))
       && throws(() => lowered({ interface: { ports: { c: { frame: '= f', domain: 'PIPE', flow: 'SINK', size: '= 1 m', bogus: 'x' } } } })); }],
+  ['a place in a repeat without a key draws an element from outside once, and the keys of two repeats name no child', () => {
+    const n = (x) => ({ op: 'lit', args: [x] });
+    const leg = { op: 'element', id: 'leg', class: 'IfcMember' }; const put = { op: 'place', id: 'p', of: ['leg'] };
+    const rep = (id, body, count, key) => ({ op: 'repeat', id, index: 'j', count: n(count), max: 5, ...(key && { key: n(key) }), body });
+    const names = (...ops) => { try { return [...generatedSites([{ identifier: 'Body', ops }], (l, x) => x.args[0]).keys()].join(); } catch (e) { return e.message; } };
+    return names(leg, rep('r', put, 1)) === 'leg' && /twice$/.test(names(leg, rep('r', put, 2))) && names(rep('r', leg, 1, 'a')) === 'leg:a'
+      && names(leg, rep('r', rep('s', put, 1, 'a'), 1, 'b')) === 'leg' && /under a nested repeat/.test(names(rep('r', rep('s', leg, 1, 'a'), 1, 'b'))); }],
   ['handedness reads as a bare name, normal by default', () => {
     const d = lowered({ derived: { m: { type: 'boolean', expr: '= handedness == "mirrored"' } } });
     return evaluator(d, {}).ev(ref('m')) === false && evaluator(d, {}, {}, { handedness: 'mirrored' }).ev(ref('m')) === true; }],

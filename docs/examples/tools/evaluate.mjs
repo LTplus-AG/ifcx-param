@@ -448,6 +448,7 @@ export function slotDefaultErrors(doc, id, candidate, value) {
   const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return [...whole, ...members.flatMap(([k, v]) => (bound.has(k) ? [{ code: 'slotBound', pointer: `/values/${k}` }] : slotValueErrors(candidate, { [k]: v })))];
 }
+const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 // The forms of a pin and a digest (common-1.schema.json).
 const PIN = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?:\/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
 const DIGEST = /^sha256-[0-9a-f]{64}$/;
@@ -473,17 +474,23 @@ const storedValueError = (candidate, t, v) => {
 };
 // The carrier checks of a stored slot key `value` on a node against its embedded `candidate`
 // (value-resolution.md, Slots and nested values): at most one of `slotClass` and `slotRequires`,
-// then at most one code per member of `values` in name order (`slotBound` before value checks).
-export function storedSlotErrors(doc, id, candidate, value) {
+// then at most one code per member of `values` in name order (`slotBound` before value checks). A
+// nested slot value is checked the same way against its own candidate, which `documents` gives by digest.
+export function storedSlotErrors(doc, id, candidate, value, documents) {
   const code = slotCandidateError(doc, id, candidate);
   const whole = code ? [{ code }] : [];
   const bound = new Set(slotBindings(doc, id).map(([k]) => k));
   const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return [...whole, ...members.flatMap(([k, v]) => {
-    if (bound.has(k)) return [{ code: 'slotBound', pointer: `/values/${k}` }];
+    const pointer = `/values/${token(k)}`;
+    if (bound.has(k)) return [{ code: 'slotBound', pointer }];
     const t = own(candidate.inputs, k)?.type;
     const err = t === undefined ? 'undeclaredKey' : storedValueError(candidate, t, v);
-    return err ? [{ code: err, pointer: `/values/${k}` }] : [];
+    if (err) return [{ code: err, pointer }];
+    if (!t.slot) return [];
+    const inner = documents(v.digest);
+    if (inner?.kind !== 'definition' || `${inner.id}@${inner.version}` !== v.definition) return [{ code: 'is not embedded', pointer }];
+    return storedSlotErrors(candidate, k, inner, v, documents).map((e) => ({ ...e, pointer: pointer + (e.pointer ?? '') }));
   })];
 }
 // The type a literal has by its form, as `typeOf` writes it: a JSON number is an integer, never a

@@ -148,6 +148,13 @@ export function verify(file) {
       });
     }
   }
+  // Value and slot keys name declared inputs of the pinned definition, a slot key a slot input.
+  function checkInputKeys(doc, attrs, where) {
+    for (const k of Object.keys(attrs || {}).filter(isInputKey)) {
+      const { kind, id, named } = inputKey(k, doc);
+      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${where}`);
+    }
+  }
   // Carrier checks on every stored slot key of a node (type node or occurrence, overridden or not).
   function checkSlotKeys(doc, attrs, where) {
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -158,7 +165,7 @@ export function verify(file) {
       const candidate = docs.get(v.digest);
       if (!ok(candidate?.kind === 'definition' && `${candidate.id}@${candidate.version}` === v.definition, `slot key ${k} on ${where} pins an embedded definition matching its pin`)) continue;
       attempt(`slot key ${k} on ${where}`, () => {
-        const wrong = storedSlotErrors(doc, id, candidate, v).map(({ code, pointer }) => (pointer ? `${pointer} ${code}` : code));
+        const wrong = storedSlotErrors(doc, id, candidate, v, (d) => docs.get(d)).map(({ code, pointer }) => (pointer ? `${pointer} ${code}` : code));
         ok(!wrong.length, `slot key ${k} on ${where} fits its slot and ${candidate.id}: ${wrong.join(', ')}`);
       });
     }
@@ -617,7 +624,7 @@ export function verify(file) {
     if (typeNodes.has(n.path) || !composed(n)['ifcxparam::ref']) continue;
     // Its own slot keys are checked as any occurrence's: a record does not decide that.
     const doc = pinned(composed(n));
-    if (doc?.kind === 'definition') checkSlotKeys(doc, n.attributes, n.path);
+    if (doc?.kind === 'definition') { checkInputKeys(doc, composed(n), n.path); checkSlotKeys(doc, n.attributes, n.path); }
     const bakedChildren = Object.values(n.children || {}).filter((p) => baked.has(p));
     if (ok(!bakedChildren.length, `pinned node ${n.path} has baked children but no derived record`)) {
       lines.push(`  ${n.path}: pinned, no record and no baked children (a failed first evaluation)`);
@@ -690,10 +697,7 @@ export function verify(file) {
     const key = definitionKey(doc.id);
     // Value and slot keys name the pinned definition's declared inputs only, a slot key a slot input and a
     // value key any other, and there is no bind key.
-    for (const k of Object.keys(A).filter(isInputKey)) {
-      const { kind, id, named } = inputKey(k, doc);
-      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${n.path}`);
-    }
+    checkInputKeys(doc, A, n.path);
     checkSlotKeys(doc, n.attributes, n.path);
     const values = instanceValues(n, doc); const given = scalars(doc, values);
     if (generatedUses.has(n.path)) checkChildValues(n, doc, values);
@@ -817,11 +821,9 @@ export function verify(file) {
           if (site && child) {
             ok(same(child.attributes?.['usd::xformop'], { transform: site.transform }), `generated child ${name} placement matches its use site`);
             const childCtx = child.attributes?.['ifcxparam::derived']?.context;
-            if (childCtx?.handedness !== undefined) {
-              const flipped = site.mirrored !== rootMirrored;
-              const wantHanded = flipped ? (parentHandedness === 'normal' ? 'mirrored' : 'normal') : parentHandedness;
-              ok(childCtx.handedness === wantHanded, `generated child ${name} handedness matches its use site`);
-            }
+            const flipped = site.mirrored !== rootMirrored;
+            const wantHanded = flipped ? (parentHandedness === 'normal' ? 'mirrored' : 'normal') : parentHandedness;
+            ok(childCtx?.handedness === wantHanded, `generated child ${name} handedness matches its use site`);
             ok(Boolean(childCtx?.$mirrorX) === site.mirrored, `generated child ${name} reflection matches its use site`);
           }
         }
@@ -864,10 +866,7 @@ export function verify(file) {
     ok(`${doc.id}@${doc.version}` === A['ifcxparam::ref'].definition, `pinned id and version match the document of type node ${p}`);
     const key = definitionKey(doc.id);
     if (A['ifcxparam::row'] !== undefined) ok(A['bsi::ifc::prop::TypeName'] === A['ifcxparam::row'], `TypeName is the row id ${p}`);
-    for (const k of Object.keys(A).filter(isInputKey)) {
-      const { kind, id, named } = inputKey(k, doc);
-      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${p}`);
-    }
+    checkInputKeys(doc, A, p);
     checkSlotKeys(doc, A, p);
     attempt(`ifc attributes of type node ${p}`, () => {
       const { ev } = evaluator(doc, nodeValues(doc, A).given, resolvePackages(doc, ` for ${p}`).packages);

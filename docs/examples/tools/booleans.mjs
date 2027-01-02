@@ -379,6 +379,7 @@ const evalAt = (at, read) => frame({
 
 // The sites actually drawn, following a placed group through the selected switch cases.
 // A use named in a placement is absent where it stands, even when no case places it.
+const NESTED = Symbol('the keys of two repeats');
 export function generatedSites(entries, evWith, { mirrorX = false } = {}) {
   const sites = new Map();
   const childrenOf = (x) => (Array.isArray(x) ? x : x === undefined ? [] : [x]);
@@ -409,6 +410,7 @@ export function generatedSites(entries, evWith, { mirrorX = false } = {}) {
       }
       active.add(op);
       if (isChild(op)) {
+        if (key === NESTED) throw new Error('generated child under a nested repeat');
         const name = key === undefined ? op.id : op.id + ':' + key;
         if (sites.has(name)) throw new Error(op.id + ' emits the generated child name ' + name + ' twice');
         const mirrored = reflects(next);
@@ -418,17 +420,21 @@ export function generatedSites(entries, evWith, { mirrorX = false } = {}) {
           visit(target, locals, d.keys ? key : undefined, target === d.op, next);
         }
       } else if (op.op === 'repeat') {
-        if (key !== undefined) throw new Error('generated child under a nested repeat');
         const count = read(op.count);
         if (!Number.isInteger(count) || count < 0 || count > op.max || count > 10000) throw new Error('repeatCount');
         // Validate repeat key grammar and uniqueness before visiting the body, even if children do not clash.
         const seen = new Set();
         for (let i = 0; i < count; i++) {
           const bound = { ...locals, [op.index]: i };
-          const nextKey = evWith(bound, op.key);
-          if (typeof nextKey !== 'string' || !REPEAT_KEY.test(nextKey)) throw new Error(`malformedKey: repeat key ${JSON.stringify(nextKey)}`);
-          if (seen.has(nextKey)) throw new Error(`duplicateKey: repeat key ${nextKey} repeats`);
-          seen.add(nextKey);
+          let nextKey = key;
+          // Without a key the repeat names no child of its own; a `place` in it may still draw one from outside.
+          if (op.key !== undefined) {
+            const own = evWith(bound, op.key);
+            if (typeof own !== 'string' || !REPEAT_KEY.test(own)) throw new Error(`malformedKey: repeat key ${JSON.stringify(own)}`);
+            if (seen.has(own)) throw new Error(`duplicateKey: repeat key ${own} repeats`);
+            seen.add(own);
+            nextKey = key === undefined ? own : NESTED;
+          }
           for (const child of childrenOf(op.body)) visit(child, bound, nextKey, false, next);
         }
       } else if (op.op === 'switch' && isObject(op.cases)) {
