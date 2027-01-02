@@ -10,6 +10,7 @@ import { r6 } from './mesh.mjs';
 
 const planar = (r) => ['FootPrint', 'Annotation'].includes(r.identifier);
 const fields = { line: ['from', 'to'], arc: ['center', 'end', 'radius', 'start'], polyline: ['points'] };
+const esc = (s) => String(s).replaceAll('~', '~0').replaceAll('/', '~1');
 const fail = (code, path) => { throw Object.assign(new Error(path + ': ' + code), { code, path }); };
 const tolerance = 1e-12; // radians, spec/ops.md, Curves
 const tau = Math.PI * 2;
@@ -22,6 +23,25 @@ const MAX_INSTANCE_FRAMES = 250000;
 const MAX_RECORD_TEXT = 33554432;
 const LIMIT_VERTICES = 1000000;
 const LIMIT_BYTES = 67108864;
+export const REPEAT_KEY = /^[A-Za-z0-9_.-]{1,64}$/u;
+
+export function checkRepeatKey(key, seen, onFail) {
+  if (typeof key !== 'string') onFail('load');
+  if (!REPEAT_KEY.test(key)) onFail('malformedKey');
+  if (seen.has(key)) onFail('duplicateKey');
+  seen.add(key);
+  return key;
+}
+
+export function checkCurvePoints(points, closed, keyOf, onFail) {
+  if (points.length < (closed ? 3 : 2)) onFail();
+  const seen = new Set();
+  for (const pt of points) {
+    const k = keyOf(pt);
+    if (seen.has(k)) onFail();
+    seen.add(k);
+  }
+}
 
 const checkExpr = (expr, path, doc, ok) => {
   let t;
@@ -34,28 +54,56 @@ const checkExpr = (expr, path, doc, ok) => {
 };
 
 export function checkCurves(doc) {
+  const after10 = doc.language !== 'ifcx-param/1.0';
   for (const tree of everyTree(doc)) {
     const { entry, path } = tree;
-    const plan = planar(entry);
+    const plan = after10 && planar(entry);
     if (plan && !['PLAN_VIEW', 'SECTION_VIEW', 'ELEVATION_VIEW'].includes(entry.targetView)) fail('load', path + '/targetView');
-    if (plan && entry.when !== undefined) checkExpr(entry.when, path + '/when', doc, (t) => fits(t, 'boolean'));
+    if (entry.when !== undefined) checkExpr(entry.when, path + '/when', doc, (t) => fits(t, 'boolean'));
     function visit([op, at], indices) {
       if (!op) return;
       const scoped = indices.size ? { ...doc, indices } : doc;
+      const nextIndices = op.op === 'repeat' && typeof op.index === 'string' ? new Set([...indices, op.index]) : indices;
+      const innerScoped = nextIndices.size ? { ...doc, indices: nextIndices } : doc;
       const leaf = Object.hasOwn(fields, op.op);
       if (plan && !leaf && !['group', 'repeat', 'switch', 'place', 'mirror'].includes(op.op)) fail('load', at + '/op');
-      if (!plan && leaf) fail('load', at + '/op');
+      if (after10 && !plan && leaf) fail('load', at + '/op');
+      if (op.emit !== undefined && typeof op.emit !== 'boolean') fail('load', at + '/emit');
+      if (op.when !== undefined) checkExpr(op.when, at + '/when', scoped, (t) => fits(t, 'boolean'));
+      if (op.profile && typeof op.profile === 'object' && op.profile.when !== undefined) checkExpr(op.profile.when, at + '/profile/when', scoped, (t) => fits(t, 'boolean'));
+      if (op.op === 'group' && !Array.isArray(op.ops)) fail('load', at + '/ops');
+      if (op.op === 'repeat') {
+        if (op.count === undefined) fail('load', at + '/count');
+        checkExpr(op.count, at + '/count', scoped, (t) => fits(t, 'integer'));
+        if (!Number.isSafeInteger(op.max) || op.max < 0) fail('load', at + '/max');
+        if (op.max > 10000) fail('limitRepeat', at + '/max');
+        if (op.keyKind !== undefined && op.keyKind !== 'ordinal') fail('load', at + '/keyKind');
+        if (typeof op.index !== 'string') fail('load', at + '/index');
+        if (op.key !== undefined) checkExpr(op.key, at + '/key', innerScoped, (t) => fits(t, 'string'));
+        if (op.body === undefined) fail('load', at + '/body');
+      }
+      if (op.op === 'switch') {
+        if (op.on === undefined) fail('load', at + '/on');
+        const onType = checkExpr(op.on, at + '/on', scoped, (t) => t && typeof t === 'object' && typeof t.enum === 'string');
+        if (!op.cases || typeof op.cases !== 'object' || Array.isArray(op.cases)) fail('load', at + '/cases');
+        if (onType !== null) {
+          const members = new Set((doc.enums?.[onType.enum] ?? []).map((m) => (typeof m === 'string' ? m : m?.id)));
+          for (const k of Object.keys(op.cases)) if (!members.has(k)) fail('load', at + '/cases/' + esc(k));
+        }
+      }
       if (plan) {
-        if (op.when !== undefined) checkExpr(op.when, at + '/when', scoped, (t) => fits(t, 'boolean'));
         if (op.at !== undefined) {
-          if (!op.at || typeof op.at !== 'object' || Array.isArray(op.at) || Object.keys(op.at).some((k) => k !== 'origin')) fail('load', at + '/at');
+          if (!op.at || typeof op.at !== 'object' || Array.isArray(op.at)) fail('load', at + '/at');
+          const badAt = Object.keys(op.at).find((k) => k !== 'origin');
+          if (badAt !== undefined) fail('load', at + '/at/' + esc(badAt));
           if (op.at.origin !== undefined) checkExpr(op.at.origin, at + '/at/origin', scoped, (t) => fits(t, POINT));
         }
         if (op.op === 'mirror') {
           if (!op.plane || typeof op.plane !== 'object' || Array.isArray(op.plane) || op.plane.op !== undefined || op.plane.z !== undefined) fail('load', at + '/plane');
-          for (const [axis, expr] of Object.entries(op.plane)) checkExpr(expr, at + '/plane/' + axis, scoped, (t) => fits(t, LENGTH));
+          for (const [axis, expr] of Object.entries(op.plane)) checkExpr(expr, at + '/plane/' + esc(axis), scoped, (t) => fits(t, LENGTH));
         }
-        if (op.material !== undefined || op.part !== undefined) fail('load', at);
+        if (op.material !== undefined) fail('load', at + '/material');
+        if (op.part !== undefined) fail('load', at + '/part');
         if (leaf) {
           if (!['cut', 'projection'].includes(op.class)) fail('load', at + '/class');
           if (typeof op.style !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(op.style)) fail('load', at + '/style');
@@ -76,10 +124,14 @@ export function checkCurves(doc) {
           }
         }
       }
-      const nextIndices = op.op === 'repeat' && typeof op.index === 'string' ? new Set([...indices, op.index]) : indices;
       for (const h of held(op, at)) h.ops.forEach((pair) => visit(pair, nextIndices));
     }
     opsAt(tree).forEach((pair) => visit(pair, new Set()));
+  }
+  for (const [id, e] of Object.entries(doc.interface?.envelopes ?? {})) {
+    const at = '/interface/envelopes/' + esc(id);
+    if (e?.when !== undefined) checkExpr(e.when, at + '/when', doc, (t) => fits(t, 'boolean'));
+    if (e?.profile && typeof e.profile === 'object' && e.profile.when !== undefined) checkExpr(e.profile.when, at + '/profile/when', doc, (t) => fits(t, 'boolean'));
   }
 }
 
@@ -129,8 +181,13 @@ export function drawCurves(entries, { evWith, mirrorX = false, budget, allow, ba
       }
       if (o.op === 'repeat') {
         const n = read(o.count);
-        if (!Number.isInteger(n) || n < 0 || n > o.max) fail('repeatCount', path);
-        for (let k = 0; k < n; ++k) inner(o.body, '/body', { ...locals, [o.index]: k });
+        if (!Number.isInteger(n) || n < 0 || n > o.max) fail('repeatCount', path + '/count');
+        const keys = new Set();
+        for (let k = 0; k < n; ++k) {
+          const vars = { ...locals, [o.index]: k };
+          if (o.key !== undefined) checkRepeatKey(evWith(vars, o.key), keys, (code) => fail(code, path + '/key'));
+          inner(o.body, '/body', vars);
+        }
         return;
       }
       const take = (count) => {
@@ -168,14 +225,7 @@ export function drawCurves(entries, { evWith, mirrorX = false, budget, allow, ba
       } else {
         run = o.op === 'line' ? [read(o.from), read(o.to)] : read(o.points);
         if (run.length > 10000) fail('limitPoints', path + '/points');
-        const minLen = o.closed ? 3 : 2;
-        if (run.length < minLen) fail('curvePoints', path + (o.op === 'line' ? '/to' : '/points'));
-        const seen = new Set();
-        for (const p of run) {
-          const k = place(point(p)).join(',');
-          if (seen.has(k)) fail('curvePoints', path + (o.op === 'line' ? '/to' : '/points'));
-          seen.add(k);
-        }
+        checkCurvePoints(run, !!o.closed, (pt) => place(point(pt)).join(','), () => fail('curvePoints', path + (o.op === 'line' ? '/to' : '/points')));
         if (!take(run.length + Number(!!o.closed))) return;
         if (o.closed) run = [...run, run[0]];
       }

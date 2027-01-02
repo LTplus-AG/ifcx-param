@@ -248,6 +248,21 @@ const placedProfiles = lower({
   ] }],
 }).doc;
 
+// Profiles guarded by `when: false`: members are skipped, no record is emitted, and a difference
+// whose first operand is skipped emits nothing (eval.rs, O1/O6).
+const profileWhen = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/profile-when', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: {},
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'a', op: 'extrude', depth: '= 1 m', profile: { op: 'rectangle', when: false, x: '= 1 m / 0', y: '= 1 m' } },
+    { id: 'b', op: 'block', x: at(0, 1), y: at(0, 1), z: at(0, 1) },
+    { id: 'd', op: 'difference', of: ['a', 'b'] },
+    { id: 'c', op: 'revolve', angle: '= 90 deg', profile: { op: 'circle', when: false, radius: '= 0 m' } },
+    { id: 'e', op: 'block', x: at(0, 1), y: at(0, 1), z: at(0, 1) },
+  ] }],
+  interface: { envelopes: { hole: { kind: 'cutOut', op: 'extrude', depth: '= 1 m', profile: { op: 'circle', when: false, radius: '= 0 m' } } } },
+}).doc;
+
 // Envelopes of kind `cutOut`: `ceiling` in no frame of its own, `wall` turned by its `at`, beside a
 // block of another kind. The Body holds none of them.
 const downlight = lower({
@@ -1185,6 +1200,7 @@ try {
     recordExample(UNSPLIT, bracket, {}, profile),
     recordExample(URI_MATERIAL, handle, {}, profile, {}, { flex: true }),
     recordExample('profiles with their own frames', placedProfiles, {}, profile),
+    recordExample('profile with when false', profileWhen, {}, profile),
     recordExample('booleans', booleans, STEEL, profile),
     recordExample('booleans, empty operands', booleans, { ...STEEL, rest: false }, profile),
     recordExample('booleans in a repeat and a switch', booleanScopes, STEEL, profile),
@@ -1207,7 +1223,7 @@ try {
 const records = {
   spec: 'spec/hashes-records.md#worked-examples',
   // The definitions of the examples that no example carrier embeds.
-  documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
+  documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)), docCase('profile when', jcs(profileWhen)),
     docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
     docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight)),
     docCase('placed ops', jcs(placedOps)), docCase('elements', jcs(steps)), docCase('contexts', jcs(reveal)), docCase('gate', jcs(gate)), docCase('slot', jcs(slot)), docCase('mesh placer', jcs(meshPlacer))],

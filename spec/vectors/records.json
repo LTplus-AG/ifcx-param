@@ -14,6 +14,12 @@
       "digest": "sha256-bc400332bae46f603db1eae81183b099f7d044f872405fbfc5f789ddeacc4a25"
     },
     {
+      "name": "profile when",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/profile-when\",\"inputs\":{},\"interface\":{\"envelopes\":{\"hole\":{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"kind\":\"cutOut\",\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[false],\"op\":\"lit\"}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"a\",\"op\":\"extrude\",\"profile\":{\"op\":\"rectangle\",\"when\":{\"args\":[false],\"op\":\"lit\"},\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"/\"},\"y\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}}},{\"id\":\"b\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"d\",\"of\":[\"a\",\"b\"],\"op\":\"difference\"},{\"angle\":{\"args\":[1.5707963267948966,{\"rad\":1}],\"op\":\"lit\"},\"id\":\"c\",\"op\":\"revolve\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[false],\"op\":\"lit\"}}},{\"id\":\"e\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-bea434938db52eb9344e5de5970e52aed88cb02a4a12840e562b93c44208928a"
+    },
+    {
       "name": "booleans",
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/booleans\",\"inputs\":{\"bore\":{\"default\":{\"q\":\"100\",\"u\":\"mm\"},\"type\":\"length\"},\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"rest\":{\"default\":true,\"type\":\"boolean\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"w\":{\"default\":{\"q\":\"2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[9,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"cut\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"both\",\"hole\",\"slot\"],\"op\":\"difference\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"left\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"both\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"right\",\"left\"],\"op\":\"union\"},{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"holes\",\"op\":\"group\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0.5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"emit\":false,\"id\":\"hole\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[\"bore\"],\"op\":\"ref\"}}},{\"id\":\"slot\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[3,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[3,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]},{\"id\":\"right\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"emit\":false,\"id\":\"spare\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[4,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"aside\",\"op\":\"group\",\"ops\":[{\"id\":\"far\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"peg\"],\"op\":\"union\"}]},{\"id\":\"peg\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[5,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"gone\",\"op\":\"group\",\"ops\":[{\"id\":\"base\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"when\":{\"args\":[false],\"op\":\"lit\"}},{\"id\":\"never\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"base\",\"chip\"],\"op\":\"difference\"},{\"id\":\"chip\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[6,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"trim\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"of\":[\"bar\",\"end\"],\"op\":\"difference\"},{\"id\":\"bar\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[7,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"end\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"when\":{\"args\":[\"rest\"],\"op\":\"ref\"},\"x\":{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[8,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -686,6 +692,38 @@
         "Body": {
           "representation": "Body",
           "records": [0, 1, 2, 3, 4],
+          "inherits": {}
+        }
+      }
+    },
+    {
+      "name": "profile with when false",
+      "definition": "example.org/test/profile-when@1.0.0",
+      "digest": "sha256-bea434938db52eb9344e5de5970e52aed88cb02a4a12840e562b93c44208928a",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/4",
+              "frames": [],
+              "block": {
+                "x": [0, 1],
+                "y": [0, 1],
+                "z": [0, 1]
+              }
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "records": [0],
           "inherits": {}
         }
       }
@@ -4912,6 +4950,403 @@
         ]
       },
       "load": "#/representations/0/ops/1/plane/x"
+    },
+    {
+      "id": "repeat-count-boolean",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": true,
+                "max": 1,
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/count"
+    },
+    {
+      "id": "repeat-key-integer",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 1,
+                "max": 1,
+                "key": "= i",
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/key"
+    },
+    {
+      "id": "switch-on-string",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "switch",
+                "on": "= \"a\"",
+                "cases": {
+                  "a": {
+                    "id": "edge",
+                    "op": "line",
+                    "style": "frame",
+                    "class": "cut",
+                    "from": ["= 0 m", "= 0 m"],
+                    "to": ["= 1 m", "= 0 m"]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/on"
+    },
+    {
+      "id": "switch-unknown-case",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "switch",
+                "on": "= E.a",
+                "cases": {
+                  "b": {
+                    "id": "edge",
+                    "op": "line",
+                    "style": "frame",
+                    "class": "cut",
+                    "from": ["= 0 m", "= 0 m"],
+                    "to": ["= 1 m", "= 0 m"]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "enums": {
+          "E": ["a"]
+        }
+      },
+      "load": "#/representations/0/ops/0/cases/b"
+    },
+    {
+      "id": "repeat-count-over-max",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 2,
+                "max": 1,
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "code": "repeatCount",
+      "path": "#/representations/0/ops/0/count"
+    },
+    {
+      "id": "repeat-key-duplicate",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 2,
+                "max": 2,
+                "key": "= \"same\"",
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "code": "duplicateKey",
+      "path": "#/representations/0/ops/0/key"
+    },
+    {
+      "id": "repeat-key-malformed",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 1,
+                "max": 1,
+                "key": "= \"bad/key\"",
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "code": "malformedKey",
+      "path": "#/representations/0/ops/0/key"
+    },
+    {
+      "id": "duplicate-before-overflow",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "outline",
+                "op": "polyline",
+                "style": "frame",
+                "class": "cut",
+                "points": [["= 0 m","= 0 m"], ["= 0 m","= 0 m"], ["= 100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 m","= 0 m"]]
+              }
+            ]
+          }
+        ]
+      },
+      "code": "curvePoints",
+      "path": "#/representations/0/ops/0/points"
+    },
+    {
+      "id": "body-when-integer",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "op": "block",
+                "when": 1,
+                "x": ["= 0 m", "= 1 m"],
+                "y": ["= 0 m", "= 1 m"],
+                "z": ["= 0 m", "= 1 m"]
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/when"
+    },
+    {
+      "id": "context-in-1-0",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": []
+          }
+        ],
+        "context": {
+          "host": {
+            "from": "parent"
+          }
+        }
+      },
+      "load": "#/context"
+    },
+    {
+      "id": "shared-use-in-1-0-repeat",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcDoor",
+        "inputs": {
+          "s": {
+            "type": {
+              "slot": {
+                "class": "IfcDiscreteAccessory",
+                "requires": {}
+              }
+            },
+            "optional": true
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 1,
+                "max": 1,
+                "key": "= \"a\"",
+                "body": {
+                  "op": "use",
+                  "id": "u",
+                  "slot": "s",
+                  "shared": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/body/shared"
+    },
+    {
+      "id": "unknown-member-escaped",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": []
+          }
+        ],
+        "x/y": 1
+      },
+      "load": "#/x~1y"
     }
   ]
 }

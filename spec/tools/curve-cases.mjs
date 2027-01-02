@@ -106,6 +106,27 @@ export const curves = [
   { id: 'polyline-point-3d', document: doc(plan({ ...poly, points: [p(0, 0), [...p(1, 0), '= 0 m']] })), load: at + '/points' },
   { id: 'origin-in-degrees', document: doc(plan({ ...line, at: { origin: ['= 1 deg', '= 0 m'] } })), load: at + '/at/origin' },
   { id: 'mirror-plane-in-degrees', document: doc(plan(line, { op: 'mirror', plane: { x: '= 1 deg' }, of: ['edge'] })), load: '#/representations/0/ops/1/plane/x' },
+  // Control op static typing, enum membership, repeat key/count errors, and polyline point check order.
+  { id: 'repeat-count-boolean', document: doc(plan({ op: 'repeat', index: 'i', count: true, max: 1, body: line })), load: at + '/count' },
+  { id: 'repeat-key-integer', document: doc(plan({ op: 'repeat', index: 'i', count: 1, max: 1, key: '= i', body: line })), load: at + '/key' },
+  { id: 'switch-on-string', document: doc(plan({ op: 'switch', on: '= "a"', cases: { a: line } })), load: at + '/on' },
+  { id: 'switch-unknown-case', document: { ...doc(plan({ op: 'switch', on: '= E.a', cases: { b: line } })), enums: { E: ['a'] } }, load: at + '/cases/b' },
+  bad('repeat-count-over-max', { op: 'repeat', index: 'i', count: 2, max: 1, body: line }, 'count', 'repeatCount'),
+  bad('repeat-key-duplicate', { op: 'repeat', index: 'i', count: 2, max: 2, key: '= "same"', body: line }, 'key', 'duplicateKey'),
+  bad('repeat-key-malformed', { op: 'repeat', index: 'i', count: 1, max: 1, key: '= "bad/key"', body: line }, 'key', 'malformedKey'),
+  bad('duplicate-before-overflow', { ...poly, points: [p(0, 0), p(0, 0), ['= 1' + '0'.repeat(305) + ' m', '= 0 m']] }, 'points', 'curvePoints'),
+  { id: 'body-when-integer', document: { ...doc({ identifier: 'Body', ops: [{ op: 'block', when: 1, x: p(0, 1), y: p(0, 1), z: p(0, 1) }] }), language: 'ifcx-param/1.0' }, load: at + '/when' },
+  { id: 'context-in-1-0', document: { ...doc({ identifier: 'Body', ops: [] }), language: 'ifcx-param/1.0', context: { host: { from: 'parent' } } }, load: '#/context' },
+  {
+    id: 'shared-use-in-1-0-repeat',
+    document: {
+      ...doc({ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 1, max: 1, key: '= "a"', body: { op: 'use', id: 'u', slot: 's', shared: true } }] }),
+      language: 'ifcx-param/1.0',
+      inputs: { s: { type: { slot: { class: 'IfcDiscreteAccessory', requires: {} } }, optional: true } },
+    },
+    load: at + '/body/shared',
+  },
+  { id: 'unknown-member-escaped', document: { ...doc({ identifier: 'Body', ops: [] }), language: 'ifcx-param/1.0', 'x/y': 1 }, load: '#/x~1y' },
 ];
 
 // Build a minimal single-occurrence IFCX file from a lowered definition and baked instance curves for verify().
@@ -203,7 +224,7 @@ export function checkDrawings() {
   }
   for (const c of curves) {
     if (c.load) {
-      assert.throws(() => lower(c.document), (e) => !e.path || '#' + e.path === c.load, c.id);
+      assert.throws(() => lower(c.document), (e) => e.code === 'load' && '#' + e.path === c.load, c.id);
       continue;
     }
     const d = lower(c.document).doc;
@@ -360,4 +381,60 @@ export function checkDrawings() {
       else assert.ok(run(), id);
     }
   }
+
+  // Reused boolean operand charges its assembled subtree once on copy, not its inner operands again.
+  const blk = (id) => ({ id, op: 'block', x: p(0, 1), y: p(0, 1), z: p(0, 1) });
+  const sharedOps = [blk('a'), blk('b'), blk('c'), blk('d'),
+    { id: 'u', op: 'union', of: ['a', 'b'] },
+    { id: 'o1', op: 'union', of: ['u', 'c'] },
+    { id: 'o2', op: 'union', of: ['u', 'd'] }];
+  const oneShared = lower({ ...doc({ identifier: 'Body', ops: sharedOps }), language: 'ifcx-param/1.0' }).doc;
+  const oneBudget = instanceBudget();
+  emitRecords(oneShared, {}, { representations: ['Body'] }, {}, {}, oneBudget);
+  assert.equal(oneBudget.records, 10, 'two five-record trees sharing u charge 10 records');
+  const repShared = lower({ ...doc({ identifier: 'Body', ops: [nestAt(64, rep(301, sharedOps), o3)] }), language: 'ifcx-param/1.0' }).doc;
+  const repBudget = instanceBudget();
+  emitRecords(repShared, {}, { representations: ['Body'] }, {}, {}, repBudget);
+  assert.equal(repBudget.frames, 192640, '301 repeats of 10 records under 64 frames charge 192,640 frames');
+
+  // Duplicate element placement (place + mirror of the same element) fails duplicateKey at /id before charging frames.
+  const dupEl = lower(doc({
+    identifier: 'Body',
+    ops: [
+      { id: 'e', op: 'element', class: 'IfcMember', representations: [plan(bareLine)] },
+      { op: 'place', at: { origin: o3 }, of: ['e'] },
+      { op: 'mirror', plane: { x: '= 1 m' }, of: ['e'] },
+    ],
+  })).doc;
+  assert.throws(() => emitInstance(dupEl, {}, profile, {}, {}, instanceBudget({ frames: 1 })), {
+    code: 'duplicateKey', path: '#/representations/0/ops/0/id',
+  });
+
+  // Hidden boolean inside emit: false group is not assembled or charged; hidden place emits nothing.
+  const hiddenBool = lower({
+    ...doc({
+      identifier: 'Body',
+      ops: [{ op: 'group', emit: false, ops: [blk('a'), blk('b'), { id: 'u', op: 'union', of: ['a', 'b'] }] }],
+    }),
+    language: 'ifcx-param/1.0',
+  }).doc;
+  const hiddenBudget = instanceBudget();
+  const hiddenSet = emitRecords(hiddenBool, {}, { representations: ['Body'] }, {}, {}, hiddenBudget);
+  assert.deepEqual(hiddenSet, { representations: {} });
+  assert.equal(hiddenBudget.records, 2, 'consumed operands count once, hidden union is not charged');
+
+  const hiddenPlace = lower(doc(plan(line, { op: 'place', emit: false, of: ['edge'] }))).doc;
+  const hpBudget = instanceBudget();
+  assert.deepEqual(emitRecords(hiddenPlace, {}, { representations: ['FootPrint'] }, {}, {}, hpBudget), { representations: {} });
+  assert.equal(hpBudget.records, 0, 'hidden place emits and charges nothing');
+
+  // Profile with when: false keeps solid checks (extrude depth, revolve angle) and skips profile members.
+  const badDepth = lower({ ...doc({ identifier: 'Body', ops: [{ op: 'extrude', depth: '= 0 m', profile: { op: 'rectangle', when: false, x: '= 1 m / 0', y: '= 1 m' } }] }), language: 'ifcx-param/1.0' }).doc;
+  assert.throws(() => emitRecords(badDepth, {}, { representations: ['Body'] }), { code: 'nonPositiveSize', path: '#/representations/0/ops/0/depth' });
+  const badAngle = lower({ ...doc({ identifier: 'Body', ops: [{ op: 'revolve', angle: '= 0 deg', profile: { op: 'circle', when: false, radius: '= 0 m' } }] }), language: 'ifcx-param/1.0' }).doc;
+  assert.throws(() => emitRecords(badAngle, {}, { representations: ['Body'] }), { code: 'revolveAngle', path: '#/representations/0/ops/0/angle' });
+  const skippedExt = lower({ ...doc({ identifier: 'Body', ops: [{ id: 'a', op: 'extrude', depth: '= 1 m', profile: { op: 'rectangle', when: false, x: '= 1 m / 0', y: '= 1 m' } }, blk('b'), { id: 'd', op: 'difference', of: ['a', 'b'] }] }), language: 'ifcx-param/1.0' }).doc;
+  const skipBudget = instanceBudget();
+  assert.deepEqual(emitRecords(skippedExt, {}, { representations: ['Body'] }, {}, {}, skipBudget), { representations: {} });
+  assert.equal(skipBudget.records, 1, 'skipped extrude and empty difference charge nothing; only consumed b counts');
 }
