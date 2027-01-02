@@ -47,8 +47,10 @@ expression.
 | `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
 | `unsetCell` | evaluation | any | using the result of a `lookup` that found its row and read a `null` cell in its column (Annex C item 60) | [Builtin catalogue](builtins.md#lookup) |
 | `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key ([B1](builtins.md#decisions)) | [Builtin catalogue](builtins.md#lookup) |
-| `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
-| `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
+| `switchMiss` | evaluation | any | a `switch` builtin whose first argument equals no key and that has no default (1.1) | [Builtin catalogue](builtins.md#switch) |
+| `listIndex` | evaluation | any | `at` with an index below 0 or past the last element (1.1) | [Builtin catalogue](builtins.md#lists) |
+| `contextField` | evaluation | any | a read of a field that the binding of a context lacks (1.1) | [Context](context.md#errors) |
+| `contextUnbound` | evaluation | any | a read of a field of an unbound context, or a required context that is unbound (1.1) | same |
 | `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |
 | `ifcBound` | load for a literal; evaluation for a computed value | 3 for a literal; any for a computed value | an `ifc` attribute value outside its IFC bound, such as a non-positive `IfcPositiveLengthMeasure` or a `FrictionCoefficient` outside 0..1 | [Settable attributes](settable-attributes.md#decisions) decisions 3 and 4 |
 | `meshDigest` | evaluation | any | a `mesh` op `digest` that is not a mesh digest | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
@@ -61,21 +63,23 @@ expression.
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
 | `repeatCount` | evaluation | 6 | a `repeat` `count` outside `0..max` | [`repeat`](../docs/spec-sketch.md#repeat) |
-| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` twice (1.1) | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](transforms-identity.md#generated-identity) |
+| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` or `element` twice (1.1), at its `id` | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](transforms-identity.md#generated-identity) |
 | `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](transforms-identity.md#generated-identity) |
 | `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
 | `hollowWall` | evaluation | 6 | a hollow profile's `wall` of zero or below, or not below its `radius` or half its smaller side | same |
 | `frameAxis` | evaluation | 6; for the frame of a port, with the [outputs](evaluation.md#canonical-order) | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal within 2^-44 | [Frames](transforms-identity.md#frames) |
 | `profileFrame` | evaluation | 6 | a profile op's own `at` that leaves the profile plane: an `origin` with a z, an `axis` with an x or y, or a `refDirection` with a z, at that member | [Profile frames](transforms-identity.md#profile-frames) |
+| `arcSweep` | evaluation | 6 | a nonpositive arc sweep or one more than 10⁻¹² radians over a full turn, at `end` | [Curves](ops.md#curves) |
+| `curvePoints` | evaluation | 6 | coincident line ends at `to` or too few or repeated polyline points at `points`, comparing placed and rounded coordinates | [Curves](ops.md#curves) |
 | `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
 | `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0 or lying on the axis as a whole, as its own `at` places it | same |
 | `capTriangulation` | evaluation | 6 | a required cap that cannot be triangulated in binary64: at `profile`, the cap of a `rectangle` has no ear, or the outline of a `rectangle` or `polygon` that its own `at` has placed touches itself or has no positive area; at the op, the cap of a `block` has no ear | [Cap triangulation](ops.md#cap-triangulation) |
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |
 | `partMaterial` | evaluation | 6 | a record whose part already holds another material, `{ref}` against `{uri}` or two different values, one of them merged in by a non-shared `use` or not (ruled 2026-12-11) | [Material partition](hashes-records.md#material-partition) |
-| `sharedHidden` | evaluation | 6 | a shared `use` that a slot value brings under an `emit: false`, at that `emit` (Annex C item 126) | [Op catalogue](ops.md#a-shared-use-is-not-hidden) |
-| `sharedOperand` | evaluation | 6 | a shared `use` that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (Annex C item 128) | [Op catalogue](ops.md#solids) |
+| `sharedHidden` | evaluation | 6 | a shared `use`, or an `element` (1.1), that a slot value brings under an `emit: false`, at that `emit` (Annex C item 126) | [Op catalogue](ops.md#a-shared-use-is-not-hidden) |
+| `sharedOperand` | evaluation | 6 | a shared `use`, or an `element` (1.1), that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (Annex C item 128) | [Op catalogue](ops.md#solids) |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6, which only a slot value can bring there | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects, a known degraded result or a failure that leaves it empty included, or for which it returns a mesh with an index outside its points or a point that is not finite; not a work-budget trip | [Op catalogue](ops.md#geometry-calls) |
@@ -106,11 +110,12 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitUnitNames` | load | names in one unit string |
 | `limitExponent` | load | magnitude of a dimension exponent |
 | `limitCost` | load; evaluation, step 4, through a slot value | weighted cost |
+| `limitDrawn` | load | [placed ops and boolean operand names](limits.md#counting-placed-ops) per definition (1.1) |
 | `limitBooleanDepth` | load; evaluation, step 4, through a slot value | nesting of `difference` and `union` |
 | `limitTable` | load | table rows or cells |
-| `limitPoints` | load | points of one polygon |
+| `limitPoints` | load | points of one polygon or polyline |
 | `limitRepeat` | load | `max` of one `repeat` |
-| `limitListLength` | evaluation | length of a list built at evaluation (1.2) |
+| `limitListLength` | load for `flatten`; evaluation | elements the `flatten` calls of one expression give (1.1); length of a list built at evaluation (1.2) |
 | `limitLookup` | evaluation | `lookup` units |
 | `limitString` | evaluation | string length |
 | `limitListBytes` | evaluation | aggregate list bytes |
@@ -118,7 +123,10 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitFrames` | evaluation | frames on a record or placed shared child, and per instance |
 | `limitRecordText` | evaluation | bytes of the paths, materials and parts of records |
 | `limitValueBytes` | evaluation | bytes of the values of shared children, and of use sites |
-| `limitOutput` | evaluation | baked output per instance |
+| `limitOutput` | evaluation | baked output per instance; the points and bytes of one cut (1.1) |
+| `limitCutBytes` | evaluation | the canonical `cuts` array of one host exceeds 4 MiB (1.1) |
+| `limitCutPairs` | evaluation | pairs of a triangle of a host and one of its voids in one cut (1.1) |
+| `limitCutWork` | evaluation | work of the kernel calls that cut one host, counted before the first (1.1) |
 
 ### Value resolution
 
@@ -191,6 +199,20 @@ the table.
 | `portShape` | validation | a stored port with a member missing, unknown or outside its type or closed set, a frame whose directions fail `frameAxis`, or `ports` that are no object | [Port digest](hashes-records.md#port-digest) |
 | `portDigest` | validation | a `portsDigest` that is not the digest of the record's `ports`, or one of the two without the other | [Port digest](hashes-records.md#port-digest) |
 
+### Cut hosts
+
+Provisional 2027-01-01 (Annex C item 203). A writer gives it, before it writes anything. The diagnostic carries `node`, the opening
+([Diagnostics](evaluation.md#diagnostics)).
+
+| Code | Kind | Condition | Defined at |
+|---|---|---|---|
+| `openingContext` | validation | a shared opening receives different declared contexts from its parents (1.1) | [Host](context.md#host) |
+| `generatedOpening` | validation | a supplied child edge names an opening generated by a product (1.1), reported at the host, the first by path | [Which host is cut](cuts.md#which-host-is-cut-and-when) |
+| `voidPlacement` | evaluation | the cut of a host by an opening that does not stand upright in it (1.1) | [The cut](cuts.md#the-cut) |
+| `voidOvershoot` | evaluation | the cut of a host by a void with a face on a face of the host, or less than 1 mm from one it lies along (1.1) | [Overshoot](cuts.md#overshoot) |
+| `duplicateCut` | validation | a recut with a repeated pair of `child` and `void` in the composed openings (1.1) | [Recutting](cuts.md#recutting) |
+| `baseUnknown` | validation | a recut of a host with `baseKnown: false` after a void of its `cuts` was changed or removed (1.1) | [Recutting](cuts.md#recutting) |
+
 ### Resolution
 
 The codes below leave the instance [not evaluable](../docs/spec-sketch.md#instance-status), of kind
@@ -227,13 +249,7 @@ later one the crate says `unsupported` at the same member. So does a definition 
 
 | Construct | Release |
 |---|---|
-| `context`, in a definition and on a `use`; field paths; `isBound` | 1.1 |
-| `datums` | 1.1; `frame` and `in`, 1.3 |
-| `interface.outputs`, `interface.voids` | 1.1 |
-| a shared `use` in the body of a `repeat`; `emit: false` on a shared `use` or on an op that holds one | 1.1 |
-| the ops `place`, `mirror`, `element`, `line`, `arc`, `polyline` | 1.1 |
-| the representations `FootPrint` and `Annotation` | 1.1 |
-| the builtins `switch`, `len`, `at`, `sum`, `flatten` | 1.1 |
+| `frame` and `in` of a datum | 1.3 |
 | the ops `sweep`, `sweepLayers`, `polyline3`; `clips` on a solid | 1.2 |
 | the representation `Axis` | 1.2 |
 | the types `path`, `layerSet`, `profileSet`, of an input or a column | 1.2 |

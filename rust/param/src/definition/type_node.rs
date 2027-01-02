@@ -496,7 +496,11 @@ impl Definition {
         let mut open: Vec<String> = names.into_iter().collect();
         let mut seen = BTreeSet::new();
         while let Some(name) = open.pop() {
-            if name == "handedness" || self.inputs.get(&name).is_some_and(|i| i.instance) {
+            let context = name.split('.').next().unwrap_or_default();
+            if name == "handedness"
+                || self.contexts.contains_key(context)
+                || self.inputs.get(&name).is_some_and(|i| i.instance)
+            {
                 return false;
             }
             if let Some(node) = self.derived.get(&name) {
@@ -539,7 +543,7 @@ impl Definition {
             &host,
             &mut trace,
             |run, trace| {
-                run.derive(&mut trace.derived)?;
+                run.derive(trace)?;
                 let (mut properties, mut ifc) = (BTreeMap::new(), BTreeMap::new());
                 for out in &self.outputs {
                     match (out.ifc_attribute(), &out.property) {

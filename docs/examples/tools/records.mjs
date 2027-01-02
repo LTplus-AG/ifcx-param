@@ -4,8 +4,10 @@
 
 // Evaluation projections, digests, hash preimages, the baked node and the ifcx-param key table.
 import { digestOf, uuidv5, ID_NS, own, definitionKey } from './canon.mjs';
-import { si, VALUE_TYPES } from './units.mjs';
-import { LANGUAGES, propExpr, isPlainObject } from './lower.mjs';
+import { norm, si, VALUE_TYPES } from './units.mjs';
+import { everyEntry } from './booleans.mjs';
+import { LANGUAGES, propExpr, isAstNode, isPlainObject } from './lower.mjs';
+import { boundContext } from './evaluate.mjs';
 
 /** Whether an export knows the release that a record or a document declares; without one there is nothing to know. */
 export const knowsRelease = (language) => language === undefined || LANGUAGES.includes(language);
@@ -170,13 +172,12 @@ export function packageEvaluationProjection(pkg) {
 }
 
 // inputsHash's A (spec/hashes-records.md): from the composed node, ref, row, and the keys of the
-// pinned definition that name a declared input (a slot key a slot input, a value key any other)
-// or, for bind keys, a declared context.
+// pinned definition that name a declared input (a slot key a slot input, a value key any other).
+// No context of 1.1 is bound by a `bind` key (spec/context.md, Later releases).
 export function inputsAttributes(attrs, doc) {
   const key = definitionKey(doc.id); const inputs = doc.inputs || {}; const A = {};
-  const names = (kind, id) => (kind === 'bind'
-    ? Object.hasOwn(doc.context || {}, id)
-    : Object.hasOwn(inputs, id) && (kind === 'slot') === !!inputs[id].type?.slot);
+  const names = (kind, id) => (kind !== 'bind'
+    && Object.hasOwn(inputs, id) && (kind === 'slot') === !!inputs[id].type?.slot);
   for (const [k, v] of Object.entries(attrs)) {
     const p = parseInputKey(k);
     const declared = p && p.key === key && names(p.kind, p.id);
@@ -209,17 +210,43 @@ export function normValues(doc, given) {
   }
   return out;
 }
+// The `base` of a cut host from its record: each BodyBase child to its digest, none while `baseKnown` is false.
+export const baseOf = ({ baseKnown, outputDigest = {} }) => (baseKnown ? Object.fromEntries(Object.entries(outputDigest).filter(([name]) => /^BodyBase(?:[.@]|$)/.test(name))) : undefined);
 // sourceHash preimage; values are the given input values before normalisation.
-// A cut host adds `base`, its BodyBase digest.
+// A cut host adds `base`, the digests of its BodyBase children (spec/cuts.md, The stamp).
 export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages = {}, profile, cuts = [], base }) => ({
   v: 'ifcx-param-source/1', language: doc.language, definition: evaluationDigest(doc), uses, packages,
   bakeProfile: effectiveProfile(doc, profile), values: normValues(doc, values), context, cuts,
   ...(base !== undefined && { base }),
 });
+// The `context` of that preimage and of the record, from what the contexts of `doc` are `bound` to
+// (spec/context.md, Hashes and records): each one that an expression or a `use` names and that is bound, with the
+// fields named that its binding has. A `use` that passes one on names all its fields. `handedness` stands
+// as it is given.
+export function readContext(doc, bound = {}) {
+  const named = {}; const passed = new Set();
+  const name = (n, fields) => { if (own(doc.context, n)) fields.forEach((f) => (named[n] ??= new Set()).add(f)); };
+  const visit = (x) => {
+    if (x === null || typeof x !== 'object') return;
+    if (isAstNode(x) && x.op === 'ref') { if (own(doc.context, x.args[0])) { named[x.args[0]] ??= new Set(); name(x.args[0], x.args.slice(1, 2)); } return; }
+    if (x.op === 'use' && Array.isArray(x.context)) for (const n of x.context) { if (own(doc.context, n)) { named[n] ??= new Set(); passed.add(n); } }
+    Object.values(x).forEach(visit);
+  };
+  visit(doc);
+  for (const n of passed) name(n, Object.keys(doc.context[n].provides ?? {}));
+  const held = boundContext(doc, bound);
+  const out = Object.hasOwn(bound, 'handedness') ? { handedness: bound.handedness } : {};
+  if (bound.$mirrorX === true) out.$mirrorX = true;
+  for (const [n, fields] of Object.entries(named)) {
+    if (own(held, n) == null) continue;
+    out[n] = Object.fromEntries(Object.entries(held[n]).filter(([f]) => fields.has(f)).map(([f, v]) => [f, norm(v)]));
+  }
+  return out;
+}
 // Effective bake profile: Body plus each listed identifier the definition declares, sorted.
-// Envelopes declare Clearance. A definition may have no `representations`; a profile without a list of them asks for none.
+// The entries of an `element` declare as its own do, and envelopes declare Clearance. A definition may have no `representations`; a profile without a list of them asks for none.
 export function effectiveProfile(doc, profile) {
-  const declared = new Set((doc.representations ?? []).map((r) => r.identifier));
+  const declared = new Set(everyEntry(doc).map(({ entry }) => entry.identifier));
   if (Object.keys(doc.interface?.envelopes || {}).length) declared.add('Clearance');
   const { representations, cutHeight } = readable(profile) ? profile : { representations: [] };
   const out = { representations: [...new Set(['Body', ...representations.filter((r) => declared.has(r))])].sort() };

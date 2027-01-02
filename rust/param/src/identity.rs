@@ -84,11 +84,16 @@ impl GeneratedChild {
         let path = identity_uuid(&path_name(parent_path, use_site));
         Self {
             use_site: use_site.to_string(),
-            child_name: use_site.replace('/', "~"),
+            child_name: child_name(use_site),
             global_id: global_id(&path).expect("a generated path is a UUID"),
             path,
         }
     }
+}
+
+/// The name of the child at a use site in the `children` of its parent node.
+pub(crate) fn child_name(use_site: &str) -> String {
+    use_site.replace('/', "~")
 }
 
 /// The name a generated path is the UUIDv5 of: the parent path, then `/` and each op id and key

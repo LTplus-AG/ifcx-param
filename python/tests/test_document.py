@@ -182,6 +182,30 @@ def test_a_row_gives_its_type_node() -> None:
     assert not refused["ok"] and refused["diagnostics"]
 
 
+def test_flex_binds_the_contexts_and_gives_the_outputs() -> None:
+    provides = {"thickness": {"type": "length"}}
+    document = loaded(
+        {
+            "form": "source",
+            "kind": "definition",
+            "id": "example.org/test/reveal",
+            "version": "1.0.0",
+            "language": "ifcx-param/1.1",
+            "inputs": {},
+            "context": {"host": {"from": "parent", "class": ["IfcWall"], "provides": provides}},
+            "interface": {
+                "outputs": {"depth": {"type": "length", "expr": "= if(isBound(host), host.thickness, 1 m)"}}
+            },
+            "representations": [],
+        }
+    )
+    assert document.flex()["outputs"] == {"depth": 1}
+    thick = {"host": {"thickness": {"q": "300", "u": "mm"}}}
+    assert document.flex(context=thick)["outputs"] == {"depth": 0.3}
+    with pytest.raises(ValueError, match="/wall"):
+        document.flex(context={"wall": {}})
+
+
 def test_what_is_no_json_raises() -> None:
     with pytest.raises(ValueError, match="documents"):
         ifcx_param.load(CUBE, ["{"])

@@ -82,5 +82,41 @@
         }
       }
     }
+  },
+  "usd::usdgeom::basiscurves": {
+    "value": {
+      "dataType": "Object",
+      "objectRestrictions": {
+        "values": {
+          "points": {
+            "dataType": "Array",
+            "arrayRestrictions": {
+              "value": {
+                "dataType": "Array",
+                "arrayRestrictions": {
+                  "value": {
+                    "dataType": "Real"
+                  }
+                }
+              }
+            }
+          },
+          "curveVertexCounts": {
+            "dataType": "Array",
+            "arrayRestrictions": {
+              "value": {
+                "dataType": "Integer"
+              }
+            }
+          },
+          "type": {
+            "dataType": "String"
+          },
+          "wrap": {
+            "dataType": "String"
+          }
+        }
+      }
+    }
   }
 }

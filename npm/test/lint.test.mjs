@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { frameWarnings, nameWarnings } from '../tools/lint.js';
+import { frameWarnings, keyWarnings, nameWarnings, voidWarnings } from '../tools/lint.js';
 
 const ETIM = { frameConvention: 'etim-mc' };
 const port = (origin, axis) => ({ frame: { origin, ...(axis && { axis, refDirection: [1, 0, 0] }) } });
@@ -143,4 +143,79 @@ test('a property that only repeats an input is its name in an export, and frees 
   const column = [['#/tables/t', { a: { role: 'property', property: 'y::width' } }]];
   assert.deepEqual(at({ 'x::Size': ref('width') }, column), []);
   assert.deepEqual(at({}, column), ['#/tables/t/columns/a/property']);
+});
+
+test('a repeat key built from the index alone is an ordinal', () => {
+  const [i, n] = ['i', 'step'].map((name) => ({ op: 'ref', args: [name] }));
+  const concat = (...args) => ({ op: 'concat', args });
+  const lit = { op: 'lit', args: ['p'] };
+  const warned = (key, more = {}, derived = {}) => {
+    const repeat = { op: 'repeat', index: 'i', key, body: [], ...more };
+    return keyWarnings({ derived, representations: [{ identifier: 'Body', ops: [{ op: 'group', ops: [] }, { op: 'group', ops: [repeat] }] }] }).warnings.map((w) => w.path);
+  };
+  const at = ['#/representations/0/ops/1/ops/0/key'];
+  assert.deepEqual(warned(concat(lit, i)), at);
+  assert.deepEqual(warned(concat(lit, i), { keyKind: 'ordinal' }), []);
+  // An input tells the parts apart, itself or through a derived value, and a derived constant does not.
+  assert.deepEqual(warned(concat(n, i)), []);
+  assert.deepEqual(warned(concat(n, i), {}, { step: { expr: { op: 'ref', args: ['width'] } } }), []);
+  assert.deepEqual(warned(concat(n, i), {}, { step: { expr: lit } }), at);
+  // The index of a repeat around it is another name.
+  assert.deepEqual(warned({ op: 'ref', args: ['j'] }), []);
+});
+
+const HOST = { language: 'ifcx-param/1.1', context: { host: { from: 'parent', provides: { thickness: { type: 'length' }, name: { type: 'string' } } } } };
+/** The warnings for voids that `at(thickness in mm)` gives as `[lo, hi]` in mm along y. */
+const voids = (at, doc = {}, ids = ['hole']) => voidWarnings(
+  { ...HOST, interface: { voids: Object.fromEntries(ids.map((id) => [id, {}])) }, ...doc },
+  (_, context) => {
+    const { q, u } = context.host.thickness;
+    const spans = at(Number(q) * { mm: 1, m: 1000 }[u]);
+    return spans && { records: { representations: Object.fromEntries(Object.entries(spans).map(([key, [lo, hi]]) => [key, [box([0, lo / 1000, 0], [0.3, hi / 1000, 0.3])]])) } };
+  },
+);
+
+test('a void that falls short of the host is warned of', () => {
+  const one = (from, past) => voids((t) => ({ Void: [from, t + past] }));
+  for (const [from, past] of [[-10, 10], [-1, 1], [-1.0005, 1.0005], [5, 25]]) assert.deepEqual(one(from, past), [], `${from} ${past}`);
+  for (const [from, past] of [[0, 0], [-0.9, 0.9], [7, 7], [0, 10], [-10, 0.5], [0.5, 10]]) {
+    const [found, ...more] = one(from, past);
+    assert.deepEqual([found?.path, more], ['#/interface/voids/hole', []], `${from} ${past}`);
+    assert.match(found.message, /voidOvershoot/);
+  }
+  // Mirrored, a void runs to the other side.
+  assert.deepEqual(voids((t) => ({ Void: [-t - 10, 10] })), []);
+  assert.equal(voids((t) => ({ Void: [-t, 0] })).length, 1);
+  // One that does not grow with the host, as a niche or its width and height, says nothing.
+  assert.deepEqual(voids(() => ({ Void: [-10, 300] })), []);
+  // Of several, the one that falls short.
+  assert.deepEqual(voids((t) => ({ 'Void.a': [-10, t + 10], 'Void.b': [0, t] }), {}, ['a', 'b']).map((w) => w.path), ['#/interface/voids/b']);
+});
+
+test('a void is measured in the flex cases that give the host', () => {
+  const flex = (thickness) => [{ values: {}, context: {} }, { values: {}, context: { host: { thickness } } }];
+  // Short only in a thin host.
+  const at = (t) => ({ Void: t < 250 ? [0, t] : [-10, t + 10] });
+  assert.deepEqual(voids(at), []);
+  const [found] = voids(at, { flex: flex({ q: '0.1', u: 'm' }) });
+  assert.match(found.message, /^in flex case 1 .*thickness is 100 mm/);
+  assert.deepEqual(voids(() => undefined, { flex: flex({ q: '100', u: 'mm' }) }), []);
+});
+
+test('a ninth case outside the void check is reported and the defaults are still checked', () => {
+  const flex = Array.from({ length: 9 }, (_, i) => ({ context: { host: { thickness: { q: i === 8 ? '100' : '200', u: 'mm' } } } }));
+  const at = (t) => ({ Void: t < 200 ? [0, t] : [-10, t + 10] });
+  const [warning] = voids(at, { flex });
+  assert.equal(warning?.path, '#/flex/8');
+  assert.match(warning.message, /overshoot.*first 8 of 9/);
+  const defaults = voids((t) => ({ Void: t >= 300 ? [0, t] : [-10, t + 10] }), { flex });
+  assert.ok(defaults.some((w) => /^at the defaults.*voidOvershoot/.test(w.message)));
+});
+
+test('a cutOut without a void cuts nothing from 1.1 on', () => {
+  const face = { envelopes: { round: { kind: 'cutOut' }, room: { kind: 'operation' } } };
+  const lint = (doc) => voidWarnings(doc, () => assert.fail('nothing to measure')).map((w) => w.path);
+  assert.deepEqual(lint({ language: 'ifcx-param/1.1', interface: face }), ['#/interface/envelopes/round']);
+  assert.deepEqual(lint({ language: 'ifcx-param/1.0', interface: face }), []);
+  assert.deepEqual(lint({ language: 'ifcx-param/1.1', interface: { envelopes: { room: face.envelopes.room } } }), []);
 });

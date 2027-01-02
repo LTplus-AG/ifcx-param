@@ -54,8 +54,22 @@ impl Definition {
         profile: &[String],
         resolver: &dyn Resolve,
     ) -> Result<Evaluation, NodeFailure> {
+        let context = super::Context::default();
+        self.evaluate_node_within(composition, profile, &context, resolver)
+    }
+
+    /// As [`Definition::evaluate_node_with`], in the context `context`: that of
+    /// [`Definition::context_from`] for an occurrence of a definition that declares a context.
+    pub fn evaluate_node_within(
+        &self,
+        composition: &Composition<'_>,
+        profile: &[String],
+        context: &super::Context,
+        resolver: &dyn Resolve,
+    ) -> Result<Evaluation, NodeFailure> {
         let host = Host::new(resolver);
-        self.evaluate_node_traced(composition, profile, &host, &mut Trace::default())
+        let trace = &mut Trace::default();
+        self.evaluate_node_traced(composition, profile, context, &host, trace)
     }
 
     /// As [`Definition::evaluate_node_with`], with the catalog packages `catalogs` holds, which
@@ -72,7 +86,8 @@ impl Definition {
             ..Trace::default()
         };
         let host = Host::new(resolver);
-        self.evaluate_node_traced(composition, profile, &host, &mut trace)
+        let context = super::Context::default();
+        self.evaluate_node_traced(composition, profile, &context, &host, &mut trace)
     }
 
     /// As [`Definition::evaluate_node`], filling `trace`.
@@ -80,6 +95,7 @@ impl Definition {
         &self,
         composition: &Composition<'_>,
         profile: &[String],
+        context: &super::Context,
         host: &Host<'_>,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, NodeFailure> {
@@ -109,69 +125,62 @@ impl Definition {
         };
         // A step-4 failure at `#/inputs/<id>` is an own key's: the type node's values passed
         // their tests on the type node.
-        self.run(
-            &values,
-            None,
-            profile,
-            &super::Context::default(),
-            host,
-            trace,
-        )
-        .map_err(|f| match f {
-            Failure::Evaluation { code, ref path, .. } if own.contains_key(path) => {
-                NodeFailure::Value(Box::new(NodeError {
-                    kind: "evaluation",
+        self.run(&values, None, profile, context, host, trace)
+            .map_err(|f| match f {
+                Failure::Evaluation { code, ref path, .. } if own.contains_key(path) => {
+                    NodeFailure::Value(Box::new(NodeError {
+                        kind: "evaluation",
+                        code,
+                        path: Some(path.clone()),
+                        node: composition.instance.to_string(),
+                        attribute: own[path].clone(),
+                        pointer: None,
+                        inherited: None,
+                        row: None,
+                    }))
+                }
+                Failure::SlotMember {
                     code,
-                    path: Some(path.clone()),
-                    node: composition.instance.to_string(),
-                    attribute: own[path].clone(),
-                    pointer: None,
-                    inherited: None,
-                    row: None,
-                }))
-            }
-            Failure::SlotMember {
-                code,
-                path,
-                key,
-                pointer,
-            } => {
-                let (node, attribute) = slot_location(&key);
-                NodeFailure::Value(Box::new(NodeError {
-                    kind: "evaluation",
-                    code,
-                    path: Some(path),
-                    node,
-                    attribute,
-                    pointer: Some(pointer),
-                    inherited: None,
-                    row: None,
-                }))
-            }
-            Failure::Validation(errors) => NodeFailure::NotEvaluable(
-                errors
-                    .into_iter()
-                    .map(|e| {
-                        let (node, attribute) = slot_location(&e.input);
-                        NodeError {
-                            kind: "validation",
-                            code: e.code,
-                            path: None,
-                            node,
-                            attribute,
-                            pointer: e.pointer,
-                            inherited: None,
-                            row: None,
-                        }
-                    })
-                    .collect(),
-            ),
-            f => NodeFailure::Evaluation(f),
-        })
-        .map(|mut evaluation| {
-            evaluation.other_row = other_row;
-            evaluation
-        })
+                    path,
+                    key,
+                    pointer,
+                } => {
+                    let (node, attribute) = slot_location(&key);
+                    NodeFailure::Value(Box::new(NodeError {
+                        kind: "evaluation",
+                        code,
+                        path: Some(path),
+                        node,
+                        attribute,
+                        pointer: Some(pointer),
+                        inherited: None,
+                        row: None,
+                    }))
+                }
+                Failure::Validation(errors) => NodeFailure::NotEvaluable(
+                    errors
+                        .into_iter()
+                        .map(|e| {
+                            let (node, attribute) = slot_location(&e.input);
+                            NodeError {
+                                kind: "validation",
+                                code: e.code,
+                                path: None,
+                                node,
+                                attribute,
+                                pointer: e.pointer,
+                                inherited: None,
+                                row: None,
+                            }
+                        })
+                        .collect(),
+                ),
+                f => NodeFailure::Evaluation(f),
+            })
+            .map(|mut evaluation| {
+                evaluation.other_row = other_row;
+                evaluation
+            })
     }
 }
 
@@ -581,7 +590,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                 return;
             }
             for key in table.cells.properties() {
-                let held = t.attrs.get(key).copied();
+                let held = t.property(key);
                 compare(key, held == given.properties.get(key));
             }
         }

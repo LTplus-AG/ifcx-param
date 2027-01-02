@@ -445,6 +445,35 @@ fn a_nested_definition_past_a_limit_fails_the_root_at_hash() {
         root(&[repeat(0, &using("big"))]),
         ["limitCost #/representations/0/ops/0/body/ref"]
     );
+    // #170. A group named only by a placement counts at the placement,
+    // even when the group itself stands outside the repeat.
+    for (child, code) in [("big", "limitCost"), ("many", "limitUseCount")] {
+        let group = format!(r#"{{"op":"group","id":"g","ops":[{}]}}"#, using(child));
+        let placed = |max| {
+            let place = repeat(max, r#"{"op":"place","of":["g"]}"#);
+            let doc = definition("root", &format!("[{group},{place}]"))
+                .replace("ifcx-param/1.0", "ifcx-param/1.1");
+            load(&doc, &bundle).unwrap_err()
+        };
+        assert_eq!(
+            placed(0),
+            [format!("{code} #/representations/0/ops/0/ops/0/ref")]
+        );
+        assert_eq!(placed(1), [format!("{code} #")]);
+    }
+    // A failed use named directly by a placement leaves an empty graph slot,
+    // so it must still count at the placement and not where it stands.
+    for (child, code) in [("big", "limitCost"), ("many", "limitUseCount")] {
+        let direct = using(child);
+        let placed = |max| {
+            let place = repeat(max, &format!(r#"{{"op":"place","of":["u{child}"]}}"#));
+            let doc = definition("root", &format!("[{direct},{place}]"))
+                .replace("ifcx-param/1.0", "ifcx-param/1.1");
+            load(&doc, &bundle).unwrap_err()
+        };
+        assert_eq!(placed(0), [format!("{code} #/representations/0/ops/0/ref")]);
+        assert_eq!(placed(1), [format!("{code} #")]);
+    }
     // That use keeps its error when the root passes the limit through another.
     let ops = [
         repeat(0, &using("many")),
@@ -1661,9 +1690,9 @@ fn generated_type_outputs_follow_occurrence_outputs() {
 /// yet loads, and is `unsupported` at the attribute where a shared `use` evaluates it.
 #[test]
 fn an_untyped_type_attribute_is_unsupported_when_shared() {
-    for expr in ["len([1])", "sum([1])", r#"switch(1, 1, \"a\", \"b\")"#] {
+    for expr in ["length(1)", "range(3)", "sum(map([1], x => x))"] {
         let child = definition("leaf", BLOCK)
-            .replace("ifcx-param/1.0", "ifcx-param/1.1")
+            .replace("ifcx-param/1.0", "ifcx-param/1.2")
             .replace("IfcBuildingElementProxy", "IfcFurniture")
             .replace(
                 r#""inputs":"#,
@@ -1672,7 +1701,7 @@ fn an_untyped_type_attribute_is_unsupported_when_shared() {
         evaluate(&child, &[]).expect("a root does not evaluate its ifc.type");
         let root = |shared: &str| {
             let root = definition("root", &format!("[{}]", use_op("u", "leaf", shared)));
-            // The release that has `len` is the child's alone.
+            // The release that has `length` is the child's alone.
             assert!(root.contains("ifcx-param/1.0"));
             root
         };
@@ -1898,7 +1927,7 @@ fn cut_host_base_changes_source_hash_not_body_key() {
                 &given,
                 &[],
                 &Context {
-                    base: base.map(str::to_string),
+                    base: base.map(|d| BTreeMap::from([("BodyBase".to_string(), d.to_string())])),
                     ..Context::default()
                 },
                 &|_: &str, _: &str| None,
@@ -1910,10 +1939,8 @@ fn cut_host_base_changes_source_hash_not_body_key() {
     let b = eval_base(Some(&base_b));
 
     assert_eq!(get(Some(none.source_preimage()), "base"), None);
-    assert_eq!(
-        get(Some(a.source_preimage()), "base"),
-        Some(&Value::String(base_a))
-    );
+    let base = get(Some(a.source_preimage()), "base").expect("a base");
+    assert_eq!(get(Some(base), "BodyBase"), Some(&Value::String(base_a)));
     assert_ne!(a.source_hash(), b.source_hash());
     assert_ne!(none.source_hash(), a.source_hash());
 

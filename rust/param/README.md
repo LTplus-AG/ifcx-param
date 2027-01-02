@@ -88,7 +88,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `LoadError::Unsupported`, which makes no claim about the member it names;
   `LoadError::registry_code` maps both to the registry. A failed load
   gives `LoadErrors`: the first 1,000 load errors sorted by field path, and `total()`. A name of
-  more than 256 characters is `limitName`. `Resolve::exhausted` is the host's watchdog, for
+  more than 256 characters is `limitName`. In 1.1, [`limitDrawn`](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-placed-ops)
+  allows 1,000,000 visits to ops and boolean operand names per definition. The loader counts each
+  distinct target of `place` or `mirror` once across all entries, even in a repeat with zero iterations.
+  `Resolve::exhausted` is the host's watchdog, for
   memory or time: once true, a load is `LoadError::Pending` and an evaluation `Failure::Pending`.
   `Definition::evaluate` resolves stored values, runs the checks and gives an `Evaluation`: the
   procedural records, the material partition and the `sourceHash` preimage and digest, or a
@@ -194,6 +197,7 @@ new format needs a new `Kind`.
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | every case: axes, placed points and stored placements bit for bit, a frame's error code and path |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | every case: rounding, segment counts, each op baked as a definition and its points and triangles compared bit for bit, an error's code and path |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` and `bodyKey` for a definition in the slice subset, each `use` resolved by its digest, from the documents given to `run_with` and the file's canonical documents. |
+| `Cuts` | `cuts.json` | `spec/cuts.md` | every case: the differences between a stamp and the openings, a recut or its refusal, the `sourceHash` of a plain host, and after each step of a host written by several parties whether it is cut pending and current |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order; a data package by itself, then against the case's `definition` |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, a data package loaded by itself, a source document's nesting counted in canonical form too, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
@@ -204,8 +208,8 @@ The runner relies on these members:
 
 - Every kind: the top-level members listed for it in `src/conformance.rs`, and nothing else; each
   case list an array of objects. A case is named by its `id`, else its `name` (a string, unique in
-  the file), else its list and index. In `Hashes` a name is unique in its list only, and the case
-  is named `<list>/<name>`.
+  the file), else its list and index. In `Hashes` and `Cuts` a name is unique in its list only, and
+  the case is named `<list>/<name>`.
 - `Hashes` and `Records`: a case has only the members listed in its kind's `CASE` shape in
   `src/conformance.rs`, each of its type.
 - `Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, a `text` with neither

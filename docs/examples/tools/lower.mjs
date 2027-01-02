@@ -4,7 +4,9 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
-import { hiddenSharedUses, ofErrors } from './booleans.mjs';
+import { checkCurves } from './curves.mjs';
+import { everyEntry, hiddenSharedUses, misplacedElements, ofErrors, voidErrors } from './booleans.mjs';
+import { datumErrors } from './datums.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
 import { ifcPropertyErrors } from './ifc-property.mjs';
@@ -33,15 +35,16 @@ const known = (name) => { if (!KNOWN_OPS.has(name)) throw new Error('unknown fun
 // Names callable in expression text: the builtins. Operators and the AST-only nodes are not.
 const BUILTINS = new Set([...KNOWN_OPS].filter((o) => /^[a-z]/i.test(o) && !['lit', 'ref', 'list', 'neg', 'get', 'lambda'].includes(o)));
 const builtin = (name) => { if (!BUILTINS.has(name)) throw new Error('not a builtin: ' + name); return name; };
-// Arity [min, max] of every operator and of the builtins whose signature the sketch gives; the
-// rest (signature pending, all of a later release than 1.0) are not checked.
+// Arity [min, max] of every operator and of the builtins whose signature spec/builtins.md gives;
+// the rest (signature pending, all of release 1.2) are not checked.
 const ARITY = {};
 for (const [range, names] of [
-  [[1, 1], ['neg', '!', 'abs', 'floor', 'ceil', 'round', 'sqrt', 'sin', 'cos', 'tan', 'isSet', 'isBound']],
-  [[2, 2], ['roundTo', 'pow', 'div', 'mod', 'atan2', 'format', 'get', 'lambda', ...Object.keys(PRIO).filter((o) => o !== '=>')]],
+  [[1, 1], ['neg', '!', 'abs', 'floor', 'ceil', 'round', 'sqrt', 'sin', 'cos', 'tan', 'isSet', 'isBound', 'len', 'sum', 'flatten']],
+  [[2, 2], ['roundTo', 'pow', 'div', 'mod', 'atan2', 'format', 'at', 'get', 'lambda', ...Object.keys(PRIO).filter((o) => o !== '=>')]],
   [[3, 3], ['if', 'approx']],
   [[4, 4], ['lookup']],
   [[2, Infinity], ['min', 'max', 'concat']],
+  [[3, Infinity], ['switch']],
 ]) for (const name of names) ARITY[name] = range;
 export const CMP = { '<': (x, y) => x < y, '<=': (x, y) => x <= y, '>': (x, y) => x > y, '>=': (x, y) => x >= y };
 const ORDERING = new Set(Object.keys(CMP));
@@ -55,12 +58,15 @@ const DOCUMENT_DEPTH = 600;
 const AST_DEPTH = 256;
 const coded = (code, message) => Object.assign(new Error(message), { code });
 const tooDeep = () => coded('limitAstDepth', `an expression deeper than ${AST_DEPTH} nodes`);
+// The keys of a `switch` over its arguments: each one that a value follows, after `on`.
+export const switchKeys = (args) => args.filter((_, i) => i % 2 === 1 && i + 1 < args.length);
 // Builtins whose arguments must be literals or names: [test over the arguments, error].
 const ARG_RULES = {
   pow: [(a) => isLitOf(a[1], (v) => Number.isSafeInteger(v) && v >= 0 && v <= POW_MAX), `pow takes an integer literal exponent from 0 to ${POW_MAX}`],
   lookup: [(a) => isName(a[0]) && a[1].op === 'list' && isLitOf(a[2], (v) => typeof v === 'string')
     && isLitOf(a[3], (v) => ['exact', 'nearest', 'range'].includes(v)), 'lookup takes a table name, a list, a column literal and a mode literal'],
   format: [(a) => isLitOf(a[1], (v) => typeof v === 'string' && /^0+(\.0+)?$/.test(v)), 'format takes a pattern literal'],
+  switch: [(a) => switchKeys(a).every((k) => k.op === 'lit'), 'switch takes literal keys'],
   isSet: [(a) => isName(a[0]), 'isSet takes a name'],
   isBound: [(a) => isName(a[0]), 'isBound takes a name'],
   get: [(a) => typeof a[1] === 'string', 'get takes a value and a field name'],
@@ -240,7 +246,7 @@ const DATUM = { plane: 'S', offset: 'S', midpoint: 'S', mirror: 'S', about: 'S',
 export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'height', 'voltage', 'voltageType', 'phases', 'crossSection'];
 const PORT = { frame: FRAME, domain: 'S', flow: 'S', system: 'S', ...Object.fromEntries(PORT_VALUES.map((k) => [k, 'guarded'])) };
 const OP = { id: 'S', op: 'S', class: 'S', style: 'S', emit: 'S', of: 'S', kind: 'S', shared: 'S', slot: 'S', ref: 'S',
-  index: 'S', closed: 'S', keyKind: 'S', part: 'S', identifier: 'S', targetView: 'S', max: 'L',
+  index: 'S', closed: 'S', keyKind: 'S', context: 'S', part: 'S', identifier: 'S', targetView: 'S', max: 'L',
   at: FRAME, plane: MIRROR_PLANE, values: 'ids', properties: 'props', ifc: {},
   body: 'op', cases: 'opMap', ops: 'ops', representations: 'reps' };
 OP.profile = OP;
@@ -361,19 +367,20 @@ function boundNames(doc) {
   };
   // The members of `v` whose strings are ids: `section` is the root member `v` is in, `depth` its
   // depth below the root, `k` its own name, and `map` whether the object around it is a map of ops
-  // the author keys, where `values` and `label` are names of ops like any other.
-  const ids = (v, section, depth, k, map) => {
+  // the author keys, where `values` and `label` are names of ops like any other. `entry` says that it is a
+  // representation entry, of the definition or of an `element`.
+  const ids = (v, section, depth, k, map, entry) => {
     if (depth === 0) return ['id', 'version'];
     if (section === 'enums') return depth === 3 ? ['id'] : [];
-    if (section === 'representations' && depth === 2) return ['targetView'];
+    if (entry) return ['targetView'];
     const op = ['representations', 'interface'].includes(section) && (map || !['values', 'label', 'description'].includes(k))
       && typeof v.op === 'string' && Object.hasOwn(OPS, v.op);
     return op ? ['id', 'part', 'index'] : [];
   };
-  const stack = [[doc, undefined, 0, '', false]];
+  const stack = [[doc, undefined, 0, '', false, false]];
   let notNfc;
   while (stack.length) {
-    const [v, section, depth, at, map] = stack.pop();
+    const [v, section, depth, at, map, place] = stack.pop();
     let op = false;
     if (v === null || typeof v !== 'object') continue;
     // An enum member written as its id alone.
@@ -383,11 +390,12 @@ function boundNames(doc) {
         fits(k, k);
         if (k !== k.normalize('NFC')) notNfc = k;
       }
-      const named = ids(v, section, depth, at, map);
+      const named = ids(v, section, depth, at, map, place === 'entry');
       op = named.includes('part');
       for (const k of named) if (typeof v[k] === 'string') fits(v[k], k);
     }
-    for (const [k, c] of Object.entries(v)) stack.push([c, section ?? k, depth + 1, k, !op && ['cases', 'envelopes', 'voids'].includes(at)]);
+    const below = (k) => (place === 'entries' && Array.isArray(v) ? 'entry' : k === 'representations' && (depth === 0 || (op && v.op === 'element')) ? 'entries' : undefined);
+    for (const [k, c] of Object.entries(v)) stack.push([c, section ?? k, depth + 1, k, !op && ['cases', 'envelopes', 'voids'].includes(at), below(k)]);
   }
   if (notNfc !== undefined) throw new Error(`key ${JSON.stringify(notNfc)} is not NFC`);
 }
@@ -422,7 +430,7 @@ const refsOf = (x, out = new Set(), bound = new Set()) => {
 // midpoint, mirror, about, in).
 const derivedReads = (d) => Object.fromEntries(Object.entries(d.derived || {}).map(([id, e]) => [id, [...refsOf(e?.expr)]]));
 const datumNames = (x) => ['offset', 'midpoint', 'mirror', 'about', 'in'].flatMap((m) => [].concat(x?.[m] ?? [])).filter((v) => typeof v === 'string');
-const nameReads = (d) => ({ ...derivedReads(d), ...Object.fromEntries(Object.entries(d.datums || {}).map(([id, x]) => [id, [...refsOf(x), ...datumNames(x)]])) });
+export const nameReads = (d) => ({ ...derivedReads(d), ...Object.fromEntries(Object.entries(d.datums || {}).map(([id, x]) => [id, [...refsOf(x), ...datumNames(x)]])) });
 // The first instance-scoped input or context, `handedness` included, that the expressions in x read, directly or
 // through derived values and datums of d. What reads none is a type's: `ifc.type`, and a property on the type node.
 export function instanceRead(d, x) {
@@ -513,7 +521,7 @@ const SINCE = {
   inputType: { ...rows('1.0', [...Object.keys(VALUE_TYPES), 'material', '{enum}', '{slot}']), ...rows('1.2', ['path', 'layerSet', 'profileSet']) },
   op: Object.fromEntries(Object.entries(OPS).map(([name, row]) => [name, row.release])),
   builtin: BUILTIN_SINCE,
-  form: { frameExpression: '1.2', fieldPath: '1.1', sharedUseInRepeat: '1.1', hiddenSharedUse: '1.1', elementInRepeat: '1.3' },
+  form: { frameExpression: '1.2', fieldPath: '1.1', sharedUseInRepeat: '1.1', elementInRepeat: '1.3' },
   frame: { ...rows('1.0', ['origin', 'axis', 'refDirection']), rotate: '1.3' },
   datum: { ...rows('1.1', ['plane', 'at', 'offset', 'by', 'midpoint', 'mirror', 'about']), ...rows('1.1', TEXT_MEMBERS), ...rows('1.3', ['frame', 'in']) },
   context: { ...rows('1.1', ['from', 'kind', 'class', 'required', 'provides']), ...rows('1.1', TEXT_MEMBERS), max: '1.2' },
@@ -526,62 +534,68 @@ const SINCE = {
 // The release table for a document's own members.
 const docRows = (d) => (d.kind === 'package' ? 'package' : 'member');
 const inputTypeName = (t) => (typeof t === 'string' ? t : `{${Object.keys(t)[0]}}`);
-// Calls see(release, kind, name, where) for every construct a lowered document uses; the release
+const esc = (s) => String(s).replaceAll('~', '~0').replaceAll('/', '~1');
+const seg = (base, k) => `${base}/${esc(k)}`;
+// Calls see(release, kind, name, where, path) for every construct a lowered document uses; the release
 // is undefined when no table lists the construct.
 function uses(d, see) {
   // A name that is not a string has no row.
-  const use = (kind, name, where) => see(typeof name === 'string' ? own(SINCE[kind], name) : undefined, kind, name, where);
-  for (const k of Object.keys(d)) use(docRows(d), k, 'document');
-  if (isPlainObject(d.interface)) for (const k of Object.keys(d.interface)) use('interface', k, 'interface');
-  for (const [id, inp] of Object.entries(d.inputs || {})) use('inputType', inputTypeName(inp.type), `inputs.${id}`);
+  const use = (kind, name, where, path) => see(typeof name === 'string' ? own(SINCE[kind], name) : undefined, kind, name, where, path);
+  for (const k of Object.keys(d)) use(docRows(d), k, 'document', seg('', k));
+  if (isPlainObject(d.interface)) for (const k of Object.keys(d.interface)) use('interface', k, 'interface', seg('/interface', k));
+  for (const [id, inp] of Object.entries(d.inputs || {})) use('inputType', inputTypeName(inp.type), `inputs.${id}`, `${seg('/inputs', id)}/type`);
   for (const [n, c] of Object.entries(d.context || {})) {
-    for (const k of Object.keys(c)) use('context', k, `context.${n}`);
-    if (c.from !== undefined) use('contextFrom', c.from, `context.${n}`);
-    if (c.kind !== undefined) use('contextKind', c.kind, `context.${n}`);
+    const cp = seg('/context', n);
+    for (const k of Object.keys(c)) use('context', k, `context.${n}`, seg(cp, k));
+    if (c.from !== undefined) use('contextFrom', c.from, `context.${n}`, `${cp}/from`);
+    if (c.kind !== undefined) use('contextKind', c.kind, `context.${n}`, `${cp}/kind`);
   }
   // No type of an earlier release than 1.2 is a frame, so one written as an expression is 1.2 (Annex C item 149).
-  const frame = (f, where) => { if (isMap(f)) for (const k of Object.keys(f)) use('frame', k, where); else if (f !== undefined) use('form', 'frameExpression', where); };
-  for (const [n, x] of Object.entries(d.datums || {})) { for (const k of Object.keys(x)) use('datum', k, `datums.${n}`); frame(x.frame, `datums.${n}.frame`); }
-  for (const [n, p] of Object.entries(d.interface?.ports || {})) frame(p.frame, `interface.ports.${n}.frame`);
-  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) frame(e.at, `interface.envelopes.${n}.at`);
+  const frame = (f, where, ptr) => { if (isMap(f)) for (const k of Object.keys(f)) use('frame', k, where, seg(ptr, k)); else if (f !== undefined) use('form', 'frameExpression', where, ptr); };
+  for (const [n, x] of Object.entries(d.datums || {})) {
+    const dp = seg('/datums', n);
+    for (const k of Object.keys(x)) use('datum', k, `datums.${n}`, seg(dp, k));
+    frame(x.frame, `datums.${n}.frame`, `${dp}/frame`);
+  }
+  for (const [n, p] of Object.entries(d.interface?.ports || {})) frame(p.frame, `interface.ports.${n}.frame`, `${seg('/interface/ports', n)}/frame`);
+  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) frame(e.at, `interface.envelopes.${n}.at`, `${seg('/interface/envelopes', n)}/at`);
   for (const [i, c] of (d.flex || []).entries()) for (const n of Object.keys(c.context || {})) {
     const declared = isPlainObject(d.context) && Object.hasOwn(d.context, n);
     const row = n === 'handedness' ? 'handedness' : declared ? 'declared' : undefined;
-    see(row && SINCE.flexContext[row], 'flex context', n, `flex[${i}].context`);
+    see(row && SINCE.flexContext[row], 'flex context', n, `flex[${i}].context`, seg(`/flex/${i}/context`, n));
   }
-  const ops = (x, inRepeat, where) => {
-    if (Array.isArray(x)) return x.forEach((o, i) => ops(o, inRepeat, `${where}[${i}]`));
+  const ops = (x, inRepeat, where, ptr) => {
+    if (Array.isArray(x)) return x.forEach((o, i) => ops(o, inRepeat, `${where}[${i}]`, `${ptr}/${i}`));
     if (!isPlainObject(x)) return;
-    use('op', x.op, where);
-    for (const k of Object.keys(x)) see(own(own(OPS, x.op)?.members, k), `${x.op} member`, k, where);
-    frame(x.at, `${where}.at`);
-    if (inRepeat && x.op === 'use' && x.shared) use('form', 'sharedUseInRepeat', where);
-    if (inRepeat && x.op === 'element') use('form', 'elementInRepeat', where);
+    use('op', x.op, where, `${ptr}/op`);
+    for (const k of Object.keys(x)) see(own(own(OPS, x.op)?.members, k), `${x.op} member`, k, where, seg(ptr, k));
+    frame(x.at, `${where}.at`, `${ptr}/at`);
+    if (inRepeat && x.op === 'use' && x.shared) use('form', 'sharedUseInRepeat', where, `${ptr}/shared`);
+    if (inRepeat && x.op === 'element') use('form', 'elementInRepeat', where, `${ptr}/op`);
     const inner = inRepeat || x.op === 'repeat';
-    for (const k of ['profile', 'body', 'ops']) if (x[k] !== undefined) ops(x[k], inner, `${where}.${k}`);
-    for (const [c, v] of Object.entries(x.cases || {})) ops(v, inner, `${where}.cases.${c}`);
-    if (x.op === 'element') reps(x.representations || [], inner, `${where}.representations`);
+    for (const k of ['profile', 'body', 'ops']) if (x[k] !== undefined) ops(x[k], inner, `${where}.${k}`, `${ptr}/${k}`);
+    for (const [c, v] of Object.entries(x.cases || {})) ops(v, inner, `${where}.cases.${c}`, seg(`${ptr}/cases`, c));
+    if (x.op === 'element') reps(x.representations || [], inner, `${where}.representations`, `${ptr}/representations`);
   };
-  const reps = (list, inRepeat, where) => list.forEach((r, i) => {
-    for (const k of Object.keys(r)) use('representation', k, `${where}[${i}]`);
-    use('identifier', r.identifier, `${where}[${i}].identifier`);
-    ops(r.ops || [], inRepeat, `${where}[${i}].ops`);
+  const reps = (list, inRepeat, where, ptr) => list.forEach((r, i) => {
+    const rp = `${ptr}/${i}`;
+    for (const k of Object.keys(r)) use('representation', k, `${where}[${i}]`, seg(rp, k));
+    use('identifier', r.identifier, `${where}[${i}].identifier`, `${rp}/identifier`);
+    ops(r.ops || [], inRepeat, `${where}[${i}].ops`, `${rp}/ops`);
   });
-  reps(d.representations || [], false, 'representations');
-  // A `place` or `mirror` (1.1) draws what `emit: false` hides (Annex C item 126).
-  for (const at of hiddenSharedUses(d)) use('form', 'hiddenSharedUse', at);
-  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) ops(e.profile, false, `interface.envelopes.${n}.profile`);
-  for (const [n, v] of Object.entries(d.interface?.voids || {})) ops(v, false, `interface.voids.${n}`);
-  const visit = (n, where) => {
-    use('builtin', n.op, where);
-    if (n.op === 'ref' && n.args.length > 1) use('form', 'fieldPath', where);
-    if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visit(a, where);
+  reps(d.representations || [], false, 'representations', '/representations');
+  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) ops(e.profile, false, `interface.envelopes.${n}.profile`, `${seg('/interface/envelopes', n)}/profile`);
+  for (const [n, v] of Object.entries(d.interface?.voids || {})) ops(v, false, `interface.voids.${n}`, seg('/interface/voids', n));
+  const visit = (n, where, ptr) => {
+    use('builtin', n.op, where, ptr);
+    if (n.op === 'ref' && n.args.length > 1) use('form', 'fieldPath', where, ptr);
+    if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visit(a, where, ptr);
   };
-  const walk = (x, where) => {
-    if (isAstNode(x)) return visit(x, where);
-    if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) walk(v, under(x, where, k));
+  const walk = (x, where, ptr) => {
+    if (isAstNode(x)) return visit(x, where, ptr);
+    if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) walk(v, under(x, where, k), seg(ptr, k));
   };
-  for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, k);
+  for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, k, seg('', k));
 }
 // The release check: a construct no table lists, or one of a later release than the document
 // declares, is a load error. Returns the lint warning for a document that declares a later release
@@ -590,10 +604,10 @@ function releaseCheck(d) {
   if (!Object.hasOwn(d, 'language')) return [];
   const declared = LANGUAGES.indexOf(d.language);
   let needed = 0;
-  uses(d, (since, kind, name, where) => {
-    if (since === undefined) throw new Error(`${where}: ${kind} ${typeof name === 'string' ? name : JSON.stringify(name)} is in no release`);
+  uses(d, (since, kind, name, where, path) => {
+    if (since === undefined) throw Object.assign(new Error(`${where}: ${kind} ${typeof name === 'string' ? name : JSON.stringify(name)} is in no release`), { code: 'load', path });
     const i = releaseIndex(since);
-    if (i > declared) throw new Error(`${where}: ${kind} ${name} needs ifcx-param/${since}`);
+    if (i > declared) throw Object.assign(new Error(`${where}: ${kind} ${name} needs ifcx-param/${since}`), { code: 'load', path });
     if (i > needed) needed = i;
   });
   return needed < declared ? [`declares ${d.language}; its constructs need only ifcx-param/${RELEASES[needed]}`] : [];
@@ -605,20 +619,45 @@ export function releaseAllows(language, release) {
   return declared < 0 || releaseIndex(release) <= declared;
 }
 // Load rules on a lowered document that the lowering itself does not enforce.
-// The indices of the representation entries whose baked child name could not be stored or be taken twice
+// The pointer of each `targetView` whose baked child name could not be stored or be taken twice
 // (hashes-records.md, Material partition; Annex C item 151): a view with a `/`, or one that is another
-// entry's view, a dot and an id, as the name of a part of that entry is.
+// entry's view, a dot and an id, as the name of a part of that entry is. The entries of an `element` are
+// those of a node of its own.
 export function childNameErrors(d) {
-  const entries = Array.isArray(d.representations) ? d.representations : [];
-  const known = new Set(entries.map((r) => JSON.stringify([r?.identifier, r?.targetView])));
-  return entries.flatMap((r, i) => {
-    if (typeof r?.targetView !== 'string') return [];
-    const [, view, part] = /^(.*)\.([^.]*)$/su.exec(r.targetView) ?? [];
-    return r.targetView.includes('/') || (isId(part) && known.has(JSON.stringify([r.identifier, view]))) ? [i] : [];
+  const all = everyEntry(d);
+  const key = (element, r, view) => JSON.stringify([element, r?.identifier, view]);
+  const known = new Set(all.map(({ entry, element }) => key(element, entry, entry?.targetView)));
+  return all.flatMap(({ entry, path, element }) => {
+    if (typeof entry?.targetView !== 'string') return [];
+    const [, view, part] = /^(.*)\.([^.]*)$/su.exec(entry.targetView) ?? [];
+    return entry.targetView.includes('/') || (isId(part) && known.has(key(element, entry, view))) ? [`${path}/targetView`] : [];
   });
 }
-function loadChecks(d, checkNames) {
-  for (const i of childNameErrors(d)) throw new Error(`the targetView ${JSON.stringify(d.representations[i].targetView)} gives a baked child name with a / or that of a part of another entry`);
+// The members of a context declaration past `from` and `kind` (spec/context.md, Declaration).
+export function contextDeclaration(c, where, enums) {
+  const host = Object.hasOwn(c, 'from');
+  if (Object.hasOwn(c, 'required') && typeof c.required !== 'boolean') throw new Error(`${where}.required is not a boolean`);
+  if (Object.hasOwn(c, 'class')) {
+    if (!host) throw new Error(`${where}: only a parent has a class`);
+    if (!Array.isArray(c.class) || !c.class.length || c.class.some((x) => typeof x !== 'string') || new Set(c.class).size !== c.class.length) throw new Error(`${where}.class is a list of distinct classes`);
+  }
+  if (Object.hasOwn(c, 'provides') && !isPlainObject(c.provides)) throw new Error(`${where}.provides is a map of field to a declaration`);
+  for (const [f, x] of Object.entries(c.provides || {})) {
+    const at = `${where}.provides.${f}`;
+    if (!isId(f) || !isPlainObject(x)) throw new Error(`${at} is not an object under an id`);
+    closed(x, ['type', 'from'], at);
+    const t = x.type;
+    if (!(typeof t === 'string' ? Object.hasOwn(VALUE_TYPES, t) : isPlainObject(t) && Object.keys(t).join() === 'enum' && Object.hasOwn(enums, t.enum))) throw new Error(`${at}: ${JSON.stringify(t)} is not a value type`);
+    if (c.kind === 'viewCut' && (f !== 'height' || t !== 'length')) throw new Error(`${at}: a viewCut provides only height, a length`);
+    if (!Object.hasOwn(x, 'from')) continue;
+    if (c.kind === 'viewCut') throw new Error(`${at}.from: the project gives the height of a viewCut`);
+    if (!isPlainObject(x.from) || !Object.keys(x.from).length) throw new Error(`${at}.from names an output, an attribute or both`);
+    closed(x.from, ['output', 'attribute'], `${at}.from`);
+    for (const [k, v] of Object.entries(x.from)) if (typeof v !== 'string' || !v) throw new Error(`${at}.from.${k} is not a name`);
+  }
+}
+function loadChecks(d, checkNames, checkFields) {
+  for (const at of childNameErrors(d)) throw new Error(`${at} gives a baked child name with a / or that of a part of another entry`);
   // A context declaration is an object with exactly one of `from` and `kind`, a string;
   // `handedness` is reserved. `flex` is a list.
   if (Object.hasOwn(d, 'context') && !isPlainObject(d.context)) throw new Error('context is a map of context name to a declaration');
@@ -627,6 +666,7 @@ function loadChecks(d, checkNames) {
     if (!isPlainObject(c)) throw new Error(`context.${n} is not an object`);
     const source = ['from', 'kind'].filter((k) => Object.hasOwn(c, k));
     if (source.length !== 1 || typeof c[source[0]] !== 'string') throw new Error(`context.${n} needs exactly one of from and kind, a string`);
+    contextDeclaration(c, `context.${n}`, d.enums || {});
   }
   if (Object.hasOwn(d, 'flex') && !Array.isArray(d.flex)) throw new Error('flex is a list of cases');
   // `form` and `kind` take their listed values; a package is canonical and names its definition;
@@ -742,8 +782,10 @@ function loadChecks(d, checkNames) {
     if (!kind) throw new Error(`interface.envelopes.${id}: unknown kind ${e.kind}`);
     if (e.op !== kind.op) throw new Error(`interface.envelopes.${id}: a ${e.kind} envelope is one ${kind.op} op`);
     closed(e, ['kind', 'op', 'id', ...kind.members, 'when', 'at', ...TEXT_MEMBERS], `interface.envelopes.${id}`);
+    if (e.kind === 'cutOut' && Object.keys(d.interface.voids ?? {}).length) throw new Error(`interface.envelopes.${id}: a cutOut beside interface.voids`);
     if (e.kind === 'cutOut' && e.profile?.op !== 'circle') throw new Error(`interface.envelopes.${id}: a cutOut is an extrude of a circle`);
   }
+  for (const { path, what } of voidErrors(d)) throw new Error(`${path}: ${what}`);
   for (const [i, c] of (d.flex || []).entries()) {
     if (!isPlainObject(c) || !isPlainObject(c.values) || !isPlainObject(c.expect) || (Object.hasOwn(c, 'context') && !isPlainObject(c.context))) {
       throw new Error(`flex[${i}] is an object with values and expect, and context when present, as objects`);
@@ -767,6 +809,14 @@ function loadChecks(d, checkNames) {
   const visitAst = (n, fieldless, scope, parent, depth = 1) => {
     if (depth > AST_DEPTH) throw tooDeep();
     if (checkNames && n.op === 'ref' && !scope.has(n.args[0])) throw new Error(`name ${n.args[0]} is not declared or bound here`);
+    // A context is read by its fields, and by its name in isBound alone (spec/context.md, Fields).
+    if (checkFields && n.op === 'ref' && Object.hasOwn(d.context || {}, n.args[0]) && !scope.has(`lambda ${n.args[0]}`)) {
+      const [name, field, ...rest] = n.args;
+      // That of `joins` (1.2) is a list.
+      if (field === undefined && parent !== 'isBound' && d.context[name].kind !== 'joins') throw new Error(`${name} is a context, and not a value`);
+      if (field !== undefined && !Object.hasOwn(d.context[name].provides || {}, field)) throw new Error(`${name} provides no ${field}`);
+      if (rest.length) throw new Error(`${name}.${field} has no field ${rest[0]}`);
+    }
     if (n.op === 'ref' && n.args.length > 1 && fieldless.has(n.args[0])) throw new Error(`${n.args[0]} has no field ${n.args[1]}; only a context has fields`);
     if (n.op === 'lambda' && parent !== 'map' && parent !== 'lambda') throw new Error('a lambda is allowed only as an argument of map');
     // Enum names are not in `scope`, so one there is a lambda variable, which shadows the enum:
@@ -783,7 +833,7 @@ function loadChecks(d, checkNames) {
       if (t.columns && n.args[3].args[0] !== 'exact' && !(t.keys?.length === 1 && ordered(col(t.keys[0])?.type))) throw new Error('nearest and range need one numeric key column');
     }
     const inner = n.op === 'lambda' ? new Set([...fieldless].filter((x) => x !== n.args[0])) : fieldless;
-    const innerScope = n.op === 'lambda' ? new Set([...scope, n.args[0]]) : scope;
+    const innerScope = n.op === 'lambda' ? new Set([...scope, n.args[0], `lambda ${n.args[0]}`]) : scope;
     if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visitAst(a, inner, innerScope, n.op, depth + 1);
   };
   const opIds = new Set(); const opOf = {};
@@ -797,7 +847,12 @@ function loadChecks(d, checkNames) {
       const [idMap, names] = x.op === 'use' ? ['values', x.values] : x.op === 'switch' ? ['cases', x.cases] : [];
       for (const k of Object.keys(names ?? {})) if (!isId(k)) throw new Error(`${JSON.stringify(k)} in the ${idMap} of ${x.op} ${x.id ?? ''} is outside the id grammar`);
       if ((x.op === 'use' || x.op === 'element') && typeof x.id !== 'string') throw new Error(`a ${x.op} op needs an id`);
+      if (x.op === 'element' && typeof x.class !== 'string') throw new Error(`the element ${x.id} needs a class`);
       if (x.op === 'use' && Object.hasOwn(x, 'ref') === Object.hasOwn(x, 'slot')) throw new Error(`use ${x.id} takes exactly one of ref and slot`);
+      if (x.op === 'use' && Object.hasOwn(x, 'context')) {
+        const host = (n) => own(d.context, n)?.from === 'parent';
+        if (!Array.isArray(x.context) || x.context.some((n) => !host(n)) || new Set(x.context).size !== x.context.length) throw new Error(`the context of use ${x.id} lists hosts that the definition declares, each once`);
+      }
       if (keyless && (x.op === 'use' || x.op === 'element')) throw new Error('a repeat whose body holds a use or element needs a key');
       if (x.op === 'repeat' && (x.index === 'handedness' || shared.has(x.index))) throw new Error(`repeat index ${x.index} is a name of the shared namespace`);
       if (x.op === 'repeat' && Object.hasOwn(x, 'index')) {
@@ -811,7 +866,7 @@ function loadChecks(d, checkNames) {
       if (Object.hasOwn(x, 'material') && !(x.material?.op === 'ref' && (x.material.args.length > 1 || own(d.inputs, x.material.args[0])?.type === 'material'))) {
         throw new Error(`the material of ${x.op} ${x.id ?? ''} is not a bare reference to a material input`);
       }
-      if (Object.hasOwn(x, 'part') && !Object.hasOwn(x, 'material')) throw new Error(`the ${x.op} ${x.id ?? ''} has a part and no material`);
+      if (Object.hasOwn(x, 'part') && !Object.hasOwn(x, 'material') && Object.hasOwn(OPS[x.op].members, 'part')) throw new Error(`the ${x.op} ${x.id ?? ''} has a part and no material`);
       if (Object.hasOwn(x, 'id')) {
         if (!isId(x.id) || opIds.has(x.id)) throw new Error(`op id ${JSON.stringify(x.id)} is outside the id grammar or not unique`);
         opIds.add(x.id); if (Array.isArray(x.of)) opOf[x.id] = x.of;
@@ -832,17 +887,27 @@ function loadChecks(d, checkNames) {
   acyclic(derivedReads(d), 'derived');
   // No cycle among datums, alone or through derived values.
   acyclic(nameReads(d), 'datum');
+  // One form a datum, its names, parallel planes, and no datum in the slot of another axis.
+  for (const { path, why } of datumErrors(d)) throw new Error(`${path}: ${why}`);
+  // Check the release before resolving op references. A placement in
+  // 1.0 is an error even if its targets are missing or form a cycle.
+  const warnings = releaseCheck(d);
   acyclic(opOf, 'op');
-  // What the `of` of a boolean may name.
+  for (const at of misplacedElements(d)) throw new Error(`${at}: an element stands only in a Body entry`);
+  // What an `of` may name.
   for (const { path, why } of ofErrors(d)) throw new Error(`${path}: ${why}`);
+  // Only a `place` or `mirror` (1.1) draws what `emit: false` hides (Annex C item 126).
+  for (const at of hiddenSharedUses(d)) throw new Error(`${at}: emit false hides a shared use, which no place or mirror draws`);
   // `ifc.type` reads no instance-scoped input and no context, directly or through derived values and datums.
   const instance = instanceRead(d, d.ifc?.type);
   if (instance !== undefined) throw new Error(`ifc.type reads ${instance}, which is instance-scoped or a context`);
-  return releaseCheck(d);
+  if (d.language) checkCurves(d);
+  return warnings;
 }
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
 // self-test, whose fixtures name undeclared inputs freely, turns it off.
-export function lower(doc, { checkNames = true } = {}) {
+// `checkFields: false` leaves the fields of a context path unread, for the vectors of the lowering itself.
+export function lower(doc, { checkNames = true, checkFields = true } = {}) {
   if (jsonDepth(doc) > DOCUMENT_DEPTH) throw coded('limitJsonDepth', `document nesting deeper than ${DOCUMENT_DEPTH}`);
   boundNames(doc);
   const enums = doc.enums || {};
@@ -923,7 +988,7 @@ export function lower(doc, { checkNames = true } = {}) {
   if (Object.hasOwn(doc, 'language')) {
     if (!LANGUAGES.includes(doc.language)) throw new Error(`language ${JSON.stringify(doc.language)} is not a release this loader implements`);
     const listed = SINCE[docRows(doc)];
-    for (const k of Object.keys(doc)) if (!Object.hasOwn(listed, k)) throw new Error(`document: member ${k} is in no release`);
+    for (const k of Object.keys(doc)) if (!Object.hasOwn(listed, k)) throw Object.assign(new Error(`document: member ${k} is in no release`), { code: 'load', path: seg('', k) });
   }
   const out = {};
   for (const [k, v] of Object.entries(doc)) {
@@ -968,7 +1033,7 @@ export function lower(doc, { checkNames = true } = {}) {
     else out[k] = checkStructural(v, k);
   }
   for (const [id, c] of Object.entries(out.checks || {})) if (!['error', 'warning'].includes(c.severity)) throw new Error(`check ${id}: severity must be error or warning`);
-  const warnings = loadChecks(out, checkNames);
+  const warnings = loadChecks(out, checkNames, checkFields);
   out.form = 'canonical';
   // limitJsonDepth counts a source document in canonical form (spec/limits.md).
   if (jsonDepth(out) > DOCUMENT_DEPTH) throw coded('limitJsonDepth', `document nesting deeper than ${DOCUMENT_DEPTH}`);

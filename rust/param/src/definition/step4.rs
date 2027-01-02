@@ -27,7 +27,7 @@ use super::eval::{under, Failure, ValidationError};
 use super::file::{self, FileMeter};
 use super::nest::{self, Candidates, Host, NotLoaded, Pin};
 use super::slot::{self, Facts, SlotValue};
-use super::{token, Definition, OpKind, Solid, Target};
+use super::{element, token, Definition, OpKind, Solid, Target};
 use crate::expr::NodeKind;
 use crate::jcs::{canonical_string, Length, Value};
 
@@ -447,13 +447,15 @@ impl<'d> Walker<'d, '_> {
         while let Some((n, step)) = from {
             let node = &self.nodes[n];
             let (id, end) = match step {
-                Step::Slot(at) => (node.def.inputs.keys().nth(at), '.'),
+                Step::Slot(at) => (node.def.inputs.keys().nth(at).cloned(), '.'),
                 Step::Use(slot) => match &node.def.graph[slot].kind {
-                    OpKind::Use { id, .. } => (Some(id), '/'),
+                    OpKind::Use { id, within, .. } => {
+                        (Some(element::steps(within.as_ref()) + id), '/')
+                    }
                     _ => (None, '/'),
                 },
             };
-            steps.extend(id.map(|id| (id.as_str(), end)));
+            steps.extend(id.map(|id| (id, end)));
             from = node.from;
         }
         #[cfg(test)]
@@ -701,19 +703,22 @@ impl<'d> Nodes<'d> {
 /// each with what a slot requires.
 fn size(def: &Definition) -> u64 {
     let ops = def.graph.iter().map(|op| match &op.kind {
-        OpKind::Switch { cases, .. } => 1 + cases.len(),
-        OpKind::Use { values, .. } => 1 + values.len(),
+        OpKind::Switch { cases, .. } => 1 + cases.len() as u64,
+        OpKind::Use { values, .. } => 1 + values.len() as u64,
         OpKind::Solid {
             solid: Solid::Boolean(boolean),
             ..
-        } => 1 + boolean.of.len(),
+        } => 1 + boolean.of.len() as u64,
+        OpKind::Place { of, .. } => of
+            .iter()
+            .fold(1u64, |n, drawn| n.saturating_add(drawn.with.len() as u64)),
         _ => 1,
     });
     let inputs = def.inputs.values().map(|input| {
         let requires = input.slot.as_ref();
-        1 + requires.map_or(0, |slot| slot.inputs.len() + slot.ports.len())
+        1 + requires.map_or(0, |slot| slot.inputs.len() + slot.ports.len()) as u64
     });
-    ops.chain(inputs).sum::<usize>() as u64
+    ops.chain(inputs).fold(0, u64::saturating_add)
 }
 
 /// A set of the definitions the nodes have, a bit for each.
@@ -839,9 +844,15 @@ impl Nodes<'_> {
         let wanted = |other| code.is_none_or(|code| code == other);
         let mut measured = Measured::default();
         if wanted("limitUseDepth") {
-            let depths = node.uses.values().filter(|&&c| kept(c));
-            let depth = depths.map(|&c| of(c).depth.saturating_add(1)).max();
-            measured.depth = depth.unwrap_or(0);
+            let depths = node.uses.iter().filter(|(_, &c)| kept(c));
+            let depth = depths.map(|(&slot, &c)| {
+                let level = match &node.def.graph[slot].kind {
+                    OpKind::Use { within, .. } => within.as_ref().map_or(0, |w| w.depth),
+                    _ => 0,
+                };
+                of(c).depth.saturating_add(level + 1)
+            });
+            measured.depth = depth.max().unwrap_or(0).max(node.def.element_depth);
         }
         if wanted("limitBooleanDepth") {
             let reach = |slot, _: &Target| reached(slot).map_or(0, |c| of(c).bounds.booleans);
@@ -860,7 +871,7 @@ impl Nodes<'_> {
             &r.own,
             &BTreeMap::new(),
             r.weight,
-            (&r.envelopes, &r.entries),
+            (&r.envelopes, &r.entries, &node.def.ranked),
             |slot, target| {
                 let Some(c) = reached(slot) else {
                     return Bounds::default();
@@ -984,7 +995,9 @@ impl Nodes<'_> {
                 target: Target::Slot(s),
                 ..
             } => format!("{s}."),
-            OpKind::Use { id, .. } => format!("{id}/"),
+            OpKind::Use { id, within, .. } => {
+                format!("{}{id}/", element::steps(within.as_ref()))
+            }
             _ => String::new(),
         }
     }

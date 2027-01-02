@@ -6,13 +6,15 @@
 // preimages in ../../spec-sketch.md, and re-evaluates the scalar parts it can (flex cases, ports,
 // properties, envelopes) with the small evaluator in evaluate.mjs. Scope: one layer, composition over
 // one `*Type` edge. Usage: node verify.mjs <file.ifcx>; exits 1 on any failure.
+import { generatedSites } from './booleans.mjs';
+import { curveBudget, drawCurves } from './curves.mjs';
 import { isUtf8 } from 'node:buffer';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
-  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials,
+  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, storedSlotErrors, isStoredSlot, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
+  lower, consumedIds, placedIds, placements, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials, EvaluationError,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -41,12 +43,12 @@ export function duplicateKey(text) {
 const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
 const isInputKey = (k) => INPUT_KEY_PREFIXES.some((p) => k.startsWith(p));
 // A value, slot or bind key split into its kind and id; `named` says whether it names a declared
-// input of `doc`, or with `allowBind` a declared context for a bind key.
-function inputKey(k, doc, allowBind) {
+// input of `doc`. A bind key names none: what it binds is 1.2 (`spec/context.md`, Later releases).
+function inputKey(k, doc) {
   const p = parseInputKey(k);
   if (!p) return { named: false };
   const { kind, key, id } = p;
-  const declared = kind === 'bind' ? allowBind && Object.hasOwn(doc.context || {}, id) : Object.hasOwn(doc.inputs, id);
+  const declared = kind !== 'bind' && Object.hasOwn(doc.inputs, id);
   return { kind, id, named: key === definitionKey(doc.id) && declared };
 }
 // Input values as written on a node (`values`) and the scalar ones the evaluator gets (`given`):
@@ -97,6 +99,7 @@ export function verify(file) {
   // Embedded documents: path from digest, digest over the string's UTF-8 bytes, canonical form, identity
   // fields, and listed under the project as definition:<hex digest>, in both directions.
   const docs = new Map();
+  const unloaded = new Set(); // documents a load rule refused, whose ops may form a cycle
   const listed = Object.entries(project?.children || {}).filter(([k]) => k.startsWith('definition:'));
   for (const n of data) {
     const s = n.attributes?.['ifcxparam::definition'];
@@ -110,7 +113,8 @@ export function verify(file) {
     if (!ok(doc && ['definition', 'package'].includes(doc.kind) && doc.id && doc.version && doc.form === 'canonical', `identity fields of ${doc?.id ?? n.path}`)) continue;
     // Load rules the lowering applies (id, version and URI grammar, closed members, the IFC attribute
     // allowlist); a canonical document is a fixed point of the lowering.
-    attempt(`load rules of ${doc.id}`, () => ok(jcs(lower(doc).doc) === s, `${doc.id} is unchanged by lowering`));
+    unloaded.add(doc);
+    attempt(`load rules of ${doc.id}`, () => { const { doc: lowered } = lower(doc); unloaded.delete(doc); ok(jcs(lowered) === s, `${doc.id} is unchanged by lowering`); });
     docs.set(d, doc);
     ok(project?.children?.[`definition:${d.slice(7)}`] === n.path, `embedded document ${doc.id} listed under the project by its digest`);
   }
@@ -144,6 +148,28 @@ export function verify(file) {
       });
     }
   }
+  // Value and slot keys name declared inputs of the pinned definition, a slot key a slot input.
+  function checkInputKeys(doc, attrs, where) {
+    for (const k of Object.keys(attrs || {}).filter(isInputKey)) {
+      const { kind, id, named } = inputKey(k, doc);
+      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${where}`);
+    }
+  }
+  // Carrier checks on every stored slot key of a node (type node or occurrence, overridden or not).
+  function checkSlotKeys(doc, attrs, where) {
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (!isInputKey(k)) continue;
+      const { kind, id, named } = inputKey(k, doc);
+      if (!named || kind !== 'slot' || !doc.inputs[id].type?.slot) continue;
+      if (!ok(isStoredSlot(v), `slot key ${k} on ${where} holds a stored slot value`)) continue;
+      const candidate = docs.get(v.digest);
+      if (!ok(candidate?.kind === 'definition' && `${candidate.id}@${candidate.version}` === v.definition, `slot key ${k} on ${where} pins an embedded definition matching its pin`)) continue;
+      attempt(`slot key ${k} on ${where}`, () => {
+        const wrong = storedSlotErrors(doc, id, candidate, v, (d) => docs.get(d)).map(({ code, pointer }) => (pointer ? `${pointer} ${code}` : code));
+        ok(!wrong.length, `slot key ${k} on ${where} fits its slot and ${candidate.id}: ${wrong.join(', ')}`);
+      });
+    }
+  }
 
   // ifcx-param keys: only the core keys and the input prefixes; catalog fields a closed list.
   for (const n of data) {
@@ -160,7 +186,18 @@ export function verify(file) {
     const { 'ifcxparam::baked': _, ...attributes } = n.attributes;
     // A valid mesh: finite 3D points, triangle indices that are integers within the points.
     const mesh = attributes['usd::usdgeom::mesh']; const P = mesh?.points; const F = mesh?.faceVertexIndices;
-    ok(Array.isArray(P) && P.length > 0 && Array.isArray(F) && F.length > 0, `non-empty mesh ${n.path}`);
+    const curves = attributes['usd::usdgeom::basiscurves'];
+    if (curves) {
+      const fields = file.schemas?.['usd::usdgeom::basiscurves']?.value?.objectRestrictions?.values;
+      ok(fields?.points?.arrayRestrictions?.value?.arrayRestrictions?.value?.dataType === 'Real'
+        && fields.curveVertexCounts?.arrayRestrictions?.value?.dataType === 'Integer'
+        && fields.type?.dataType === 'String' && fields.wrap?.dataType === 'String', 'inline curve descriptor');
+      const { points, curveVertexCounts: counts } = curves;
+      ok(!mesh && !Object.keys(n.inherits ?? {}).length && curves.type === 'linear' && curves.wrap === 'nonperiodic'
+        && Array.isArray(points) && points.length <= 1000000 && points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+        && Array.isArray(counts) && counts.length && counts.every((k) => Number.isSafeInteger(k) && k >= 2)
+        && counts.reduce((a, b) => a + b, 0) === points.length, `linear curves ${n.path}`);
+    } else ok(Array.isArray(P) && P.length > 0 && Array.isArray(F) && F.length > 0, `non-empty mesh ${n.path}`);
     if (Array.isArray(P) && Array.isArray(F)) {
       ok(P.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)), `mesh points are finite 3D points ${n.path}`);
       ok(F.length % 3 === 0 && F.every((i) => Number.isInteger(i) && i >= 0 && i < P.length), `mesh indices are triangles within the points ${n.path}`);
@@ -177,9 +214,23 @@ export function verify(file) {
     baked.set(n.path, d);
   }
 
+  const isVoid = (name) => name === 'Void' || name.startsWith('Void.');
   // Composition used here: own attributes over those inherited through one "...Type" edge.
   const typeEdge = (n) => Object.entries(n.inherits || {}).find(([k]) => k.endsWith('Type'));
   const composed = (n) => { const e = typeEdge(n); return { ...(e ? nodes.get(e[1])?.attributes : {}), ...n.attributes }; };
+  // A host lookup needs only one field. Share the type's attributes
+  // across parents and preserve an own null that masks an inherited value.
+  const hostTypes = new Map();
+  function hostField(parent, key) {
+    if (!parent) return undefined;
+    if (Object.hasOwn(parent.attributes ?? {}, key)) return parent.attributes[key];
+    if (!hostTypes.has(parent)) {
+      const edge = typeEdge(parent);
+      hostTypes.set(parent, edge && nodes.get(edge[1])?.attributes);
+    }
+    return own(hostTypes.get(parent), key);
+  }
+  const hostDocument = (parent) => docs.get(hostField(parent, 'ifcxparam::ref')?.digest);
   const pinned = (attrs) => docs.get(attrs?.['ifcxparam::ref']?.digest);
   const catalogPairs = new Set();
   // Type nodes: targets of a `*Type` edge, and nodes marked as one by a `*Type` class, a row or
@@ -187,55 +238,102 @@ export function verify(file) {
   // still checked as a type and an occurrence carrying a row is not exempt from the record rule.
   const ownTypeMark = (a) => /Type$/.test(a?.['bsi::ifc::class']?.code || '') || Object.hasOwn(a || {}, 'ifcxparam::row') || Object.hasOwn(a || {}, 'ifcxparam::catalog');
   const typeNodes = new Set([...data.map(typeEdge).filter(Boolean).map(([, p]) => p), ...data.filter((n) => !typeEdge(n) && ownTypeMark(n.attributes)).map((n) => n.path)]);
-  // Generated children are named after a shared `use` or an `element` op of the parent's pinned
-  // definition: each such op with the repeat that encloses it, if any. Children of a non-shared
-  // `use` are named through it (`<use id>~...`); this tool does not expand one, so it lists them
-  // and fails such a child or such a use instead of passing it unchecked.
-  // An op under a second repeat, or under an ancestor with its own `when` or `cases`, is not modelled, so it is
-  // listed in `deep` and failed rather than checked against the innermost repeat alone.
-  const generatedOps = (doc) => {
+  // Each element starts another child list in the same instance. A shared use starts
+  // a new instance, with its own definition, bindings, stamp and relative use sites.
+  function generatedOps(holder, basePath = '#/representations') {
     const ops = new Map(); const nested = []; const deep = [];
-    const walk = (x, repeat, outer) => { if (Array.isArray(x)) return x.forEach((v) => walk(v, repeat, outer)); if (!x || typeof x !== 'object') return;
-      if ((x.op === 'use' && x.shared) || x.op === 'element') { if (outer) deep.push(x.id); else ops.set(x.id, { op: x, repeat }); }
-      else if (x.op === 'use') nested.push(x);
-      const isRepeat = x.op === 'repeat';
-      const conditional = !isRepeat && typeof x.op === 'string' && (x.when !== undefined || x.cases !== undefined);
-      const next = outer || (isRepeat && repeat !== null) || conditional;
-      for (const v of Object.values(x)) walk(v, isRepeat ? x : repeat, next); };
-    walk(doc?.representations, null, false);
+    if (unloaded.has(holder)) return { ops, nested, deep };
+    for (const [i, entry] of (holder?.representations ?? []).entries()) {
+      const only = placedIds(entry);
+      const top = (entry.ops ?? []).map((o, j) => [o, `${basePath}/${i}/ops/${j}`]);
+      const draws = placements(top);
+      // `repeats` holds the keyed repeats around `x`, the outermost first; a `place` draws under those of its target.
+      const walk = (x, path, repeats, guards, placed = false) => {
+        if (Array.isArray(x)) { x.forEach((o, j) => walk(o, `${path}/${j}`, repeats, guards)); return; }
+        if (!x || typeof x !== 'object' || (!placed && only.has(x.id))) return;
+        if (x.op === 'element' || (x.op === 'use' && x.shared)) {
+          if (repeats.length > 1) deep.push(x.id);
+          else { const list = ops.get(x.id) ?? []; list.push({ op: x, path, repeat: repeats[0], guards }); ops.set(x.id, list); }
+          return;
+        }
+        const next = x.when === undefined ? guards : [...guards, (ev) => ev(x.when)];
+        if (x.op === 'use') nested.push({ op: x, guards: next });
+        if (x.op === 'group') walk(x.ops, `${path}/ops`, repeats, next);
+        if (x.op === 'repeat') walk(x.body, `${path}/body`, x.key === undefined ? repeats : [...repeats, x], next);
+        if (x.op === 'switch') for (const [key, choice] of Object.entries(x.cases ?? {})) {
+          walk(choice, `${path}/cases/${key}`, repeats, [...next, (ev) => String(ev(x.on)) === key]);
+        }
+        if (x.op === 'place' || x.op === 'mirror') {
+          for (const d of draws.get(x) ?? []) for (const [o, p] of d.with ?? []) {
+            walk(o, p, repeats.slice(0, d.keys), next, o === d.op);
+          }
+        }
+      };
+      const entryGuards = entry.when === undefined ? [] : [(ev) => ev(entry.when)];
+      for (const [o, p] of top) walk(o, p, [], entryGuards);
+    }
     return { ops, nested, deep };
-  };
+  }
   // `:` and `~` follow the id of an op in a derived name. After any other word they are the writer's own.
   const opIds = (doc) => { const ids = new Set(); JSON.stringify(doc.representations, (k, x) => { if (typeof x?.op === 'string' && typeof x.id === 'string') ids.add(x.id); return x; }); return ids; };
   const namesOp = (ids, name) => /[:~]/.test(name) && ids.has(name.split(/[:~]/)[0]);
-  const generated = []; // [parent, child name, child path]
-  for (const n of data) {
-    const doc = pinned(composed(n)); if (!doc) continue;
-    const { ops, nested, deep } = generatedOps(doc); const ids = opIds(doc);
-    for (const [name, p] of Object.entries(n.children || {})) {
-      const site = name.split(':')[0];
-      if ((name.includes('~') && namesOp(ids, name)) || nested.some((u) => u.id === site)) ok(false, `cannot resolve nested child name ${name} of ${n.path}`);
-      // Here, not only in the instance check, so a node without a record cannot pass such an edge.
-      else if (deep.includes(site)) ok(false, `cannot check generated child ${name} of ${n.path} under a nested repeat or a conditional ancestor`);
-      else if (ops.has(site)) generated.push([n, name, p]);
+  const generated = []; const generatedPaths = new Set();
+  const scopes = new Map(); const generatedUses = new Map(); const elements = new Set();
+  for (const root of data) {
+    const doc = pinned(composed(root)); if (!doc) continue;
+    const ids = opIds(doc); const list = [];
+    scopes.set(root, list);
+    function collect(n, holder, prefix, basePath = '#/representations') {
+      const group = generatedOps(holder, basePath);
+      const have = []; const outputs = new Map();
+      list.push({ ...group, n, holder, prefix, basePath, have, outputs });
+      for (const [name, p] of Object.entries(n.children ?? {})) {
+        const id = name.split(':')[0]; const sites = group.ops.get(id); const site = sites?.[0];
+        if (baked.has(p)) outputs.set(name, p);
+        if ((name.includes('~') && namesOp(ids, name)) || group.nested.some(({ op }) => op.id === id)) {
+          ok(false, `cannot resolve nested child name ${name} of ${n.path}`);
+        } else if (group.deep.includes(id) || (sites?.some((s) => s.guards.length) && typeNodes.has(n.path))) {
+          ok(false, `cannot check generated child ${name} of ${n.path} under a nested repeat or a conditional ancestor`);
+        } else if (site && !root.attributes?.['ifcxparam::derived']) {
+          // Only the owning instance's record can account for a generated edge.
+          // Never register a subtree whose owner will skip checkInstance.
+          ok(false, `generated child ${name} of ${n.path} without a derived record on ${root.path}`);
+        } else if (site) {
+          const edge = [n, name, p]; generated.push(edge); have.push(edge);
+          if (generatedPaths.has(p)) continue;
+          generatedPaths.add(p);
+          if (site.op.op === 'use') generatedUses.set(p, { root, parent: n, name, ...site });
+          else {
+            elements.add(p);
+            const child = nodes.get(p);
+            if (child) collect(child, site.op, prefix + name + '/', `${site.path}/representations`);
+          }
+        }
+      }
     }
+    collect(root, doc, '');
   }
-  const generatedPaths = new Set(generated.map(([, , p]) => p));
-  // Those a shared `use` made: an `element` op's child has no pin of its own.
-  const generatedUses = new Set(generated.filter(([parent, name]) => generatedOps(pinned(composed(parent))).ops.get(name.split(':')[0]).op.op === 'use').map(([, , p]) => p));
+  function bakedOutputs(root) {
+    const list = scopes.get(root);
+    if (!list) return new Map(Object.entries(root.children ?? {}).filter(([, path]) => baked.has(path)));
+    const edges = new Map();
+    for (const { prefix, outputs } of list) for (const [name, path] of outputs) edges.set(prefix + name, path);
+    return edges;
+  }
   // The pin of what a `use` of `doc` places, whose instance has `values`: its `ref`, or its slot value's.
   const slotValue = (doc, values, id) => own(values, id) ?? (doc.inputs[id]?.default && stored(doc.inputs[id].default));
   const usePin = (doc, values, op) => { const { definition, digest } = op.ref ?? slotValue(doc, values, op.slot) ?? {}; return digest && { definition, digest }; };
   // The values an instance resolves to, by input id in stored form, without those at their default. A generated
   // child's are those its use site gives, never its own keys (value-resolution.md, Generated children): what the
   // `use` binds, then the `values` of the slot value. A material neither sets is its default `{uri}` (V5).
+  const parentValues = new Map();
   function instanceValues(n, doc) {
-    const [parent, name] = generated.find(([, , p]) => p === n.path) ?? [];
-    const outer = parent && pinned(composed(parent)); const [id, ...key] = parent ? name.split(':') : [];
-    const site = parent && generatedOps(outer).ops.get(id);
-    if (site?.op.op !== 'use') return nodeValues(doc, composed(n)).values;
-    const { op, repeat } = site;
-    const values = instanceValues(parent, outer);
+    const site = generatedUses.get(n.path);
+    if (!site) return nodeValues(doc, composed(n)).values;
+    const { root: parent, name, op, repeat } = site;
+    const outer = hostDocument(parent); const key = name.split(':').slice(1);
+    if (!parentValues.has(parent)) parentValues.set(parent, instanceValues(parent, outer));
+    const values = parentValues.get(parent);
     const { ev, evWith } = evaluator(outer, scalars(outer, values), lookupTables(outer), parent.attributes?.['ifcxparam::derived']?.context || {});
     let bound = {};
     if (repeat) {
@@ -267,12 +365,12 @@ export function verify(file) {
   // The `inherits` of each baked child of a representation: the material node of its part, and none for a part at
   // a material's default URI (hashes-records.md, H7), over the entries that are drawn: two may have one key.
   // What a non-shared use merges in is not followed.
-  function checkBakedMaterials(n, rec, doc, values, consumed, ev) {
-    for (const r of doc.representations) {
+  function checkBakedMaterials(n, outputs, holder, values, consumed, ev) {
+    for (const r of holder.representations ?? []) {
       if (r.when !== undefined && !ev(r.when)) continue;
       const parts = []; let merged = false;
       const walk = (op) => {
-        if (consumed.has(op.id) || op.emit === false) return;
+        if (op.op === 'element' || consumed.has(op.id) || op.emit === false) return;
         if (op.op === 'use') { merged ||= !op.shared; return; }
         const inner = op.op === 'group' ? op.ops : op.op === 'repeat' ? [op.body] : op.op === 'switch' ? Object.values(op.cases) : op.op === 'place' || op.op === 'mirror' ? undefined : [];
         if (!inner) { merged = true; return; }
@@ -283,7 +381,7 @@ export function verify(file) {
       r.ops.forEach(walk);
       if (merged) continue;
       const key = r.targetView === undefined ? r.identifier : `${r.identifier}@${r.targetView}`;
-      for (const child of Object.keys(rec.outputDigest || {}).filter((c) => c === key || c.startsWith(`${key}.`))) {
+      for (const child of [...outputs.keys()].filter((c) => c === key || c.startsWith(`${key}.`))) {
         const refs = parts.filter(([part]) => child === key || child === `${key}.${part}`).map(([, ref]) => ref);
         ok(!refs.length || refs.includes(nodes.get(n.children[child])?.inherits?.material), `${child} of ${n.path} inherits the material node of its part, or none at a default URI`);
       }
@@ -299,25 +397,235 @@ export function verify(file) {
     plainHost: { label: 'plain host', members: [['sourceHash', 'outputDigest', 'cuts', 'baseKnown', 'evaluator'], []], check: checkPlainHost },
   };
 
-  // ifcxparam::ifc belongs on a type node or on a pinned instance with a record; anywhere
-  // else it is an extra key.
+  // Element attributes are checked with the owning instance.
   for (const n of data) {
-    if (n.attributes?.['ifcxparam::ifc'] === undefined || typeNodes.has(n.path)) continue;
+    if (n.attributes?.['ifcxparam::ifc'] === undefined || typeNodes.has(n.path) || elements.has(n.path)) continue;
     ok(composed(n)['ifcxparam::ref'] && n.attributes['ifcxparam::derived'], `ifc attributes on ${n.path}, which is neither a type node nor an evaluated instance`);
   }
 
+  // A record is a snapshot. Resolve host fields from the composed parent before comparing it.
+  const parents = new Map();
+  for (const parent of data) for (const path of Object.values(parent.children ?? {})) {
+    if (!parents.has(path)) parents.set(path, new Set());
+    parents.get(path).add(parent);
+  }
+  // Visit each ancestor once for all openings, since several routes can reach the same storey.
+  // A node whose parents give different heights keeps that, so every opening under it says so.
+  const AMBIGUOUS = Symbol('ambiguous');
+  const heights = new Map();
+  function openingHeight(n) {
+    const stack = [[n]];
+    while (stack.length) {
+      const [at, rise] = stack.pop();
+      if (rise !== undefined) {
+        const values = new Set();
+        for (const p of parents.get(at.path) ?? []) {
+          const h = heights.get(p);
+          values.add(typeof h === 'number' ? h + rise : h);
+        }
+        heights.set(at, values.size > 1 || values.has(AMBIGUOUS) ? AMBIGUOUS : values.values().next().value);
+        continue;
+      }
+      if (heights.has(at)) continue;
+      heights.set(at, undefined);
+      if (hostField(at, 'bsi::ifc::class')?.code === 'IfcBuildingStorey') {
+        heights.set(at, 0);
+        continue;
+      }
+      const place = hostField(at, 'usd::xformop');
+      if (place !== undefined) {
+        const m = place?.transform;
+        if (!Array.isArray(m) || m.length !== 4 || !m.every((r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))) continue;
+        const [[c, s, x, u], [a, b, y, v], [i, j, z, w], [,,, k]] = m;
+        if (x || y || i || j || u || v || w || z !== 1 || k !== 1 ||
+            Math.abs(c * c + s * s - 1) > 1e-12 || Math.abs(a + s) > 1e-12 || Math.abs(b - c) > 1e-12) continue;
+      }
+      stack.push([at, place?.transform[3][2] ?? 0]);
+      for (const p of parents.get(at.path) ?? []) stack.push([p]);
+    }
+    const z = heights.get(n);
+    ok(z !== AMBIGUOUS, `ambiguous view cut of ${n.path}`);
+    return z === AMBIGUOUS ? undefined : z;
+  }
+  const memberships = new Map();
+  const includes = (list, value) => {
+    if (!Array.isArray(list)) return list.includes(value);
+    if (!memberships.has(list)) memberships.set(list, new Set(list));
+    return memberships.get(list).has(value);
+  };
+  // The definition of a host occurrence without a record. Such a host has no record whose check reports that the file lacks it, so that is
+  // reported here, once.
+  const hostDefinitions = new Map();
+  function hostDefinition(host) {
+    if (!hostDefinitions.has(host)) {
+      const ref = hostField(host, 'ifcxparam::ref'); const doc = docs.get(ref?.digest);
+      const named = typeof ref?.definition === 'string' && typeof ref.digest === 'string';
+      const found = ok(named, `host ${host.path} has no result and its ifcxparam::ref is malformed`)
+        && ok(doc?.kind === 'definition' && `${doc.id}@${doc.version}` === ref.definition, `host ${host.path} has no result and its definition ${ref.definition} is not in the file`);
+      hostDefinitions.set(host, found ? doc : undefined);
+    }
+    return hostDefinitions.get(host);
+  }
+  // What a host occurrence without a record gave those that read it. It was evaluated before them, and only its cut did not succeed, so
+  // its outputs and computed properties follow from its values. Worked out once, when a context is bound to it. `unread` is why
+  // this tool cannot; a host whose evaluation `failed` gave nothing, not even an attribute that is stored on it.
+  const workedOut = new Map();
+  function workOut(host) {
+    if (!workedOut.has(host)) {
+      // What a host that reads itself, through others, finds.
+      let result = { failed: true }; workedOut.set(host, result);
+      const doc = hostDefinition(host);
+      if (!doc) result = { unread: `the definition of ${host.path} is not in the file` };
+      else try {
+        const given = scalars(doc, instanceValues(host, doc));
+        const { ev, run } = evaluator(doc, given, lookupTables(doc), currentContext(host, doc, { context: { handedness: 'normal' } }, true));
+        if (!checkValues(doc, given) && run().geometry) {
+          const outputs = Object.fromEntries(Object.entries(doc.interface?.outputs ?? {}).map(([id, o]) => [id, ev(o.expr)]));
+          const properties = Object.fromEntries(Object.entries(doc.properties ?? {}).filter(([, p]) => isWritten(p, ev)).map(([k, p]) => [k, ev(propExpr(p))]));
+          result = { outputs, properties };
+        }
+      } catch (e) {
+        if (!(e instanceof EvaluationError)) {
+          result = { unread: e.message };
+          lines.push(`warning: what is read of ${host.path} is not checked: it has no result and cannot be worked out here: ${e.message}`);
+        }
+      }
+      workedOut.set(host, result);
+    }
+    return workedOut.get(host);
+  }
+  function currentContext(n, doc, rec, unrecorded = false) {
+    const site = generatedUses.get(n.path);
+    const hosts = [...(parents.get(n.path) ?? [])];
+    const opening = Object.keys(doc.interface?.voids ?? {}).length > 0;
+    const bound = { ...rec.context };
+    // A generated child is an opening when it has a stored void (cuts.md), which a declared one need not draw.
+    if (site && Object.entries(n.children ?? {}).some(([name, path]) => isVoid(name) && baked.has(path))) {
+      const outside = hosts.filter((p) => p !== site.parent).map((p) => p.path).sort()[0];
+      ok(outside === undefined, `outside host ${outside} of generated opening ${n.path}`);
+    }
+    if ((opening || unrecorded) && !site) {
+      for (const [name, decl] of Object.entries(doc.context ?? {})) {
+        if (decl.kind !== 'viewCut') continue;
+        const z = profile?.cutHeight === undefined ? undefined : openingHeight(n);
+        delete bound[name];
+        if (z !== undefined && profile?.cutHeight !== undefined) bound[name] = { height: profile.cutHeight - z };
+      }
+    }
+    const current = fromHost(doc, { ...bound }, site, site?.root ?? hosts[0], unrecorded);
+    if (!site && hosts.length > 1 && Object.values(doc.context ?? {}).some((c) => c.from === 'parent')) {
+      ok(opening && hosts.slice(1).every((p) => same(current, fromHost(doc, { ...bound }, site, p, unrecorded))), `ambiguous host of ${n.path}`);
+    }
+    return current;
+  }
+  function fromHost(doc, bound, site, parent, unrecorded) {
+    const outer = hostDocument(parent);
+    const stamp = hostField(parent, 'ifcxparam::derived');
+    const use = site?.op;
+    const without = parent && !site && !stamp && hostField(parent, 'ifcxparam::ref') && !typeNodes.has(parent.path);
+    for (const [name, decl] of Object.entries(doc.context ?? {})) {
+      if (decl.from !== 'parent') continue;
+      const recorded = own(bound, name);
+      delete bound[name];
+      if (!parent) continue;
+      if (site) {
+        if (use?.context == null || !includes(use.context, name) || !own(stamp?.context, name)) continue;
+      } else if (decl.class && !includes(decl.class, hostField(parent, 'bsi::ifc::class')?.code)) continue;
+      const result = without ? workOut(parent) : undefined;
+      if (unrecorded && result?.unread) throw new Error(result.unread);
+      if (result?.failed) {
+        if (unrecorded) throw new EvaluationError(`its host ${parent.path} does not evaluate`);
+        // A context that is recorded differs from none, which the caller reports.
+        ok(recorded !== undefined, `stale context: an occurrence has a result and its host ${parent.path} does not evaluate`);
+        continue;
+      }
+      const fields = {};
+      for (const [field, spec] of Object.entries(decl.provides ?? {})) {
+        if (site) {
+          const source = own(outer?.context, name);
+          if (source?.from === 'parent' && typeof spec.type === 'string' && own(source.provides, field)?.type === spec.type) {
+            fields[field] = own(stamp.context[name], field);
+          }
+          continue;
+        }
+        const { output, attribute } = spec.from ?? { output: field };
+        // A value that the definition does not compute is compared all the same.
+        const computed = !outer || (output && own(outer.interface?.outputs, output)) || (attribute && own(outer.properties, attribute));
+        if (result?.unread && computed) {
+          // The type of an output is declared, so it is compared without an evaluation.
+          const declared = output && own(outer?.interface?.outputs, output);
+          if (own(recorded, field) !== undefined && (!declared || same(declared.type, spec.type))) fields[field] = own(recorded, field);
+          continue;
+        }
+        const outputs = stamp?.outputs ?? result?.outputs ?? {};
+        if (output && Object.hasOwn(outputs, output)) {
+          if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = outputs[output];
+        } else if (attribute) {
+          const value = own(result?.properties, attribute) ?? hostField(parent, attribute);
+          if (value !== undefined) fields[field] = value;
+        }
+      }
+      bound[name] = fields;
+    }
+    return readContext(doc, bound);
+  }
+
+  // One per-instance budget shared across a top-level instance and all its generated descendants,
+  // independent of the order nodes appear in `file.data`.
+  const topInstance = (path) => {
+    let cur = path; const seen = new Set();
+    while (generatedUses.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      cur = generatedUses.get(cur).root.path;
+    }
+    return cur;
+  };
+  const instanceBudgets = new Map();
+  const instanceBudget = (path) => {
+    const root = topInstance(path);
+    let b = instanceBudgets.get(root);
+    if (!b) { b = curveBudget(); instanceBudgets.set(root, b); }
+    return b;
+  };
+
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
+  // Whether the occurrence at a path can be an opening that is not finished, worked out once however many hosts it has. Its own `failed` counts
+  // and not one of its type node.
+  const unfinished = new Map();
+  const lacksResult = (path) => {
+    if (!unfinished.has(path)) {
+      const occ = nodes.get(path); const A = occ?.attributes ?? {};
+      unfinished.set(path, !!occ && !typeNodes.has(path) && !A['ifcxparam::derived'] && A['ifcxparam::stale']?.status !== 'failed'
+        && Object.keys(docs.get(hostField(occ, 'ifcxparam::ref')?.digest)?.interface?.voids ?? {}).length > 0);
+    }
+    return unfinished.get(path);
+  };
   for (const n of data) {
     const rec = n.attributes?.['ifcxparam::derived'];
+    const uncut = Array.isArray(rec?.cuts) ? 0 : new Set(openings(n).map((c) => c.child)).size;
+    // An occurrence without a record has no result that could look finished.
+    if (uncut && !rec && !typeNodes.has(n.path) && hostField(n, 'ifcxparam::ref')) {
+      hostDefinition(n);
+      lines.push(`warning: ${n.path} has no result, ${uncut} ${uncut === 1 ? 'opening is' : 'openings are'} not cut from it`);
+    } else if (uncut) ok(false, `cut pending: ${n.path} has openings but no stamp`);
+    // No entry of `cuts` shows an opening that is pending, so the host can look finished without it. An occurrence without a result
+    // does not, and a plain host never has one.
+    if (rec || !hostField(n, 'ifcxparam::ref')) for (const child of new Set(Object.values(n.children ?? {}))) {
+      if (lacksResult(child)) lines.push(`warning: ${n.path} may lack an opening: ${child} has neither a result nor a failed marker`);
+    }
     if (rec) {
-      for (const c of Object.keys(rec.outputDigest || {})) listedBaked.add(n.children?.[c]);
-      attempt(`derived record ${n.path}`, () => checkRecord(n, rec));
+      const edges = bakedOutputs(n);
+      for (const c of Object.keys(rec.outputDigest || {})) listedBaked.add(edges.get(c));
+      attempt(`derived record ${n.path}`, () => checkRecord(n, rec, edges));
       continue;
     }
-    // A pinned node other than a type node has a record. A failed first evaluation writes none
-    // and stores no body, so a pinned node without a record has no baked children.
+    // A failed first evaluation stores neither generated edges (checked above)
+    // nor baked children. A type node itself needs no occurrence record.
     if (typeNodes.has(n.path) || !composed(n)['ifcxparam::ref']) continue;
+    // Its own slot keys are checked as any occurrence's: a record does not decide that.
+    const doc = pinned(composed(n));
+    if (doc?.kind === 'definition') { checkInputKeys(doc, composed(n), n.path); checkSlotKeys(doc, n.attributes, n.path); }
     const bakedChildren = Object.values(n.children || {}).filter((p) => baked.has(p));
     if (ok(!bakedChildren.length, `pinned node ${n.path} has baked children but no derived record`)) {
       lines.push(`  ${n.path}: pinned, no record and no baked children (a failed first evaluation)`);
@@ -326,7 +634,7 @@ export function verify(file) {
   // A baked node no record lists is not a failure: it may await compaction.
   for (const p of baked.keys()) if (!listedBaked.has(p)) lines.push(`note: baked node ${p} is listed by no derived record`);
 
-  function checkRecord(n, rec) {
+  function checkRecord(n, rec, edges) {
     const A = composed(n);
     const role = ROLES[!A['ifcxparam::ref'] ? 'plainHost'
       : Object.hasOwn(rec, 'cuts') || Object.hasOwn(rec, 'baseKnown') ? 'parametricHost' : 'instance'];
@@ -337,27 +645,44 @@ export function verify(file) {
       && Object.keys(rec).every((k) => (required.includes(k) || optional.includes(k)) && releaseAllows(language, RECORD_SINCE[k] ?? '1.0')),
     `${role.label} record members ${n.path}`);
     // Every baked child edge has an outputDigest entry and every entry names a baked child edge.
-    const bakedEdges = Object.entries(n.children || {}).filter(([, p]) => baked.has(p)).map(([k]) => k).sort();
+    const bakedEdges = [...edges.keys()].sort();
     ok(same(bakedEdges, Object.keys(rec.outputDigest || {}).sort()), `${n.path} outputDigest lists exactly its baked children`);
-    for (const [child, d] of Object.entries(rec.outputDigest || {})) ok(baked.get(n.children?.[child]) === d, `${n.path} outputDigest.${child}`);
+    for (const [child, d] of Object.entries(rec.outputDigest || {})) ok(baked.get(edges.get(child)) === d, `${n.path} outputDigest.${child}`);
     // The record as a reader without the definition checks it; checkInstance compares it with one.
     const fault = recordError(rec);
     ok(!fault, `the record of ${n.path}: ${fault?.code} at ${fault?.pointer || 'the record'}`);
     role.check(n, rec, A);
   }
-  // The cuts of a host record, plain or parametric: baseKnown is a boolean that needs a BodyBase edge
-  // when true, and each cut names an opening node with a baked Void and a transform that match it.
+  // Find the openings from the child edges, independently of what the stamp lists.
+  function openings(host) {
+    const identity = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    const cuts = [];
+    for (const child of new Set(Object.values(host.children ?? {}))) {
+      const occ = nodes.get(child);
+      for (const [name, path] of Object.entries(occ?.children ?? {})) {
+        if (!isVoid(name) || !baked.has(path)) continue;
+        const placement = occ.attributes?.['usd::xformop'];
+        const transform = placement === undefined ? identity : placement?.transform;
+        cuts.push({ child, void: name, digest: baked.get(path), transform });
+      }
+    }
+    const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    return cuts.sort((a, b) => order(a.child, b.child) || order(a.void, b.void));
+  }
   function checkCuts(n, rec) {
-    ok(Array.isArray(rec.cuts) && typeof rec.baseKnown === 'boolean' && (!rec.baseKnown || rec.outputDigest?.BodyBase), `host cuts, baseKnown and BodyBase ${n.path}`);
-    for (const c of Array.isArray(rec.cuts) ? rec.cuts : []) {
-      const occ = nodes.get(c.child); const bakedVoid = baked.get(occ?.children?.[c.void]); const transform = occ?.attributes?.['usd::xformop']?.transform;
-      ok(occ && bakedVoid !== undefined && transform !== undefined && bakedVoid === c.digest && same(transform, c.transform), `cut ${c.child} of ${n.path} resolves to an opening with a baked ${c.void} and a transform that match it`);
+    ok(Array.isArray(rec.cuts) && typeof rec.baseKnown === 'boolean' && (!rec.baseKnown || Object.keys(baseOf(rec)).length > 0), `host cuts, baseKnown and BodyBase ${n.path}`);
+    const expected = openings(n);
+    const stamp = Array.isArray(rec.cuts) ? rec.cuts : [];
+    ok(stamp.length === expected.length, `cut pending: ${n.path} must list every opening exactly once`);
+    for (const [i, c] of stamp.entries()) {
+      const current = expected[i];
+      ok(current?.transform !== undefined && same(current, c), `cut ${c.child} of ${n.path} resolves to an opening with a baked ${c.void} and a transform that match it`);
     }
   }
   // Plain host: {v, base, cuts}.
   function checkPlainHost(n, rec) {
     checkCuts(n, rec);
-    ok(rec.sourceHash === digestOf({ v: 'ifcx-param-source/1', base: rec.outputDigest?.BodyBase, cuts: rec.cuts }), `plain host sourceHash ${n.path}`);
+    ok(rec.sourceHash === digestOf({ v: 'ifcx-param-source/1', ...(rec.baseKnown && { base: baseOf(rec) }), cuts: rec.cuts }), `plain host sourceHash ${n.path}`);
   }
   function checkInstance(n, rec, A, cutHost = false) {
     const pin = A['ifcxparam::ref'];
@@ -371,50 +696,56 @@ export function verify(file) {
     ok(rec.language === doc.language, `record language is the definition's ${n.path}`);
     ok(Object.hasOwn(rec, 'ports') === Object.hasOwn(doc.interface || {}, 'ports'), `record ports present exactly when the definition declares ports ${n.path}`);
     const key = definitionKey(doc.id);
-    // Value, slot and bind keys name the pinned definition's declared inputs and contexts only; a
-    // slot key names a slot input and a value key any other.
-    for (const k of Object.keys(A).filter(isInputKey)) {
-      const { kind, id, named } = inputKey(k, doc, true);
-      ok(named && (kind === 'bind' || (kind === 'slot') === !!doc.inputs[id].type?.slot), `${k} names a declared ${kind === 'bind' ? 'context' : 'input'} of ${doc.id} on ${n.path}`);
-    }
+    // Value and slot keys name the pinned definition's declared inputs only, a slot key a slot input and a
+    // value key any other, and there is no bind key.
+    checkInputKeys(doc, A, n.path);
+    checkSlotKeys(doc, n.attributes, n.path);
     const values = instanceValues(n, doc); const given = scalars(doc, values);
     if (generatedUses.has(n.path)) checkChildValues(n, doc, values);
     // Use sites: generated children that carry their own pin.
     const uses = {}; const usePins = {};
-    // An `element` child has no pin of its own; only a `use` child does.
-    const { ops, nested, deep } = generatedOps(doc);
-    const isUse = (name) => ops.get(name.split(':')[0])?.op.op === 'use';
-    for (const [parent, name, p] of generated) {
-      if (parent !== n || !isUse(name)) continue;
+    const groups = scopes.get(n);
+    for (const { have, prefix } of groups) for (const [, name, p] of have) {
+      if (!generatedUses.has(p)) continue;
+      const site = prefix + name;
       const cref = nodes.get(p)?.attributes?.['ifcxparam::ref'];
       const cdoc = docs.get(cref?.digest);
-      if (ok(cdoc, `use site ${name} of ${n.path} pins an embedded definition`)) { uses[name] = evaluationDigest(cdoc); usePins[name] = cref.digest; }
+      if (ok(cdoc, `use site ${site} of ${n.path} pins an embedded definition`)) { uses[site] = evaluationDigest(cdoc); usePins[site] = cref.digest; }
     }
     ok(same(rec.dependencies?.uses, usePins), `dependencies.uses ${n.path}`);
     checkTables(doc, A, n.path, nodes.get(typeEdge(n)?.[1])?.attributes ?? {});
     const pk = resolvePackages(doc, ` for ${n.path}`);
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
-    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
+    const context = currentContext(n, doc, rec);
+    ok(same(context, rec.context ?? {}), `stale context of ${n.path}`);
+    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context, cuts: rec.cuts || [], ...(cutHost && { base: baseOf(rec) }) });
     expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre), bakeProfileDigest: bakeProfileDigest(doc, profile) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     ok(rec.bakeProfileDigest === bakeProfileDigest(doc, profile), `bakeProfileDigest ${n.path}: baked under the project's bake profile`);
     // A child is baked, generated or the writer's own (an occurrence of its own). One that takes the
     // name of a representation, or the id of an op before a `:` or `~`, and is no such node is neither.
     const ids = opIds(doc);
-    for (const [name, p] of Object.entries(n.children || {})) {
-      if (baked.has(p) || generated.some(([parent, g]) => parent === n && g === name)) continue;
-      const named = ['Body', 'BodyBase', 'Clearance', 'Void', ...doc.representations.map((r) => r.identifier)].includes(name.split(/[.@]/)[0]);
-      if (ok(!named && !namesOp(ids, name), `child ${name} of ${n.path} has the name of a derived child and is none`)) lines.push(`note: child ${name} of ${n.path} is not a derived one`);
+    for (const { n, holder, have, outputs } of groups) {
+      const names = new Set(have.map(([, name]) => name));
+      const reserved = new Set(['Body', 'BodyBase', 'Clearance', 'Void', ...(holder.representations ?? []).map((r) => r.identifier)]);
+      for (const name of Object.keys(n.children ?? {})) {
+        if (outputs.has(name) || names.has(name)) continue;
+        const named = reserved.has(name.split(/[.@]/)[0]);
+        if (ok(!named && !namesOp(ids, name), `child ${name} of ${n.path} has the name of a derived child and is none`)) lines.push(`note: child ${name} of ${n.path} is not a derived one`);
+      }
     }
-    // Children named after the effective bake profile's identifiers only (Void is v1.1).
-    ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);
+    // Children named after the effective bake profile's identifiers only, but for the voids and the uncut body of a cut host (1.1).
+    ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split('/').at(-1).split(/[.@]/)[0]) || /^Void(?:\.|$)/.test(c) || (cutHost && /^BodyBase(?:[.@]|$)/.test(c) && eff.representations.includes('Body'))), `representations within the bake profile ${n.path}`);
     // Re-evaluate the scalar outputs with the context the record states, after the range and step
     // checks of step 4: a rejected value has no outputs to compare.
     const rejected = checkValues(doc, given);
     if (!ok(!rejected, `values of ${n.path} pass the ${rejected} check`)) return;
     attempt(`re-evaluation of ${n.path}`, () => {
-      const { ev, evWith, run } = evaluator(doc, given, pk.packages, rec.context || {});
+      const { ev, evWith, run } = evaluator(doc, given, pk.packages, context);
+      const outputs = doc.interface?.outputs;
+      const published = outputs && Object.fromEntries(Object.entries(outputs).map(([id, o]) => [id, ev(o.expr)]));
+      ok(same(rec.outputs, published), `outputs of ${n.path}`);
       // A failed `error` check ends evaluation: such an occurrence has no geometry to bake. A warning does not.
       ok(run((id, err) => ok(false, `check ${id} of ${n.path}: ${err.message}`)).geometry, `error checks of ${n.path} allow geometry`);
       checkProps(doc, A, ev, n.path, n.attributes);
@@ -424,41 +755,79 @@ export function verify(file) {
       // a group's, is drawn. What a repeat, a switch, a boolean or a use draws is not followed here.
       const consumed = consumedIds(doc.representations);
       const draws = (op) => op.emit !== false && !consumed.has(op.id) && (op.when === undefined || ev(op.when))
-        && (['block', 'extrude', 'revolve', 'mesh'].includes(op.op) || (op.op === 'group' && op.ops.some(draws)));
-      for (const r of doc.representations) {
-        if (!eff.representations.includes(r.identifier) || (r.when !== undefined && !ev(r.when)) || !r.ops.some(draws)) continue;
-        const key = r.targetView === undefined ? r.identifier : `${r.identifier}@${r.targetView}`;
-        ok(Object.keys(rec.outputDigest || {}).some((c) => c === key || c.startsWith(`${key}.`)), `representation ${key} of ${n.path} is baked`);
-      }
-      checkBakedMaterials(n, rec, doc, values, consumed, ev);
-      // Generated children: exactly the names the definition's use and element ops produce, each
-      // pinning the use's ref or the slot value.
-      // A non-shared use whose definition generates children, or is not embedded, is not expanded here.
-      for (const u of nested) {
-        const inner = docs.get(usePin(doc, values, u)?.digest); const g = inner && generatedOps(inner);
-        ok(g && !g.ops.size && !g.nested.length && !g.deep.length, `cannot check generated children under the non-shared use ${u.id} of ${doc.id}`);
-      }
-      for (const id of deep) ok(false, `cannot check generated children of ${id} under a nested repeat or a conditional ancestor in ${doc.id}`);
-      const want = new Map();
-      for (const [id, { op, repeat }] of ops) {
-        const pin = usePin(doc, values, op);
-        if (!repeat) { if (op.when === undefined || ev(op.when)) want.set(id, pin); continue; }
-        // A repeat whose own `when` is false emits nothing.
-        const count = repeat.when === undefined || ev(repeat.when) ? ev(repeat.count) : 0;
-        for (let i = 0; i < count; i++) {
-          const b = { [repeat.index]: i };
-          if (op.when !== undefined && !evWith(b, op.when)) continue;
-          const name = `${id}:${evWith(b, repeat.key)}`;
-          ok(!want.has(name), `${id} emits the generated child name ${name} twice in ${doc.id}`);
-          want.set(name, pin);
+        && ((!op.profile || op.profile.when === undefined || ev(op.profile.when)) && ['block', 'extrude', 'revolve', 'mesh'].includes(op.op) || (op.op === 'group' && op.ops.some(draws)));
+      const rootMirrored = rec.context?.$mirrorX === true;
+      const parentHandedness = rec.context?.handedness ?? 'normal';
+      const mirrorParity = new Map([[n.path, rootMirrored]]);
+      const budget = instanceBudget(n.path);
+      for (const { n, holder, basePath, outputs, ops, nested, deep, have } of groups) {
+        const mirrored = mirrorParity.get(n.path) ?? false;
+        for (const r of holder.representations ?? []) {
+          if (!eff.representations.includes(r.identifier) || (r.when !== undefined && !ev(r.when)) || !r.ops.some(draws)) continue;
+          const key = r.targetView === undefined ? r.identifier : `${r.identifier}@${r.targetView}`;
+          ok([...outputs.keys()].some((c) => c === key || c.startsWith(`${key}.`)), `representation ${key} of ${n.path} is baked`);
         }
-      }
-      const have = generated.filter(([parent]) => parent === n);
-      ok(same(have.map(([, name]) => name).sort(), [...want.keys()].sort()), `generated children of ${n.path} are the ones the definition produces`);
-      for (const [, name, p] of have) ok(nodes.has(p), `generated child ${name} of ${n.path} resolves to a node`);
-      for (const [, name, p] of have.filter(([, name]) => isUse(name))) {
-        const cref = nodes.get(p)?.attributes?.['ifcxparam::ref']; const pin = want.get(name);
-        ok(pin && cref?.digest === pin.digest && cref?.definition === pin.definition, `generated child ${name} pins its use's definition`);
+        checkBakedMaterials(n, outputs, holder, values, consumed, ev);
+        for (const [k, p] of outputs) {
+          // The cut of a host has its own budget; the meshes of its elements do not.
+          if (cutHost && holder === doc && /^Body(?:[.@]|$)/.test(k)) continue;
+          const mesh = nodes.get(p)?.attributes?.['usd::usdgeom::mesh'];
+          if (!mesh) continue;
+          if ((budget.points += mesh.points.length) > budget.limit) ok(false, `limitOutput vertices on ${p}`);
+          if ((budget.bytes += Buffer.byteLength(jcs(mesh))) > budget.maxBytes) ok(false, `limitOutput bytes on ${p}`);
+        }
+        const curves = drawCurves(holder.representations ?? [], { evWith, mirrorX: mirrored, budget, allow: eff.representations, basePath });
+        const storedCurves = Object.fromEntries([...outputs].filter(([k]) => /^(FootPrint|Annotation)@/.test(k))
+          .map(([k, p]) => [k, nodes.get(p)?.attributes?.['usd::usdgeom::basiscurves']]));
+        ok(same(storedCurves, curves), `authored curves of ${n.path}`);
+        // Generated children: exactly the names the definition's use and element ops produce, each
+        // pinning the use's ref or the slot value.
+        // A non-shared use whose definition generates children, or is not embedded, is not expanded here.
+        for (const { op: u, guards } of nested) {
+          if (!guards.every((test) => test(ev))) continue;
+          const inner = docs.get(usePin(doc, values, u)?.digest); const g = inner && generatedOps(inner);
+          ok(g && !g.ops.size && !g.nested.length && !g.deep.length, `cannot check generated children under the non-shared use ${u.id} of ${doc.id}`);
+        }
+        for (const id of deep) ok(false, `cannot check generated children of ${id} under a nested repeat or a conditional ancestor in ${doc.id}`);
+        const entries = (holder.representations ?? []).filter((r) => eff.representations.includes(r.identifier));
+        const want = new Map();
+        if (ops.size) for (const [name, site] of generatedSites(entries, evWith, { mirrorX: mirrored })) {
+          want.set(name, { ...site, pin: usePin(doc, values, site.op) });
+        }
+        const isUse = (name) => ops.get(name.split(':')[0])[0].op.op === 'use';
+        ok(same(have.map(([, name]) => name).sort(), [...want.keys()].sort()), `generated children of ${n.path} are the ones the definition produces`);
+        for (const [, name, p] of have) {
+          ok(nodes.has(p), `generated child ${name} of ${n.path} resolves to a node`);
+          const site = want.get(name);
+          if (site && (site.frames > 64 || (budget.frames += site.frames) > 250000)) ok(false, `limitFrames on ${p}`);
+        }
+        for (const [, name, p] of have.filter(([, name]) => !isUse(name))) {
+          const site = want.get(name);
+          if (site) mirrorParity.set(p, site.mirrored);
+          const { op } = ops.get(name.split(':')[0])[0];
+          const child = nodes.get(p);
+          if (!child) continue;
+          const attrs = child.attributes ?? {};
+          ok(!attrs['ifcxparam::ref'] && !attrs['ifcxparam::derived'] && attrs['bsi::ifc::class']?.code === op.class, `element ${name} of ${n.path} has its class and no pin or record`);
+          checkProps({ ...doc, properties: op.properties }, attrs, ev, child.path, attrs);
+          const spec = { class: op.class, ifc: op.ifc && { occurrence: op.ifc } };
+          ok(same(nodes.get(p)?.attributes?.['ifcxparam::ifc'], evalIfc(spec, 'occurrence', ev)), `ifc attributes of element ${name} of ${n.path}`);
+          if (site) ok(same(attrs['usd::xformop'], { transform: site.transform }), `element ${name} of ${n.path} placement matches its op`);
+        }
+        for (const [, name, p] of have.filter(([, name]) => isUse(name))) {
+          const child = nodes.get(p);
+          const cref = child?.attributes?.['ifcxparam::ref'];
+          const site = want.get(name); const pin = site?.pin;
+          ok(pin && cref?.digest === pin.digest && cref?.definition === pin.definition, `generated child ${name} pins its use's definition`);
+          if (site && child) {
+            ok(same(child.attributes?.['usd::xformop'], { transform: site.transform }), `generated child ${name} placement matches its use site`);
+            const childCtx = child.attributes?.['ifcxparam::derived']?.context;
+            const flipped = site.mirrored !== rootMirrored;
+            const wantHanded = flipped ? (parentHandedness === 'normal' ? 'mirrored' : 'normal') : parentHandedness;
+            ok(childCtx?.handedness === wantHanded, `generated child ${name} handedness matches its use site`);
+            ok(Boolean(childCtx?.$mirrorX) === site.mirrored, `generated child ${name} reflection matches its use site`);
+          }
+        }
       }
       // Presence is checked above; a stored null is never the empty map.
       if (Object.hasOwn(rec, 'ports')) ok(same(rec.ports, evalPorts(doc, ev)), `ports ${n.path}`);
@@ -498,7 +867,8 @@ export function verify(file) {
     ok(`${doc.id}@${doc.version}` === A['ifcxparam::ref'].definition, `pinned id and version match the document of type node ${p}`);
     const key = definitionKey(doc.id);
     if (A['ifcxparam::row'] !== undefined) ok(A['bsi::ifc::prop::TypeName'] === A['ifcxparam::row'], `TypeName is the row id ${p}`);
-    for (const k of Object.keys(A).filter(isInputKey)) ok(inputKey(k, doc, false).named, `${k} names a declared input of ${doc.id} on ${p}`);
+    checkInputKeys(doc, A, p);
+    checkSlotKeys(doc, A, p);
     attempt(`ifc attributes of type node ${p}`, () => {
       const { ev } = evaluator(doc, nodeValues(doc, A).given, resolvePackages(doc, ` for ${p}`).packages);
       ok(same(A['ifcxparam::ifc'], evalIfc(doc, 'type', ev)), `ifc attributes ${p} are the evaluated ifc.type`);

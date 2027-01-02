@@ -86,7 +86,7 @@ function solids(doc, given) {
     if (r.record === 'boolean') return r.operands.flatMap(mesh);
     const profile = r.profile && { ...r.profile, op: r.profile.profile, at: r.profile.frame };
     const made = r.block ? geometry.block(r.block) : geometry[r.record]({ ...r, profile }, trig);
-    return [geometry.bake(made, r.frames.map(geometry.frame))];
+    return [geometry.bake(made, r.frames.map(geometry.recordFrame))];
   };
   const representations = doc.representations ?? [];
   const records = Object.values(emitRecords(doc, given, { representations: [...new Set(representations.map((e) => e.identifier))] }).representations).flat();

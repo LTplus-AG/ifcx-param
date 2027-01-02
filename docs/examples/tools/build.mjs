@@ -323,7 +323,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
     const gx = fw + i * (sashW + mw), gy = front, gz = fw;
     frameParts.push(...hollow(gx, gz, sashW, sashH, sb, gy + 0.01, gy + 0.01 + sd));
     glassParts.push(box(gx + sb, gx + sashW - sb, gy + glassMid - gt / 2, gy + glassMid + gt / 2, gz + sb, gz + sashH - sb));
-    handleOrigins.push([gx + sashW - 0.04, gy + 0.01 + sd, gz + sashH / 2]);
+    handleOrigins.push([gx + sashW - sb / 2, gy + 0.01 + sd, gz + sashH / 2]);
   }
   const frameMesh = usdMesh(merge(...frameParts)); const glassMesh = usdMesh(merge(...glassParts));
   meshReport('window Body.frameMaterial', frameMesh); meshReport('window Body.glazingMaterial', glassMesh);
@@ -380,7 +380,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
     sourceHash: sourceHash(window_, { values: wVals, context: { host: { thickness: th } }, uses, profile }, 'window occurrence'),
     dependencies: dependencies(window_, { 'handle:sash1': handle.digest, 'handle:sash2': handle.digest }),
     outputDigest: { 'Body.frameMaterial': bFrame.outputDigest, 'Body.glazingMaterial': bGlass.outputDigest, Void: bVoid.outputDigest },
-    context: { host: { thickness: th } }, outputs: {},
+    context: { host: { thickness: th } },
     ...stamp(window_, profile),
   };
   say(`  window occurrence inputsHash ${occAttrs['ifcxparam::derived'].inputsHash}`);
@@ -397,7 +397,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
   const bBase = bakedNode({ 'usd::usdgeom::mesh': baseMesh, ...invisible }, {});
   const bCut = bakedNode({ 'usd::usdgeom::mesh': cutMesh }, {});
   const cuts = [{ child: P.occ, void: 'Void', digest: bVoid.outputDigest, transform: occT }];
-  const wallPre = { v: 'ifcx-param-source/1', base: bBase.outputDigest, cuts };
+  const wallPre = { v: 'ifcx-param-source/1', base: { BodyBase: bBase.outputDigest }, cuts };
   const wallSource = digestOf(wallPre);
   say(`  wall sourceHash ${wallSource}`); say(`    preimage ${jcs(wallPre)}`);
   data.splice(1, 0, { path: P.wall, inherits: { material: P.concrete },

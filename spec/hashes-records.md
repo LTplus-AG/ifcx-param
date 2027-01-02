@@ -89,8 +89,8 @@ record](#derived-record).
 The preimage is `{"v": "ifcx-param-inputs/1", "attributes": A}`. `A` holds, from the composed
 node, `ifcxparam::ref`, `ifcxparam::row`, and the value and slot keys of the pinned definition's
 `definitionKey` that name a declared input of their kind (a slot key a slot input, a value key any
-other input); from v1.1 also the `bind::` keys of its declared
-contexts ([Context](../docs/spec-sketch.md#context)). Absent keys are omitted, each value is the
+other input); from v1.2 also the `bind::` keys of its declared
+contexts ([Context](context.md#later-releases)). Absent keys are omitted, each value is the
 composed attribute value whole, and no other key enters `A`. Any other key with the value, slot or
 bind prefix is a validation error. The composed node is the type node's attributes with the
 occurrence's own over them ([Composition](value-resolution.md#composition)).
@@ -115,13 +115,14 @@ profile](#bake-profile-digest) of its own, so that a reader finds the objects in
 
 `bakeProfileDigest` is the digest of `{"v": "ifcx-param-profile/1", "bakeProfile": <the effective profile>}`,
 the profile as in the `sourceHash` preimage: `{"representations": [...]}` with `Body` and each listed
-identifier the definition declares, sorted ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)). It is that of
+identifier the definition declares, sorted, and from v1.1 `cutHeight`, in metres, when the project's profile has one and the definition declares a view cut ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)). It is that of
 the definition the instance pins, so a generated child has its own (Annex C item 71).
 
 A reader without an evaluator sees by it that an object was baked under another bake profile, which may
 have arrived in another layer. It takes the profile from the project node, or `{"representations": ["Body"]}`
 when there is none, and the identifiers from the pinned definition: those of its
-`representations`, and `Clearance` when `interface.envelopes` has a member. It compares the digest of that
+`representations`, and `Clearance` when `interface.envelopes` has a member. The `cutHeight` of the project's profile counts for a definition that declares a
+[view cut](context.md#view-cut) (1.1), and for no other. It compares the digest of that
 profile with the record's. When they differ, the instance is
 [stale](../docs/spec-sketch.md#instance-status): the reader shows the stored geometry and says that it was
 baked under another profile. That is no validation error, and only a new bake gives another record. An exporter
@@ -145,11 +146,15 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `definition` | the root definition's evaluation digest |
 | `uses` | each expanded `use` site to the evaluation digest resolved there, not deduplicated; which sites is [H3](#decisions) |
 | `packages` | each lookup table evaluation reads to its package evaluation digest, keyed by the table name, prefixed for a nested table by its use site and `/` (Annex C item 48) |
-| `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
+| `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list, with `cutHeight` where the definition declares a [view cut](context.md#view-cut) (1.1) ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
 | `values` | every declared input of the root after defaults, as below |
-| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; and every [declared context](../docs/spec-sketch.md#context) and field an expression names, in every branch and every member, evaluated or not, so the set does not depend on values (Annex C item 61) |
+| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; `$mirrorX: true` only for a generated child reflected in its local x plane (1.1); and every [declared context](context.md#hashes-and-records) that is bound (1.1), with the fields an expression or the `context` of a `use` names, in every branch and every member, evaluated or not, so which are named does not depend on values (Annex C item 61) |
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
-| `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
+| `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), an object from the name of each `BodyBase` child to its digest ([The stamp](cuts.md#the-stamp)); absent when the host has no `BodyBase` (`baseKnown: false`) |
+
+For `handedness`, count expressions in the root definition and in every definition reached
+through `ref` at any depth, whether the `use` is shared or not. A `use` through `slot` does not
+add its candidate's expressions to this test, even when the slot has a default.
 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
@@ -163,8 +168,7 @@ the child's defaults. So a material that the use site neither binds nor sets is 
 such URI that a binding passes on, while the child's value key holds the material node. One bound or
 set to a material node is that node's path.
 
-The plain host's `sourceHash` is a different preimage, in the sketch's
-[Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting).
+The plain host's `sourceHash` is a different preimage, in [Cut hosts](cuts.md#the-stamp).
 
 ### dependencies
 
@@ -194,7 +198,8 @@ baked node's own attributes in layer-composed form, without its `ifcxparam::bake
 for each attribute the topmost layer's opinion, whole, never merged with a weaker one, and nothing
 the node inherits. `<inherits>` is the node's own `inherits` map, `{}` when it has none. Writers
 and validators use this one rule. The derived record's `outputDigest` maps each stored child name
-to its digest; there is no aggregate. An opinion addressed through a child path
+to its digest; there is no aggregate. The baked children of an `element` (1.1) are in the record of the instance, each at the name of the
+element's child, `/` and its own name, `flight/Body`, and `flight/tread/Body` for an element in another. An opinion addressed through a child path
 (`<occurrence>/Body`) changes that use of a baked node only, so the digest is recomputed on the
 composed node at each use; where such an opinion changes an attribute, the digest no longer equals
 the marker and the check fails at that use. What a layer that removes an attribute contributes is
@@ -230,13 +235,20 @@ preimage plus `representation`; the bytes below are the reference evaluator's.
 The preimage is `{"v": "ifcx-param-body/1", "language", "definition", "uses", "packages",
 "representation", "values", "context", "cuts"}`, plus `slots` when present (below): the `sourceHash` members with `bakeProfile`
 replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, `packages`,
-`values` and `context` restricted to the entries that the representation reads. It leaves out a cut
-host's `base`, which the other members determine. A representation reads every name its entries'
-expressions hold, in every branch, closed over derived values; the `Clearance` representation also
+`values` and `context` restricted to the entries that the representation reads. The entries of an `element` (1.1) have no body key. It leaves out a cut
+host's `base`, which the other members determine. The `context` of a mirrored generated child always has `handedness` and `$mirrorX: true`, since its
+meshes are reflected whether or not an expression reads it. A representation reads every name its entries'
+expressions hold, in every branch, closed over derived values, but for what an `element` holds, which is the geometry of another node; the `Clearance` representation also
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
-geometry to cache. The restriction is [H4](#decisions). A slot that a non-shared `use` reads
-through `slot` enters the key with its candidate pin and stored `values`, in the form of the
-`sourceHash` `values` member. The preimage then also holds `slots`, an object that maps each slot
+geometry to cache. The restriction is [H4](#decisions).
+
+The body key skips shared uses. For `handedness`, it follows the same representation through
+non-shared uses by `ref`. For each slot in `slots` below, it also counts the candidate's reads
+using the [`sourceHash`](#sourcehash) rule. This can retain `handedness` in `context` only
+if the instance's `sourceHash` already contains it.
+
+A slot read by a non-shared `use` enters the key with its candidate pin and stored `values`,
+in the form of the `sourceHash` `values` member. The preimage also holds `slots`, which maps each slot
 path to its candidate's evaluation digest, for every such slot and every slot value nested in its
 `values`, at any depth, whether or not the branch that would expand it is taken. A slot path is the
 slot input's id, and for a nested slot the outer path, `.` and the nested input's id, as
@@ -276,13 +288,14 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `inputsHash`, `sourceHash` | digests ([Stamp](#stamp)) |
 | `bakeProfileDigest` | the digest of the effective bake profile ([Bake profile digest](#bake-profile-digest)) |
 | `dependencies` | `{definition, uses, packages, meshes?}` ([dependencies](#dependencies)) |
-| `outputDigest` | each stored child name to its outputDigest |
+| `outputDigest` | each stored child name to its outputDigest; from 1.1 on also those of the baked children of its elements, `flight/Body`, never those of a shared child, which has a record of its own |
 | `evaluator` | `<name>@<semver>`, as `ifcx-param@0.2.0`, naming the evaluator and its version; informational, in no hash (Annex C item 21) |
 | `language` | the pinned definition's `language`; [Release](../docs/spec-sketch.md#definition-documents) gives the rule for later members and keys |
 | `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; `domain`, `flow` and `system` in their [closed sets](../docs/spec-sketch.md#closed-sets-of-a-port), `voltageType` one of `AC`, `DC` and `ACDC`, `size` and `height` above zero; a record with a port value outside these is invalid; an optional field the definition omits, or whose own `when` is false, is absent |
 | `portsDigest` | the digest of `ports` ([Port digest](#port-digest)) |
-| `context` | the `sourceHash` `context` object, present exactly when it is not empty |
-| `outputs` (1.1), `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
+| `context` | the `sourceHash` `context` object, present exactly when it is not empty. The flag `$mirrorX: true` requires `handedness`, even when a 1.1 parent generates a 1.0 child. An object under that key remains an ordinary context value as in 1.0 |
+| `outputs` (1.1) | each [output](context.md#outputs-of-a-host) to its value in stored form, present exactly when the definition declares `interface.outputs`; in no hash |
+| `cuts` (1.1), `baseKnown` (1.1) | [Cut hosts](cuts.md#the-stamp). `cuts` that are not in the order given there, or have a pair of `child` and `void` twice, are outside the type |
 
 ### Record shape
 
@@ -346,16 +359,16 @@ A procedural record is what an op emits for the bake to mesh
 ([ADR 0005](../docs/adr/0005-geometry-ops-emit-procedural-tier.md)); a canonical record is its RFC
 8785 bytes. An evaluator passes on bit-identical canonical records
 ([ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)). Records are internal to
-the evaluator: files store meshes, never records. [record-1.schema.json](schemas/record-1.schema.json)
+the evaluator: files store baked meshes and curves. [record-1.schema.json](schemas/record-1.schema.json)
 `#/$defs/record` is the schema; its layout is as [H1](#decisions) decides, and a later alignment with IFC5 draft PR #93 takes a new record schema version.
 
 Every record has these members:
 
 | Member | Value |
 |---|---|
-| `record` | `extrude`, `revolve`, `boolean` or `mesh` |
+| `record` | `extrude`, `revolve`, `boolean`, `mesh` or, from 1.1, `line`, `arc` or `polyline` |
 | `path` | the [field path](evaluation.md#field-paths) of the op that emitted it, its pointer naming the op: `#/representations/0/ops/1`, `#/interface/envelopes/functional`, `leaf:left#/representations/0/ops/2` |
-| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]`, and an `at` gives both `axis` and `refDirection` or neither, one alone being a load error (Annex C item 72). An op or enclosing op without `at` adds no frame. |
+| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]`, and an `at` gives both `axis` and `refDirection` or neither, one alone being a load error (Annex C item 72). An op or enclosing op without `at` adds no frame. A `place` or `mirror` (1.1) gives its `at` to what it draws, and a `mirror` its plane before that, as `{"mirror": {"x": c}}` with the evaluated length c, or with `y` or `z`. The records of a mirrored generated child end with `{"mirror": {"x": 0}}` ([Mirror planes](transforms-identity.md#mirror-planes)). |
 | `material` | on a solid or `mesh` op that has one: its value as stored, `{"ref": "<node path>"}`, or `{"uri": ...}` where V5 gives the default URI |
 | `part` | the part the [partition](#material-partition) assigns: the id of the material input that `material` names, also when the op has a `part`; absent on a solid with neither, which takes the object's material. A solid with a `part` and no `material` is a load error (Annex C item 47), and so is a `material` that is not a bare reference to a material input (Annex C item 147) |
 
@@ -368,6 +381,14 @@ And by kind:
 | `revolve` | `revolve` | `profile`, `angle` in radians |
 | `difference`, `union` | `boolean` | `operation` (`difference` or `union`), `operands`: the record of each op `of` names, in `of` order, an empty one left out ([H2](#decisions)) |
 | `mesh` | `mesh` | `digest`, the mesh digest |
+| `line` | `line` | `class`, `style`, `from`, `to` |
+| `polyline` | `polyline` | `class`, `style`, `points`, `closed` including its default |
+| `arc` | `arc` | `class`, `style`, `center`, `radius`, `start`, `end` |
+
+Curve records keep their local pairs and angles in radians. A planar frame writes its
+origin with a trailing zero. Reflections remain frames until [sampling](ops.md#curves).
+The `curves` cases of records.json supply a source document and either a load error path,
+an evaluation code and path or the records, partition and baked values for both 2D identifiers.
 
 A block-form record carries the six bounds exactly as evaluated and is told from an extrude of a
 rectangle by having `block` and no `profile`, as [Solids](ops.md#solids) requires: its mesh is
@@ -395,7 +416,8 @@ sign, since rounding writes `-0` as `0` and no comparison in them tells the two 
 
 An op whose `when` is false emits no record. An op with `emit: false` emits no record where it
 stands. An op that a `difference` or `union` names in `of` is consumed: it emits no record where it
-stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4). `group`, `switch` and `repeat`
+stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4). One that a `place` or `mirror`
+(1.1) names emits its record once for each that draws it, at that position ([Placed ops](ops.md#placed-ops)). `group`, `switch`, `repeat`, `place` and `mirror`
 emit none of their own; their ops' records carry their frames. As an operand, one of these or a
 non-shared `use` that gives two or more records enters as one `boolean` record with `operation`
 `union`, the op's `path`, the `frames` of a solid in its place, no `material` or `part`, and those
@@ -420,12 +442,20 @@ records of every entry with that identifier and view in the effective profile, i
 
 ## Material partition
 
-A representation's records split into baked children by part
+Each `element` (1.1) is partitioned by itself, as an instance is, and its baked children stand under its own node.
+
+For curves, group the merged record list by style and class, preserving order in each group.
+Each non-empty group, even the only one, gives `<key>.<style>.<class>`, for example
+`FootPrint@PLAN_VIEW.door-swing.projection`. The partition entry holds `representation`,
+zero-based `records` indices and empty `inherits`. The view cut is part of the effective
+profile as before. A Body key reads only the context fields its own geometry depends on.
+
+For solids, a representation's records split into baked children by part
 ([Baked children](../docs/spec-sketch.md#ifcx-carrier)): a record's `part` names its part. A key
 whose records all have one part is stored unsplit under the key; otherwise each part is stored
 as `<key>.<part>`, holding that part's records in their order. Each part's baked node inherits its
 material node through an `inherits` edge named `material`, the path in the part's `material` `ref`.
-Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part` comes
+Each envelope is the child `Clearance.<id>` with no `material` edge, and each [void](cuts.md#voids) (1.1) the child `Void`, or `Void.<id>` where the definition declares several; its records are under that name in `representations`. A record without `part` comes
 from a solid with neither `material` nor `part`: a key whose records all lack `part` is stored unsplit with no
 `material` edge, so its baked node takes the object's material. A representation whose own
 solids mix split and unsplit is a load error; a mix that arises only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot, is the evaluation error `mixedPartition` at that occurrence (Annex C item 47). `Clearance` is reserved for
@@ -442,7 +472,8 @@ part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47
 
 Only solids that are drawn count here: an operand and a solid that `emit: false` hides, itself or
 through an op around it, join no part and mix no key (ruled 2026-12-22, Annex C item 129). A drawn
-boolean joins its part where it stands, also when it turns out empty (the same item).
+boolean is tested for `partMaterial` where it stands, even if it turns out empty (the same item).
+At evaluation only records count for `mixedPartition`. An empty boolean contributes none.
 
 ## Worked examples
 
@@ -458,6 +489,7 @@ earlier `of`; one whose operands `when` leaves out; one in a `repeat` body and i
 `switch` and a block named twice: two or more records each, one each, and an empty first operand.
 One has two `cutOut` envelopes, one in no frame and one turned by its `at`, beside a `block`
 envelope: each `cutOut` is an `extrude` record of a `circle`, without `material` or `part`.
+One has three voids of which one is empty, under a profile of `Body` alone, and one has one void and no `Body`.
 The last places three supplied meshes, two of them one mesh: three `mesh` records in frames, unsplit.
 `documents` holds the definitions no example carrier embeds, and `meshes` the bytes and digest of each
 supplied mesh, which is on the pin list.
@@ -501,7 +533,13 @@ that of a new bake.
 
 ## Vectors
 
-[vectors/hashes.json](vectors/hashes.json) holds, by section:
+Resolve a `definition` in [vectors/hashes.json](vectors/hashes.json) by `id@version` among the canonical
+`text` entries in `documents`, the `document` objects in `evaluation` and the `ifcxparam::definition`
+strings in [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) and
+[casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx). When a pin names different documents,
+`documentDigest` selects one.
+
+The file holds these sections.
 
 | Section | Cases |
 |---|---|
@@ -521,7 +559,7 @@ that of a new bake.
 
 Each case that states `preimage` (or `json`, or `text`) and `bytes` is checked from the file alone;
 the cases taken from the example carriers equal the stamps there. [vectors/records.json](vectors/records.json)
-holds the worked examples above and the trig values they read. Numbers are JSON numbers; their
+holds the worked examples above and the trig values they read. A record set with `elements` has the child of each `element` under its name, with its `class`, its `material`, its `frames` and a record set of its own. Numbers are JSON numbers; their
 binary64 values are what JSON parsing gives.
 
 ## Checks
@@ -551,7 +589,7 @@ The maintainer decided each item on 2026-12-07; H6 has a later ruling, dated in 
 |---|---|---|---|
 | H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent | as [Procedural records](#procedural-records) says. Ruled 2026-12-18 (maintainer): a profile op's own `at` is the member `frame` of its profile record, not resolved into the outline and not added to `frames` (Annex C item 54); it is absent when the op has no `at`. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it, and an alignment takes a new record schema version |
 | H2 | 107 | Boolean records: which frames place each operand, and whether a `difference` or `union`'s own `at` and enclosing frames apply to its result | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so a frame the boolean shares with an operand applies once. The boolean record's `frames` is written as for any record but places nothing: neither a boolean's own `at` nor a frame that encloses the boolean but no operand moves the result. An `of` names only ops in the boolean's own entry and scope ([O2](ops.md#decisions)) |
-| H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
+| H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those, and from 1.1 on those inside an `element`, its step first, `flight/bracket`; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
 | H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form, and, in the `slots` member, the evaluation digest of every candidate in the slot value, nested ones included, keyed by slot path (ruled 2026-12-07, maintainer). A slot a candidate reads and the slot value sets is keyed by its nested path (`frame.bracket`), not under the use site that expands the candidate; the use site prefix is for a definition a non-shared `use` pins by `ref` (`leaf:left/frame.bracket`) (ruled 2026-12-11). The reference emitter computes the key for a non-shared `use` through `slot`; it does not follow a `ref`, and it throws for a candidate's slot the slot value does not set (Annex C item 120) |

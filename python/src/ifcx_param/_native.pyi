@@ -19,11 +19,12 @@ class ParamDocument:
         values: str,
         representations: list[str],
         handedness: str,
+        context: str,
         part: str | None,
         max_bytes: int | None,
         limits: _Limits,
     ) -> str: ...
-    def bake(self, values: str, representations: list[str], handedness: str, limits: _Limits) -> str: ...
+    def bake(self, values: str, representations: list[str], handedness: str, context: str, limits: _Limits) -> str: ...
     def type_node(
         self,
         row: str,

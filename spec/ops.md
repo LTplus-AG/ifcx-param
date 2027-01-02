@@ -2,7 +2,7 @@
 
 M0 deliverable 8 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)).
 This file is normative for v1.0 in the sense the [spec sketch](../docs/spec-sketch.md) gives Part 1;
-rows for later releases name members only. Frames, reflection and generated identity are in
+the 1.1 additions are provisional. Frames, reflection and generated identity are in
 [Transforms and generated identity](transforms-identity.md); member kinds and member shapes are in
 the [wire schemas](wire-schemas.md). Points decided after the first draft are under
 [Decisions](#decisions); points still open are in [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the
@@ -23,7 +23,7 @@ Every op takes these, but a profile takes no `emit`. A solid is a `block`, `extr
 | `op` | the op name, a row of [Ops](#ops) | required | another name is a load error |
 | `id` | an op id, `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). An error that reaches `when` stops evaluation, as for every geometry argument (Annex C item 53). |
-| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or non-shared `use` it hides everything the op expands, and an op in there that an `of` names still takes part. On a shared `use` it is 1.1, and so it is on an op that holds one, [below](#a-shared-use-is-not-hidden) (Annex C item 126). A [profile](#profiles) is never drawn on its own, so an `emit` on one is a load error, `true` or `false` (Annex C item 148). |
+| `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it [draws it](#placed-ops). An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). On a `group`, `switch`, `repeat` or non-shared `use` it hides everything the op expands, and an op in there that an `of` names still takes part. On a shared `use` that no `place` or `mirror` draws it is a load error, and so it is on an op that holds one, [below](#a-shared-use-is-not-hidden) (Annex C item 126). A [profile](#profiles) is never drawn on its own, so an `emit` on one is a load error, `true` or `false` (Annex C item 148). |
 | `at` | a frame, an object of `origin`, `axis` and `refDirection`; one written as a single expression is 1.2 and a load error before (Annex C item 149) | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a profile it places the outline and keeps the profile plane ([Profile frames](transforms-identity.md#profile-frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
 | `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
 | `material` | a bare reference to a material input | none | solids and `mesh` only. No expression of v1.0 gives a material, so an `if` over two material inputs, or anything else that is no bare reference, is a load error, with a `part` or without (Annex C item 147). To choose a material by value, write two ops with opposite `when`, or let the catalogue row set the material input. A solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47). A node path or URI longer than [`limitString`](limits.md#the-table) is the evaluation error `limitString` at this member (Annex C item 145) |
@@ -32,11 +32,12 @@ Every op takes these, but a profile takes no `emit`. A solid is a `block`, `extr
 
 #### A shared use is not hidden
 
-In 1.0 a generated child is placed or it is not generated. `emit: false` on a shared `use` is a load error at that
-`emit`, whatever its `when`, since only a `place` or `mirror` (1.1) could draw what it hides. So it is on an op that
-no `of` in its scope names and that holds a shared `use`: at any depth, in every `switch` case and `repeat` body, and through a
+A generated child is placed or it is not generated. `emit: false` on a shared `use` that no `of` names is a load error at
+that `emit`, whatever its `when` and in every release, since nothing would draw what it hides. In 1.1 a `place` or `mirror` can
+name the `use`, or an op around it, and then [draws it](#placed-ops). The same error is on an op that
+no `of` names and that holds a shared `use`: at any depth, in every `switch` case and `repeat` body, and through a
 non-shared `use` with `ref` in the entries of its definition that it merges in. To switch a shared `use` off, set its `when`
-(Annex C item 126).
+(Annex C item 126). An [`element`](#child-elements) is held to the same rules.
 
 One that only a slot value brings under such an `emit` is the evaluation error `sharedHidden`, at the `emit` of the
 innermost op that hides it. It is raised in step 6 where the shared `use` stands, after its `at`, and one whose `when` is
@@ -90,14 +91,14 @@ record MUST carry x0, x1, y0, y1, z0 and z1 exactly and stay distinguishable fro
 `rectangle`, since its mesh is built from the bounds, not from an origin and a size (the case
 "block bounds kept" in [meshes.json](vectors/meshes.json) bakes differently from the rectangle;
 a block-form record has `block` and no `profile`, which the [record schema](schemas/record-1.schema.json) checks).
-An `of` that names an op that does not exist is a load error. An `of` names only ops of the same
-representation entry in the same scope as the boolean: an op inside a `repeat` body or a `switch`
+An `of` that names an op that does not exist is a load error. The `of` of a boolean names only ops of the same
+representation entry in the same scope as the boolean (a `place` and a `mirror` have [a rule of their own](#placed-ops)): an op inside a `repeat` body or a `switch`
 case is named only from within that body or case, and a profile is never named. Any other operand,
 and an empty `of`, is a load error ([O2](#decisions)).
 
 Decided 2026-12-22 (maintainer):
 
-* An operand that is a `group`, `switch`, `repeat` or non-shared `use` stands for the solids it
+* An operand that is a `group`, `switch`, `repeat`, `place` or `mirror` or a non-shared `use` stands for the solids it
   draws: for their `union`, in their order, when they are two or more, for the solid itself when
   there is one, and for an empty operand when there is none (Annex C item 124).
 * Several booleans may name one op, and each takes its own copy of it; an `of` that names one op
@@ -129,10 +130,13 @@ turns from +x towards +y, as an `extrude` of a `circle` along z does.
 |---|---|---|---|
 | `group` | `ops`, a list of ops | | its ops, in list order, placed in its frame |
 | `switch` | `on`, an expression of an enum type; `cases`, a map of member ids of that enum to one op or a list | | the ops of the case `on` selects; a member with no case gives an empty result. Only that case is evaluated; every case is checked at load. A case key that is not a member of the enum, or an `on` of another type, is a load error. |
-| `repeat` | `count` (an integer); `max`, a literal integer ≥ 0; `index`, a name bound to the integer 0 to `count` − 1 in `key` and `body` only ([lowering rule 5](grammar-and-lowering.md#lowering) gives its errors); `key` (a string); `keyKind`; `body`, one op or a list. A shared `use` in `body`, at any depth, is 1.1, and an `element` there 1.3. | `count` is outside `0..max`; two iterations give equal keys; a key is malformed ([Generated identity](transforms-identity.md#generated-identity)) | `body` once per index 0 to `count` − 1, in that order, with `index` bound |
-| `use` | `ref` or `slot`, exactly one; `values`, a map of nested input ids to expressions, each of the type of the nested input or, for an enum input, of an enum of the parent as [below](#structure); `shared`, a boolean, default `false`; `context` (1.1) | a resolved nested value fails its range or step test, or a nested `error` check fails ([step 6](../docs/spec-sketch.md#steps)) | not shared: the nested definition's geometry merges into the parent's representations; shared: a generated child |
+| `repeat` | `count` (an integer); `max`, a literal integer ≥ 0; `index`, a name bound to the integer 0 to `count` − 1 in `key` and `body` only ([lowering rule 5](grammar-and-lowering.md#lowering) gives its errors); `key` (a string); `keyKind`; `body`, one op or a list. A shared `use` in `body`, at any depth, is 1.1 and gives one generated child for each key; an `element` there is 1.3. | `count` is outside `0..max`; two iterations give equal keys; a key is malformed ([Generated identity](transforms-identity.md#generated-identity)) | `body` once per index 0 to `count` − 1, in that order, with `index` bound |
+| `use` | `ref` or `slot`, exactly one; `values`, a map of nested input ids to expressions, each of the type of the nested input or, for an enum input, of an enum of the parent as [below](#structure); `shared`, a boolean, default `false`; `context` (1.1), a list of the [host contexts it passes on](context.md#generated-children) | a resolved nested value fails its range or step test, or a nested `error` check fails ([step 6](../docs/spec-sketch.md#steps)) | not shared: the nested definition's geometry merges into the parent's representations; shared: a generated child |
+| `place` (1.1) | `of`, a list of op ids | placing one `use` twice ([Generated identity](transforms-identity.md#generated-identity)) | each op that `of` names, in that order, [drawn in its frame](#placed-ops) |
+| `element` (1.1) | `id`, `class`, `material`, `representations`, `properties`, `ifc` | as a shared `use` | a child node with [geometry of its own](#child-elements) |
+| `mirror` (1.1) | `of`, a list of op ids; `plane`, an object with exactly one of `x`, `y` and `z`, a length | as `place` | as `place`, [reflected through the plane](transforms-identity.md#mirror-planes) |
 
-`group`, `switch` and `repeat` emit no record of their own; the ops they expand emit theirs, placed
+`group`, `switch`, `repeat`, `place` and `mirror` emit no record of their own; the ops they expand emit theirs, placed
 through every enclosing frame. A `repeat` whose body contains a `use` or `element` and has no `key`
 is a load error. A `count`, `max` or `key` of another type is a load error, computed or not
 (Annex C item 58); `keyKind` takes the one value
@@ -150,19 +154,138 @@ checked when the candidate is known
 
 Slots, value precedence and mirroring are in [`use` and slots](../docs/spec-sketch.md#use-and-slots).
 
+#### Placed ops
+
+`place` and `mirror` are 1.1 and a load error in a 1.0 document. They draw ops that the definition already has, in
+another place. The rules below are provisional (Annex C item 4).
+
+**What an `of` names.** An op in the list the `place` stands in, before it or after it, or in a list that holds an
+op around it. So a `place` in a `group`, a `switch` case or a `repeat` body may name an op outside it, and no
+`place` names an op inside one that does not hold the `place`. A profile, an id of no op, an empty `of`, one
+that names an op twice, one that names an op around the `place` and a cycle are load errors at the `of`. Several ops may name one op,
+and a `place` may name another `place`.
+
+The walks that find the ops drawn together share [`limitDrawn`](limits.md#counting-placed-ops) across the definition.
+
+**What it draws.** Each op named, in `of` order, as though it were written where the `place` stands, in a
+`group` with the `at` of the `place`. Its own `at`, `when` and nested ops count as they do where it is written.
+The frames around the place where it is written do not count, and neither do a `repeat` index and the keys of the `repeat`s there that
+do not hold the `place`. A record keeps the `path` of the op that emitted it, so two records of one op differ in their `frames`.
+
+**An op that an `of` names is consumed.** It is drawn where it is written by no op, whatever its `emit`. If only `place`s and
+`mirror`s name it, it is not evaluated there either: each `place` evaluates it where it draws it, and a limit counts it
+each time. To draw an op in its own place as well, name it in a `place` without `at`.
+
+**Booleans.** A `difference` or `union` that is drawn brings its operands along, those of booleans in its
+operands included, each in its own frames. Each of them stands in the list of the op named or in an op
+so drawn; if not, it is a load error at the `of` of the `place`. A `difference` or `union` that names an op inside one that only
+a `place` or `mirror` names, and does not stand in that op itself, is a load error at its own `of`. A `place` or `mirror` as an operand
+stands for what it draws, as a `group` does.
+
+**Uses.** A `use` is evaluated, and its use site is the one where it is written: a `place` adds nothing to it. So
+a `place` of a shared `use` moves its one child, and placing one `use` twice, or naming it in a `place` and as an
+operand, gives one address twice: the evaluation error `duplicateKey` at the `id` of the `use`, shared or not. To place
+a component twice, write two `use` ops, or one in a `repeat` with a `key`.
+
+Example: one half of a pair of jambs, and the other reflected through the middle of the opening, where the input `w` is
+the width. `jambL` is named by both, as nothing draws it where it is written.
+
+```json
+{ "op": "extrude", "id": "jambL", "depth": "= h", "material": "= frame", "part": "frame",
+  "profile": { "op": "rectangle", "x": "= 60 mm", "y": "= 90 mm" } },
+{ "op": "place", "id": "left", "of": ["jambL"] },
+{ "op": "mirror", "id": "right", "of": ["jambL"], "plane": { "x": "= w / 2" } }
+```
+
+#### Child elements
+
+`element` is 1.1 and a load error in a 1.0 document. It makes a child node of a class of its own, as a shared `use` does,
+but its geometry, properties and attributes stand in the definition that holds it. The rules below are provisional
+(Annex C item 4).
+
+| Member | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | an op id | required | names the child ([Generated identity](transforms-identity.md#generated-identity)) |
+| `class` | a class, as the definition's own | required | the class of the child |
+| `at` | a frame | none | places the child in the frames around the op |
+| `material` | a bare reference to a material input | none | the material of the child as a whole; its parts can have their own |
+| `representations` | entries, as the definition's own | none | the geometry of the child, in the frame of the child |
+| `properties` | as the definition's own `properties` | none | the properties of the child |
+| `ifc` | a map of attribute to expression | none | occurrence attributes of the child, for its own `class` ([Settable attributes](settable-attributes.md)) |
+
+**Names.** Every expression in an `element` reads the names of the definition, `handedness` among them, and op ids are
+unique over the definition and its elements. An entry of an element is a scope of its own: no `of` in it names an op outside it, and none
+outside it names an op in it.
+
+**Where it stands.** In a `Body` entry, of the definition or of another element, in a `group`, in a `switch` case or directly. In
+any other entry it is a load error at its `op`, and in a `repeat`, at any depth, it is 1.3. Elements nest.
+
+**What it gives.** One child of the node around it, and no record in the entry it stands in. It is a child as a
+shared `use` is, so these rules hold for both: an operand that is or holds one, and an `emit: false` on it or around it, are load errors, or the evaluation errors
+`sharedOperand` and `sharedHidden` when a slot brings it; a `place` or `mirror` moves the one child, and two that draw it give `duplicateKey`
+at its `id`; under an odd number of mirror planes the child is placed as a mirrored one is. An element with nothing to draw is a child all the same.
+
+**Its entries.** They go by the effective bake profile of the instance, in which their identifiers count as declared, and
+give baked children of the child. Parts, `mixedPartition` and `partMaterial` are judged for each element by itself, and so are the
+names a `targetView` may have and the properties that name one IFC property.
+
+**What it stores.** Its class, its placement, its properties, its attributes under `occurrence` in `ifcxparam::ifc`, and the edge `material` to
+the node of its material; a material at its default URI gives no edge and a warning. It pins no definition and stores no input
+and no derived record: the record of the instance covers it ([Derived record](hashes-records.md#derived-record)).
+
+```json
+{ "op": "element", "id": "flight", "class": "IfcStairFlight", "material": "= concrete",
+  "at": { "origin": "= [0 m, 0 m, landing]" }, "ifc": { "NumberOfRisers": "= risers" },
+  "representations": [{ "identifier": "Body", "ops": [
+    { "op": "extrude", "id": "waist", "depth": "= width", "material": "= concrete",
+      "profile": { "op": "polygon", "points": "= [[0 m, 0 m], [run, 0 m], [run, rise]]" } }] }] }
+```
+
+### Curves
+
+From 1.1 a `FootPrint` or `Annotation` entry requires `targetView` equal to `PLAN_VIEW`,
+`ELEVATION_VIEW` or `SECTION_VIEW`. Both identifiers are load errors in 1.0. Each entry draws in
+its own view plane. It accepts only the three curves below and `group`, `switch`, `repeat`,
+`place` and `mirror` over them. A curve anywhere else is a load error, including a void or
+a boolean operand. No curve takes a material or part. On any op here `at` takes only an
+optional `origin` of two lengths, zero by default. A mirror plane names x or y.
+
+The required `class` is `cut` or `projection`. The required `style` matches
+`[A-Za-z][A-Za-z0-9_-]{0,63}`. Both are structural strings. A point is a list of two lengths.
+Evaluate expressions in member name order. Compare line ends and polyline vertices after
+placement and rounding to six decimal places as for the baked points. Keep the unrounded
+local points in the records. The closing copy of a closed polyline is added after this check.
+
+| Op | Required expressions | Rule |
+|---|---|---|
+| `line` | `from` and `to`, points | Equal ends fail `curvePoints` at `to`. |
+| `polyline` | `points`, a list of points | Optional boolean literal `closed` defaults to false. Require at least two points, three if closed. Too few or any equal pair fails `curvePoints` at `points`. Do not supply a closing copy. |
+| `arc` | `center`, a point, `radius`, a length, and angles `start` and `end` | A radius at or below zero fails `nonPositiveSize` at `radius`. Then s = end − start in radians must satisfy 0 < s ≤ 2π + ε or fail `arcSweep` at `end`. |
+
+Each curve is one run of a linear nonperiodic `usd::usdgeom::basiscurves` value. Write
+`type: "linear"`, `wrap: "nonperiodic"`, the concatenated `points` and `curveVertexCounts`,
+one length per run. The writer extends the points-only descriptor of usd@v1 with these
+three members so disjoint runs stay separate. A reader of only `points` would draw a
+spurious segment from the last point of one jamb to the first point of the other.
+How to carry these fields with an imported usd@v1 descriptor remains open upstream.
+Use the inline descriptor for these layers. See [Partition](hashes-records.md#material-partition).
+
+Take line ends and polyline points in order. Append the first point once if closed. For an
+arc use ε = 10⁻¹² radians for both the sweep limit and segment count. This absorbs rounding
+when subtracting angles converted separately from degrees. Take
+n = 8 × max(1, ceil((s − ε) / (π / 2))) segments. At j = 0 through n use start + (s × j) / n,
+using end itself at n, or start there when |s − 2π| ≤ ε. Reduce each angle by the floating
+remainder modulo 2π, adding 2π if negative. At angle t add radius × (cos t, sin t) to
+the center, with the pinned functions. Reverse an arc's sample order for an odd number
+of reflections so the sweep stays positive. Append zero as z, apply frames innermost
+first and round once as for meshes. [Curve budgets](limits.md#curve-budgets) apply.
+
 ### Later releases
 
-Every op above is 1.0. These ops are later; their rows name members only. What `place`, `mirror`,
-`element` and the 2D ops mean is specified in M2 (Annex C items 4 and 39); the rest is specified in
-the milestone that adds each (Annex C item 37).
+The following rows name members only (Annex C item 37).
 
 | Op | Release | Members |
 |---|---|---|
-| `place`, `mirror` | 1.1 | `of`, a list of op ids; `mirror` also `plane` |
-| `element` | 1.1 | `class`, `material`, `ifc`, `representations`, `properties` |
-| `line` | 1.1 | `from`, `to`, `class`, `style` |
-| `arc` | 1.1 | `center`, `radius`, `start`, `end`, `class`, `style` |
-| `polyline` | 1.1 | `points`, `closed`, `class`, `style` |
 | `sweep` | 1.2 | `profile`, `path` |
 | `sweepLayers` | 1.2 | `layers`, `path`, `height`, `offset` |
 | `polyline3` | 1.2 | `path`, `style` |
@@ -178,7 +301,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); a polygon whose doubled signed area or extent overflows ([O7](#decisions), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
 | `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands, those of nested unions included ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh, or a digest chosen by value that is not on the pin list: `meshUnresolved` at step 6, not evaluable |
-| `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
+| `group`, `switch`, `repeat`, `place`, `mirror` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
 | `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested evaluation error is one of the top-level instance; a nested budget trip leaves it pending |
 | an op whose `at` is not a valid frame, or a profile op whose `at` leaves the profile plane | | | an evaluation error ([Frames](transforms-identity.md#frames)) |
 
@@ -535,7 +658,7 @@ do not differ.
 
 [vectors/meshes.json](vectors/meshes.json) holds the rounding rule, sweep
 segment counts, `block`, `extrude` and `revolve` meshes of every profile kind, among them profiles with their own
-frames, turned and turned over, I, T and HEA 200 sections at angles where the placed points have no ear, a polygon turned over that has ears only in its given order, one turned over exactly whose points nearly touch its edges, a `cutOut` envelope in no frame and in a turned one (`envelope` names its kind, and its one frame is the envelope's `at`), and the failing cases with
+frames, turned and turned over, I, T and HEA 200 sections at angles where the placed points have no ear, a polygon turned over that has ears only in its given order, one turned over exactly whose points nearly touch its edges, a `cutOut` envelope in no frame and in a turned one (`envelope` names its kind, and its one frame is the envelope's `at`), meshes reflected through one plane, through two and through a plane between turned frames, and the failing cases with
 their reason, profile frames that leave the plane, a section whose web a frame collapses, `revolve` outlines with an edge or a point on the axis, near it and on it as a whole, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. A `cutOut` case alone does not show that an implementation knows envelopes, since its op has the same mesh as a solid; the `cutOut` example of [vectors/records.json](vectors/records.json) does. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a

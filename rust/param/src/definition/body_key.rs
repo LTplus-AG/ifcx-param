@@ -16,12 +16,12 @@ use super::cost::{self, GraphSlot};
 use super::eval::{Failure, Meter, Run};
 use super::step4::Nodes;
 use super::{Definition, Entry, Frame, Member, Op, OpKind, Solid, Target};
-use crate::expr::Node;
+use crate::expr::{field_name, Node};
 use crate::hash::value_digest;
 use crate::jcs::Value;
 
 /// The representation identifiers an entry can have in v1.0. Each has a body key of its own.
-pub(super) const REPS: [&str; 2] = ["Body", "Clearance"];
+pub(super) const REPS: [&str; 4] = ["Body", "Clearance", "FootPrint", "Annotation"];
 
 /// What each of [`REPS`] counts.
 pub(super) type Slots = [Paths; REPS.len()];
@@ -69,12 +69,13 @@ impl Paths {
     }
 }
 
-/// Computes `(preimage, digest)` for each entry of `effective_profile` declared in `def`.
+/// Computes `(preimage, digest)` for each entry of `effective_profile` declared in `def`. The body
+/// of a `mirrored` generated child depends on `handedness`, whether or not it reads it.
 pub(super) fn compute(
     def: &Definition,
     source_preimage: &Value,
     effective_profile: &[String],
-    root_node: Option<(&Nodes<'_>, usize)>,
+    (root_node, mirrored): (Option<(&Nodes<'_>, usize)>, bool),
     meter: &Meter<'_>,
 ) -> Result<BTreeMap<String, (Value, String)>, Failure> {
     let mut out = BTreeMap::new();
@@ -84,7 +85,7 @@ pub(super) fn compute(
         if !has_entries && !has_envelopes {
             continue;
         }
-        let pre = preimage_for(def, source_preimage, rep, root_node, meter)?;
+        let pre = preimage_for(def, source_preimage, rep, (root_node, mirrored), meter)?;
         let digest = value_digest(&pre).map_err(|_| Run::fail("#/inputs", "nonFinite"))?;
         out.insert(rep.clone(), (pre, digest));
     }
@@ -95,7 +96,7 @@ fn preimage_for(
     def: &Definition,
     source_preimage: &Value,
     rep: &str,
-    root_node: Option<(&Nodes<'_>, usize)>,
+    (root_node, mirrored): (Option<(&Nodes<'_>, usize)>, bool),
     meter: &Meter<'_>,
 ) -> Result<Value, Failure> {
     meter.exhausted(|| "#".into())?;
@@ -151,13 +152,42 @@ fn preimage_for(
         ),
         ("representation".to_string(), Value::String(rep.to_string())),
         ("values".to_string(), pick("values", &seen)),
-        ("context".to_string(), pick("context", &seen)),
+        (
+            "context".to_string(),
+            context_read(
+                source_preimage,
+                &|k| seen(k) || (mirrored && matches!(k, "handedness" | "$mirrorX")),
+                &reads.names,
+            ),
+        ),
         ("cuts".to_string(), member("cuts")),
     ]);
     if !slots.is_empty() {
         fields.insert("slots".to_string(), Value::Object(slots));
     }
     Ok(Value::Object(fields))
+}
+
+/// The `context` of a `sourceHash` preimage restricted to what `names` has: `handedness` when `keep` holds it,
+/// and of a declared context the fields in `names`, which hold `host.thickness`. One that only `isBound`
+/// names has none, and one that a `use` passes on has all.
+fn context_read(source: &Value, keep: &dyn Fn(&str) -> bool, names: &BTreeSet<String>) -> Value {
+    let Some(Value::Object(map)) = source.get_member("context") else {
+        return Value::Object(BTreeMap::new());
+    };
+    let read = map.iter().filter_map(|(name, v)| match v {
+        Value::Object(fields) => {
+            let whole = names.contains(&field_name(name, "*"));
+            let fields: BTreeMap<String, Value> = (fields.iter())
+                .filter(|(f, _)| whole || names.contains(&field_name(name, f)))
+                .map(|(f, v)| (f.clone(), v.clone()))
+                .collect();
+            let any = whole || names.contains(name) || !fields.is_empty();
+            any.then(|| (name.clone(), Value::Object(fields)))
+        }
+        v => keep(name).then(|| (name.clone(), v.clone())),
+    });
+    Value::Object(read.collect())
 }
 
 /// Which of [`REPS`] each op of `graph` is drawn for: that of the entry it stands in, at any
@@ -171,8 +201,10 @@ pub(super) fn reps(graph: &[impl GraphSlot], entries: &[Entry]) -> Vec<Option<us
         }
     }
     // An op's children sit in later slots than the op, so one pass from the start sees it first.
+    // What an element holds is in no body key of the definition.
     for (i, op) in graph.iter().enumerate() {
-        for &child in op.op().into_iter().flat_map(cost::held) {
+        let element = |op: &&Op| !matches!(op.kind, OpKind::Element(_));
+        for &child in op.op().filter(element).into_iter().flat_map(cost::held) {
             reps[child] = reps[i];
         }
     }
@@ -344,7 +376,7 @@ impl Reads {
         let names = &mut self.names;
         while let Some(i) = ops.pop() {
             let op = &graph[i];
-            if let OpKind::Use { shared: true, .. } = &op.kind {
+            if let OpKind::Use { shared: true, .. } | OpKind::Element(_) = &op.kind {
                 continue;
             }
             if let Some(when) = &op.when {
@@ -358,7 +390,14 @@ impl Reads {
                     names.extend(material.clone());
                     collect_solid(solid, names);
                 }
+                OpKind::Element(_) => {}
                 OpKind::Group(children) => ops.extend(children.iter().copied()),
+                // What it draws is read where that stands, in the same entry.
+                OpKind::Place { mirror, .. } => {
+                    if let Some((_, at)) = mirror {
+                        at.collect_reads(names);
+                    }
+                }
                 OpKind::Switch { on, cases } => {
                     on.collect_reads(names);
                     ops.extend(cases.values().flatten().copied());
@@ -373,9 +412,15 @@ impl Reads {
                     ops.extend(body.iter().copied());
                 }
                 OpKind::Use {
-                    id, target, values, ..
+                    id,
+                    target,
+                    values,
+                    context,
+                    ..
                 } => {
                     self.sites.insert(id.clone());
+                    // What it passes on is read whole.
+                    names.extend(context.iter().map(|name| field_name(name, "*")));
                     for expr in values.values() {
                         expr.collect_reads(names);
                     }
@@ -409,6 +454,11 @@ fn collect_frame(frame: &Frame, out: &mut BTreeSet<String>) {
 
 fn collect_solid(solid: &Solid, out: &mut BTreeSet<String>) {
     match solid {
+        Solid::Curve { members, .. } => {
+            for (_, node) in members {
+                node.collect_reads(out);
+            }
+        }
         Solid::Block(axes) => {
             for node in axes {
                 node.collect_reads(out);

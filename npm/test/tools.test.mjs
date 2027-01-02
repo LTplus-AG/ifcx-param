@@ -107,11 +107,7 @@ test('param_check passes the examples in scope and says unsupported for the rest
   let unsupported = 0;
   for (const name of names) {
     const c = t.param_check({ doc: read(name) });
-    // Its definition is of a later release, so the bundle leaves it out.
-    if (name === 'interior-door-catalog.json') {
-      assert.deepEqual([codes(c), c.skipped.some((s) => s.name === 'interior-door.json')], [['unresolved'], true]);
-      continue;
-    }
+    if (name === 'interior-door-catalog.json') assert.equal(ok(c).summary.rows, 6);
     assert.deepEqual(c.diagnostics, [], name);
     assert.equal(c.ok, c.unsupported === undefined, name);
     if (c.ok) continue;
@@ -227,8 +223,7 @@ test('param_check points into a slot value of a flex case', () => {
 });
 
 test('the examples give no finding and no warning in their flex cases', () => {
-  // The definition of this package is not in the bundle (above).
-  for (const name of names.filter((n) => n !== 'interior-door-catalog.json')) {
+  for (const name of names) {
     const c = t.param_check({ doc: read(name) });
     assert.deepEqual([c.diagnostics, c.warnings], [[], undefined], name);
   }
@@ -295,6 +290,25 @@ test('param_check warns of an origin that does not fit the frame convention', ()
   // param_edit returns the same check.
   const edited = ok(t.param_edit({ doc: source({ ...off, ...one }), ops: [{ op: 'add', path: '/frameConvention', value: 'etim-mc' }] }));
   assert.deepEqual(edited.check.warnings.map((w) => w.path), ['#/frameConvention']);
+});
+
+test('param_check warns of a void that falls short of its host', () => {
+  const check = (y, members) => ok(t.param_check({ doc: source({
+    language: 'ifcx-param/1.1', class: 'IfcWindow',
+    context: { host: { from: 'parent', required: true, provides: { thickness: { type: 'length', from: { output: 'thickness' } } } } },
+    interface: { voids: { hole: block({ y }) } }, ...body(block()), ...members,
+  }) })).warnings;
+  assert.equal(check(['= -10 mm', '= host.thickness + 10 mm']), undefined);
+  for (const y of [['= 0 mm', '= host.thickness'], ['= 0 mm', '= host.thickness + 10 mm'], ['= -10 mm', '= host.thickness']]) {
+    const [found, ...more] = check(y);
+    assert.deepEqual([found.path, more], ['#/interface/voids/hole', []]);
+    assert.match(found.message, /^at the defaults, in a host of 300 mm, .*voidOvershoot$/);
+  }
+  const flex = [{ values: {}, context: { host: { thickness: mm(120) } }, expect: {} }];
+  assert.match(check(['= 0 mm', '= host.thickness'], { flex })[0].message, /^in flex case 0 .*it is 120 mm deep/);
+  const round = { kind: 'cutOut', op: 'extrude', profile: { op: 'circle', radius: '= 34 mm' }, depth: '= 50 mm' };
+  const found = ok(t.param_check({ doc: source({ language: 'ifcx-param/1.1', ...body(block()), interface: { envelopes: { round } } }) }));
+  assert.deepEqual(found.warnings.map((w) => w.path), ['#/interface/envelopes/round']);
 });
 
 test('a document past the limits or malformed is refused before it is read', () => {
@@ -396,6 +410,15 @@ test('param_flex evaluates with values, a row and a context over the defaults', 
   const side = source({ properties: { 'org.example::prop::Side': '= handedness' } });
   const sides = [{}, { handedness: 'mirrored' }].map((context) => ok(t.param_flex({ doc: side, context })).properties['org.example::prop::Side']);
   assert.deepEqual(sides, ['normal', 'mirrored']);
+
+  const reveal = {
+    ...source({ interface: { outputs: { depth: { type: 'length', expr: '= host.thickness' } } } }),
+    language: 'ifcx-param/1.1',
+    context: { host: { from: 'parent', class: ['IfcWall'], provides: { thickness: { type: 'length' } } } },
+  };
+  const hosted = (thickness) => t.param_flex({ doc: reveal, context: { host: { thickness } } });
+  assert.deepEqual(ok(hosted({ q: '300', u: 'mm' })).outputs, { depth: 0.3 });
+  assert.equal(hosted(300).ok, false, 'a bare number is no typed literal');
 });
 
 test('param_flex refuses what the definition does not take', () => {
@@ -745,6 +768,9 @@ test('bounds follow frames, revolves, differences and supplied meshes', () => {
   assert.deepEqual(bounds([cut], []), { min: [0, 0, 0], max: [1000, 1000, 1000], upperBound: true });
   const mesh = { record: 'mesh', digest: 'd', frames: [{ origin: [1, 0, 0] }] };
   assert.deepEqual(bounds([mesh], [], () => ({ points: [[0, 0, 0], [1, 2, 3]] })), { min: [1000, 0, 0], max: [2000, 2000, 3000] });
+  // A mirror plane at x = 1 m, then a frame turned a quarter.
+  const turned = { origin: [1, 0, 0], axis: [0, 0, 1], refDirection: [0, 1, 0] };
+  assert.deepEqual(bounds([{ ...solid(0.5), frames: [{ mirror: { x: 1 } }, turned] }], []), { min: [0, 1500, 0], max: [1000, 2000, 1000] });
 });
 
 const MESH = JSON.stringify({ points: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], faceVertexIndices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3] });
@@ -890,6 +916,8 @@ test('a hint depends on the place', () => {
   assert.equal(hintFor('load', '#/tables/t/rows/B600'), hintFor('load', '#/tables/t/rows/B600/w'));
   for (const at of ['#/unknown', '#/representations/1/view']) assert.equal(hintFor('load', at), general);
   assert.equal(ok(t.param_explain({ code: 'load', location: '#/inputs/a/default' })).hint, hintFor('load', '#/inputs/a/default'));
+  assert.match(hintFor('limitFrames'), /64 frames.*`at`.*`plane`.*separately/);
+  assert.doesNotMatch(hintFor('limitFrames'), /64 ops/);
 });
 
 test('text inside a definition comes back as data', () => {

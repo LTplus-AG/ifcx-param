@@ -70,13 +70,16 @@ const RECORD = {
   bakeProfileDigest: [0, digest], inputsHash: [0, digest], sourceHash: [0, digest],
   dependencies: [0, (v) => only(v, ['definition', 'uses', 'packages'], ['meshes']) && digest(v.definition) && digests(v.uses) && digests(v.packages)
     && (!Object.hasOwn(v, 'meshes') || (Array.isArray(v.meshes) && v.meshes.length > 0 && v.meshes.every(digest) && new Set(v.meshes).size === v.meshes.length))],
-  outputDigest: [0, (v) => digests(v) && Object.keys(v).every((k) => /^[^/]+$/.test(k))],
+  // From 1.1 on a name can be that of a child of an `element`, `flight/Body`.
+  outputDigest: [0, (v, minor) => digests(v) && Object.keys(v).every((k) => (minor >= 1 ? /^[^/]+(?:\/[^/]+)*$/ : /^[^/]+$/).test(k))],
   evaluator: [0, (v) => text(v) && /^\S+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/u.test(v)],
   language: [0, (v) => releaseOf(v) !== undefined],
-  context: [0, (v) => map(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => (k === 'handedness' ? x === 'normal' || x === 'mirrored' : map(x)))],
+  context: [0, (v) => map(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => (k === '$mirrorX' && x === true ? Object.hasOwn(v, 'handedness') : k === 'handedness' ? x === 'normal' || x === 'mirrored' : map(x)))],
   outputs: [1, map],
   cuts: [1, (v) => Array.isArray(v) && v.every((c) => only(c, ['child', 'void', 'digest', 'transform']) && text(c.child) && text(c.void) && digest(c.digest)
-    && vector4(c.transform) && c.transform.every((r) => vector4(r) && r.every(Number.isFinite)))],
+    && vector4(c.transform) && c.transform.every((r) => vector4(r) && r.every(Number.isFinite)))
+    // Each after the one before it, by `child` and then `void` (cuts.md, The stamp).
+    && v.every((c, i) => i === 0 || v[i - 1].child < c.child || (v[i - 1].child === c.child && v[i - 1].void < c.void))],
   baseKnown: [1, (v) => typeof v === 'boolean'],
 };
 // The minor release `language` names, from 1.0 on, `Infinity` for one of a later major release.
@@ -97,7 +100,7 @@ export function recordError(rec) {
   const names = new Set([...Object.keys(rec), 'bakeProfileDigest', 'dependencies', 'evaluator', 'inputsHash', 'language', 'outputDigest', 'sourceHash',
     ...(release >= 1 && (has('cuts') || has('baseKnown')) ? ['baseKnown', 'cuts'] : [])]);
   names.delete('ports'); names.delete('portsDigest');
-  const fault = [...names].sort().find((k) => { const [since, holds] = own(RECORD, k) ?? [Infinity]; return since > release || !has(k) || !holds(rec[k]); });
+  const fault = [...names].sort().find((k) => { const [since, holds] = own(RECORD, k) ?? [Infinity]; return since > release || !has(k) || !holds(rec[k], release); });
   return fault === undefined ? portRecordError(rec) : { code: 'recordShape', pointer: `/${token(fault)}` };
 }
 

@@ -21,8 +21,8 @@ pub struct Builtin {
     /// Whether expression text can call it by name. Operators and the AST-only names
     /// (`lit`, `ref`, `list`, `neg`, `get`, `lambda`) cannot (rule 10).
     pub callable: bool,
-    /// The fewest and most arguments; `None` while the signature is pending (Annex C items 6 and
-    /// 37), when arity is not checked.
+    /// The fewest and most arguments; `None` while the signature is pending (Annex C item 37), when
+    /// arity is not checked.
     pub arity: Option<(usize, usize)>,
     /// Whether its arguments may be lambdas (rule 11: only `map`'s).
     pub lambda_args: bool,
@@ -93,11 +93,11 @@ pub(crate) const BUILTINS: &[Builtin] = &[
     call("concat", "1.0", Some((2, ANY))),
     call("format", "1.0", TWO),
     call("isBound", "1.1", ONE),
-    call("switch", "1.1", PENDING),
-    call("len", "1.1", PENDING),
-    call("at", "1.1", PENDING),
-    call("sum", "1.1", PENDING),
-    call("flatten", "1.1", PENDING),
+    call("switch", "1.1", Some((3, ANY))),
+    call("len", "1.1", ONE),
+    call("at", "1.1", TWO),
+    call("sum", "1.1", ONE),
+    call("flatten", "1.1", ONE),
     op("get", "1.2", TWO),
     op("lambda", "1.2", TWO),
     call("range", "1.2", PENDING),
@@ -138,7 +138,8 @@ pub(crate) fn check_args(b: &Builtin, args: &[Node]) -> Result<(), Error> {
     }
     let name = |n: &Node| matches!(&n.kind, NodeKind::Ref(path) if path.len() == 1);
     let literal = |why: String| Error::new(ErrorCode::LiteralArgument, why);
-    // At the wrong argument for pow and format; isSet, isBound and lookup leave the call's span.
+    // At the wrong argument for pow, format and switch; isSet, isBound and lookup leave the call's
+    // span.
     let wrong = match b.name {
         "pow" => match args[1].kind {
             NodeKind::Lit(Lit::Integer(n)) if n > POW_MAX => Some(Error::new(
@@ -155,6 +156,9 @@ pub(crate) fn check_args(b: &Builtin, args: &[Node]) -> Result<(), Error> {
             literal("format takes a pattern literal matching 0+(\\.0+)?".to_string())
                 .within(args[1].span)
         }),
+        "switch" => switch_keys(args)
+            .find(|key| !matches!(key.kind, NodeKind::Lit(_)))
+            .map(|key| literal("switch takes literal keys".to_string()).within(key.span)),
         "isSet" | "isBound" => {
             (!name(&args[0])).then(|| literal(format!("{} takes a name", b.name)))
         }
@@ -171,6 +175,11 @@ pub(crate) fn check_args(b: &Builtin, args: &[Node]) -> Result<(), Error> {
         _ => None,
     };
     wrong.map_or(Ok(()), Err)
+}
+
+/// The keys of `switch(on, key, value, ..., default)`: every argument a value follows.
+pub(crate) fn switch_keys(args: &[Node]) -> impl Iterator<Item = &Node> {
+    args.get(1..).unwrap_or(&[]).chunks_exact(2).map(|c| &c[0])
 }
 
 fn string(n: &Node) -> Option<&str> {

@@ -77,6 +77,11 @@ class Description(_Class):
     language: NotRequired[str]
     inputs: dict[str, dict[str, Any]]
     derived: dict[str, dict[str, Any]]
+    #: Each datum (1.1): the ``axis`` it is normal to, its labels, and as ``input`` the input that an ``offset`` takes
+    #: as its whole ``by``, a labelled dimension. Absent when the definition declares none.
+    datums: NotRequired[dict[str, dict[str, Any]]]
+    #: The contexts that it declares (1.1), as written. Absent when it declares none.
+    context: NotRequired[dict[str, dict[str, Any]]]
     checks: dict[str, dict[str, Any]]
     #: Each with the ``type`` of its value, unless no declared type has its dimension.
     properties: dict[str, dict[str, Any]]
@@ -107,6 +112,8 @@ class FlexValues(Report):
     severity ``warning`` that is false is only in ``checks``."""
 
     derived: dict[str, Any]
+    #: The signed offset in metres of each datum (1.1) that evaluated.
+    datums: NotRequired[dict[str, float]]
     checks: Outcomes
     #: The inputs that declare ``ui.enabled`` or ``ui.visible``. Absent when the values were rejected
     #: or a watchdog stopped this work or that of the derived values: keep what was shown last.
@@ -114,6 +121,8 @@ class FlexValues(Report):
     sourceHash: NotRequired[str]
     properties: NotRequired[dict[str, Any]]
     ports: NotRequired[dict[str, Any]]
+    #: The ``interface.outputs`` (1.1) by id, when the definition declares them.
+    outputs: NotRequired[dict[str, Any]]
     ifc: NotRequired[IfcAttributes]
 
 
@@ -130,16 +139,24 @@ class Flex(FlexValues):
     sharedChildren: NotRequired[dict[str, SharedChild]]
 
 
-class SharedChild(TypedDict):
-    """A generated instance. ``properties``, ``ports`` and ``ifc`` are not in a geometry result."""
+class SharedChild(_Class):
+    """A generated instance. ``properties``, ``ports`` and ``ifc`` are not in a geometry result.
+
+    One of ``frames`` can be a mirror plane, ``{"mirror": {"x": ...}}``. Those of a mirrored child start with the
+    plane x = 0 of its own, so that composed in order they give its rigid placement.
+    """
 
     frames: list[Any]
     records: dict[str, Any]
     partition: dict[str, Any]
     properties: NotRequired[dict[str, Any]]
     ports: NotRequired[dict[str, Any]]
+    #: The ``interface.outputs`` (1.1) by id, when the definition declares them.
+    outputs: NotRequired[dict[str, Any]]
     ifc: NotRequired[IfcAttributes]
-    sourceHash: str
+    #: Absent for the child of an ``element`` (1.1), which has ``class`` and, when it names one, ``material``.
+    sourceHash: NotRequired[str]
+    material: NotRequired[dict[str, str]]
     sharedChildren: NotRequired[dict[str, SharedChild]]
 
 
@@ -153,11 +170,13 @@ class BakedChild(TypedDict):
     path: str
 
 
-class BakedShared(TypedDict):
+class BakedShared(_Class):
     #: The value of ``usd::xformop`` in the parent.
     placement: dict[str, Any]
     children: dict[str, BakedChild]
-    sourceHash: str
+    #: Absent for the child of an ``element`` (1.1), which has ``class`` and, when it names one, ``material``.
+    sourceHash: NotRequired[str]
+    material: NotRequired[dict[str, str]]
     sharedChildren: NotRequired[dict[str, BakedShared]]
 
 

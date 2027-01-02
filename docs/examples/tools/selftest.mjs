@@ -11,11 +11,190 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, slotDefaultErrors, sourcePreimage, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, envelopeMeshes, normValues, slotDefaultErrors, readContext, sourcePreimage, portsPreimage, lower as lowerChecked, parseExpression, runFlex, bakedNode, si, evaluationDigest, checkValues, expandRow, own, RELEASES, EvaluationError } from './lib.mjs';
 import { ifcErrors } from './types.mjs';
+import { exportIfc } from './export-ifc.mjs';
+import { exportFacts } from './export-facts.mjs';
+import { globalId } from './canon.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
+
+import { booleanDepth, drawnCount, generatedSites, held, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import { drawCurves } from './curves.mjs';
+import { bodyKeyPreimage, suppliedMeshes } from '../../../spec/tools/emit.mjs';
+import assert from 'node:assert/strict';
+
+// suppliedMeshes carries mirror parity to nested non-shared uses (one mirror flips, two restore).
+{
+  const normalMesh = `sha256-${'1'.repeat(64)}`;
+  const mirroredMesh = `sha256-${'2'.repeat(64)}`;
+  const def = (id, ops, inputs = {}) => lowerChecked({
+    form: 'source', kind: 'definition', id: `example.org/test/${id}`, version: '1.0.0', language: 'ifcx-param/1.1',
+    class: 'IfcBuildingElementProxy', inputs, representations: [{ identifier: 'Body', ops }],
+  }).doc;
+  const leaf = def('mirrored-mesh-leaf', [
+    { id: 'n', op: 'mesh', digest: normalMesh, when: '= handedness == "normal"' },
+    { id: 'm', op: 'mesh', digest: mirroredMesh, when: '= handedness == "mirrored"' },
+  ]);
+  const pin = `${leaf.id}@${leaf.version}`;
+  const leafRef = { definition: pin, digest: digestOf(leaf) };
+  const body = { representations: ['Body'] };
+  const one = def('mirrored-mesh-one', [
+    { id: 'u', op: 'use', ref: leafRef },
+    { id: 'm1', op: 'mirror', of: ['u'], plane: { x: '= 0 m' } },
+  ]);
+  const two = def('mirrored-mesh-two', [
+    { id: 'u', op: 'use', ref: leafRef },
+    { id: 'm1', op: 'mirror', of: ['u'], plane: { x: '= 0 m' } },
+    { id: 'm2', op: 'mirror', of: ['m1'], plane: { y: '= 0 m' } },
+  ]);
+  const mid = def('mirrored-mesh-mid', [
+    { id: 'u', op: 'use', ref: leafRef },
+    { id: 'm1', op: 'mirror', of: ['u'], plane: { y: '= 0 m' } },
+  ]);
+  const nestedTwo = def('mirrored-mesh-nested', [
+    { id: 'u', op: 'use', ref: { definition: `${mid.id}@${mid.version}`, digest: digestOf(mid) } },
+    { id: 'm1', op: 'mirror', of: ['u'], plane: { x: '= 0 m' } },
+  ]);
+  const docs = { [pin]: leaf, [`${mid.id}@${mid.version}`]: mid };
+  assert.deepEqual(suppliedMeshes(one, {}, body, docs), [mirroredMesh]);
+  assert.deepEqual(suppliedMeshes(two, {}, body, docs), [normalMesh]);
+  assert.deepEqual(suppliedMeshes(nestedTwo, {}, body, docs), [normalMesh]);
+
+  // bodyKeyPreimage keeps handedness when a slot candidate reads it and sourceHash already holds it.
+  const plain = def('handed-plain', [{ id: 'b', op: 'block', x: ['= 0 m', '= 1 m'], y: ['= 0 m', '= 1 m'], z: ['= 0 m', '= 1 m'] }]);
+  const holder = def('handed-slot-holder', [{ id: 'mount', op: 'use', slot: 'part' }], {
+    part: { type: { slot: { class: 'IfcBuildingElementProxy', requires: {} } }, default: { ...leafRef, values: {} } },
+  });
+  const slotDocs = { [pin]: leaf, [`${plain.id}@${plain.version}`]: plain };
+  const plainVal = { definition: `${plain.id}@${plain.version}`, digest: digestOf(plain), values: {} };
+  assert.deepEqual(
+    bodyKeyPreimage(holder, { values: {}, profile: body, context: { handedness: 'normal' }, useSite: 'h', documents: slotDocs }, 'Body').context,
+    { handedness: 'normal' },
+  );
+  assert.deepEqual(
+    bodyKeyPreimage(holder, { values: { part: plainVal }, profile: body, context: { handedness: 'normal' }, useSite: 'h', documents: slotDocs }, 'Body').context,
+    {},
+  );
+  assert.deepEqual(
+    bodyKeyPreimage(holder, { values: {}, profile: body, context: {}, documents: slotDocs }, 'Body').context,
+    {},
+  );
+}
+
+// Repeated placements reuse the target and the shared-use check.
+{
+  let reads = 0;
+  const contents = [{ op: 'use', shared: true }];
+  const target = { op: 'group', id: 'g', get ops() { reads++; return contents; } };
+  const copies = Array.from({ length: 16 }, () => ({ op: 'group', emit: false, ops: [{ op: 'place', of: ['g'] }] }));
+  const doc = { representations: [{ identifier: 'Body', ops: [target, ...copies] }] };
+  assert.equal(hiddenSharedUses(doc).length, copies.length);
+  assert.deepEqual(ofErrors(doc), []);
+  assert.ok(reads < copies.length, reads);
+}
+
+import { contextDeclaration } from './lower.mjs';
+
+// Read each class a bounded number of times during validation.
+{
+  const names = Array.from({ length: 64 }, (_, i) => 'IfcClass' + i);
+  let reads = 0;
+  const classes = new Proxy(names, { get(target, key) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+    return target[key];
+  } });
+  const source = { language: 'ifcx-param/1.1', inputs: {}, context: { host: { from: 'parent', class: classes } } };
+  contextDeclaration(source.context.host, 'host', {});
+  assert.ok(reads <= names.length * 2, reads);
+  names.push(names[0]);
+  assert.throws(() => lowerChecked(source), /distinct classes/);
+}
+
+// The two roots share operands. Each root counts them once, even when
+// the same root is named again, and each written boolean name counts.
+{
+  const group = { op: 'group', id: 'g', ops: [] };
+  const a = { op: 'union', id: 'a', of: ['g'] };
+  const b = { op: 'union', id: 'b', of: ['g', 'a'] };
+  const place = { op: 'place', of: ['a', 'b'] };
+  const mirror = { op: 'mirror', of: ['b'] };
+  const ops = [group, a, b, place, mirror];
+  assert.equal(drawnCount({ representations: [{ ops }] }), 3 + 6);
+  const lists = placements(ops.map((op) => [op, op.id]));
+  assert.equal(lists.get(place)[1].with, lists.get(mirror)[0].with);
+}
+
+// #170. A placement is itself a release error in 1.0. Its targets
+// do not count, even when they would be over the limit in 1.1.
+{
+  const limits = new URL('../../../spec/vectors/limits.json', import.meta.url);
+  const { document } = JSON.parse(readFileSync(limits, 'utf8')).cases.find((c) => c.id === 'drawn-1000001');
+  const older = { ...document, language: 'ifcx-param/1.0' };
+  assert.throws(() => lowerChecked(older), /op place needs ifcx-param\/1\.1/);
+  assert.equal(drawnCount(older), 0);
+  assert.deepEqual(hiddenSharedUses(older), []);
+  // Both the place and the mirror are unavailable. Only the three
+  // levels of unions and their group operands contribute to depth.
+  assert.equal(booleanDepth(older), 4);
+  const cycle = { identifier: 'Body', ops: [{ op: 'place', id: 'p', of: ['p'] }] };
+  assert.throws(() => lowerChecked({ ...older, representations: [cycle] }), /op place needs ifcx-param\/1\.1/);
+  assert.throws(() => lowerChecked({ ...document, representations: [cycle] }), /op cycle/);
+}
+
+// A malformed list does not supply operands or children. An operand
+// in an array counts as written, but only string ids can resolve.
+{
+  const count = (target, of = ['g']) => drawnCount({ representations: [{ ops: [target, { op: 'place', of }] }] });
+  const group = { op: 'group', id: 'g', ops: [] };
+  assert.equal(count(group, 'g'), 0);
+  assert.equal(count({ op: 'union', id: 'g', of: 'x' }), 1);
+  assert.equal(count({ ...group, id: 7 }, [7]), 0);
+  assert.equal(count({ ...group, ops: { op: 'group', ops: [] } }), 1);
+  assert.equal(count({ op: 'union', id: 'g', of: [7] }), 2);
+  // Non-object switch cases (array or string) count as no cases, matching Rust Value::Object.
+  assert.equal(count({ op: 'switch', id: 'g', cases: [{ op: 'group', ops: [] }] }), 1);
+  assert.equal(count({ op: 'switch', id: 'g', cases: 'ab' }), 1);
+  assert.deepEqual(held({ op: 'switch', cases: [{ op: 'group', ops: [] }] }, ''), []);
+  assert.deepEqual(held({ op: 'switch', cases: 'ab' }, ''), []);
+}
+
+// A repeat body and a switch case accept one op or a list. In both
+// forms, count the holder and its child, even in a zero repeat.
+for (const body of [(op) => op, (op) => [op]]) {
+  const leaf = () => body({ op: 'group', ops: [] });
+  const ops = [
+    { op: 'repeat', id: 'r', index: 'i', count: 0, max: 0, body: leaf() },
+    { op: 'switch', id: 's', on: '= E.a', cases: { a: leaf() } },
+    { op: 'place', of: ['r', 's'] },
+  ];
+  const doc = { representations: [{ identifier: 'Body', ops }] };
+  assert.equal(drawnCount(doc), 4);
+  assert.deepEqual(ofErrors(doc), []);
+}
+
+// A void that is one op and no list counts like the list of it.
+for (const wrap of [(op) => op, (op) => [op]]) {
+  const body = [{ op: 'group', id: 'g', ops: [] }, { op: 'place', id: 'p', of: ['g'] }];
+  const hole = { op: 'group', id: 'h', ops: [{ op: 'group', id: 'i', ops: [] }, { op: 'group', id: 'j', ops: [] }, { op: 'place', id: 'q', of: ['i', 'j'] }] };
+  const doc = { interface: { voids: { hole: wrap(hole) } }, representations: [{ identifier: 'Body', ops: body }] };
+  assert.equal(drawnCount(doc), 3);
+}
+
+// Reading singleton draws need not scan unrelated siblings.
+for (const size of [16, 32]) {
+  let reads = 0;
+  const names = Array.from({ length: size }, (_, i) => 'g' + i);
+  const place = { op: 'place', of: names };
+  const pairs = [...names.map((id) => [{ op: 'group', id, ops: [] }, id]), [place, 'p']];
+  const list = new Proxy(pairs, { get(target, key) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+    return target[key];
+  } });
+  for (const d of placements(list).get(place)) assert.deepEqual(d.with, [[d.op, d.id]]);
+  assert.ok(reads <= 4 * pairs.length, reads);
+}
 
 const EX = process.argv[2] || '.';
 // The fixtures name undeclared inputs freely, so the cases here lower without the declared-name
@@ -40,6 +219,42 @@ const dropHandles = (f, ...names) => {
   f.data = f.data.filter((n) => !gone.includes(n.path));
 };
 const plainHost = (f) => f.data.find((n) => n.attributes?.[P + 'derived']?.baseKnown);
+
+// Makes `wall` an occurrence without a record, of a definition of `release` that is `width` m thick.
+function unfinishedWall(f, wall, release, width, edit) {
+  const doc = {
+    form: 'canonical', kind: 'definition', id: 'example.org/test/wall', version: '1.0.0', language: `ifcx-param/${release}`, class: 'IfcWall',
+    inputs: { w: { type: 'length', default: { q: String(width), u: 'm' }, scope: 'instance' } },
+    representations: [{ identifier: 'Body', ops: [] }],
+    ...(release === '1.0' ? { properties: { 'bsi::ifc::prop::Width': { op: 'ref', args: ['w'] } } }
+      : { interface: { outputs: { thickness: { type: 'length', expr: { op: 'ref', args: ['w'] } } } } }),
+  };
+  edit(doc); const text = jcs(doc); const digest = sha(text); const path = uuidv5(ID_NS, 'definition/' + digest);
+  f.data.push({ path, attributes: { [P + 'definition']: text } });
+  f.data.find((n) => n.attributes?.[P + 'bakeProfile']).children['definition:' + digest.slice(7)] = path;
+  const gone = [wall.children.Body, wall.children.BodyBase]; delete wall.children.Body; delete wall.children.BodyBase;
+  const kept = new Set(f.data.flatMap((n) => Object.values(n.children ?? {})));
+  f.data = f.data.filter((n) => !gone.includes(n.path) || kept.has(n.path));
+  delete wall.attributes['bsi::ifc::prop::Width']; delete wall.attributes[P + 'derived'];
+  wall.attributes[P + 'ref'] = { definition: `${doc.id}@${doc.version}`, digest };
+}
+
+// Composing a shared host reads its attributes once, regardless of how
+// many child records need checking. Only count reads of the extra fields.
+for (const size of [16, 32]) {
+  const f = structuredClone(casement); const host = plainHost(f); const child = windowOcc(f);
+  let reads = 0;
+  for (let i = 0; i < size; i++) {
+    Object.defineProperty(host.attributes, 'extra' + i, { enumerable: true, get() { reads++; return i; } });
+    const path = 'copy' + i;
+    host.children[path] = path;
+    f.data.push({ ...child, path });
+  }
+  verify(f);
+  // The ordinary node checks read each field three times. Resolving
+  // context must not add a fourth read of any unrelated field.
+  assert.ok(reads >= size && reads <= 3 * size, reads);
+}
 // Replace a baked node's attributes and rewrite its digest and path wherever they appear.
 function rebake(f, n, attributes) {
   const { node: next, outputDigest } = bakedNode(attributes, n.inherits);
@@ -139,6 +354,7 @@ function restamp(f, { source = false } = {}) {
   }
 }
 const throws = (fn) => { try { fn(); return false; } catch { return true; } };
+const raises = (code, fn) => { try { fn(); return false; } catch (e) { return e.code === code; } };
 // A load error whose message matches re, so a case tests the rule it names.
 const rejects = (d, re) => { try { lower(d); return false; } catch (e) { return re.test(e.message); } };
 // Remove the occurrences of one type row and the baked nodes only they listed.
@@ -165,6 +381,102 @@ const secondBody = (f, when) => {
 // A baked Body with a material.
 const bodyOf = (f) => f.data.find((x) => x.attributes?.[P + 'baked'] && x.inherits?.material);
 const basin1 = (f) => node(f, occurrence(f, 'Basin_1'));
+const IDENTITY = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+// Unbind roseDiameter and leverLength on the window's handle use when testing unbound slot defaults.
+const unbindHandle = (d) => {
+  const h = d.representations[0].ops.find((o) => o.id === 'sash').body.ops.find((o) => o.id === 'handle');
+  delete h.values.roseDiameter; delete h.values.leverLength;
+};
+// A window owns the flight and tread. A shared bracket below the tread owns its own cap.
+function nestedFlight(f, fault) {
+  const w = windowOcc(f); const stamp = w.attributes[P + 'derived'];
+  const child = (parent, name, code) => {
+    const path = uuidv5(ID_NS, parent.path + '/' + name);
+    const n = { path, attributes: { 'bsi::ifc::class': { code, uri: 'x' }, 'usd::xformop': { transform: IDENTITY } }, children: {} };
+    parent.children[name] = path; f.data.push(n); return n;
+  };
+  const body = (...ops) => [{ identifier: 'Body', ops }];
+  const lit = (x) => ({ op: 'lit', args: [x] });
+  const element = (id, extra) => ({ id, op: 'element', class: 'IfcMember', ...extra });
+  editDoc(f, 'example.org/hardware/lever-handle', (d) => {
+    d.language = 'ifcx-param/1.1';
+    d.representations[0].ops.push(element('cap', { ifc: { Tag: lit('C') } }));
+  });
+  for (const h of Object.keys(w.children).filter((k) => k.startsWith('handle:')).map((k) => node(f, w.children[k]))) {
+    h.attributes[P + 'derived'].language = 'ifcx-param/1.1';
+    child(h, 'cap', 'IfcMember').attributes[P + 'ifc'] = { occurrence: { Tag: 'C' } };
+  }
+  const handle = node(f, w.children['handle:sash1']);
+  const pin = handle.attributes[P + 'ref'];
+  typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].digest = pin.digest;
+  for (const name of ['handle:sash1', 'handle:sash2']) stamp.dependencies.uses[name] = pin.digest;
+  editDoc(f, 'example.org/windows/casement', (d) => {
+    const ops = d.representations[0].ops;
+    const step = { ...ops.find((o) => o.op === 'block'), id: 'step' };
+    const bracket = { op: 'use', id: 'bracket', shared: true, slot: 'handleModel',
+      values: { projection: { op: 'lit', args: [0.065, { m: 1 }] } } };
+    const tread = element('tread', { ifc: { Tag: lit('T') }, representations: body(step, bracket) });
+    const hidden = element('absent', { when: lit(false), representations: body(element('below')) });
+    ops.push(element('flight', { class: 'IfcStairFlight', representations: body(tread, hidden) }));
+  });
+  const flight = child(w, 'flight', 'IfcStairFlight');
+  const tread = child(flight, 'tread', 'IfcMember');
+  tread.attributes[P + 'ifc'] = { occurrence: { Tag: fault === 'tag' ? 'wrong' : 'T' } };
+  tread.children.Body = w.children[fault === 'material' ? 'Body.glazingMaterial' : 'Body.frameMaterial'];
+  stamp.outputDigest['flight/tread/Body'] = stamp.outputDigest[['digest', 'material'].includes(fault) ? 'Body.glazingMaterial' : 'Body.frameMaterial'];
+  const bracket = child(tread, 'bracket', 'IfcDiscreteAccessory');
+  bracket.attributes = structuredClone(handle.attributes);
+  bracket.attributes['usd::xformop'] = { transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] };
+  bracket.children.Body = handle.children.Body;
+  child(bracket, 'cap', 'IfcMember').attributes[P + 'ifc'] = { occurrence: { Tag: 'C' } };
+  stamp.dependencies.uses[fault === 'site' ? 'bracket' : 'flight/tread/bracket'] = pin.digest;
+  if (fault === 'reserved') child(tread, 'Body.extra', 'IfcMember');
+  if (fault === 'hidden') child(flight, 'absent', 'IfcMember');
+  if (fault === 'missing') delete bracket.children.cap;
+  restamp(f, { source: true });
+}
+
+// A second window failed its first evaluation. Its type still declares the same
+// geometry, but this occurrence has no record to account for any generated edge.
+function failedWindow(f, kind) {
+  const w = windowOcc(f); const second = structuredClone(w);
+  second.path = uuidv5(ID_NS, 'failed-window'); second.children = {};
+  delete second.attributes[P + 'derived']; delete second.attributes[P + 'ifc'];
+  f.data.find((n) => n.children?.Wall).children.Failed = second.path;
+  f.data.push(second);
+  if (kind === 'shared') {
+    const h = structuredClone(node(f, w.children['handle:sash1']));
+    h.path = uuidv5(ID_NS, second.path + '/handle/sash1');
+    second.children['handle:sash1'] = h.path; f.data.push(h);
+    return [second, h];
+  }
+  const chain = [second];
+  const ids = kind === 'deep' ? ['flight', 'ghost'] : ['ghost'];
+  const ops = ids.reduceRight((children, id) => [{
+    op: 'element', id, class: 'IfcMember', ...(children.length && { representations: [{ identifier: 'Body', ops: children }] }),
+  }], []);
+  editDoc(f, 'example.org/windows/casement', (doc) => {
+    const group = { id: 'hg', op: 'group', ops };
+    if (kind !== 'drawn') group.when = { op: 'lit', args: [false] };
+    doc.representations[0].ops.push(group);
+  });
+  const member = (parent, id) => {
+    const path = uuidv5(ID_NS, parent.path + '/' + id);
+    const child = { path, attributes: { 'bsi::ifc::class': { code: 'IfcMember' } }, children: {} };
+    parent.children[id] = path; f.data.push(child); return child;
+  };
+  if (kind !== 'empty') {
+    for (const id of ids) chain.push(member(chain.at(-1), id));
+    if (kind === 'drawn') member(w, 'ghost'); // Only the recorded window may have this child.
+    else {
+      chain.at(-1).attributes[P + 'ifc'] = { occurrence: { Tag: 'BOGUS' } };
+      chain.at(-1).children.Body = w.children['Body.frameMaterial'];
+    }
+  }
+  restamp(f, { source: true });
+  return chain;
+}
+
 const cases = [
   ['a child named as a representation that is no baked node', 'caught', (f) => { basin1(f).children['Body.extra'] = f.data[0].path; }, /child Body\.extra .* is none/],
   ['a child named after an op of the definition that generates none', 'caught', (f) => { basin1(f).children['bowl:one'] = f.data[0].path; }, /child bowl:one .* is none/],
@@ -328,6 +640,22 @@ const cases = [
   ['the B600 type ifc key copied onto Basin_1, which declares no ifc.occurrence', 'caught', (f) => {
     node(f, occurrence(f, 'Basin_1')).attributes[P + 'ifc'] = structuredClone(typeRow(f, 'B600').attributes[P + 'ifc']); }],
 ].map(([name, want, edit, note]) => [name, want, edit, note, original]).concat([
+  ...['hidden', 'deep', 'drawn', 'shared'].map((kind) => [
+    `casement: unrecorded window with a generated child, ${kind}`, 'caught', (f) => failedWindow(f, kind), /generated child .* without a derived record/,
+  ]),
+  ['casement: unrecorded window with no generated children', 'ignored', (f) => failedWindow(f, 'empty')],
+  ['casement: a refused definition whose placements form a cycle', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => d.representations[0].ops.push(
+      { id: 'pa', op: 'place', of: ['pb'] }, { id: 'pb', op: 'place', of: ['pa'] }, { id: 'pc', op: 'place', of: ['pa'] }));
+  }, /^FAIL load rules of example\.org\/windows\/casement/],
+  ['casement: unrecorded shared use with a cap', 'caught', (f) => {
+    nestedFlight(f, 'valid');
+    const h = node(f, windowOcc(f).children['handle:sash1']);
+    const cap = node(f, h.children.cap);
+    cap.attributes[P + 'ifc'].occurrence.Tag = 'BOGUS';
+    cap.children.Body = h.children.Body;
+    delete h.attributes[P + 'derived']; delete h.children.Body;
+  }, /generated child cap .* without a derived record/],
   ['casement: generated child key with / and .., restamped', 'caught', (f) => {
     const w = windowOcc(f); const key = 'sash1/../x'; const old = w.children['handle:sash1']; const p = uuidv5(ID_NS, [w.path, 'handle', key].join('/'));
     delete w.children['handle:sash1']; w.children['handle:' + key] = p; node(f, old).path = p;
@@ -340,21 +668,169 @@ const cases = [
     const w = windowOcc(f); const t = node(f, w.inherits.windowType); const h = node(f, w.children['handle:sash1']);
     h.attributes[P + 'ref'] = { ...t.attributes[P + 'ref'] }; h.attributes[P + 'derived'].dependencies.definition = t.attributes[P + 'ref'].digest;
     w.attributes[P + 'derived'].dependencies.uses['handle:sash1'] = t.attributes[P + 'ref'].digest; restamp(f, { source: true }); }],
+  ['casement: changed wall width leaves the window context stale', 'caught', (f) => {
+    plainHost(f).attributes['bsi::ifc::prop::Width'] = 0.45;
+  }, /stale context/],
+  ['casement: an added opening is absent from the stamp', 'caught', (f) => {
+    plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', children: { Void: windowOcc(f).children.Void }, attributes: {} });
+  }, /cut pending/],
+  ['casement: an opening without a result or a failed marker', 'ignored', (f) => {
+    plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: {} });
+  }, /^warning: .* may lack an opening: another has/],
+  ['casement: first opening on an unstamped wall', 'caught', (f) => {
+    delete plainHost(f).attributes[P + 'derived'];
+  }, /cut pending/],
+  // The generated handle gets a stored void, so it is an opening, and two other nodes name it.
+  ...[['a', 'b'], ['b', 'a']].map((order) => [`casement: outside hosts ${order} of a generated opening, the first by path named`, 'caught', (f) => {
+    const path = windowOcc(f).children['handle:sash1'];
+    node(f, path).children.Void = f.data.find((n) => n.attributes?.[P + 'baked']).path;
+    f.data.push(...order.map((host) => ({ path: `${host}-host`, children: { Vent: path } })));
+  }, /outside host a-host of generated opening/]),
+  ['casement: an opening without a placement uses identity', 'ignored', (f) => {
+    const r = plainHost(f).attributes[P + 'derived'];
+    delete windowOcc(f).attributes['usd::xformop'];
+    r.cuts[0].transform = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    r.sourceHash = digestOf({ v: 'ifcx-param-source/1', base: { BodyBase: r.outputDigest.BodyBase }, cuts: r.cuts });
+  }],
   ['casement: a plain host cut that names no opening, sourceHash refreshed', 'caught', (f) => {
     const r = plainHost(f).attributes[P + 'derived']; r.cuts.push({ child: 'missing', void: 'Void' });
-    r.sourceHash = digestOf({ v: 'ifcx-param-source/1', base: r.outputDigest.BodyBase, cuts: r.cuts }); }, /resolves to an opening/],
+    r.sourceHash = digestOf({ v: 'ifcx-param-source/1', base: { BodyBase: r.outputDigest.BodyBase }, cuts: r.cuts }); }, /resolves to an opening/],
   ['casement: a window occurrence with baseKnown and a cut that names no opening, restamped', 'caught', (f) => {
     const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = false; r.cuts = [{ child: 'missing', void: 'Void', digest: 'sha256-' + '0'.repeat(64), transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] }];
     restamp(f, { source: true }); }, /resolves to an opening/],
+  ['casement: the element of a cut host with more vertices than an instance may have', 'caught', (f) => {
+    nestedFlight(f, 'valid');
+    const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = true; r.cuts = [];
+    const tread = node(f, node(f, windowOcc(f).children.flight).children.tread);
+    const [, body] = Object.entries(tread.children).find(([k]) => k.startsWith('Body'));
+    node(f, body).attributes['usd::usdgeom::mesh'].points = Array(1000001).fill([0, 0, 0]);
+  }, /^FAIL limitOutput vertices on /],
   ['casement: a window occurrence with baseKnown true and no BodyBase edge, restamped', 'caught', (f) => {
     const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = true; r.cuts = []; restamp(f, { source: true }); }, /BodyBase/],
+  ...[['valid'], ['tag', /ifc attributes of element tread/], ['digest', /outputDigest.flight.*tread/],
+    ['reserved', /name of a derived child/], ['material', /inherits the material/], ['site', /dependencies.uses/], ['hidden', /generated children of/], ['missing', /generated children of/]]
+    .map(([fault, note]) => [`casement: nested flight ${fault}`, note ? 'caught' : 'ignored', (f) => nestedFlight(f, fault), note]),
+  ...[false, true].map((wrong) => [`casement: flight tag and baked child, wrong digest: ${wrong}`, wrong ? 'caught' : 'ignored', (f) => {
+    const w = windowOcc(f); const path = uuidv5(ID_NS, w.path + '/flight');
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const ops = d.representations[0].ops;
+      const block = ops.find((o) => o.op === 'block');
+      ops.push({ id: 'flight', op: 'element', class: 'IfcStairFlight', ifc: { Tag: { op: 'lit', args: ['F'] } },
+        representations: [{ identifier: 'Body', ops: [{ ...block, id: 'step' }] }] });
+    });
+    const body = w.children['Body.frameMaterial'];
+    f.data.push({ path, children: { Body: body }, attributes: { 'bsi::ifc::class': { code: 'IfcStairFlight', uri: 'x' },
+      'usd::xformop': { transform: IDENTITY }, [P + 'ifc']: { occurrence: { Tag: 'F' } } } });
+    w.children.flight = path;
+    w.attributes[P + 'derived'].outputDigest['flight/Body'] = wrong ? 'sha256-' + '0'.repeat(64) : node(f, body).attributes[P + 'baked'].outputDigest;
+    restamp(f, { source: true }); }, wrong ? /outputDigest.flight/ : undefined]),
   ['casement: an unconditional element child, which has no pin, repinned and restamped', 'ignored', (f) => {
     const w = windowOcc(f); const p = uuidv5(ID_NS, [w.path, 'e'].join('/'));
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.push({ id: 'e', op: 'element', class: 'IfcMember' }); });
-    f.data.push({ path: p, attributes: { 'bsi::ifc::class': { code: 'IfcMember', uri: 'x' } } }); w.children.e = p; restamp(f, { source: true }); }],
+    f.data.push({ path: p, attributes: { 'bsi::ifc::class': { code: 'IfcMember', uri: 'x' }, 'usd::xformop': { transform: IDENTITY } } }); w.children.e = p; restamp(f, { source: true }); }],
+  ['casement: nested flight with origin [1, 2, 3] and no stored usd::xformop', 'caught', (f) => {
+    nestedFlight(f, 'valid');
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const fl = d.representations[0].ops.find((o) => o.id === 'flight');
+      fl.at = { origin: { op: 'list', args: [{ op: 'lit', args: [1, { m: 1 }] }, { op: 'lit', args: [2, { m: 1 }] }, { op: 'lit', args: [3, { m: 1 }] }] } };
+    });
+    delete node(f, windowOcc(f).children.flight).attributes['usd::xformop'];
+    restamp(f, { source: true }); }, /element flight of .* placement matches its op/],
+  ...[62, 63].map((n) => [`casement: ${n} identity frames around sash group (handles at ${n + 2} frames)`, n === 63 ? 'caught' : 'ignored', (f) => {
+    const zero = { op: 'list', args: [{ op: 'lit', args: [0, { m: 1 }] }, { op: 'lit', args: [0, { m: 1 }] }, { op: 'lit', args: [0, { m: 1 }] }] };
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const ops = d.representations[0].ops; const idx = ops.findIndex((o) => o.id === 'sash');
+      let wrapped = ops[idx];
+      for (let k = 0; k < n; k++) wrapped = { id: `pad${k}`, op: 'group', at: { origin: zero }, ops: [wrapped] };
+      ops[idx] = wrapped;
+    });
+    restamp(f, { source: true }); }, n === 63 ? /limitFrames/ : undefined]),
+  ...[
+    ['1900 lines in 63 frames per handle (239400 total)', 1900, false, 'ignored'],
+    ['2000 lines in 63 frames per handle (252000 total)', 2000, false, 'caught', /limitFrames/],
+    ['2000 lines in 63 frames per handle, handles before window', 2000, true, 'caught', /limitFrames/],
+  ].map(([label, count, handlesFirst, want, note]) => [`casement: shared handle FootPrint budget (${label})`, want, (f) => {
+    const zero2 = { op: 'list', args: [{ op: 'lit', args: [0, { m: 1 }] }, { op: 'lit', args: [0, { m: 1 }] }] };
+    const line = {
+      id: 'seg', op: 'line', class: 'cut', style: 'mark',
+      from: zero2, to: { op: 'list', args: [{ op: 'lit', args: [0.01, { m: 1 }] }, { op: 'lit', args: [0, { m: 1 }] }] },
+    };
+    let wrapped = { id: 'rep', op: 'repeat', index: 'k', count: { op: 'lit', args: [count] }, max: count, body: line };
+    for (let k = 0; k < 63; k++) wrapped = { id: `f${k}`, op: 'group', at: { origin: zero2 }, ops: [wrapped] };
+    editDoc(f, 'example.org/hardware/lever-handle', (d) => {
+      d.language = 'ifcx-param/1.1';
+      d.representations.push({ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops: [wrapped] });
+    });
+    const hnode = docNode(f, 'example.org/hardware/lever-handle');
+    const hdigest = sha(hnode.attributes[P + 'definition']);
+    const hdoc = getDoc(hnode);
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].digest = hdigest;
+    const bakedCurves = drawCurves(hdoc.representations, { evWith: evaluator(hdoc, {}, {}, {}).evWith, allow: ['Body', 'FootPrint'] });
+    const curveKey = 'FootPrint@PLAN_VIEW.mark.cut';
+    const { node: cnode, outputDigest } = bakedNode({ 'usd::usdgeom::basiscurves': bakedCurves[curveKey] }, {});
+    f.data.push(cnode);
+    f.schemas['usd::usdgeom::basiscurves'] = {
+      value: {
+        dataType: 'Object',
+        objectRestrictions: {
+          values: {
+            curveVertexCounts: { dataType: 'Array', arrayRestrictions: { value: { dataType: 'Integer' } } },
+            points: { dataType: 'Array', arrayRestrictions: { value: { dataType: 'Array', arrayRestrictions: { value: { dataType: 'Real' } } } } },
+            type: { dataType: 'String' },
+            wrap: { dataType: 'String' },
+          },
+        },
+      },
+    };
+    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'] = { representations: ['Body', 'FootPrint'] };
+    const w = windowOcc(f);
+    w.attributes[P + 'derived'].dependencies.uses = { 'handle:sash1': hdigest, 'handle:sash2': hdigest };
+    for (const hname of ['handle:sash1', 'handle:sash2']) {
+      const h = node(f, w.children[hname]);
+      h.children[curveKey] = cnode.path;
+      h.attributes[P + 'derived'].language = 'ifcx-param/1.1';
+      h.attributes[P + 'derived'].outputDigest[curveKey] = outputDigest;
+    }
+    if (handlesFirst) {
+      const hpaths = new Set([w.children['handle:sash1'], w.children['handle:sash2']]);
+      f.data = [...f.data.filter((n) => hpaths.has(n.path)), ...f.data.filter((n) => !hpaths.has(n.path))];
+    }
+    restamp(f, { source: true });
+  }, note]),
+  ...['= "x"', undefined].map((key) => [`casement: handles placed from ${key ? 'a second' : 'a keyless'} repeat, repinned and restamped`, 'ignored', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const sash = d.representations[0].ops.find((o) => o.id === 'sash'); const i = sash.body.ops.findIndex((o) => o.id === 'hardware');
+      sash.body.ops[i] = { id: 'again', op: 'repeat', index: 'z', count: { op: 'lit', args: [1] }, max: 1, ...(key && { key: { op: 'lit', args: ['x'] } }), body: sash.body.ops[i] };
+    });
+    restamp(f, { source: true });
+  }]),
+  ['casement: handles from an unselected switch case, repinned and restamped', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const sash = d.representations[0].ops.find((o) => o.id === 'sash');
+      delete sash.body.ops.find((o) => o.id === 'hardware').cases.left;
+    });
+    restamp(f, { source: true });
+  }, /generated children of .* are the ones the definition produces/],
   ['casement: a repeat whose key repeats, with one stored child, repinned and restamped', 'caught', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.find((o) => o.id === 'sash').key = { op: 'lit', args: ['sash1'] }; });
-    dropHandles(f, 'handle:sash2'); restamp(f, { source: true }); }, /emits the generated child name .* twice/],
+    dropHandles(f, 'handle:sash2'); restamp(f, { source: true }); }, /duplicateKey: repeat key sash1/],
+  ['casement: a repeat whose key repeats without clashing children, repinned and restamped', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const sash = d.representations[0].ops.find((o) => o.id === 'sash');
+      sash.key = { op: 'lit', args: ['sash1'] };
+      sash.body.ops.find((o) => o.id === 'hardware').when = { op: '<', args: [{ op: 'ref', args: ['i'] }, { op: 'lit', args: [1] }] };
+    });
+    dropHandles(f, 'handle:sash2'); restamp(f, { source: true }); }, /duplicateKey: repeat key sash1/],
+  ['casement: left hardware placement replaced by its right-hand mirror, repinned and restamped', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const hardware = d.representations[0].ops.find((o) => o.id === 'sash').body.ops.find((o) => o.id === 'hardware');
+      hardware.cases.left = structuredClone(hardware.cases.right);
+    });
+    restamp(f, { source: true }); }, /placement matches its use site/],
+  ['casement: first stored handle moved by 1 m', 'caught', (f) => {
+    node(f, windowOcc(f).children['handle:sash1']).attributes['usd::xformop'].transform[3][0] += 1; }, /placement matches its use site/],
   ['casement: a repeat whose when is false has no children, repinned and restamped', 'ignored', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.find((o) => o.id === 'sash').when = { op: 'lit', args: [false] }; });
     dropHandles(f, 'handle:sash1', 'handle:sash2'); restamp(f, { source: true }); }],
@@ -409,12 +885,12 @@ const cases = [
     ['an input the candidate lacks', 'caught', { lever: { q: '130', u: 'mm' } }, /\/values\/lever undeclaredKey/],
     ['a material', 'caught', { material: 'https://example.org/m' }, /\/values\/material valueType/],
   ].map(([what, want, values, note]) => [`casement: a slot default whose values hold ${what}`, want, (f) => {
-    editDoc(f, 'example.org/windows/casement', (d) => { d.inputs.handleModel.default.values = values; }); restamp(f, { source: true }); }, note]),
+    editDoc(f, 'example.org/windows/casement', (d) => { unbindHandle(d); d.inputs.handleModel.default.values = values; }); restamp(f, { source: true }); }, note]),
   ...[
     ['sets an input a use of the slot binds', (d) => { d.inputs.handleModel.default.values = { projection: { q: '65', u: 'mm' } }; }, /: \/values\/projection slotBound$/],
-    ['sets an input a use in an untaken branch binds, and to a value of another type', (d) => { d.inputs.handleModel.default.values = { leverLength: 1 };
+    ['sets an input a use in an untaken branch binds, and to a value of another type', (d) => { unbindHandle(d); d.inputs.handleModel.default.values = { leverLength: 1 };
       d.representations[0].ops.push({ id: 'g', op: 'group', when: { op: 'lit', args: [false] }, ops: [{ id: 'spare', op: 'use', slot: 'handleModel', values: { leverLength: { op: 'lit', args: [0.1, { m: 1 }] } } }] }); }, /: \/values\/leverLength slotBound$/],
-    ['breaks several rules, reported in the order of the input ids', (d) => { d.inputs.handleModel.default.values = { zeta: 1, projection: { q: '65', u: 'mm' }, leverLength: 1, alpha: 1 }; },
+    ['breaks several rules, reported in the order of the input ids', (d) => { unbindHandle(d); d.inputs.handleModel.default.values = { zeta: 1, projection: { q: '65', u: 'mm' }, leverLength: 1, alpha: 1 }; },
       /: \/values\/alpha undeclaredKey, \/values\/leverLength valueType, \/values\/projection slotBound, \/values\/zeta undeclaredKey$/],
     ['names a candidate of another class, which lacks an input too', (d) => { Object.assign(d.inputs.handleModel.type.slot, { class: 'IfcMember', requires: { inputs: { depth: 'length' } } }); }, /: slotClass$/],
     ['names a candidate without a required input', (d) => { d.inputs.handleModel.type.slot.requires.inputs.depth = 'length'; }, /: slotRequires$/],
@@ -430,7 +906,7 @@ const cases = [
     handleKeys(f, { material: { ref: materialNode(f, 'GLASS') } }); restamp(f, { source: true }); }, /childValue: material/],
   ['casement: the handles hold another length than their use site gives, restamped', 'caught', (f) => { handleKeys(f, { leverLength: 0.13 }); restamp(f, { source: true }); }, /childValue: leverLength/],
   ['casement: a slot default with a length and no slot key gives the handles that length in SI, restamped', 'ignored', (f) => {
-    editDoc(f, 'example.org/windows/casement', (d) => { d.inputs.handleModel.default.values = { leverLength: { q: '130', u: 'mm' } }; });
+    editDoc(f, 'example.org/windows/casement', (d) => { unbindHandle(d); d.inputs.handleModel.default.values = { leverLength: { q: '130', u: 'mm' } }; });
     delete typeRow(f, 'W15H12').attributes[CASEMENT_SLOT]; handleKeys(f, { leverLength: 0.13 }); restamp(f, { source: true }); }],
   ['casement: the use binds the material of the handles to the frame\'s, restamped', 'ignored', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => { JSON.stringify(d, (k, x) => { if (x?.op === 'use') x.values.material = { op: 'ref', args: ['frameMaterial'] }; return x; }); });
@@ -438,6 +914,97 @@ const cases = [
   ['casement: the slot value sets the material of the handles, restamped', 'ignored', (f) => {
     const glass = materialNode(f, 'GLASS'); typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: { ref: glass } };
     handleKeys(f, { material: { ref: glass } }, glass); restamp(f, { source: true }); }],
+  ...['leverLength', 'roseDiameter'].flatMap((drop) => [
+    [`casement: stored slot key on type selects handle 1.0.1 lacking ${drop}`, 'caught', (f) => {
+      const h = structuredClone(getDoc(docNode(f, 'example.org/hardware/lever-handle')));
+      h.version = '1.0.1'; delete h.inputs[drop];
+      h.representations[0].ops = h.representations[0].ops.filter((o) => o.id === 'neck');
+      const bytes = jcs(h); const d = sha(bytes); const p = uuidv5(ID_NS, 'definition/' + d);
+      f.data.push({ path: p, attributes: { [P + 'definition']: bytes } });
+      f.data.find((n) => n.attributes?.['bsi::ifc::class']?.code === 'IfcProject').children['definition:' + d.slice(7)] = p;
+      const pin = { definition: `${h.id}@${h.version}`, digest: d };
+      typeRow(f, 'W15H12').attributes[CASEMENT_SLOT] = { ...pin, values: {} };
+      for (const hname of ['handle:sash1', 'handle:sash2']) {
+        const hn = node(f, windowOcc(f).children[hname]);
+        hn.attributes[P + 'ref'] = pin;
+        hn.attributes[P + 'derived'].dependencies.definition = d;
+        delete hn.attributes[`${P}value::org.example::hardware.lever-handle::${drop}`];
+      }
+      windowOcc(f).attributes[P + 'derived'].dependencies.uses = { 'handle:sash1': d, 'handle:sash2': d };
+      restamp(f, { source: true });
+    }, /: slotRequires$/],
+    [`casement: overridden type slot key selects handle 1.0.1 lacking ${drop}`, 'caught', (f) => {
+      const orig = structuredClone(typeRow(f, 'W15H12').attributes[CASEMENT_SLOT]);
+      const h = structuredClone(getDoc(docNode(f, 'example.org/hardware/lever-handle')));
+      h.version = '1.0.1'; delete h.inputs[drop];
+      h.representations[0].ops = h.representations[0].ops.filter((o) => o.id === 'neck');
+      const bytes = jcs(h); const d = sha(bytes); const p = uuidv5(ID_NS, 'definition/' + d);
+      f.data.push({ path: p, attributes: { [P + 'definition']: bytes } });
+      f.data.find((n) => n.attributes?.['bsi::ifc::class']?.code === 'IfcProject').children['definition:' + d.slice(7)] = p;
+      typeRow(f, 'W15H12').attributes[CASEMENT_SLOT] = { definition: `${h.id}@${h.version}`, digest: d, values: {} };
+      windowOcc(f).attributes[CASEMENT_SLOT] = orig;
+      restamp(f, { source: true });
+    }, /: slotRequires$/],
+  ]),
+  ['casement: occurrence slot key overrides to handle 1.0.1 lacking leverLength', 'caught', (f) => {
+    const h = structuredClone(getDoc(docNode(f, 'example.org/hardware/lever-handle')));
+    h.version = '1.0.1'; delete h.inputs.leverLength;
+    h.representations[0].ops = h.representations[0].ops.filter((o) => o.id === 'neck');
+    const bytes = jcs(h); const d = sha(bytes); const p = uuidv5(ID_NS, 'definition/' + d);
+    f.data.push({ path: p, attributes: { [P + 'definition']: bytes } });
+    f.data.find((n) => n.attributes?.['bsi::ifc::class']?.code === 'IfcProject').children['definition:' + d.slice(7)] = p;
+    const pin = { definition: `${h.id}@${h.version}`, digest: d };
+    windowOcc(f).attributes[CASEMENT_SLOT] = { ...pin, values: {} };
+    for (const hname of ['handle:sash1', 'handle:sash2']) {
+      const hn = node(f, windowOcc(f).children[hname]);
+      hn.attributes[P + 'ref'] = pin;
+      hn.attributes[P + 'derived'].dependencies.definition = d;
+      delete hn.attributes[`${P}value::org.example::hardware.lever-handle::leverLength`];
+    }
+    windowOcc(f).attributes[P + 'derived'].dependencies.uses = { 'handle:sash1': d, 'handle:sash2': d };
+    restamp(f, { source: true });
+  }, /: slotRequires$/],
+  ['casement: stored slot key on type sets bound leverLength (300 mm)', 'caught', (f) => {
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { leverLength: 0.3 };
+    restamp(f, { source: true });
+  }, /: \/values\/leverLength slotBound$/],
+  ['casement: stored slot key on occurrence sets bound roseDiameter (90 mm)', 'caught', (f) => {
+    const slot = structuredClone(typeRow(f, 'W15H12').attributes[CASEMENT_SLOT]);
+    slot.values = { roseDiameter: 0.09 };
+    windowOcc(f).attributes[CASEMENT_SLOT] = slot;
+    restamp(f, { source: true });
+  }, /: \/values\/roseDiameter slotBound$/],
+  ['casement: unrecorded window whose own slot key sets bound roseDiameter', 'caught', (f) => {
+    const [second] = failedWindow(f, 'empty');
+    second.attributes[CASEMENT_SLOT] = { ...typeRow(f, 'W15H12').attributes[CASEMENT_SLOT], values: { roseDiameter: 0.09 } };
+  }, /: \/values\/roseDiameter slotBound$/],
+  ['casement: stored slot key holds a nested slot value that is no pin', 'caught', (f) => {
+    editDoc(f, 'example.org/hardware/lever-handle', (d) => { d.inputs.other = { type: { slot: { class: 'IfcMember' } }, optional: true }; });
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].digest = sha(docNode(f, 'example.org/hardware/lever-handle').attributes[P + 'definition']);
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { other: { definition: 'bad', digest: 'bad' } };
+    restamp(f, { source: true });
+  }, /: \/values\/other valueType$/],
+  ...[['of another class', 'IfcDoor', undefined, /: \/values\/other slotClass$/], ['not embedded', 'IfcDiscreteAccessory', 'sha256-' + '0'.repeat(64), /: \/values\/other is not embedded$/],
+    ['that fits', 'IfcDiscreteAccessory', undefined, undefined]].map(([what, cls, digest, note]) => [`casement: unrecorded window with a nested slot value ${what}`, note ? 'caught' : 'ignored', (f) => {
+    const [second] = failedWindow(f, 'empty'); const plain = docNode(f, 'example.org/hardware/lever-handle');
+    const h = { ...structuredClone(getDoc(plain)), version: '1.1.0' }; h.inputs.other = { type: { slot: { class: cls } }, optional: true };
+    const bytes = jcs(h); const d = sha(bytes); const path = uuidv5(ID_NS, 'definition/' + d);
+    f.data.push({ path, attributes: { [P + 'definition']: bytes } });
+    f.data.find((n) => n.attributes?.['bsi::ifc::class']?.code === 'IfcProject').children['definition:' + d.slice(7)] = path;
+    const inner = typeRow(f, 'W15H12').attributes[CASEMENT_SLOT];
+    second.attributes[CASEMENT_SLOT] = { definition: `${h.id}@${h.version}`, digest: d, values: { other: { definition: inner.definition, digest: digest ?? inner.digest } } };
+  }, note]),
+  ...['width', 'noSuchSlot'].map((id) => [`casement: unrecorded window with the slot key ${id}`, 'caught', (f) => {
+    const [second] = failedWindow(f, 'empty');
+    second.attributes[CASEMENT_SLOT.replace(/::[^:]*$/, '::' + id)] = typeRow(f, 'W15H12').attributes[CASEMENT_SLOT];
+  }, /names a declared input of example\.org\/windows\/casement/]),
+  ['casement: a handle whose record states no handedness, rehashed', 'caught', (f) => {
+    const h = node(f, windowOcc(f).children['handle:sash1']).attributes[P + 'derived']; delete h.context; restamp(f, { source: true });
+  }, /^FAIL generated child handle:sash1 handedness matches its use site$/],
+  ['casement: stored slot key holds null for an unbound input', 'caught', (f) => {
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: null };
+    restamp(f, { source: true });
+  }, /: \/values\/material valueType$/],
   ['casement: the slot value sets the material of the handles, whose Body inherits none, restamped', 'caught', (f) => {
     const glass = materialNode(f, 'GLASS'); typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: { ref: glass } };
     handleKeys(f, { material: { ref: glass } }); restamp(f, { source: true }); }, /inherits the material node of its part/],
@@ -462,6 +1029,9 @@ for (const [name, want, edit, note, base] of cases) {
 const basin = getDoc(docNode(original, 'example.org/sanitary/wall-basin'));
 const handle = JSON.parse(readFileSync(`${EX}/lever-handle.json`, 'utf8'));
 const ref = (name) => ({ op: 'ref', args: [name] });
+// A host that provides its thickness, and the read of it.
+const HOST = { from: 'parent', provides: { thickness: { type: 'length' } } };
+const THICKNESS = { op: 'ref', args: ['host', 'thickness'] };
 const rose = handle.representations[0].ops.find((o) => o.id === 'rose');
 const supply = structuredClone(basin.interface.ports.supply); delete supply.nominalSize;
 const source = (f) => lower(JSON.parse(readFileSync(`${EX}/${f}`, 'utf8'))).doc;
@@ -475,6 +1045,142 @@ const window = JSON.parse(readFileSync(`${EX}/casement-in-wall.ifcx`, 'utf8'));
 const isLit = (n, dim) => n.op === 'lit' && (dim ? n.args.length === 2 : n.args.length === 1);
 const len = (q) => ({ q, u: 'm' });
 const direct = [
+  ['both IFC exports omit a failed window and every generated descendant', () =>
+    ['deep', 'shared'].every((kind) => {
+      const f = structuredClone(casement); const chain = failedWindow(f, kind);
+      const left = []; const facts = exportFacts(f, 'IFC4', left); const out = exportIfc(f, 'IFC4');
+      return chain.every(({ path }) => out.errors.some((e) => e.at === path) && !out.text.includes(globalId(path))
+        && left.some((m) => m.includes(path)) && !facts.has(globalId(path)));
+    })],
+  ['an element is the host of the opening it generates, and no outside host', () => {
+    const f = structuredClone(casement); nestedFlight(f, 'valid');
+    const w = windowOcc(f); const tread = node(f, node(f, w.children.flight).children.tread);
+    node(f, tread.children.bracket).children.Void = w.children.Void;
+    const inside = verify(f).lines;
+    f.data.push({ path: 'another-host', children: { Vent: tread.children.bracket } });
+    const outside = verify(f).lines;
+    return !inside.some((l) => l.includes('outside host')) && outside.some((l) => l.includes('outside host another-host of'));
+  }],
+  ['a host is warned of an opening that may be pending, and of none that failed', () => [undefined, 'failed'].every((status) => {
+    const f = structuredClone(casement); plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: { ...(status && { [P + 'stale']: { status, reason: 'kernelBoolean' } }) } });
+    const r = verify(f); return r.fails === 0 && r.lines.some((l) => l.includes('may lack an opening: another')) === !status; })],
+  ['a plain host is warned too, and a failed marker of the type node hides nothing', () => {
+    const f = structuredClone(casement); const w = windowOcc(f);
+    f.data.push({ path: 'another', inherits: { ...w.inherits }, attributes: {} }, { path: 'plain-host', children: { Vent: 'another' } });
+    const warned = () => verify(f).lines.filter((l) => l.startsWith('warning: plain-host may lack an opening: another')).length;
+    const before = warned(); node(f, w.inherits.windowType).attributes[P + 'stale'] = { status: 'failed', reason: 'kernelBoolean' };
+    return before === 1 && warned() === 1; }],
+  // The wall of the window becomes an occurrence without a record, as after a cut that failed or is pending: one of 1.0, which is
+  // never cut, gives its thickness in a property, and one of 1.1 in an output.
+  ...['1.0', '1.1'].map((release) => [`an opening keeps its result in a wall of ${release} whose cut has none, and what it read is compared`, () => {
+    const check = ({ width = 0.3, second = false, marker = false, edit = () => {} }) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.push({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, release, width, edit);
+      if (marker) wall.attributes[P + 'stale'] = { status: 'failed', reason: 'kernelBoolean' };
+      return verify(f);
+    };
+    const waits = (r) => r.lines.filter((l) => l.startsWith('warning: ') && l.endsWith(' has no result, 1 opening is not cut from it')).length === 1;
+    const stale = (r) => r.fails > 0 && r.lines.some((l) => l.startsWith('FAIL stale context of'));
+    const passes = (o) => { const r = check(o); return r.fails === 0 && waits(r); };
+    const wrong = check({ width: 0.45 }); const both = check({ width: 0.45, second: true });
+    const unread = check({ edit: (d) => { d.derived = { broken: { type: 'length', expr: { op: 'notRead', args: [] } } }; d[release === '1.0' ? 'properties' : 'interface'] = JSON.parse(JSON.stringify(d[release === '1.0' ? 'properties' : 'interface']).replace('"w"', '"broken"')); } });
+    const failed = check({ edit: (d) => { d.checks = { no: { expr: { op: 'lit', args: [false] }, severity: 'error', message: { en: 'no' } } }; } });
+    return passes({}) && passes({ marker: true }) && passes({ second: true }) && stale(wrong) && waits(wrong)
+      && both.lines.some((l) => l.startsWith('FAIL ambiguous host of')) && stale(failed)
+      && !stale(unread) && unread.lines.filter((l) => l.includes('cannot be worked out here')).length === 1;
+  }]),
+  // Each wall has the thickness that the window recorded stored on it, but gives nothing since its own evaluation fails.
+  ...Object.entries({
+    'a check that fails': (d) => { d.checks = { no: { expr: lit(false), severity: 'error', message: { en: 'no' } } }; },
+    'a property that divides by zero': (d) => { d.properties = { ...d.properties, 'org.example::prop::Bad': { op: '/', args: [lit(1), lit(0)] } }; },
+    'a check that fails, whose definition computes nothing': (d) => { delete d.properties; delete d.interface; d.checks = { no: { expr: lit(false), severity: 'error', message: { en: 'no' } } }; },
+  }).flatMap(([what, edit]) => ['1.0', '1.1'].map((release) => [`a wall of ${release} with ${what} gives an opening nothing`, () => {
+    const check = (fails, edited = () => {}) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      unfinishedWall(f, wall, release, 0.3, (d) => { edit(d); if (!fails) { delete d.checks; delete d.properties?.['org.example::prop::Bad']; } });
+      wall.attributes['bsi::ifc::prop::Width'] = 0.3; edited(f);
+      return verify(f);
+    };
+    // The window of a host that fails is wrong whether or not it recorded the host.
+    const unbound = check(true, (f) => { delete windowOcc(f).attributes[P + 'derived'].context; });
+    return check(false).fails === 0 && check(true).lines.some((l) => l.startsWith('FAIL stale context of')) && unbound.lines.some((l) => l.startsWith('FAIL stale context: '));
+  }])),
+  // `verify` reads files that hold everything, so the missing definition is a failure, whatever the window recorded.
+  ['a host without a result whose definition is missing or whose ref is malformed fails once, with the reason', () => {
+    const failures = (edit, { width = 0.3, second = false } = {}) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.unshift({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, '1.1', width, () => {}); edit(f, wall);
+      return verify(f).lines.filter((l) => l.startsWith('FAIL '));
+    };
+    const once = (reason, lines) => lines.length === 1 && lines[0].startsWith('FAIL host ') && lines[0].endsWith(` has no result and its ${reason}`);
+    const gone = (f, wall) => {
+      const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']); const key = 'definition:' + wall.attributes[P + 'ref'].digest.slice(7);
+      const path = project.children[key]; delete project.children[key]; f.data = f.data.filter((n) => n.path !== path);
+    };
+    const missing = 'definition example.org/test/wall@1.0.0 is not in the file';
+    const madeUp = { definition: 'example.org/test/gone@1.0.0', digest: 'sha256-' + '0'.repeat(64) };
+    // The window reads nothing of the wall here, which is still the host it is not cut from.
+    const unread = (f, wall) => { wall.attributes['bsi::ifc::class'] = { ...wall.attributes['bsi::ifc::class'], code: 'IfcSlab' }; delete windowOcc(f).attributes[P + 'derived'].context; gone(f, wall); };
+    return [0.3, 0.45].every((width) => once(missing, failures(gone, { width }))) && once(missing, failures(gone, { second: true }))
+      && once('definition example.org/test/other@1.0.0 is not in the file', failures((f, wall) => { wall.attributes[P + 'ref'].definition = 'example.org/test/other@1.0.0'; }))
+      && [{}, 'bad', { definition: 'example.org/test/wall@1.0.0' }].every((ref) => once('ifcxparam::ref is malformed', failures((f, wall) => { wall.attributes[P + 'ref'] = ref; })))
+      && failures(unread).some((l) => l.endsWith(missing))
+      && [madeUp, {}, 'bad'].every((ref) => { const f = structuredClone(casement); const wall = plainHost(f); delete wall.attributes[P + 'derived']; wall.attributes[P + 'ref'] = ref;
+        return verify(f).lines.some((l) => l.startsWith(`FAIL host ${wall.path} has no result and its `)); });
+  }],
+  // An embedded definition with an operator that this tool does not read.
+  ...[false, true].map((second) => [`a wall that cannot be worked out${second ? ', the further one of two,' : ''} is a warning with the reason, and the type of its output is compared`, () => {
+    const check = (type) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.unshift({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, '1.1', 0.3, (d) => { d.interface.outputs.thickness = { type, expr: { op: 'notRead', args: [] } }; });
+      return verify(f);
+    };
+    const right = check('length'); const wrong = check('number');
+    // The operator breaks a load rule as well, which is the only failure.
+    return right.lines.filter((l) => l.startsWith('FAIL ')).every((l) => l.startsWith('FAIL load rules of example.org/test/wall')) && right.lines.filter((l) => l.startsWith('warning: what is read of')).length === 1
+      && wrong.lines.some((l) => l.startsWith(second ? 'FAIL ambiguous host of' : 'FAIL stale context of'));
+  }]),
+  // The wall reads the zone it is in, here two of them, of which the second cannot be worked out.
+  ['a wall that reads a host which cannot be worked out is not worked out either', () => {
+    const f = structuredClone(casement); const wall = plainHost(f); const zone = { path: 'zone-b', children: {}, attributes: {} };
+    unfinishedWall(f, zone, '1.1', 0.3, (d) => { d.id = 'example.org/test/zone'; d.interface.outputs = { depth: { type: 'length', expr: { op: 'notRead', args: [] } } }; });
+    unfinishedWall(f, wall, '1.1', 0.3, (d) => { d.context = { zone: { from: 'parent', provides: { depth: { type: 'length', from: { output: 'depth', attribute: 'org.example::prop::Depth' } } } } }; d.derived = { deep: { type: 'length', expr: { op: 'ref', args: ['zone', 'depth'] } } }; d.interface.voids = { v: { id: 'v', op: 'block', x: [lit(0), lit(1)], y: [lit(0), lit(1)], z: [lit(0), lit(1)] } }; });
+    zone.children = { Wall: wall.path };
+    f.data.push({ path: 'zone-a', children: { Wall: wall.path }, attributes: { 'org.example::prop::Depth': 1 } }, zone);
+    const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']); for (const [k, p] of Object.entries(project.children)) if (p === wall.path) delete project.children[k];
+    const { lines } = verify(f);
+    return !lines.some((l) => /stale context|ambiguous host/.test(l)) && lines.some((l) => l.startsWith(`warning: what is read of ${wall.path} is not checked`));
+  }],
+  ['each opening under a node that has two heights is reported', () => {
+    const f = structuredClone(casement); const w = windowOcc(f);
+    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'].cutHeight = 1;
+    const wall = f.data.find((n) => Object.values(n.children ?? {}).includes(w.path));
+    f.data.push({ ...structuredClone(w), path: 'second-window' }); wall.children.Second = 'second-window';
+    const ambiguous = () => verify(f).lines.filter((l) => l.startsWith('FAIL ambiguous view cut of ')).map((l) => l.slice(27));
+    const level = (path, z) => ({ path, children: { Wall: wall.path }, attributes: { 'usd::xformop': { transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, z, 1]] } } });
+    const upper = level('upper', 0);
+    f.data.push({ path: 'storey', children: { Lower: 'lower', Upper: 'upper' }, attributes: { 'bsi::ifc::class': { code: 'IfcBuildingStorey' } } }, level('lower', 0), upper);
+    for (const n of f.data) if (n.attributes?.[P + 'bakeProfile'] && n.children) delete n.children.Wall;
+    if (ambiguous().length) return false;
+    upper.attributes['usd::xformop'].transform[3][2] = 3;
+    return ambiguous().sort().join() === [w.path, 'second-window'].sort().join(); }],
+  ['a bracket under two elements is aggregated and its parent mesh is checked against the owning record', () => {
+    const f = structuredClone(casement); nestedFlight(f, 'valid');
+    const w = windowOcc(f); const tread = node(f, node(f, w.children.flight).children.tread);
+    const id = globalId(uuidv5(ID_NS, tread.path + '/#aggregates'));
+    const result = exportIfc(f, 'IFC4');
+    if (result.errors.length || !result.text.includes(id) || !exportFacts(f, 'IFC4').has(id)) return false;
+    const rec = w.attributes[P + 'derived'];
+    delete rec.outputDigest['flight/tread/Body'];
+    if (!exportIfc(f, 'IFC4').errors.some((e) => e.at === tread.children.Body && e.message.includes('digest'))) return false;
+    rec.outputDigest['flight/tread/Body'] = rec.outputDigest['Body.glazingMaterial'];
+    const left = []; exportFacts(f, 'IFC4', left);
+    return exportIfc(f, 'IFC4').errors.some((e) => e.at === tread.children.Body && e.message.includes('digest'))
+      && left.some((why) => why.includes(tread.children.Body) && why.includes('digest')); }],
   ['the handle rose extent evaluates from its canonical references', () => evaluator(handle, {}).ev(rose.x.args[1]) === 0.026],
   ['an unset optional input without a default cannot be read', () => throws(() => evaluator(basin, {}).ev(ref('tapHoleOffset')))],
   ['arithmetic on an unset input is an error', () => throws(() => evaluator(basin, {}).ev({ op: '+', args: [ref('tapHoleOffset'), { op: 'lit', args: [1] }] }))],
@@ -532,7 +1238,7 @@ const direct = [
     const d = lowered({ derived: { step: { type: 'length', expr: '= 1 m' }, max: { type: 'length', expr: 2 } }, checks: { label: { severity: 'error', expr: '= 1 < 2' } } });
     return isLit(d.derived.step.expr, true) && isLit(d.derived.max.expr) && d.checks.label.expr.op === '<'; }],
   ['use bindings named offset and code, a datum named index and a switch case named default lower by position', () => {
-    const d = lowered({ datums: { index: { offset: 'left', by: '= 1 m' } }, representations: [{ identifier: 'Body', ops: [
+    const d = lowered({ datums: { left: { plane: 'x', at: '= 0 m' }, index: { offset: 'left', by: '= 1 m' } }, representations: [{ identifier: 'Body', ops: [
       { op: 'use', id: 'h', slot: 's', values: { offset: 2, code: [1, '= 2 mm'] } },
       { op: 'switch', id: 'w', on: '= x', cases: { default: { op: 'place', of: ['h'], at: '= y' } } }] }] });
     const [use, sw] = d.representations[0].ops;
@@ -629,7 +1335,7 @@ const direct = [
     const d = lowered({ ...block({ at: { origin: [0, 0, '= 1 m'], rotate: { axis: [1, 0, 0], angle: '= 1 rad' } } }),
       datums: { f: { frame: { origin: [0, 0, 0], rotate: { axis: [1, 0, 0], angle: '= 1 rad' } } } },
       interface: { ports: { p: { domain: 'PIPE', flow: 'SINK', size: '= 1 m', frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] } } } } });
-    const m = lowered({ representations: [{ identifier: 'Body', ops: [{ op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 1 m' } }] }] });
+    const m = lowered({ representations: [{ identifier: 'Body', ops: [{ op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 1 m' } }, { op: 'block', id: 'b' }] }] });
     const b = d.representations[0].ops[0];
     return b.at.origin.op === 'list' && isLit(b.at.rotate.angle, true) && d.datums.f.frame.rotate.axis.op === 'list'
       && d.interface.ports.p.frame.axis.op === 'list' && isLit(m.representations[0].ops[0].plane.x, true)
@@ -661,11 +1367,11 @@ const direct = [
     const ev = evaluator({ inputs: {} }, {}).ev;
     return ev({ op: 'max', args: [lit(1), lit(3), lit(2)] }) === 3 && ev({ op: 'min', args: [lit(2), lit(1), lit(3)] }) === 1
       && throws(() => ev({ op: 'max', args: [lit(1)] })) && throws(() => ev({ op: 'min', args: [] })); }],
-  ['a context bound to null is unbound; a bare name reads a scalar context', () => {
-    const doc = { inputs: {}, context: { host: {}, hand: {} } };
+  ['a context bound to null is unbound, and one bound to no field is bound', () => {
+    const doc = { inputs: {}, context: { host: HOST } };
     const ev = (ctx, n) => evaluator(doc, {}, {}, ctx).ev(n);
-    return ev({ host: null }, { op: 'isBound', args: [ref('host')] }) === false && throws(() => ev({ host: null }, { op: 'ref', args: ['host', 'thickness'] }))
-      && ev({ hand: 'normal' }, ref('hand')) === 'normal' && throws(() => ev({}, ref('hand'))); }],
+    return ev({ host: null }, { op: 'isBound', args: [ref('host')] }) === false && ev({ host: {} }, { op: 'isBound', args: [ref('host')] }) === true
+      && raises('contextUnbound', () => ev({ host: null }, THICKNESS)) && raises('contextField', () => ev({ host: {} }, THICKNESS)) && throws(() => ev({ host: {} }, ref('host'))); }],
   ['a generated child edge that is not a path fails verification without a crash', () => [42, 'zz'].every((p) => {
     const f = structuredClone(window); f.data.find((n) => n.children?.['handle:sash1']).children['handle:sash1'] = p; return verify(f).fails > 0; })],
   ['a second entry for a node path fails verification, even when the later entry is valid', () => {
@@ -694,13 +1400,29 @@ const direct = [
     return isLit(d.a.expr) && isLit(d.b.expr, true) && isLit(d.c.expr, true) && isLit(d.t.expr, true) && isLit(d.u.expr)
       && throws(() => lowered({ derived: { x: { type: 'integer', expr: '= 9007199254740993' } } })); }],
   ['a field path reads bound context, with any -0 in it as +0; an unbound or undeclared path is an error', () => {
-    const doc = { inputs: {}, context: { host: {} } };
+    const doc = { inputs: {}, context: { host: HOST } };
     const host = (ctx, path) => evaluator(doc, {}, {}, ctx).ev({ op: 'ref', args: path });
-    return host({ host: { thickness: 0.3 } }, ['host', 'thickness']) === 0.3 && throws(() => host({}, ['host', 'thickness']))
-      && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness']))
-      // A -0 in a context, at any depth, reads as +0 (types-numerics.md T3).
-      && Object.is(host({ host: { t: -0 } }, ['host', 't']), 0) && Object.is(host({ host: { t: [1, -0] } }, ['host', 't'])[1], 0)
-      && Object.is(host({ host: { a: { b: -0 } } }, ['host', 'a', 'b']), 0) && Object.is(host({ host: { a: { b: -0 } } }, ['host']).a.b, 0); }],
+    return host({ host: { thickness: 0.3 } }, ['host', 'thickness']) === 0.3 && raises('contextUnbound', () => host({}, ['host', 'thickness']))
+      && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness'])) && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'thickness', 'x']))
+      // A value of another type is one the binding lacks.
+      && raises('contextField', () => host({ host: { thickness: '0.3' } }, ['host', 'thickness']))
+      // A -0 in a context reads as +0 (types-numerics.md T3).
+      && Object.is(host({ host: { thickness: -0 } }, ['host', 'thickness']), 0); }],
+  ['passing a host through several uses collects its fields once', () => {
+    let scans = 0;
+    const provides = new Proxy({ width: { type: 'length' }, count: { type: 'integer' } },
+      { ownKeys(o) { scans++; return Reflect.ownKeys(o); } });
+    const d = { context: { host: { from: 'parent', provides } }, ops: Array.from({ length: 8 }, () => ({ op: 'use', context: ['host'] })) };
+    const result = readContext(d, { host: { width: 1, count: 3 } });
+    // The AST check and traversal each enumerate the declaration, then one scan collects the fields.
+    return scans <= 3 && jcs(result) === jcs({ host: { width: 1, count: 3 } });
+  }],
+  ['the context of the sourceHash preimage has each bound context that is named, with the fields named', () => {
+    const d = (expr, more = {}) => ({ inputs: {}, context: { host: { from: 'parent', provides: { a: { type: 'length' }, b: { type: 'integer' } } }, cut: { kind: 'viewCut' } }, derived: { x: { expr } }, ...more });
+    const bound = { host: { a: 1, b: 2, c: 3 }, cut: {} }; const same = (doc, ctx, want) => jcs(readContext(doc, ctx)) === jcs(want);
+    const field = { op: 'ref', args: ['host', 'a'] }; const is = (n) => ({ op: 'isBound', args: [ref(n)] });
+    return same(d(field), bound, { host: { a: 1 } }) && same(d(is('host')), bound, { host: {} }) && same(d(is('host')), {}, {}) && same(d(field), { host: { b: 2 } }, { host: {} })
+      && same(d(field), { ...bound, handedness: 'mirrored' }, { host: { a: 1 }, handedness: 'mirrored' }) && same(d(is('cut'), { representations: [{ ops: [{ op: 'use', context: ['host'] }] }] }), bound, { host: { a: 1, b: 2 }, cut: {} }); }],
   ['a flex case expecting geometry while an error check fails disagrees', () => {
     const b = structuredClone(basin); delete b.flex[1].expect.geometry; return runFlex(b)[1].problems.length === 1; }],
   ['numerals have no leading zero, exponent, bare fraction or trailing point; unary minus folds with or without whitespace', () => {
@@ -893,6 +1615,13 @@ const direct = [
     return jcs(Object.keys(ports)) === '["b"]' && ports.b.code === '1' && jcs(ports.b.connectionTypes) === '["https://example.org/ct"]' && !('size' in ports.b)
       && throws(() => lowered({ interface: { ports: { c: { frame: '= f', domain: 'PIPE', flow: 'SINK' } } } }))
       && throws(() => lowered({ interface: { ports: { c: { frame: '= f', domain: 'PIPE', flow: 'SINK', size: '= 1 m', bogus: 'x' } } } })); }],
+  ['a place in a repeat without a key draws an element from outside once, and the keys of two repeats name no child', () => {
+    const n = (x) => ({ op: 'lit', args: [x] });
+    const leg = { op: 'element', id: 'leg', class: 'IfcMember' }; const put = { op: 'place', id: 'p', of: ['leg'] };
+    const rep = (id, body, count, key) => ({ op: 'repeat', id, index: 'j', count: n(count), max: 5, ...(key && { key: n(key) }), body });
+    const names = (...ops) => { try { return [...generatedSites([{ identifier: 'Body', ops }], (l, x) => x.args[0]).keys()].join(); } catch (e) { return e.message; } };
+    return names(leg, rep('r', put, 1)) === 'leg' && /twice$/.test(names(leg, rep('r', put, 2))) && names(rep('r', leg, 1, 'a')) === 'leg:a'
+      && names(leg, rep('r', rep('s', put, 1, 'a'), 1, 'b')) === 'leg'&& ['a', undefined].every((k) => names(rep('r', { op: 'group', id: 'g', ops: [leg, rep('s', put, 1, k)] }, 1, 'b')) === 'leg:b') && /under a nested repeat/.test(names(rep('r', rep('s', leg, 1, 'a'), 1, 'b'))); }],
   ['handedness reads as a bare name, normal by default', () => {
     const d = lowered({ derived: { m: { type: 'boolean', expr: '= handedness == "mirrored"' } } });
     return evaluator(d, {}).ev(ref('m')) === false && evaluator(d, {}, {}, { handedness: 'mirrored' }).ev(ref('m')) === true; }],
@@ -943,7 +1672,7 @@ const direct = [
     return good.every((c) => wrong(...c) === '') && bare.every((c) => /is not a literal of the value's type; a quantity has a unit, as \{"q": "0\.35", "u": "1"\}/.test(wrong(...c)))
       && other.every((c) => /is not a literal of the value's type$/.test(wrong(...c))) && wrong('derived', 'r', 0.5) === 'r: expected 0.5, computed 0.35'; }],
   ['an expected property whose type is pending is not judged, and the case does not pass', () => {
-    const doc = { language: 'ifcx-param/1.1', properties: { 'x::P': '= if(true, 2 m, sum([1 m]))' } };
+    const doc = { language: 'ifcx-param/1.2', properties: { 'x::P': '= if(true, 2 m, length(1))' } };
     return [2, { q: '2', u: 's' }, { q: '2', u: 'm' }].every((want) => runFlex(lowered({ ...doc, flex: [{ values: {}, expect: { properties: { 'x::P': want } } }] }))[0].problems.join() === "property x::P: not judged, the tools cannot work out the value's type"); }],
   ['flex cases check ranges, steps, ports, properties and expected errors', () => {
     const base = { inputs: { w: { type: 'length', default: len('1'), range: [len('0.4'), len('3')], step: { q: '100', u: 'mm' } } },
@@ -981,20 +1710,20 @@ const direct = [
     const written = 'evaluation ended in an error, so no ports or properties are written, but the case expects some';
     const nonZero = { checks: { nonZero: { expr: '= w > 0 m', severity: 'error' } }, properties: { 'x::R': '= 1 m / w' } };
     const port = (size) => ({ frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'PIPE', flow: 'SINK', size });
-    const ports = (order) => problems({ inputs: { ...w, ...n }, interface: { ports: Object.fromEntries(order.map((k) => [k, port({ u: '= len(n)', v: '= 1 m / (w - 1 m)' }[k])])) },
+    const ports = (order) => problems({ inputs: { ...w, ...n }, interface: { ports: Object.fromEntries(order.map((k) => [k, port({ u: '= length(n)', v: '= 1 m / (w - 1 m)' }[k])])) },
       flex: [{ values: {}, expect: { error: 'evaluation', geometry: 'none' } }] });
     return problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('0') }, expect: { checks: { nonZero: 'fail' }, geometry: 'none' } }] }) === ''
       && problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('0') }, expect: { checks: { nonZero: 'fail' }, geometry: 'none', properties: { 'x::R': len('1') } } }] }) === written
       && problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('5') }, expect: { error: 'range', geometry: 'none', properties: { 'x::R': len('1') } } }] }) === written
-      && problems({ inputs: { ...w, ...n }, derived: { d: { type: 'length', expr: '= w' } }, properties: { 'x::L': '= len(n)' },
-        flex: [{ values: {}, expect: { derived: { d: len('1') } } }] }) === 'property x::L: evaluator does not implement len'
+      && problems({ inputs: { ...w, ...n }, derived: { d: { type: 'length', expr: '= w' } }, properties: { 'x::L': '= length(n)' },
+        flex: [{ values: {}, expect: { derived: { d: len('1') } } }] }) === 'property x::L: evaluator does not implement length'
       && problems({ inputs: w, properties: { 'x::A': '= 1 m / (w - 1 m)', 'x::B': '= w' },
         flex: [{ values: { w: len('1') }, expect: { error: 'evaluation', geometry: 'none', properties: { 'x::B': len('7') } } }] }) === written
-      && ports(['u', 'v']) === 'port u: evaluator does not implement len' && ports(['v', 'u']) === ports(['u', 'v'])
-      && problems({ inputs: { ...w, ...n }, derived: { d: { type: 'length', expr: '= w' } }, checks: { c: { expr: '= len(n) > 0', severity: 'error' }, k: { expr: '= w > 0 m', severity: 'warning' } },
-        flex: [{ values: {}, expect: { derived: { d: len('2') }, checks: { k: 'fail' } } }] }) === 'check c: evaluator does not implement len'
-      && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= len(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { checks: { c: 'pass' } } }] }) === 'check c: evaluator does not implement len'
-      && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= len(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { geometry: 'none' } }] }) === 'check c: evaluator does not implement len'
+      && ports(['u', 'v']) === 'port u: evaluator does not implement length' && ports(['v', 'u']) === ports(['u', 'v'])
+      && problems({ inputs: { ...w, ...n }, derived: { d: { type: 'length', expr: '= w' } }, checks: { c: { expr: '= length(n) > 0', severity: 'error' }, k: { expr: '= w > 0 m', severity: 'warning' } },
+        flex: [{ values: {}, expect: { derived: { d: len('2') }, checks: { k: 'fail' } } }] }) === 'check c: evaluator does not implement length'
+      && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= length(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { checks: { c: 'pass' } } }] }) === 'check c: evaluator does not implement length'
+      && problems({ inputs: { ...w, ...n }, checks: { c: { expr: '= length(n) > 0', severity: 'error' } }, flex: [{ values: {}, expect: { geometry: 'none' } }] }) === 'check c: evaluator does not implement length'
       && [true, 5, []].every((m) => problems({ inputs: w, ...nonZero, flex: [{ values: { w: len('0') }, expect: { checks: { nonZero: 'fail' }, geometry: 'none', ports: m } }] }) === written); }],
   ['a fault in one flex case stays in that case', () => {
     const [bad, good] = runFlex({ inputs: {}, flex: [{ values: null, expect: {} }, { values: {}, expect: {} }] });
@@ -1009,7 +1738,7 @@ const direct = [
     return furlong === 'property x::W: unknown unit furlong' && next === 'property x::W: expected 2, computed 1'
       && flex({ properties: proto('= w') }, { values: {}, expect: { properties: proto(len('2')) } })[0] === 'property __proto__: expected 2, computed 1'
       && flex({ interface: { ports: proto(port('= w')) } }, { values: {}, expect: { ports: proto({ ...port(1), size: 1 }) } })[0] === ''
-      && flex({ inputs: { ...w, n: { type: 'string', default: 'ab' } }, interface: { ports: { u: port('= len(n)') } } }, { values: {}, expect: { ports: { u: {} } } })[0] === 'port u: evaluator does not implement len'
+      && flex({ inputs: { ...w, n: { type: 'string', default: 'ab' } }, interface: { ports: { u: port('= length(n)') } } }, { values: {}, expect: { ports: { u: {} } } })[0] === 'port u: evaluator does not implement length'
       && flex({ checks: { c: { expr: '= w > 1 m', severity: 'error' } } }, { values: {}, expect: { checks: { c: 'fail' }, geometry: 'none', ports: {}, properties: {} } })[0] === ''
       && [[], null, 5, true, [{ 'x::W': len('1') }], 'ab'].every((m) => flex({ properties: { 'x::W': '= w' } }, { values: {}, expect: { properties: m } })[0] === 'properties: expected a map')
       // Also once when the case ends in an error.
@@ -1085,6 +1814,12 @@ const direct = [
     const thousand = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`r${i}`, {}]));
     return at({ a: full, b: { ...full, n: null } }) === '' && at({ a: { ...full, w: null }, b: {} }) === '/rows/a/w,/rows/b/m,/rows/b/w'
       && at(thousand, wide) === '' && at({ ...thousand, r7: { w: null } }, wide) === ',/rows/r7/w'; }],
+  ['a placed repeat shadows only its own index and restores it even on failure', () => {
+    const e = evaluator({ inputs: {} }, {});
+    return e.withIndex('i', 4, () => e.withIndex('j', 3, () =>
+      e.withIndex('i', 7, () => e.ev(ref('i')) === 7 && e.ev(ref('j')) === 3)
+      && throws(() => e.withIndex('i', 8, () => e.ev(ref('missing'))))
+      && e.ev(ref('i')) === 4)) && throws(() => e.ev(ref('i'))); }],
   ['a derived value read inside a repeat does not see the repeat index', () => {
     const e = evaluator(lowered({ derived: { d: { type: 'length', expr: '= i * 1 m' } } }), {});
     return throws(() => e.evWith({ i: 2 }, ref('d'))) && throws(() => e.ev(ref('d'))); }],
@@ -1117,9 +1852,9 @@ const direct = [
     && RELEASES.every((r) => lowered({ language: `ifcx-param/${r}` }).language === `ifcx-param/${r}`)],
   ['in a v1.0 document a context member, on the definition or on a use op, and a field path are load errors; in v1.1 they load', () => {
     const v10 = { language: 'ifcx-param/1.0' }; const v11 = { language: 'ifcx-param/1.1' };
-    const ctx = { context: { host: { from: 'parent' } } };
-    const use = { representations: [{ identifier: 'Body', ops: [{ op: 'use', id: 'u', slot: 's', context: ['host'] }] }] };
-    const field = { derived: { t: { type: 'length', expr: '= host.thickness' } } };
+    const ctx = { context: { host: HOST } };
+    const use = { ...ctx, representations: [{ identifier: 'Body', ops: [{ op: 'use', id: 'u', slot: 's', context: ['host'] }] }] };
+    const field = { ...ctx, derived: { t: { type: 'length', expr: '= host.thickness' } } };
     return [ctx, use, field].every((d) => throws(() => lowered({ ...v10, ...d })) && !throws(() => lowered({ ...v11, ...d })))
       && lowered({ ...v10, derived: { m: { type: 'boolean', expr: '= handedness == "mirrored"' } } }).derived.m.expr.op === '=='; }],
   ['a shared use in a repeat body, at any depth, needs v1.1; an element there, nested or not, needs v1.3', () => {
@@ -1130,14 +1865,16 @@ const direct = [
     return shared.every((b) => !loads('1.0', rep(b)) && loads('1.1', rep(b)))
       && element.every((b) => ['1.1', '1.2'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...rep(b) }, /form elementInRepeat needs ifcx-param\/1\.3/)) && loads('1.3', rep(b)))
       && loads('1.0', rep({ op: 'use', id: 'u', slot: 's' })); }],
-  ['emit false on a shared use, or on an op that holds one, needs v1.1, unless an of names that op', () => {
+  ['emit false on a shared use, or on an op that holds one, is a load error in every release, unless a place or mirror draws it', () => {
     const use = (more = {}) => ({ op: 'use', id: 'u', slot: 's', shared: true, ...more });
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const group = (...ops) => ({ op: 'group', id: 'g', emit: false, ops });
     const hidden = [use({ emit: false }), use({ emit: false, when: false }), group(use()), group({ op: 'group', id: 'h', ops: [use()] })];
-    return hidden.every((o) => rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body(o) }, /form hiddenSharedUse needs ifcx-param\/1\.1/) && loads('1.1', body(o)))
+    const drawn = (o) => [{ op: 'place', id: 'p', of: [o.id] }, { op: 'mirror', id: 'p', of: [o.id], plane: { x: '= 0 m' } }];
+    return hidden.every((o) => ['1.0', '1.1'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...body(o) }, /emit false hides a shared use, which no place or mirror draws/))
+        && drawn(o).every((p) => loads('1.1', body(o, p))))
       && [use({ emit: true }), use({ when: false }), use({ emit: false, shared: false }), group(use({ shared: false }))].every((o) => loads('1.0', body(o)))
-      && rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body({ op: 'union', id: 'j', of: ['g'] }, group(use())) }, /a shared use in an operand/); }],
+      && rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body({ op: 'union', id: 'j', of: ['g'] }, group(use())) }, /a shared use or an element in an operand/); }],
   ['each construct loads from its release and is a load error one release earlier', () => {
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const b = { op: 'block', id: 'b', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };
@@ -1147,8 +1884,10 @@ const direct = [
       ['1.1', { datums: { a: { plane: 'x', at: '= 0 m' } } }],
       ['1.1', { interface: { outputs: { t: { type: 'length', expr: '= 1 m' } } } }],
       ['1.1', { interface: { voids: { v: b } } }],
-      ['1.1', body({ op: 'line', id: 'l', from: '= [0 m, 0 m]', to: '= [1 m, 0 m]', class: 'cut' })],
-      ['1.1', body({ op: 'use', id: 'u', slot: 's', context: '= [1]' })],
+      ['1.1', { representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops: [
+        { op: 'line', id: 'l', from: '= [0 m, 0 m]', to: '= [1 m, 0 m]', class: 'cut', style: 'frame' },
+      ] }] }],
+      ['1.1', { context: { host: HOST }, ...body({ op: 'use', id: 'u', slot: 's', context: ['host'] }) }],
       ['1.1', { derived: { n: { type: 'boolean', expr: { op: 'isBound', args: [ref('cut')] } } } }],
       ['1.2', { inputs: { p: { type: 'path', optional: true } } }],
       ['1.2', { derived: { n: { type: 'length', expr: '= length(1)' } } }],
@@ -1257,7 +1996,7 @@ const direct = [
     const d = (cls, node, ifc) => ({ class: cls, inputs: { w: { type: 'length', default: len('1') } }, enums: { DOOR: ['DOOR'] }, ifc: { [node]: ifc } });
     const loadsAs = (...a) => !throws(() => lowered(d(...a)));
     const kind = (value, of) => (a) => rejects(d(...a), new RegExp(`of type ${of}, not of value kind ${value} \\(load\\)`));
-    const element = (NumberOfRisers) => ({ language: 'ifcx-param/1.3', inputs: {}, representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 2, key: '= i',
+    const element = (NumberOfRisers) => ({ language: 'ifcx-param/1.3', inputs: {}, representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 2, max: 2, key: '= format(i, "0")',
       body: [{ op: 'element', id: 'e', class: 'IfcStairFlight', ifc: { NumberOfRisers }, representations: [] }] }] }] });
     return [['IfcDoor', 'occurrence', { OverallWidth: '= w', Description: '= if(w > 1 m, "a", "b")' }], ['IfcDoor', 'type', { PredefinedType: 'DOOR', ParameterTakesPrecedence: '= w > 1 m' }],
       ['IfcStairFlight', 'occurrence', { NumberOfRisers: 12 }], ['IfcReinforcingBar', 'type', { CrossSectionArea: '= w * w' }]].every((a) => loadsAs(...a))
@@ -1278,7 +2017,7 @@ const direct = [
     const a = lowered({ enums: { E: ['x', { id: 'y', label: { en: 'Y' } }] } }); const b = lowered({ enums: { E: [{ id: 'x' }, { id: 'y', label: { en: 'Y' } }] } });
     return jcs(a) === jcs(b) && jcs(a.enums.E[0]) === '{"id":"x"}' && jcs(lowered(a)) === jcs(a); }],
   ['a representation identifier loads from its release; any other identifier is in no release', () => {
-    const rep = (identifier) => ({ representations: [{ identifier, ops: [] }] });
+    const rep = (identifier) => ({ representations: [{ identifier, targetView: 'PLAN_VIEW', ops: [] }] });
     return ['Body', 'Clearance'].every((i) => loads('1.0', rep(i)))
       && ['FootPrint', 'Annotation'].every((i) => !loads('1.0', rep(i)) && loads('1.1', rep(i)))
       && !loads('1.1', rep('Axis')) && loads('1.2', rep('Axis'))
@@ -1509,6 +2248,15 @@ const direct = [
   ['a unit holds at most 64 unit names; a string of other names is no unit', () => {
     const code = (u) => { try { exprOf({ q: '1', u }); return null; } catch (e) { return e.code; } }; const names = (n, x = 'm') => Array(n).fill(x).join('.');
     return code(names(64)) === null && code(names(65)) === 'limitUnitNames' && code(`m/(${names(64)})`) === 'limitUnitNames' && code(names(65, 'furlong')) === undefined; }],
+  ['a datum is a length and a mirror checks its product before reading the other plane', () => {
+    const plane = (at) => ({ plane: 'x', at });
+    const code = (datums, expr) => {
+      try { evaluator({ inputs: {}, datums }, {}).ev(parseExpression(expr)); return null; } catch (e) { return e.code; }
+    };
+    const a = plane(parseExpression('= 1 m / 0'));
+    const b = plane({ op: 'lit', args: [1e308, { m: 1 }] });
+    return code({ c: plane(parseExpression('= 1 m')) }, '= floor(c / 0.0000000000000001 m)') === 'integerOverflow'
+      && code({ a, b, c: { mirror: 'a', about: 'b' } }, '= c') === 'nonFinite'; }],
   ['a rounded lookup, sine, cosine or tangent is a range-checked integer', () => {
     const table = { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' }, v: { role: 'lookup', type: 'dimensionless' } }, rows: { a: { k: 1, v: { q: '1' + '0'.repeat(20), u: '1' } } } };
     const big = '100000000000000000000.0'; const value = 'lookup(t, [1], "v", "exact")';
@@ -1565,7 +2313,7 @@ const direct = [
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const w = { w: { type: 'integer', default: 1 } };
     const docs = [body(b, { op: 'place', id: 'p', of: ['b'] }), body(b, { op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 0 m' } }), body({ op: 'element', id: 'e', class: 'IfcMember' }),
-      ...['switch(w)', 'len([w])', 'at([w], 0)', 'sum([w])', 'flatten([[w]])'].map((x) => ({ inputs: w, derived: { n: { type: 'integer', expr: '= ' + x } } }))];
+      ...['switch(w, 1, w)', 'len([w])', 'at([w], 0)', 'sum([w])', 'flatten([[w]])'].map((x) => ({ inputs: w, derived: { n: { type: 'integer', expr: '= ' + x } } }))];
     return docs.every((d) => rejects({ language: 'ifcx-param/1.0', inputs: {}, ...d }, /(op|builtin) \w+ needs ifcx-param\/1\.1/) && loads('1.1', d)); }],
   ['an of names an op of its own scope once, forms no cycle, and holds no supplied mesh in a difference and no shared use', () => {
     const b = (id) => ({ op: 'block', id, x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' });

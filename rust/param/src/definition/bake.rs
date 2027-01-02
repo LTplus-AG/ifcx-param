@@ -12,6 +12,7 @@ use super::eval::Evaluation;
 use super::file::{self, FileLimit, FileMeter};
 use super::record::Record;
 use super::{utf16_order, Member};
+use crate::cut::CutHost;
 use crate::hash::{bake_profile_digest, baked_node_path, output_digest_of, ports_digest};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::polygon::Cap;
@@ -22,7 +23,7 @@ use crate::kernel::{
 use crate::math;
 
 /// `limitOutput` (`spec/limits.md`): the points of every mesh of one instance.
-const LIMIT_VERTICES: usize = 1_000_000;
+pub(super) const LIMIT_VERTICES: usize = 1_000_000;
 /// `limitOutput`: the RFC 8785 bytes of every mesh of one instance, as the baked nodes store
 /// them.
 const LIMIT_BYTES: u64 = 64 << 20;
@@ -90,11 +91,14 @@ impl std::error::Error for BakeError {}
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct BakedChild {
-    /// Its mesh as it is stored, each point placed and rounded.
+    /// Counts of the consecutive runs in points. Empty for a triangle mesh.
+    pub(crate) curve_counts: Vec<usize>,
+    /// Placed and rounded points. A curve child has no triangles. Read its runs with
+    /// [`Self::to_attributes`] under `usd::usdgeom::basiscurves`.
     pub mesh: Mesh,
-    /// Whether it is an envelope, which is stored invisible.
+    /// Whether it is an envelope, or a void or the uncut base of a host (1.1), all stored invisible.
     pub envelope: bool,
-    /// Its `inherits`: `material` to the material node, empty for an envelope.
+    /// Its `inherits`: `material` to the material node, empty for an envelope or a void.
     pub inherits: BTreeMap<String, String>,
     /// Its outputDigest.
     pub output_digest: String,
@@ -118,6 +122,19 @@ impl Bake {
     /// Each baked child by name; a representation or part with no triangles has none.
     pub fn children(&self) -> &BTreeMap<String, BakedChild> {
         &self.children
+    }
+
+    /// The voids among the children.
+    #[cfg(feature = "layer")]
+    pub(crate) fn voids(&self) -> impl Iterator<Item = (&String, &BakedChild)> {
+        self.children.iter().filter(|(name, _)| is_void(name))
+    }
+
+    /// The voids among the children, without the rest.
+    #[cfg(feature = "layer")]
+    pub(crate) fn into_voids(mut self) -> BTreeMap<String, BakedChild> {
+        self.children.retain(|name, _| is_void(name));
+        self.children
     }
 }
 
@@ -192,11 +209,7 @@ impl Evaluation {
         kernel: &mut dyn Kernel,
         file: Option<&FileMeter>,
     ) -> Result<Bake, BakeError> {
-        let mut budget = Budget {
-            file,
-            ..Budget::default()
-        };
-        self.bake_with(kernel, &mut budget)
+        self.bake_with(kernel, &mut Budget::of(file))
     }
 
     fn bake_with(
@@ -240,13 +253,31 @@ impl Evaluation {
             budget: &mut *budget,
         };
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
+        let mut curves: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (key, range) in &self.entries {
             let list = self.records.representations.get(key);
+            if is_void(key) {
+                let records = list.and_then(|list| list.get(range.clone()));
+                let records = records.ok_or_else(|| missing(key))?;
+                solids.void(records, meshes.entry(key).or_default())?;
+                continue;
+            }
             for i in range.clone() {
                 let record = list.and_then(|list| list.get(i));
                 let record = record.ok_or_else(|| missing(key))?;
                 let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
-                solids.add(record, meshes.entry(name).or_default())?;
+                let mesh = meshes.entry(name).or_default();
+                if let Some(count) = curve_count(record) {
+                    add_curve(
+                        record,
+                        count,
+                        mesh,
+                        curves.entry(name).or_default(),
+                        solids.budget,
+                    )?;
+                } else {
+                    solids.add(record, mesh)?;
+                }
             }
         }
         for (id, record) in utf16_order(&self.records.envelopes) {
@@ -259,14 +290,17 @@ impl Evaluation {
         for (name, part) in members(Some(self.partition())) {
             // Booleans can leave a part without triangles.
             let mesh = meshes.remove(name.as_str());
-            let Some(mesh) = mesh.filter(|mesh| !mesh.triangles.is_empty()) else {
+            let counts = curves.remove(name.as_str()).unwrap_or_default();
+            let Some(mesh) = mesh.filter(|mesh| !counts.is_empty() || !mesh.triangles.is_empty())
+            else {
                 continue;
             };
             let inherits: BTreeMap<String, String> = members(part.get_member("inherits"))
                 .map(|(k, v)| (k.clone(), text(Some(v)).to_string()))
                 .collect();
-            let envelope = part.get_member("envelope").is_some();
-            let child = baked(mesh, envelope, inherits, name)?;
+            let void = is_void(text(part.get_member("representation")));
+            let envelope = void || part.get_member("envelope").is_some();
+            let child = baked_geometry(mesh, counts, envelope, inherits, name)?;
             children.insert(name.clone(), child);
         }
         // Visit sites in expansion order, independently of how the result map sorts them.
@@ -277,7 +311,7 @@ impl Evaluation {
                 match &mut e {
                     BakeError::Pending { path }
                     | BakeError::Rejected { path, .. }
-                    | BakeError::Evaluation { path, .. } => *path = super::eval::under(site, path),
+                    | BakeError::Evaluation { path, .. } => *path = self.path_below(site, path),
                     _ => {}
                 }
                 e
@@ -334,7 +368,7 @@ impl Evaluation {
             let child = &self.shared_children()[site].1;
             total = child
                 .up_to_mesh_difference(total)
-                .map_err(|path| path.map(|path| super::eval::under(site, &path)))?;
+                .map_err(|path| path.map(|path| self.path_below(site, &path)))?;
         }
         Ok(total)
     }
@@ -365,6 +399,7 @@ impl Evaluation {
                     .get(text(record.get_member("digest")))
                     .map_or(0, |mesh| mesh.points.len()),
                 "boolean" => 0,
+                "line" | "polyline" | "arc" => curve_count(record).expect("a curve"),
                 // Placed by the profile's own frame, which can move a point onto the axis or off it.
                 _ => placed_outline(record, false)
                     .map_or(0, |(outline, sweep)| rule_points(&outline, &sweep)),
@@ -410,16 +445,29 @@ impl Evaluation {
         Value::Object(dependencies)
     }
 
+    /// Adds to `out` the digest of each baked node of this instance, and of those of the elements in it
+    /// under the name of each, `flight/Body`. A shared child has a record of its own.
+    fn output_digests(&self, bake: &Bake, within: &str, out: &mut BTreeMap<String, Value>) {
+        let own = bake.children.iter();
+        out.extend(own.map(|(name, child)| {
+            let digest = Value::String(child.output_digest.clone());
+            (format!("{within}{name}"), digest)
+        }));
+        for (site, (_, child)) in self.shared_children() {
+            if child.element().is_some() {
+                let within = format!("{within}{}/", crate::identity::child_name(site));
+                child.output_digests(&bake.shared[site], &within, out);
+            }
+        }
+    }
+
     /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
     /// (`spec/hashes-records.md`, Derived record). `bake` must come from this evaluation. v1.0
     /// records have no `tolerance` (Annex C item 20).
     pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
         let string = |s: &str| Value::String(s.to_string());
-        let output = bake
-            .children
-            .iter()
-            .map(|(k, c)| (k.clone(), string(&c.output_digest)))
-            .collect();
+        let mut output = BTreeMap::new();
+        self.output_digests(bake, "", &mut output);
         let profile = (self.source_preimage().get_member("bakeProfile"))
             .and_then(|profile| bake_profile_digest(profile).ok())
             .expect("a source preimage has a bake profile, without a number");
@@ -438,6 +486,9 @@ impl Evaluation {
             record.insert("ports".into(), ports.clone());
             record.insert("portsDigest".into(), string(&digest));
         }
+        if let Some(outputs) = &self.published {
+            record.insert("outputs".into(), outputs.clone());
+        }
         if let Some(context) = self.source_preimage().get_member("context") {
             if members(Some(context)).next().is_some() {
                 record.insert("context".into(), context.clone());
@@ -447,9 +498,39 @@ impl Evaluation {
     }
 }
 
+impl Evaluation {
+    /// The derived record of a host baked as `bake` and then cut as `host` ([`crate::cut::cut_host`]): that of
+    /// [`Evaluation::derived`] with the digests of the cut children, `cuts`, `baseKnown: true`, and the `sourceHash` over
+    /// `base` and `cuts` (`spec/cuts.md`, The stamp).
+    pub fn derived_cut(&self, bake: &Bake, host: &CutHost, stamp: Stamp<'_>) -> Value {
+        let cuts = super::cuts_value(&host.cuts).expect("the placements of a cut are finite");
+        let base = crate::cut::base_value(&host.base);
+        let mut preimage = self.source_preimage().clone();
+        let mut record = self.derived(bake, stamp);
+        if let (Value::Object(preimage), Value::Object(record)) = (&mut preimage, &mut record) {
+            preimage.insert("base".into(), base);
+            preimage.insert("cuts".into(), cuts.clone());
+            if let Some(Value::Object(output)) = record.get_mut("outputDigest") {
+                output.retain(|name, _| !bake.children.contains_key(name));
+                let children = host.children.iter();
+                output.extend(children.map(|(name, child)| {
+                    (name.clone(), Value::String(child.output_digest.clone()))
+                }));
+            }
+            record.insert("cuts".into(), cuts);
+            record.insert("baseKnown".into(), Value::Bool(true));
+        }
+        let hash = crate::hash::value_digest(&preimage).expect("a source preimage is finite");
+        if let Value::Object(record) = &mut record {
+            record.insert("sourceHash".into(), Value::String(hash));
+        }
+        record
+    }
+}
+
 /// What one instance has baked so far, against `limitOutput`, and the file it belongs to.
 #[derive(Default)]
-struct Budget<'f> {
+pub(crate) struct Budget<'f> {
     file: Option<&'f FileMeter>,
     bytes: u64,
     vertices: usize,
@@ -457,10 +538,18 @@ struct Budget<'f> {
     triangles: usize,
 }
 
-impl Budget<'_> {
+impl<'f> Budget<'f> {
+    /// A budget with nothing counted yet that charges `file` too.
+    pub(super) fn of(file: Option<&'f FileMeter>) -> Self {
+        Self {
+            file,
+            ..Self::default()
+        }
+    }
+
     /// Counts the points of the mesh of the record at `path`: against the per-file vertices,
     /// which come first where both are exceeded, then against `limitOutput`.
-    fn vertices(&mut self, points: usize, path: &str) -> Result<(), BakeError> {
+    pub(crate) fn vertices(&mut self, points: usize, path: &str) -> Result<(), BakeError> {
         if !file::charge(self.file, FileLimit::Vertices, points as u64) {
             return Err(BakeError::Pending { path: path.into() });
         }
@@ -468,14 +557,22 @@ impl Budget<'_> {
         within(self.vertices <= LIMIT_VERTICES)
     }
 
+    /// Counts the work of a cut that is within `limitCutWork`, against the file alone.
+    pub(crate) fn cut_work(&mut self, units: u64) -> Result<(), BakeError> {
+        match file::charge(self.file, FileLimit::CutWork, units) {
+            true => Ok(()),
+            false => Err(BakeError::Pending { path: "#".into() }),
+        }
+    }
+
     /// Counts the bytes a mesh adds to its baked node.
-    fn bytes(&mut self, bytes: u64) -> Result<(), BakeError> {
+    pub(crate) fn bytes(&mut self, bytes: u64) -> Result<(), BakeError> {
         self.bytes = self.bytes.saturating_add(bytes);
         within(self.bytes <= LIMIT_BYTES)
     }
 
     /// Counts a mesh the kernel returned for the boolean at `path`: its points, then its triangles.
-    fn returned(&mut self, mesh: &Mesh, path: &str) -> Result<(), BakeError> {
+    pub(crate) fn returned(&mut self, mesh: &Mesh, path: &str) -> Result<(), BakeError> {
         self.vertices(mesh.points.len(), path)?;
         self.triangles = self.triangles.saturating_add(mesh.triangles.len());
         within((self.triangles as u64).saturating_mul(TRIANGLE_BYTES) <= LIMIT_BYTES)
@@ -504,6 +601,11 @@ fn holds_mesh(record: &Record) -> Result<bool, String> {
         }
         _ => Ok(false),
     }
+}
+
+/// Whether the record-set key `key` is that of a void, `Void` or `Void.<id>`.
+fn is_void(key: &str) -> bool {
+    key.split('.').next() == Some(super::VOID)
 }
 
 fn is_difference(boolean: &Record) -> bool {
@@ -543,7 +645,7 @@ impl<'a> Solids<'a, '_, '_> {
                 if !result.triangles.is_empty() {
                     // It is in the object's frame, and its points are counted.
                     let path = text(from.get_member("path"));
-                    append(&result, &[], path, mesh, self.budget)?;
+                    append(&result, (&[], false), path, mesh, self.budget)?;
                 }
                 // Its memory is free before the supplied meshes grow `mesh`.
                 drop(result);
@@ -555,6 +657,47 @@ impl<'a> Solids<'a, '_, '_> {
                 let local = rule_mesh(record, path, self.budget)?;
                 place(&local, record, path, mesh, self.budget)
             }
+        }
+    }
+
+    /// Appends the solid of a void to `mesh`: that of its one record, or the union of several in record order, so
+    /// that what cuts a host is one operand (`spec/cuts.md`, Voids). A record that is empty is left out.
+    fn void(&mut self, records: &[Record], mesh: &mut Mesh) -> Result<(), BakeError> {
+        let mut meshes = Vec::new();
+        let mut from = "";
+        for record in records {
+            // Load refuses a supplied mesh in a void.
+            let (solid, by) = match text(record.get_member("record")) {
+                "boolean" => self.boolean(record, &mut Vec::new())?,
+                _ => (self.operand(record)?, record),
+            };
+            if !solid.triangles.is_empty() {
+                meshes.push(solid);
+                from = text(by.get_member("path"));
+            }
+        }
+        if meshes.len() > 1 {
+            // `#/interface/voids/<id>`: an id in a path has no `/`.
+            from = from
+                .match_indices('/')
+                .nth(3)
+                .map_or(from, |(at, _)| &from[..at]);
+            let union = self.kernel.union(&meshes).and_then(checked);
+            let union = union.map_err(|e| match e {
+                KernelFailure::Rejected(reason) => BakeError::Rejected {
+                    path: from.into(),
+                    reason,
+                },
+                KernelFailure::Pending => BakeError::Pending { path: from.into() },
+            })?;
+            self.budget.returned(&union, from)?;
+            meshes = vec![union];
+        }
+        match meshes.first() {
+            Some(solid) if !solid.triangles.is_empty() => {
+                append(solid, (&[], false), from, mesh, self.budget)
+            }
+            _ => Ok(()),
         }
     }
 
@@ -615,6 +758,9 @@ impl<'a> Solids<'a, '_, '_> {
                 return Err(non_finite(path));
             }
         }
+        if record.frames.mirrored() {
+            mesh.triangles.iter_mut().for_each(|t| t.swap(1, 2));
+        }
         Ok(mesh)
     }
 
@@ -643,7 +789,7 @@ impl<'a> Solids<'a, '_, '_> {
 
 /// A mesh from the kernel, which is untrusted: rejected when an index is past its points or a point
 /// is not finite. Without triangles it is empty, and its points are dropped.
-fn checked(mesh: Mesh) -> Result<Mesh, KernelFailure> {
+pub(crate) fn checked(mesh: Mesh) -> Result<Mesh, KernelFailure> {
     if mesh.triangles.is_empty() {
         return Ok(Mesh::default());
     }
@@ -701,6 +847,86 @@ fn rule_points(outline: &Outline, sweep: &Sweep) -> usize {
     }
 }
 
+const ARC_TOLERANCE: f64 = 1e-12;
+
+/// Degrees converted separately can subtract to just over an exact quarter or full turn.
+/// Leave the 1.0 revolve rule unchanged.
+pub(super) fn arc_segments(sweep: f64) -> Option<usize> {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    (sweep > 0.0 && sweep <= TAU + ARC_TOLERANCE)
+        .then(|| 8 * (((sweep - ARC_TOLERANCE) / FRAC_PI_2).ceil() as usize).max(1))
+}
+
+/// Includes the repeated closing point. No samples or frame list before the charge.
+pub(super) fn curve_count(record: &Record) -> Option<usize> {
+    let get = |k| record.get_member(k);
+    match text(get("record")) {
+        "line" => Some(2),
+        "polyline" => Some(
+            items(get("points")).len() + usize::from(get("closed") == Some(&Value::Bool(true))),
+        ),
+        "arc" => Some(1 + arc_segments(num(get("end"))? - num(get("start"))?)?),
+        _ => None,
+    }
+}
+
+fn add_curve(
+    record: &Record,
+    count: usize,
+    mesh: &mut Mesh,
+    counts: &mut Vec<usize>,
+    budget: &mut Budget<'_>,
+) -> Result<(), BakeError> {
+    use std::f64::consts::TAU;
+    let get = |k| record.get_member(k);
+    let path = text(get("path"));
+    budget.vertices(count, path)?;
+    let frames: Vec<_> = record.frames.placements().collect();
+    let first = mesh.points.len();
+    let kind = text(get("record"));
+    let points = items(get("points"));
+    let scalar = |k| num(get(k)).expect("a typed curve member");
+    for i in 0..count {
+        let [x, y] = match kind {
+            "line" => pair(get(if i == 0 { "from" } else { "to" })),
+            "polyline" => pair(points.get(i % points.len())),
+            _ => {
+                let n = count - 1;
+                let j = if record.frames.mirrored() { n - i } else { i };
+                let start = scalar("start");
+                let sweep = scalar("end") - start;
+                let a = if j == n && (sweep - TAU).abs() <= ARC_TOLERANCE {
+                    start
+                } else if j == n {
+                    scalar("end")
+                } else {
+                    start + sweep * (j as f64) / (n as f64)
+                };
+                let t = a.rem_euclid(TAU);
+                let [cx, cy] = pair(get("center")).expect("a typed center");
+                let radius = scalar("radius");
+                Some([cx + radius * math::cos(t), cy + radius * math::sin(t)])
+            }
+        }
+        .ok_or_else(|| bug(record, "curve point"))?;
+        let [Some(x), Some(y), Some(z)] = placed([x, y, 0.0], &frames).map(round) else {
+            return Err(non_finite(path));
+        };
+        mesh.points.push([x, y, z]);
+    }
+    let mut bytes = added_bytes(mesh, first, std::iter::empty()).map_err(|_| non_finite(path))?;
+    if first == 0 {
+        bytes += (r#"{"curveVertexCounts":[],"points":[],"type":"linear","wrap":"nonperiodic"}"#
+            .len()
+            - r#"{"faceVertexIndices":[],"points":[]}"#.len()) as u64;
+    } else {
+        bytes += 1;
+    }
+    budget.bytes(bytes + u64::from(count.ilog10()) + 1)?;
+    counts.push(count);
+    Ok(())
+}
+
 /// A point of a record's mesh in the object's frame, through the record's frames, innermost first.
 fn placed(p: [f64; 3], frames: &[&Placement]) -> [f64; 3] {
     frames.iter().fold(p, |p, f| f.apply(p))
@@ -716,16 +942,17 @@ fn place(
     budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
     let frames: Vec<_> = record.frames.placements().collect();
-    append(local, &frames, path, mesh, budget)
+    let mirrored = record.frames.mirrored();
+    append(local, (&frames, mirrored), path, mesh, budget)
 }
 
 /// Appends `local`, whose points are counted, to `mesh`: each point placed through `frames` and
 /// rounded, `nonFinite` at `path` when it is not finite, the triangles in order with their indices
-/// offset by the points before them. The bytes are counted once every point is placed and before
+/// offset by the points before them, and where the frames are mirrored each (a, b, c) as (a, c, b). The bytes are counted once every point is placed and before
 /// the triangles are appended, as `spec/limits.md` orders them.
-fn append(
+pub(crate) fn append(
     local: &Mesh,
-    frames: &[&Placement],
+    (frames, mirrored): (&[&Placement], bool),
     path: &str,
     mesh: &mut Mesh,
     budget: &mut Budget<'_>,
@@ -741,7 +968,10 @@ fn append(
         }
         mesh.points.push(point);
     }
-    let triangles = local.triangles.iter().map(|t| t.map(|i| i + offset));
+    let triangles = local.triangles.iter().map(|&[a, b, c]| {
+        let t = if mirrored { [a, c, b] } else { [a, b, c] };
+        t.map(|i| i + offset)
+    });
     let bytes = added_bytes(mesh, start, triangles.clone())
         .map_err(|e| BakeError::Internal(format!("{path}: {e}")))?;
     budget.bytes(bytes)?;
@@ -750,21 +980,46 @@ fn append(
 }
 
 /// The baked child of a finished mesh: its digest and path.
-fn baked(
+pub(crate) fn baked(
     mesh: Mesh,
     envelope: bool,
     inherits: BTreeMap<String, String>,
     name: &str,
 ) -> Result<BakedChild, BakeError> {
-    let digest = output_digest_of(|out| write_own(out, None, &mesh, envelope), &inherits)
-        .map_err(|_| BakeError::Internal(format!("{name}: a point that is not finite")))?;
+    baked_geometry(mesh, Vec::new(), envelope, inherits, name)
+}
+
+fn baked_geometry(
+    mesh: Mesh,
+    curve_counts: Vec<usize>,
+    envelope: bool,
+    inherits: BTreeMap<String, String>,
+    name: &str,
+) -> Result<BakedChild, BakeError> {
+    let digest = output_digest_of(
+        |out| write_own(out, None, &mesh, &curve_counts, envelope),
+        &inherits,
+    )
+    .map_err(|_| BakeError::Internal(format!("{name}: a point that is not finite")))?;
     Ok(BakedChild {
+        curve_counts,
         mesh,
         envelope,
         inherits,
         path: baked_node_path(&digest),
         output_digest: digest,
     })
+}
+
+/// The stored output digest, also checked when a caller supplies a void to cut a host.
+pub(crate) fn mesh_digest(
+    mesh: &Mesh,
+    envelope: bool,
+    inherits: &BTreeMap<String, String>,
+    name: &str,
+) -> Result<String, BakeError> {
+    output_digest_of(|out| write_own(out, None, mesh, &[], envelope), inherits)
+        .map_err(|_| BakeError::Internal(format!("{name}: a point that is not finite")))
 }
 
 impl BakedChild {
@@ -777,6 +1032,23 @@ impl BakedChild {
             Value::Object(BTreeMap::from([(k.to_string(), Value::String(v.into()))]))
         };
         let marker = object("outputDigest", &self.output_digest);
+        if !self.curve_counts.is_empty() {
+            let counts = self
+                .curve_counts
+                .iter()
+                .map(|&n| Value::Number(n as f64))
+                .collect();
+            let curves = Value::Object(BTreeMap::from([
+                ("curveVertexCounts".into(), Value::Array(counts)),
+                ("points".into(), point_values(&self.mesh)),
+                ("type".into(), Value::String("linear".into())),
+                ("wrap".into(), Value::String("nonperiodic".into())),
+            ]));
+            return BTreeMap::from([
+                ("ifcxparam::baked".into(), marker),
+                ("usd::usdgeom::basiscurves".into(), curves),
+            ]);
+        }
         let mut attributes = BTreeMap::from([
             ("ifcxparam::baked".to_string(), marker),
             ("usd::usdgeom::mesh".into(), geometry(&self.mesh)),
@@ -792,7 +1064,13 @@ impl BakedChild {
     /// mesh, in pieces no longer than a digest. Stops at the first error `out` gives. A caller that
     /// put a point that is not finite in `mesh` gets an error too, since JSON has no such number.
     pub fn write_attributes(&self, out: &mut impl fmt::Write) -> fmt::Result {
-        write_own(out, Some(&self.output_digest), &self.mesh, self.envelope)
+        write_own(
+            out,
+            Some(&self.output_digest),
+            &self.mesh,
+            &self.curve_counts,
+            self.envelope,
+        )
     }
 }
 
@@ -802,6 +1080,7 @@ fn write_own(
     out: &mut (impl fmt::Write + ?Sized),
     digest: Option<&str>,
     mesh: &Mesh,
+    counts: &[usize],
     envelope: bool,
 ) -> fmt::Result {
     out.write_char('{')?;
@@ -809,6 +1088,18 @@ fn write_own(
         out.write_str(r#""ifcxparam::baked":{"outputDigest":""#)?;
         out.write_str(digest)?;
         out.write_str(r#""},"#)?;
+    }
+    if !counts.is_empty() {
+        out.write_str(r#""usd::usdgeom::basiscurves":{"curveVertexCounts":["#)?;
+        for (i, n) in counts.iter().enumerate() {
+            if i > 0 {
+                out.write_char(',')?;
+            }
+            write!(out, "{n}")?;
+        }
+        out.write_str(r#"],"points":["#)?;
+        write_points(out, mesh)?;
+        return out.write_str(r#"],"type":"linear","wrap":"nonperiodic"}}"#);
     }
     out.write_str(r#""usd::usdgeom::mesh":"#)?;
     write_geometry(out, mesh)?;
@@ -828,6 +1119,11 @@ pub(crate) fn write_geometry(out: &mut (impl fmt::Write + ?Sized), mesh: &Mesh) 
         write!(out, "{i}")?;
     }
     out.write_str(r#"],"points":["#)?;
+    write_points(out, mesh)?;
+    out.write_str("]}")
+}
+
+fn write_points(out: &mut (impl fmt::Write + ?Sized), mesh: &Mesh) -> fmt::Result {
     let mut number = String::new();
     for (k, p) in mesh.points.iter().enumerate() {
         out.write_str(if k > 0 { ",[" } else { "[" })?;
@@ -841,7 +1137,16 @@ pub(crate) fn write_geometry(out: &mut (impl fmt::Write + ?Sized), mesh: &Mesh) 
         }
         out.write_char(']')?;
     }
-    out.write_str("]}")
+    Ok(())
+}
+
+fn point_values(mesh: &Mesh) -> Value {
+    Value::Array(
+        mesh.points
+            .iter()
+            .map(|p| Value::Array(p.iter().copied().map(Value::Number).collect()))
+            .collect(),
+    )
 }
 
 /// A mesh as `usd::usdgeom::mesh` stores it.
@@ -858,15 +1163,7 @@ fn geometry(mesh: &Mesh) -> Value {
                     .collect(),
             ),
         ),
-        (
-            "points".to_string(),
-            Value::Array(
-                mesh.points
-                    .iter()
-                    .map(|p| Value::Array(p.iter().map(|&v| number(v)).collect()))
-                    .collect(),
-            ),
-        ),
+        ("points".to_string(), point_values(mesh)),
     ]))
 }
 
@@ -903,6 +1200,16 @@ fn added_bytes(
         }
     }
     Ok(bytes)
+}
+
+/// The RFC 8785 bytes of a mesh as its baked node stores it.
+pub(crate) fn stored_bytes(mesh: &Mesh) -> Result<u64, BakeError> {
+    let points = Mesh {
+        points: mesh.points.clone(),
+        triangles: Vec::new(),
+    };
+    added_bytes(&points, 0, mesh.triangles.iter().copied())
+        .map_err(|e| BakeError::Internal(e.to_string()))
 }
 
 /// How a record sweeps its outline: along local z between two levels, or about local y by an
@@ -1032,6 +1339,18 @@ impl Placement {
     };
 
     pub(crate) fn of(frame: &Value) -> Self {
+        // The plane of a `mirror`, as a record holds it.
+        let plane = |axis: usize, name: &str| {
+            let plane = frame.get_member("mirror")?;
+            match plane.get_member(name)? {
+                Value::Number(at) => Some(Self::mirror(axis, *at)),
+                _ => None,
+            }
+        };
+        let mut planes = ["x", "y", "z"].iter().enumerate();
+        if let Some(plane) = planes.find_map(|(axis, name)| plane(axis, name)) {
+            return plane;
+        }
         let origin = triple(frame.get_member("origin")).unwrap_or([0.0; 3]);
         let unit = |v: [f64; 3]| {
             let n = ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).sqrt();
@@ -1053,6 +1372,17 @@ impl Placement {
             _ => Self::OBJECT.axes,
         };
         Placement { origin, axes }
+    }
+
+    /// The reflection through the plane normal to `axis` at `at`, as a frame with a left-handed
+    /// triad: that axis negated and the origin at 2 × `at` on it, so that [`Self::apply`] gives
+    /// 2 × `at` − p there and keeps the other two coordinates (`spec/transforms-identity.md`,
+    /// Mirror planes).
+    pub(super) fn mirror(axis: usize, at: f64) -> Self {
+        let mut frame = Self::OBJECT;
+        frame.origin[axis] = 2.0 * at;
+        frame.axes[axis][axis] = -1.0;
+        frame
     }
 
     /// p′i = ((oi + p0 × x̂i) + p1 × ŷi) + p2 × ẑi, coordinate by coordinate.
@@ -1247,6 +1577,62 @@ mod tests {
     use crate::definition::record::Frames;
     use crate::jcs::canonical_string;
     use crate::kernel::{polygon, Steps};
+
+    #[test]
+    fn closing_a_run_charges_the_last_point_before_placing_any() {
+        let mut line = Record {
+            members: BTreeMap::from([
+                ("record".into(), Value::String("polyline".into())),
+                (
+                    "points".into(),
+                    crate::jcs::parse("[[0,0],[1,0],[1,1]]").unwrap(),
+                ),
+                ("closed".into(), Value::Bool(true)),
+            ]),
+            frames: Frames::default(),
+            operands: None,
+            ears: None,
+        };
+        let mut mesh = Mesh::default();
+        let mut counts = Vec::new();
+        let mut budget = Budget {
+            vertices: LIMIT_VERTICES - 7,
+            ..Budget::default()
+        };
+        for closed in [true, false] {
+            line.members.insert("closed".into(), Value::Bool(closed));
+            add_curve(
+                &line,
+                curve_count(&line).unwrap(),
+                &mut mesh,
+                &mut counts,
+                &mut budget,
+            )
+            .unwrap();
+        }
+        assert_eq!(counts, [4, 3]);
+        assert_eq!(mesh.points.len(), 7);
+        let child = baked_geometry(mesh, counts, false, BTreeMap::new(), "test").unwrap();
+        let value = &child.to_attributes()["usd::usdgeom::basiscurves"];
+        assert_eq!(budget.bytes, canonical_string(value).unwrap().len() as u64);
+        let mut budget = Budget {
+            vertices: LIMIT_VERTICES - 2,
+            ..Budget::default()
+        };
+        let mut mesh = Mesh::default();
+        let mut counts = Vec::new();
+        assert_eq!(
+            add_curve(
+                &line,
+                curve_count(&line).unwrap(),
+                &mut mesh,
+                &mut counts,
+                &mut budget
+            ),
+            Err(BakeError::LimitOutput)
+        );
+        assert!(mesh.points.is_empty() && counts.is_empty());
+    }
 
     /// A limit of N allows N, over every mesh of the instance.
     #[test]

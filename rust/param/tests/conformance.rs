@@ -41,19 +41,20 @@ macro_rules! vectors {
 
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
-    ("builtins.json", Expressions, 108, 108),
-    ("file-limits.json", FileLimits, 112, 112),
-    ("hashes.json", Hashes, 261, 261),
+    ("builtins.json", Expressions, 179, 179),
+    ("cuts.json", Cuts, 157, 157),
+    ("file-limits.json", FileLimits, 117, 117),
+    ("hashes.json", Hashes, 309, 309),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
-    ("limits.json", Limits, 125, 125),
-    ("load.json", Load, 138, 138),
+    ("limits.json", Limits, 196, 196),
+    ("load.json", Load, 185, 185),
     ("lowering.json", Lowering, 257, 257),
-    ("meshes.json", Meshes, 135, 135),
+    ("meshes.json", Meshes, 139, 139),
     ("numerics.json", Expressions, 185, 185),
-    ("records.json", Records, 21, 21),
-    ("resolution.json", Resolution, 501, 501),
-    ("transforms.json", Transforms, 39, 39),
+    ("records.json", Records, 80, 80),
+    ("resolution.json", Resolution, 547, 547),
+    ("transforms.json", Transforms, 46, 46),
 ];
 
 /// The example carriers, read at compile time like the vectors.
@@ -774,6 +775,16 @@ fn evaluation_errors_carry_their_codes() {
         ("lookup-unset-equal", "unsetCell"),
         ("concat-over-cap", "limitString"),
         ("format-over-cap", "limitString"),
+        ("switch-miss", "switchMiss"),
+        ("switch-on-error", "divisionByZero"),
+        ("switch-selected-error", "divisionByZero"),
+        ("len-evaluates", "divisionByZero"),
+        ("at-past", "listIndex"),
+        ("at-negative", "listIndex"),
+        ("at-other-element-error", "divisionByZero"),
+        ("at-list-error-first", "divisionByZero"),
+        ("sum-overflow", "integerOverflow"),
+        ("sum-not-finite", "nonFinite"),
     ];
     let mut coded = 0;
     for v in VECTORS.iter().filter(|v| v.kind == Kind::Expressions) {
@@ -1138,7 +1149,10 @@ fn meshes_and_frames_are_computed_not_read() {
         let Value::Object(frame) = &mut frames[0] else {
             panic!("a frame")
         };
-        nudge(frame.get_mut("origin").expect("an origin"));
+        match frame.get_mut("mirror") {
+            Some(Value::Object(plane)) => nudge(plane.values_mut().next().expect("a plane")),
+            _ => nudge(frame.get_mut("origin").expect("an origin")),
+        }
     };
     let valid = |text: &'static str| move |v: &mut Value| *v = parse(text).unwrap();
     let (turn, tenth) = (valid(r#""7""#), valid(r#""0.1""#));
@@ -1284,14 +1298,15 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`261/261`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes, none of them pending, and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 261);
+    let hashes = VECTORS.iter().find(|v| v.file == "hashes.json").unwrap();
+    assert_eq!(base_report.cases.len(), hashes.cases);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",
@@ -1345,6 +1360,23 @@ fn body_keys_and_cuts_are_computed_not_read() {
         "sourceHash",
         "basin B600 as a cut host with one opening",
         |m| {
+            let digest = Value::String(format!("sha256-{}", "0".repeat(64)));
+            m.insert(
+                "base".into(),
+                Value::Object(BTreeMap::from([("BodyBase".to_string(), digest)])),
+            );
+        },
+    );
+    assert!(
+        matches!(&bad_cut_base, Fail(w) if w.contains("the preimage")),
+        "{bad_cut_base:?}"
+    );
+
+    // `base` maps names to digests (`spec/cuts.md`, "The stamp"); one digest is not that form.
+    let single_digest = edit_list(
+        "sourceHash",
+        "basin B600 as a cut host with one opening",
+        |m| {
             m.insert(
                 "base".into(),
                 Value::String(format!("sha256-{}", "0".repeat(64))),
@@ -1352,8 +1384,8 @@ fn body_keys_and_cuts_are_computed_not_read() {
         },
     );
     assert!(
-        matches!(&bad_cut_base, Fail(w) if w.contains("the preimage")),
-        "{bad_cut_base:?}"
+        matches!(&single_digest, Fail(w) if w.contains("base is not an object")),
+        "{single_digest:?}"
     );
 
     let bad_cuts = edit_list(
@@ -1495,6 +1527,45 @@ fn every_hash_vector_bytes_member_is_checked() {
     );
 }
 
+// #170. The runner looks for a matching code anywhere in the report.
+// These vectors must isolate one failure, including the last walk that
+// would otherwise find a misplaced operand.
+#[test]
+fn drawn_vectors_have_no_other_load_errors() {
+    let vectors = VECTORS.iter().find(|v| v.file == "limits.json").unwrap();
+    let Value::Object(file) = parse(vectors.source).unwrap() else {
+        panic!()
+    };
+    let Value::Array(cases) = &file["cases"] else {
+        panic!()
+    };
+    let mut checked = 0;
+    for case in cases {
+        let Value::Object(case) = case else { panic!() };
+        if case["code"] != Value::String("limitDrawn".into()) {
+            continue;
+        }
+        let text = canonical_string(&case["document"]).unwrap();
+        let result = Document::load(&text);
+        if case["outcome"] == Value::String("ok".into()) {
+            result.unwrap();
+        } else {
+            let errors = result.unwrap_err();
+            assert_eq!(errors.total(), 1, "{:?}: {errors:?}", case["id"]);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            let (code, path) = if case["id"] == Value::String("drawn-elsewhere-at".into()) {
+                ("load", "#/representations/1/ops/62/of")
+            } else {
+                ("limitDrawn", "#")
+            };
+            assert_eq!(errors[0].code, Some(code), "{errors:?}");
+            assert_eq!(errors[0].path.as_deref(), Some(path));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 6);
+}
+
 #[test]
 fn limit_cases_check_what_they_pin() {
     use ifcx_param::conformance::{NotYet, Outcome};
@@ -1506,6 +1577,12 @@ fn limit_cases_check_what_they_pin() {
     let case =
         |code: &str, rest: &str| format!(r#"{{"id": "c", "code": "{code}", "count": 0, {rest}}}"#);
     let failed = |c: &str| matches!(outcome(c), Outcome::Fail(_));
+    // #167: accepting an expression which the vector says exceeds the flatten
+    // limit is a failed check, even though the expression itself is valid.
+    assert!(failed(&case(
+        "limitListLength",
+        r#""text": "= flatten([[1]])", "outcome": {"kind": "load", "code": "limitListLength"}"#
+    )));
     // A type left pending is not accepted.
     assert!(failed(&case(
         "limitAstDepth",
@@ -2517,4 +2594,67 @@ fn a_node_case_compares_every_member() {
         );
     };
     assert!(fails("expected current", &resolution_case(case, current)));
+}
+
+/// A `protocol` case needs both `steps` and `expect` (written empty lists stay allowed), and
+/// `recut` and `protocol` cases need `baseKnown`.
+#[test]
+fn cut_cases_require_their_members() {
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "cuts.json")
+        .unwrap()
+        .source;
+    let run_one = |list: &str, case: &str| {
+        let mut file = parse(source).unwrap();
+        let Value::Object(members) = &mut file else {
+            panic!("an object")
+        };
+        for (k, v) in members.iter_mut() {
+            if let Value::Array(items) = v {
+                items.clear();
+                if k == list {
+                    items.push(parse(case).unwrap());
+                }
+            }
+        }
+        let got = outcomes(Kind::Cuts, &canonical_string(&file).unwrap());
+        assert_eq!(got.len(), 1);
+        got.into_iter().next().unwrap()
+    };
+    let proto = |extra: &str| {
+        format!(
+            r#"{{"name": "p", "base": {{}}, "openings": [], "record": {{"base": {{}}, "cuts": []}}{extra}}}"#
+        )
+    };
+    assert_eq!(
+        run_one(
+            "protocol",
+            &proto(r#", "baseKnown": true, "steps": [], "expect": []"#),
+        ),
+        Pass
+    );
+    assert!(fails(
+        "no steps",
+        &run_one("protocol", &proto(r#", "baseKnown": true"#)),
+    ));
+    assert!(fails(
+        "no steps",
+        &run_one("protocol", &proto(r#", "baseKnown": true, "expect": []"#)),
+    ));
+    assert!(fails(
+        "no expect",
+        &run_one("protocol", &proto(r#", "baseKnown": true, "steps": []"#)),
+    ));
+    assert!(fails(
+        "no baseKnown",
+        &run_one("protocol", &proto(r#", "steps": [], "expect": []"#)),
+    ));
+    assert!(fails(
+        "no baseKnown",
+        &run_one(
+            "recut",
+            r#"{"name": "r", "stored": [], "composed": [], "result": {"from": "Body", "voids": [], "cuts": []}}"#,
+        ),
+    ));
 }

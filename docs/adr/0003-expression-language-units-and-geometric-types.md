@@ -101,7 +101,8 @@ length. `derived` expressions form a DAG; cycles are a load error.
   Decided 2026-12-22 (maintainer): the bound is 2^-44 of the product of their lengths (Annex C item 35,
   [note 12](../research/12-frame-axis-bound.md)).
   `mirror` is an op; its output keeps outward normals and placements keep determinant +1. Mirroring
-  a `use` passes the reserved context `handedness: mirrored`.
+  a `use` passes the reserved context `handedness: mirrored`, and a second plane around it `normal` again. Its plane is an object with one of `x`, `y` and
+  `z`, and no expression of v1.1 gives one ([mirror planes](../../spec/transforms-identity.md#mirror-planes), provisional, Annex C item 4).
 * **Cost.** The static cost bound and runtime counters are in
   [0017](0017-resource-limits.md).
 
@@ -111,9 +112,10 @@ its own choices are Annex C items 84 to 87. Types, the full unit table, operator
 signatures and arithmetic are in [Types and numerics](../../spec/types-numerics.md), and the v1.0
 builtin signatures in the [Builtin catalogue](../../spec/builtins.md), each with golden vectors;
 their choices are Annex C items 100 to 105. The
-signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) are M2; an empty
-`sum` is zero of the list's element type, taken from its declaration; with none it is a type
-error (item 6). Amended 2026-12-07 (maintainer):
+signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) are in the
+[catalogue](../../spec/builtins.md#switch) too, their open points provisional since 2027-01-01 (B3
+there); an empty `sum` is zero of the list's element type, taken from its declaration; with none it
+is a type error (item 6). Amended 2026-12-07 (maintainer):
 M1b adds declarable value types and typed literals for a dimensionless number, pressure, time,
 volumetric flow and voltage (Annex C item 65). Confirmed 2026-12-22 (maintainer):
 the types are `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`; a dimensionless

@@ -62,6 +62,26 @@ const product = (sign) => (t) => {
 const equal = ([a, b]) => (Array.isArray(a) || unify(a, b) === undefined ? undefined : 'boolean');
 const rounded = number((a) => (same(dimOf(a), {}) ? 'integer' : a));
 const trig = ([a]) => (same(a, { rad: 1 }) ? {} : undefined);
+// limitListLength, which the `flatten` calls of one expression share at load (spec/limits.md).
+const LIST_LENGTH = 10000;
+let flattened = 0;
+// The one type the elements of a list unify to, left to right; an empty list has none.
+const element = (list) => (Array.isArray(list) && list.length ? list.reduce((a, b) => (a === undefined ? a : unify(a, b))) : undefined);
+// switch(on, key, value, ..., default): each key comparable with `on` and equal to no other, the
+// values unified.
+const switched = ([on, ...rest], [, ...args]) => {
+  const keys = []; const values = [];
+  rest.forEach((t, i) => (i % 2 === 0 && i + 1 < rest.length ? keys : values).push([t, args[i].args?.[0]]));
+  const given = keys.map(([, v]) => (typeof v === 'object' ? v.member : v));
+  if (!keys.every(([t]) => equal([on, t])) || new Set(given).size !== given.length) return undefined;
+  return element(values.map(([t]) => t));
+};
+const flatten = ([lists]) => {
+  if (!Array.isArray(lists) || !lists.every(Array.isArray)) return undefined;
+  flattened += lists.reduce((n, l) => n + l.length, 0);
+  if (flattened > LIST_LENGTH) throw new IllTyped(`the flatten calls of one expression give more than ${LIST_LENGTH} elements`, 'limitListLength');
+  return lists.flat();
+};
 const SIGNATURES = {
   neg: number((a) => a), abs: number((a) => a),
   '!': allOf('boolean', 'boolean'), '&&': allOf('boolean', 'boolean'), '||': allOf('boolean', 'boolean'),
@@ -73,6 +93,8 @@ const SIGNATURES = {
   pow: number((a, args) => scaleDim(dimOf(a), (e) => e * args[1].args[0])),
   div: allOf('integer', 'integer'), mod: allOf('integer', 'integer'),
   sin: trig, cos: trig, tan: trig, atan2: unifiedTo({ rad: 1 }),
+  switch: switched, len: ([a]) => (Array.isArray(a) ? 'integer' : undefined), at: ([a, i]) => (i === 'integer' ? element(a) : undefined),
+  sum: ([a]) => { const t = element(a); return isNumber(t) ? t : undefined; }, flatten,
   concat: allOf('string', 'string'), format: number((a) => (same(dimOf(a), {}) ? 'string' : undefined)),
 };
 const nameType = (doc, name) => {
@@ -83,13 +105,18 @@ const nameType = (doc, name) => {
   const decl = own(doc.inputs, name) ?? own(doc.derived, name);
   return decl ? declared(decl.type) : null;
 };
+// The type of the field a path reads, or null where it reads none that is declared.
+const fieldType = (doc, [name, field, ...rest]) => {
+  const decl = rest.length ? undefined : own(own(doc.context, name)?.provides, field);
+  return decl ? declared(decl.type) : null;
+};
 // Whether `n` reads something without a type yet, which leaves the whole expression untyped
-// (lowering rule 10): a field path, a context, a frame datum, a lambda variable, a builtin
+// (lowering rule 10): a field path on no context, a frame datum, a lambda variable, a builtin
 // without a signature, a lookup in a package, an input of a 1.2 type.
 function pending(n, doc) {
   switch (n.op) {
     case 'lit': case 'isSet': case 'isBound': return false;
-    case 'ref': return n.args.length > 1 || (!own(doc.tables, n.args[0]) && nameType(doc, n.args[0]) === null);
+    case 'ref': return n.args.length > 1 ? fieldType(doc, n.args) === null : (!own(doc.tables, n.args[0]) && nameType(doc, n.args[0]) === null);
     case 'lookup': return !own(doc.tables, n.args[0].args[0])?.columns || pending(n.args[1], doc);
     case 'list': return n.args.some((x) => pending(x, doc));
     default: return !Object.hasOwn(SIGNATURES, n.op) || n.args.some((x) => pending(x, doc));
@@ -98,7 +125,7 @@ function pending(n, doc) {
 // The type of the lowered expression `n` in document `doc`, or null where typing is pending. An
 // ill-typed expression throws an IllTyped. `doc.indices`, where given, is the set of repeat indices
 // in scope, each an integer.
-export const typeOf = (n, doc) => (pending(n, doc) ? null : check(n, doc));
+export const typeOf = (n, doc) => { flattened = 0; return pending(n, doc) ? null : check(n, doc); };
 function check(n, doc) {
   const a = n.args;
   const values = (xs) => {
@@ -112,7 +139,7 @@ function check(n, doc) {
       if (dim !== undefined) return within(dim);
       return typeof v === 'object' ? { enum: v.enum } : typeof v === 'number' ? 'integer' : typeof v;
     }
-    case 'ref': return own(doc.tables, a[0]) ? wrong('a value', [`table ${a[0]}`]) : nameType(doc, a[0]);
+    case 'ref': if (a.length > 1) return fieldType(doc, a); return own(doc.tables, a[0]) ? wrong('a value', [`table ${a[0]}`]) : nameType(doc, a[0]);
     case 'list': return values(a);
     case 'isSet': return named(doc.inputs, 'boolean');
     case 'isBound': return named(doc.context, 'boolean');

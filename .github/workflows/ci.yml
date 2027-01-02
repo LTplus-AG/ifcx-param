@@ -62,9 +62,13 @@ jobs:
         run: |
           mkdir "$IFCX_LAYER_OUT"
           cargo test -p ifcx-param --locked --test layer
+          node docs/examples/tools/check-plans.mjs "$IFCX_LAYER_OUT"
           failed=0
-          for f in catalog-products window plate; do
+          for f in catalog-products window plate hosted cut cut-generated cut-not-drawn cut-shared cut-view mirrored-plan; do
             node docs/examples/tools/verify.mjs "$IFCX_LAYER_OUT/$f.ifcx" || failed=1
+          done
+          for layer in "$IFCX_LAYER_OUT"/openings-*.ifcx; do
+            node docs/examples/tools/verify.mjs "$layer" || failed=1
           done
           exit "$failed"
       # The medium files of spec/vectors/intake.json, about 300 MB; every other run builds the small
@@ -141,6 +145,24 @@ jobs:
           echo "wasm32: $WASM_RESULT, done: $WASM_DONE"
           [ "$RUST_RESULT" = success ] && [ "$NATIVE_DONE" = true ] &&
             [ "$WASM_RESULT" = success ] && [ "$WASM_DONE" = true ]
+
+  # Random hosts and openings cut by a real kernel and compared with an independent answer
+  # (rust/cut-check/README.md). A failure prints the seed and the scenes.
+  cut-check:
+    name: Cut check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: rust/cut-check
+      - run: cargo fmt --manifest-path rust/cut-check/Cargo.toml -- --check
+      - run: cargo test --manifest-path rust/cut-check/Cargo.toml --locked --no-fail-fast -- --nocapture
+      - run: cargo clippy --manifest-path rust/cut-check/Cargo.toml --all-targets --locked -- -D warnings
 
   package:
     name: Package, API and minimum Rust
@@ -248,6 +270,7 @@ jobs:
         working-directory: docs/examples
         run: |
           for f in *.ifcx; do node tools/verify.mjs "$f"; done
+          node tools/check-plans.mjs
           node tools/selftest.mjs .
           node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
           node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json
@@ -284,7 +307,9 @@ jobs:
         run: node tools/vectors.mjs
       - name: Hash and record vectors
         working-directory: spec
-        run: node tools/hashes.mjs
+        run: |
+          node tools/hashes.mjs
+          node tools/cuts.mjs
       # Offline: relative links and anchors only, so an outside site going down never fails a PR.
       # spec/node_modules, installed above, is not ours to check.
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0

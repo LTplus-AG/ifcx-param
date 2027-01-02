@@ -236,6 +236,22 @@ test('an argument that is no string is a TypeError and never reaches the module'
   doc.free();
 });
 
+test('flex binds the contexts of a definition and gives its outputs', () => {
+  const reveal = source({
+    language: 'ifcx-param/1.1',
+    context: { host: { from: 'parent', class: ['IfcWall'], provides: { thickness: { type: 'length' } } } },
+    interface: { outputs: { depth: { type: 'length', expr: '= if(isBound(host), host.thickness, w)' } } },
+  });
+  const doc = loaded(reveal);
+  assert.deepEqual(doc.flex().outputs, { depth: 1 });
+  const thick = { host: { thickness: { q: '300', u: 'mm' } } };
+  assert.deepEqual(doc.flex({}, { context: thick }).outputs, { depth: 0.3 });
+  assert.notEqual(doc.flex({}, { context: thick }).sourceHash, doc.flex().sourceHash);
+  assert.deepEqual(doc.flex({}, { context: { host: null } }).outputs, { depth: 1 });
+  assert.throws(() => doc.flex({}, { context: { wall: {} } }), { message: /^context: .*\/wall/ });
+  doc.free();
+});
+
 test('lookup packages resolve only at their canonical digest', () => {
   const elbow = read('pipe-elbow.json');
   const dims = read('pipe-elbow-dims.json');

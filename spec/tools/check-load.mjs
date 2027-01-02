@@ -40,7 +40,7 @@
 //    input (Annex C item 147), and at every `emit` of a profile, which the schemas refuse too (item 148), or that
 //    hides a shared `use` (item 126).
 //    `load` at the `at` of an op or the `frame` of a port is expected exactly where it is an expression
-//    before 1.2 (item 149).
+//    before 1.2 (item 149), and at the `plane` of a `mirror` where it is one in any release.
 // 10. `load` at the binding of a nested enum input is expected exactly where the binding has no enum as
 //    its type or, through `ref`, one with a member that the nested enum lacks (item 150). `slotClass`
 //    and `slotRequires` are expected exactly at each slot `default` whose candidate in `bundle` does not
@@ -50,6 +50,8 @@
 // 12. `load` at an `ifcProperty` or a member of it is expected exactly where
 //    docs/examples/tools/ifc-property.mjs finds one (item 177), and at the `displayUnit` of an input or a property
 //    exactly where display-unit.mjs there does (item 198); check 6 covers the columns.
+// 13. The errors docs/examples/tools/datums.mjs finds are expected, and at a datum or a member of one that names a datum,
+//    `load` nowhere else but at a datum that closes a cycle.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -57,14 +59,15 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { booleanDepth, hiddenSharedUses, ofErrors } from '../../docs/examples/tools/booleans.mjs';
+import { datumErrors } from '../../docs/examples/tools/datums.mjs';
+import { booleanDepth, hiddenSharedUses, ofErrors, voidErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, nfcErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
 import { ifcPropertyErrors } from '../../docs/examples/tools/ifc-property.mjs';
 import { displayUnitErrors } from '../../docs/examples/tools/display-unit.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
-import { childNameErrors, propExpr } from '../../docs/examples/tools/lower.mjs';
+import { childNameErrors, nameReads, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { enumBindingError, slotCandidateError } from '../../docs/examples/tools/evaluate.mjs';
 
 const [VECTORS] = process.argv.slice(2);
@@ -141,21 +144,24 @@ const token = (k) => k.replace(/~/g, '~0').replace(/\//g, '~1');
 const opsIn = (v, at) => {
   if (Array.isArray(v)) return v.flatMap((o, i) => opsIn(o, `${at}/${i}`));
   if (typeof v?.op !== 'string') return [];
+  const inner = v.op === 'element' ? (v.representations ?? []).flatMap((r, i) => opsIn(r.ops, `${at}/representations/${i}/ops`)) : [];
   const cases = v.op === 'switch' ? Object.entries(v.cases ?? {}) : [];
-  return [[v, at], ...['ops', 'body', 'profile'].flatMap((k) => opsIn(v[k], `${at}/${k}`)), ...cases.flatMap(([k, x]) => opsIn(x, `${at}/cases/${token(k)}`))];
+  return [[v, at], ...['ops', 'body', 'profile'].flatMap((k) => opsIn(v[k], `${at}/${k}`)), ...inner, ...cases.flatMap(([k, x]) => opsIn(x, `${at}/cases/${token(k)}`))];
 };
-// Those of a definition's representations and envelopes.
+// Those of a definition's voids, and of its representations, envelopes and voids.
+const voidOps = (doc) => Object.entries(doc?.interface?.voids ?? {}).flatMap(([id, v]) => opsIn(v, `/interface/voids/${token(id)}`));
 const opsOf = (doc) => [...(doc?.representations ?? []).flatMap((r, i) => opsIn(r.ops, `/representations/${i}/ops`)),
-  ...Object.entries(doc?.interface?.envelopes ?? {}).flatMap(([id, e]) => opsIn(e, `/interface/envelopes/${token(id)}`))];
+  ...Object.entries(doc?.interface?.envelopes ?? {}).flatMap(([id, e]) => opsIn(e, `/interface/envelopes/${token(id)}`)), ...voidOps(doc)];
 // The members of ops that v1.0 has and refuses in this form, by the last token of their pointer.
 const isMaterial = (doc, { op, args }) => op === 'ref' && args.length === 1 && doc.inputs?.[args[0]]?.type === 'material';
 const early = (doc, frame) => frame?.op !== undefined && ['ifcx-param/1.0', 'ifcx-param/1.1'].includes(doc.language);
 const REFUSED = {
-  targetView: (doc) => childNameErrors(doc ?? {}).map((i) => `/representations/${i}/targetView`),
-  material: (doc) => opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)).map(([, at]) => `${at}/material`),
+  targetView: (doc) => childNameErrors(doc ?? {}),
+  material: (doc) => [...opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)), ...voidOps(doc).filter(([op]) => op.material !== undefined && isMaterial(doc, op.material))].map(([, at]) => `${at}/material`),
   emit: (doc, nested) => [...opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
-    ...(doc.language === 'ifcx-param/1.0' ? hiddenSharedUses(doc, nested) : [])],
+    ...hiddenSharedUses(doc, nested)],
   at: (doc) => opsOf(doc).filter(([op]) => early(doc, op.at)).map(([, at]) => `${at}/at`),
+  plane: (doc) => opsOf(doc).filter(([op]) => op.op === 'mirror' && op.plane?.op !== undefined).map(([, at]) => `${at}/plane`),
   frame: (doc) => Object.entries(doc?.interface?.ports ?? {}).filter(([, p]) => early(doc, p.frame)).map(([id]) => `/interface/ports/${token(id)}/frame`),
 };
 // The bindings of nested enum inputs, as [pointer, whether it is a load error]: with `ref` to a
@@ -191,7 +197,7 @@ const opIds = (v, at, out = new Map()) => {
   return out;
 };
 // The pointers of each op id a definition repeats, a list for each id.
-const repeated = (doc) => [...opIds({ representations: doc?.representations, interface: { envelopes: doc?.interface?.envelopes } }, '').values()].filter((at) => at.length > 1);
+const repeated = (doc) => [...opIds({ representations: doc?.representations, interface: { envelopes: doc?.interface?.envelopes, voids: doc?.interface?.voids } }, '').values()].filter((at) => at.length > 1);
 // The member a JSON Pointer names, or undefined.
 const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'))
   .reduce((v, t) => (v !== null && typeof v === 'object' && Object.hasOwn(v, t) ? v[t] : undefined), doc);
@@ -244,12 +250,12 @@ for (const c of bundle.cases) {
   const unknown = (e) => (/^\/accessories\/[^/]+$/.test(e.instancePath) ? e.params.additionalProperty : undefined);
   const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (IFC_PROPERTY.test(e.instancePath) ? e.params.additionalProperty : undefined) ?? (/\/(?:rows|inputs|properties)$/.test(e.instancePath) ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
-  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${token(failed(e))}`);
+  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (['minProperties', 'maxProperties', 'additionalProperties'].includes(e.keyword) && e.instancePath.endsWith('/plane')) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${token(failed(e))}`);
   // The schemas refuse the cable fields of a port as a whole, here at the port.
   const cable = cableErrors(c.document).map(({ path }) => path);
   const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
   ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && refusedAt(at(e)))),
-    `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, profile emit, ifcProperty or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
+    `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, mirror plane, profile emit, ifcProperty or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
   const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();
@@ -286,9 +292,22 @@ for (const c of bundle.cases) {
   // A definition that does not load says nothing about the boolean that would read it.
   const loads = (d) => d !== undefined && ifcErrors(d).length === 0 && repeated(d).length === 0;
   const nested = (pin) => (loads(c.bundle?.[pin]) ? c.bundle[pin] : undefined);
+  // Before 1.1 the release check refuses the member as a whole.
+  const datums = c.document.language === 'ifcx-param/1.0' ? [] : datumErrors(c.document).map(({ path }) => `#${path}`);
+  ok(datums.every((p) => c.expect.some((d) => d.code === 'load' && d.path === p)), `case ${id}: expects load at ${JSON.stringify(datums)}`);
+  const reads = nameReads(c.document);
+  const cyclic = (n, seen = new Set()) => reads[n].some(function visit(m) { return m === n || (!seen.has(m) && seen.add(m) && (reads[m] ?? []).some(visit)); });
+  const declared = (n) => Object.hasOwn(c.document.inputs ?? {}, n);
+  ok(c.expect.every((d) => !/^#\/datums\/[^/]+(\/(?!at$|by$|frame$|in$).*)?$/.test(d.path) || datums.includes(d.path) || cyclic(d.path.split('/')[2]) || declared(d.path.split('/')[2])), `case ${id}: load at a datum only where one is wrong`);
   const ofs = ofErrors(c.document, nested);
   const ofAt = ofs.map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
+  // Before 1.1 the release check refuses the voids as a whole, too.
+  const voids = c.document.language === 'ifcx-param/1.0' ? [] : voidErrors(c.document).map(({ path }) => `#${path}`);
+  ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && /^#\/interface\/voids\/.*\/(?:material|part|op)$/.test(d.path)).map((d) => d.path), voids), `case ${id}: load at a member no op of a void has, exactly at ${JSON.stringify(voids)}`);
+  const beside = c.document.language !== 'ifcx-param/1.0' && Object.keys(c.document.interface?.voids ?? {}).length
+    ? Object.entries(c.document.interface.envelopes ?? {}).filter(([, e]) => e.kind === 'cutOut').map(([id]) => `#/interface/envelopes/${token(id)}/kind`).sort() : [];
+  ok(isDeepStrictEqual(c.expect.filter((d) => /^#\/interface\/envelopes\/[^/]+\/kind$/.test(d.path)).map((d) => d.path), beside), `case ${id}: load at the kind of a cutOut beside voids, exactly at ${JSON.stringify(beside)}`);
   for (const at of repeated(c.document)) {
     const found = c.expect.filter((d) => d.code === 'load' && at.includes(d.path.slice(1)));
     ok(found.length === at.length - 1, `case ${id}: one op id at ${at.join(', ')}, so all but one of them are expected`);
@@ -318,8 +337,8 @@ for (const c of bundle.cases) {
   }
   for (const [name, find] of Object.entries(REFUSED)) {
     const found = find(c.document, nested).map((p) => `#${p}`).sort();
-    // An input can have such a name, as a map key.
-    const loads = c.expect.filter((d) => d.code === 'load' && d.path.endsWith(`/${name}`) && !/\/values\/[^/]*$|^#\/inputs\//.test(d.path) && member(c.document, d.path.slice(1)) !== undefined);
+    // An input can have such a name, as a map key, and a datum has an `at` and a `frame` of its own.
+    const loads = c.expect.filter((d) => d.code === 'load' && d.path.endsWith(`/${name}`) && !/\/values\/[^/]*$|^#\/(?:inputs|datums)\//.test(d.path) && member(c.document, d.path.slice(1)) !== undefined);
     ok(isDeepStrictEqual(loads.map((d) => d.path), found), `case ${id}: load at a ${name} exactly at ${JSON.stringify(found)}`);
   }
 }

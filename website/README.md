@@ -22,6 +22,10 @@ npm run build
 | `src/sections`, `src/ui` | The page |
 | `public/gallery` | Baked gallery definitions and `.ifcx` files (baked with the version that `gallery.json` names, by a program that is not public yet). `openings` is generated here by `src/state/opening.test.ts` |
 
+The definitions and `.ifcx` files in `public/gallery` and `public/examples` are
+[CC0 1.0](../LICENSE-CC0-1.0.txt), the code is MPL-2.0 ([licence](../docs/README.md#licence)). CC0 does not cover
+`gallery.json`, the posters and the `.bin` files of the gallery, or `og.jpg` and the other pictures.
+
 Three rules hold for every change:
 
 - What the page shows is evaluated on it. No screenshots, no published timings. Two things stand in on the first visit, so

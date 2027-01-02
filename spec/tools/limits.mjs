@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { load } from './schemas.mjs';
 import { WEIGHTS, placed as entriesOf } from './weights.mjs';
 import { isAstNode, lower, evaluator, typeOf } from '../../docs/examples/tools/lib.mjs';
+import { drawnCount, placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
 
 // ---- The table of limits.md: code to its Checked cell and the numbers of its Number cell ----
 
@@ -23,7 +24,7 @@ for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8'
   TABLE.set(code, { checked: cells[2], numbers });
 }
 // The error kind of each Checked cell, as the registry's Kind column writes it.
-const KIND = { intake: 'validation of the file', 'validation of a node': 'validation', load: 'load', 'load; intake, on an embedded supplied mesh': 'load; validation of the file, on an embedded supplied mesh', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
+const KIND = { intake: 'validation of the file', 'validation of a node': 'validation', load: 'load', 'load; intake, on an embedded supplied mesh': 'load; validation of the file, on an embedded supplied mesh', evaluation: 'evaluation', 'load; evaluation': 'load for `flatten`; evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value', 'evaluation, step 4': 'evaluation, step 4' };
 
 // ---- Building blocks ----
 
@@ -39,6 +40,9 @@ const pkg = (name, members) => ({
   keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: {}, ...members,
 });
 const key = (d) => `${d.id}@${d.version}`;
+const V11 = { language: 'ifcx-param/1.1' };
+// A host that gives an integer.
+const HOST = { host: { from: 'parent', provides: { rating: { type: 'integer' } } } };
 const block = { op: 'block', id: 'box', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };
 const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
 const useOf = (d) => ({ op: 'use', id: 'u', ref: { definition: key(d), digest: ZERO } });
@@ -91,9 +95,14 @@ pair('limitJsonDepth', (n) => [['package-depth', { document: pkg(`package-depth-
   pair('limitName', (n) => [
     named('input', n, { inputs: { [long(n)]: { type: 'integer', default: 1 } } }),
     ['name-document', { document: doc('d'.repeat(n - 'example.org/limits/'.length), {}) }],
+    named('datum', n, { ...V11, datums: { [long(n)]: { plane: 'x', at: '= 0 m' } } }),
+    named('context', n, { ...V11, context: { [long(n)]: { kind: 'viewCut' } } }),
+    named('context-field', n, { ...V11, context: { host: { from: 'parent', provides: { [long(n)]: { type: 'length' } } } } }),
+    named('output', n, { ...V11, interface: { outputs: { [long(n)]: { type: 'integer', expr: '= 1' } } } }),
     named('op', n, body({ ...block, id: long(n) })),
     named('property', n, { properties: { [wide(n)]: '= 1' } }),
     named('row', n, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { [long(n)]: { k: 1 } } } } }),
+    named('element-view', n, { ...V11, ...body({ op: 'element', id: 'e', class: 'IfcMember', representations: [{ identifier: 'Body', targetView: long(n), ops: [] }] }) }),
     named('part', n, { inputs: { mat: { type: 'material', default: { uri: 'https://example.org/steel' } } }, ...body({ ...block, material: '= mat', part: wide(n) }) }),
   ]);
   pair('limitName', (n) => [
@@ -110,7 +119,13 @@ pair('limitAstDepth', (n) => [
 // AST nodes: one max call over n − 2 zeros, plus a derived literal.
 pair('limitAstNodes', (n) => [['ast-nodes', { document: doc(`ast-nodes-${n}`, { derived: {
   a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` }, b: { type: 'integer', expr: '= 0' },
-} }) }]]);
+} }) }],
+// The same with the `at` of a datum for the derived literal.
+['ast-nodes-datum', { document: doc(`ast-nodes-datum-${n}`, { ...V11, derived: { a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` } },
+  datums: { left: { plane: 'x', at: '= 0 m' } } }) }],
+// And with the expression of an output.
+['ast-nodes-output', { document: doc(`ast-nodes-output-${n}`, { ...V11, derived: { a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` } },
+  interface: { outputs: { o: { type: 'integer', expr: '= 0' } } } }) }]]);
 pair('limitPow', (n) => [['pow', { text: `= pow(2, ${n})` }]]);
 // Digits: 1 and then n − 1 fraction zeros, as a numeral and as a q.
 pair('limitDigits', (n) => [
@@ -130,12 +145,66 @@ for (const last of [7, 8]) {
     { text: `= ${'pow('.repeat(8)}1 m${', 16)'.repeat(7)}, ${last})`, ...(last === 8 ? { typing: true } : {}) },
     last === 7 ? 'ok' : err('limitExponent'));
 }
+// Elements the flatten calls of one expression give: one call over two lists, and a call in a call,
+// whose 3,000 elements count twice.
+for (const n of [limitOf('limitListLength'), limitOf('limitListLength') + 1]) {
+  const zeros = (k) => `[${list(k, () => '0').join(',')}]`;
+  const past = n > limitOf('limitListLength');
+  for (const [id, text] of [['flatten', `= len(flatten([${zeros(5000)}, ${zeros(n - 5000)}]))`],
+    ['flatten-nested', `= len(flatten([flatten([${zeros(3000)}]), ${zeros(n - 6000)}]))`]]) {
+    add('limitListLength', `${id}-${n}`, n, { text, ...(past ? { typing: true } : {}) }, past ? err('limitListLength') : 'ok');
+  }
+  // In an expression that reads a field of a context, in a branch that is not taken where the context is unbound, and in one that reads a datum.
+  for (const [id, members, type, text] of [
+    ['context', { context: HOST }, 'integer', `= if(isBound(host), len(flatten([${zeros(5000)}, [host.rating, ${zeros(n - 5001).slice(1)}])), 0)`],
+    ['datum', { datums: { left: { plane: 'x', at: '= 1 m' } } }, 'length', `= left * len(flatten([${zeros(5000)}, ${zeros(n - 5000)}]))`]]) {
+    add('limitListLength', `flatten-${id}-${n}`, n, { document: doc(`flatten-${id}-${n}`, { ...V11, ...members, derived: { a: { type, expr: text } } }), ...(past ? { typing: true } : {}) }, past ? err('limitListLength') : 'ok');
+  }
+}
 // Points: a comb, counter-clockwise: along y = 0, then back along a top edge zigzagging between 1 and 2.
 pair('limitPoints', (n) => {
   const pts = [[0, 0], [n - 3, 0], ...list(n - 2, (i) => [n - 3 - i, 1 + ((n - 3 - i) % 2)])];
   return [['points', { document: doc(`points-${n}`, body({ op: 'extrude', id: 'e', depth: '= 1 m',
     profile: { op: 'polygon', id: 'p', points: `= [${pts.map(([x, y]) => `[${x} m,${y} m]`).join(',')}]` } })) }]];
 });
+const symbol = (ops) => ({ ...V11, representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops }] });
+const drawn = { class: 'cut', style: 'edge' };
+pair('limitPoints', (n) => [['polyline', { document: doc(`polyline-${n}`, symbol([
+  { op: 'polyline', id: 'path', ...drawn, points: '= [' + list(n, (i) => '[' + i + ' m,0 m]').join(',') + ']' },
+])) }]]);
+const drawing = (ops) => ({ inputs: {}, ...symbol(ops) });
+// A full turn gives 33 samples for one two-element list. An n-point polyline
+// evaluates a list of n two-element lists. The closing copy costs no list bytes.
+const turns = (count) => ({ op: 'repeat', index: 'i', count, max: count, body: {
+  op: 'arc', ...drawn, center: '= [0 m,0 m]', radius: '= 1 m', start: '= 0 deg', end: '= 360 deg',
+} });
+const runs = (count, length, closed = false) => ({ op: 'repeat', index: 'i', count, max: count, body: {
+  op: 'polyline', ...drawn, closed, points: '= [' + list(length, (i) => '[' + i + ' m,0 m]').join(',') + ']',
+} });
+// 10,000 × 33 + 6,700 × 100 = 1,000,000 points. Both cases spend 16,240,000 list bytes.
+pair('limitOutput', (n) => [['curve-points', { document: doc('curve-points-' + n, drawing([
+  turns(10000), runs(6699, 100), runs(1, 100, n > 1000000),
+])) }]]);
+// 9,306 × 33 + 6,872 × 100 + 56 × 101 + 47 = 1,000,001 points. The last XY list
+// takes the byte count to 8 × (2 × 9,306 + 3 × 692,847), before that run can be kept.
+add('limitListBytes', 'curve-list-before-output', 16777224, {
+  document: doc('curve-list-before-output', drawing([turns(9306), runs(6872, 100), runs(56, 100, true), runs(1, 47)])),
+}, err('limitListBytes'));
+// Two repeats under 53 groups each. The path is 350 ASCII characters, so a 50-character
+// style, class cut and three pairs of quotes cost 409 bytes. Six of ten styles add one byte.
+// 8192 × (6 × 410 + 4 × 409) = 32 MiB. Lengthen one style in the last iteration for +1.
+pair('limitRecordText', (n) => [['curve-text', { document: doc('curve-text-' + n, drawing(
+  [8191, 1].map((count) => nest(53, {
+    op: 'repeat', index: 'i', count, max: count, body: list(10, (i) => ({
+      op: 'line', class: 'cut', from: '= [0 m,0 m]', to: '= [1 m,0 m]',
+      style: 's'.repeat(i < 6 || (i === 6 && count === 1 && n > 33554432) ? 51 : 50),
+    })),
+  }, (op) => ({ op: 'group', ops: [op] }))),
+)) }]]);
+// The flatten bound applies while typing, before the polyline sees a list.
+pair('limitListLength', (n) => [['curve-flatten', { document: doc('curve-flatten-' + n, drawing([
+  { op: 'polyline', ...drawn, points: '= flatten([[' + list(n, (i) => '[' + i + ' m,0 m]').join(',') + ']])' },
+])) }]]);
 pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, body: block })) }]]);
 // Weighted cost: two nested repeats over an empty group, work no record meters, and a derived value
 // of k nodes that makes up the rest. Then one case per weight of limits.md (Op weights): the op
@@ -191,11 +260,30 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['mesh', { op: 'mesh', id: 'x', digest: `= if(true, "${ZERO}", "${ZERO}")` }, w('mesh') + 1 + 1 + 2 * 2],
     ...Object.keys(PROFILES).map((p) => [`extrude-${p}`, ...solid('extrude', p)]),
     ['revolve-rectangle', ...solid('revolve', 'rectangle')],
+    // A `when` of 12 nodes, and the 5 elements that its `flatten` gives.
+    ['flatten', { ...block, id: 'x', when: '= len(flatten([[1, 2, 3], [4, 5]])) == 5' }, w('block') + 9 + 12 + 5, { language: 'ifcx-param/1.1' }],
+    // The same with a field of a context for one of the elements: a name is one node.
+    ['flatten-context', { ...block, id: 'x', when: '= len(flatten([[1, host.rating, 3], [4, 5]])) == 5' }, w('block') + 9 + 12 + 5, { ...V11, context: HOST }],
+    // The same in the key of a repeat of 3, whose every iteration counts both.
+    ['flatten-key', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, key: '= format(k + len(flatten([[1], [2, 3]])), "0")', body: [] }, w('repeat') + 1 + 3 * (12 + 3), { language: 'ifcx-param/1.1' }],
     // Three blocks beside a boolean of them, which counts its own weight and one for each name, and not its operands again.
     ...['union', 'difference'].map((op) => [op, { op: 'group', id: 'x', ops: [{ op, id: 'y', of: ['p', 'q', 't'] }, ...['p', 'q', 't'].map((id) => ({ ...block, id }))] },
       w('group', op) + 3 + 3 * (w('block') + 9)]),
+    // A block that two places draw and that counts nothing where it is written.
+    ['place', { op: 'group', id: 'x', ops: [{ op: 'place', id: 'y', of: ['p'] }, { op: 'place', id: 'z', of: ['p'] }, { ...block, id: 'p' }] },
+      w('group') + 2 * (w('place', 'block') + 1 + 9), V11],
+    // A union that one draws with its block, which counts where it is written too, as a boolean names it.
+    ['mirror', { op: 'group', id: 'x', ops: [{ op: 'mirror', id: 'y', of: ['u'], plane: { x: '= 1 m' } }, { op: 'union', id: 'u', of: ['p'] }, { ...block, id: 'p' }] },
+      w('group', 'mirror', 'union', 'block', 'block') + 1 + 1 + 1 + 2 * 9, V11],
+    // Its entries, one of them empty, and what its properties, its attributes and the `when` of an entry hold.
+    ['element', { op: 'element', id: 'x', class: 'IfcMember', properties: { p: '= 1 m', q: { expr: '= 1 m', when: '= true' } }, ifc: { Tag: '= "t"' },
+      representations: [{ identifier: 'Body', when: '= 1 == 1', ops: [{ ...block, id: 'p' }] }, { identifier: 'Body', ops: [] }] }, w('element', 'block') + 2 + 1 + 2 + 1 + 3 + 9, V11],
     // What holds no op and no expression counts 1: each iteration, the port, and the entry added below.
     ['repeat-empty', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, body: [] }, w('repeat') + 1 + 3],
+    // The expression of an output counts its nodes.
+    ['output', { op: 'group', id: 'x', ops: [] }, w('group') + 3, { ...V11, interface: { outputs: { o: { type: 'integer', expr: '= 1 + 1' } } } }],
+    // The ops of a void count as those of an entry, and a void without one counts 1.
+    ['void', { op: 'group', id: 'x', ops: [] }, w('group', 'block') + 9 + 1, { ...V11, interface: { voids: { a: { ...block, id: 'p' }, b: [] } } }],
     ['port', { op: 'group', id: 'x', ops: [] }, w('group') + 1, { interface: { ports: { p: { frame: {}, domain: 'CABLE', flow: 'SINK' } } } }],
   ];
   // The document past the limit names one more operand than the one at it, and nothing else differs.
@@ -208,6 +296,14 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['cost', { document: costing(`cost-${n}`, n, [], 0) }],
     ['cost-of', { document: named(n) }],
     ['cost-entry', { document: entry(n) }],
+    ...[
+      ['line', { from: '= [0 m, 0 m]', to: '= [1 m, 0 m]' }, 6],
+      ['arc', { center: '= [0 m, 0 m]', radius: LENGTH, start: '= 0 deg', end: '= 90 deg' }, 6],
+      ['polyline', { points: '= [[0 m,0 m],[1 m,0 m]]' }, 7],
+    ].map(([op, args, nodes]) => {
+      const d = costing('cost-' + op + '-' + n, n, [{ op, id: 'x', ...drawn, ...args }], w(op) + nodes);
+      return ['cost-' + op, { document: { ...d, ...symbol(d.representations[0].ops) } }];
+    }),
     ...one.map(([name, op, cost, members]) => [`cost-${name}`, { document: costing(`cost-${name}-${n}`, n, [op], cost, members),
       ...(op.op === 'use' && { bundle: { [key(leaf)]: leaf, ...(name === 'checked' ? { [key(checked)]: checked } : name !== 'use' && { [key(placed)]: placed }) } }) }]),
   ]);
@@ -217,6 +313,52 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
 // and a union of a use, which counts one, of a definition with n - 2.
 const union = (id, of) => ({ op: 'union', id, of: [of] });
 const unions = (n) => [...list(n, (i) => union(`u${i}`, i + 1 < n ? `u${i + 1}` : 'box')), block];
+// Each root visits itself, the common union, 30 unions and 30 groups,
+// plus seven children. The boolean names count 1 + 30 + 30*30. Moving
+// one group out of reach costs one visit, replaced by an eighth child.
+function drawnEntry(identifier, count, mode = '') {
+  const prefix = identifier.toLowerCase();
+  const elsewhere = mode === 'elsewhere';
+  const empty = () => ({ op: 'group', ops: [] });
+  const groups = list(30, (i) => ({ ...empty(), id: `${prefix}g${i}` }));
+  groups[0].ops = list(elsewhere ? 8 : 7, empty);
+  const sides = list(30, (i) => ({ op: 'union', id: `${prefix}s${i}`, of: groups.map((o) => o.id) }));
+  if (elsewhere) {
+    const inner = groups.pop();
+    groups.push({ op: 'group', ops: [inner] });
+  }
+  const middle = { op: 'union', id: `${prefix}m`, of: sides.map((o) => o.id) };
+  const roots = list(Math.floor(count / 1000), (i) => union(`${prefix}u${i}`, middle.id));
+  if (count % 1000) roots.push({ ...empty(), id: `${prefix}extra` });
+  const place = { op: 'place', of: roots.map((o) => o.id) };
+  const ops = [...groups, ...sides, middle, ...roots];
+  // Reusing a root in a second placement adds nothing.
+  if (mode === 'zero') ops.push({ op: 'repeat', index: 'i', count: 0, max: 0, body: place });
+  else if (elsewhere) ops.push(place);
+  else ops.push(place, { op: 'mirror', of: [roots[0].id], plane: { x: '= 0 m' } });
+  return { identifier, ops };
+}
+const drawnDoc = (id, ...representations) => ({ document: doc(id, { ...V11, representations }) });
+pair('limitDrawn', (n) => [
+  ['drawn', drawnDoc(`drawn-${n}`, drawnEntry('Body', n))],
+  // The Body and the void each have about half.
+  ['drawn-void', { document: doc(`drawn-void-${n}`, { ...V11, representations: [drawnEntry('Body', 500000)], interface: { voids: { hole: drawnEntry('Void', n - 500000).ops } } }) }],
+]);
+// At the limit, the walk finishes and only the placement's sibling check
+// fails. Visiting the outside operand would instead exceed the limit.
+const outside = (n) => [drawnEntry('Body', n - 1000), drawnEntry('Clearance', 1000, 'elsewhere')];
+const atDrawn = limitOf('limitDrawn');
+add('limitDrawn', 'drawn-elsewhere-at', atDrawn, drawnDoc('drawn-elsewhere-at', ...outside(atDrawn)), { kind: 'load' });
+for (const mode of ['zero', 'elsewhere', 'entries']) {
+  const n = limitOf('limitDrawn') + 1;
+  // In the last walk the name of an operand outside the list still
+  // counts. The limit stops that walk before its sibling check.
+  let entries;
+  if (mode === 'elsewhere') entries = outside(n);
+  else if (mode === 'entries') entries = [drawnEntry('Body', 500000), drawnEntry('Clearance', n - 500000)];
+  else entries = [drawnEntry('Body', n, mode)];
+  add('limitDrawn', `drawn-${mode}`, n, drawnDoc(`drawn-${mode}`, ...entries), err('limitDrawn'));
+}
 pair('limitBooleanDepth', (n) => {
   let ops = [block];
   for (let i = n >> 1; i > 0; i--) ops = [union(`u${i}`, `g${i}`), { op: 'group', id: `g${i}`, ops }];
@@ -225,6 +367,8 @@ pair('limitBooleanDepth', (n) => {
   return [
     ['boolean-depth', { document: doc(`boolean-depth-${n}`, body(...unions(n))) }],
     ['boolean-depth-groups', { document: doc(`boolean-depth-groups-${n}`, body(...ops)) }],
+    // A mirror as an operand counts one, and what it draws.
+    ['boolean-depth-mirror', { document: doc(`boolean-depth-mirror-${n}`, { ...V11, ...body(union('top', 'm'), { op: 'mirror', id: 'm', of: ['u0'], plane: { x: '= 1 m' } }, ...unions(n - 2)) }) }],
     ['boolean-depth-use', { document: doc(`boolean-depth-use-${n}`, body(union('top', 'u'), useOf(leaf))), bundle: { [key(leaf)]: leaf } }],
   ];
 });
@@ -253,14 +397,25 @@ pair('limitUseDepth', (n) => {
   const chain = [doc(`use-depth-${n}-${n}`, body(block))];
   for (let i = n - 1; i >= 0; i--) chain.unshift(doc(`use-depth-${n}-${i}`, body(useOf(chain[0]))));
   const [root, ...rest] = chain;
-  return [['use-depth', { document: root, bundle: Object.fromEntries(rest.map((d) => [key(d), d])) }]];
+  // n elements, each in the one before; and n - 3 of them around a use of a definition with two and a block.
+  const nested = (n, inner, id) => list(n, (i) => `${id}${i}`).reduce((ops, e) => [{ op: 'element', id: e, class: 'IfcMember', representations: [{ identifier: 'Body', ops }] }], inner);
+  const inner = doc(`use-depth-element-leaf-${n}`, { ...V11, ...body(...nested(2, [block], 'f')) });
+  return [['use-depth', { document: root, bundle: Object.fromEntries(rest.map((d) => [key(d), d])) }],
+    ['use-depth-element', { document: doc(`use-depth-element-${n}`, { ...V11, ...body(...nested(n, [block], 'e')) }) }],
+    ['use-depth-element-use', { document: doc(`use-depth-element-use-${n}`, { ...V11, ...body(...nested(n - 3, [useOf(inner)], 'e')) }), bundle: { [key(inner)]: inner } }]];
 });
-// use occurrences: one use in a repeat whose max is n.
+// use occurrences: one use in a repeat whose max is n, and the same repeat drawn by a place alone.
 pair('limitUseCount', (n) => {
   const leaf = doc(`use-count-leaf-${n}`, body(block));
-  return [['use-count', { document: doc(`use-count-${n}`, body({
-    op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: useOf(leaf),
-  })), bundle: { [key(leaf)]: leaf } }]];
+  const member = (id, ...ops) => ({ op: 'element', id, class: 'IfcMember', representations: [{ identifier: 'Body', ops }] });
+  const framed = doc(`use-count-framed-${n}`, { ...V11, ...body(member('m', block)) });
+  const repeat = { op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: useOf(leaf) };
+  return [
+    ['use-count', { document: doc(`use-count-${n}`, body(repeat)), bundle: { [key(leaf)]: leaf } }],
+    // Each iteration reaches a use and the element in its definition; past the limit one element more stands beside.
+    ['use-count-element', { document: doc(`use-count-element-${n}`, { ...V11, ...body({ ...repeat, max: Math.floor(n / 2), body: useOf(framed) }, ...list(n % 2, () => member('e'))) }), bundle: { [key(framed)]: framed } }],
+    ['use-count-place', { document: doc(`use-count-place-${n}`, { ...V11, ...body(repeat, { op: 'place', id: 'p', of: ['r'] }) }), bundle: { [key(leaf)]: leaf } }],
+  ];
 });
 // Slots by path, all unset: 64 uses of a definition with 64 uses of one whose slots take EACH bytes at
 // each path, and slots in the root for the rest. The root's uses sit in a repeat whose max is 0.
@@ -345,11 +500,36 @@ pair('limitString', (n) => {
   pair('limitLookup', (n) => [['lookup', { scope, text: `= lookup(t, ["${probe}"], "v", "exact")${n > N ? ' + lookup(u, [0], "v", "exact")' : ''}` }]]);
 }
 
+// These cases use literal lists and full turns only. Recount both budgets in evaluation
+// order, including when regenerating. The general example evaluator does not meter list bytes.
+function curveUsage(c) {
+  const d = lower(c.document).doc;
+  const { ev } = evaluator(d, {});
+  let bytes = 0; let points = 0; let first;
+  for (const { count, body } of d.representations[0].ops) {
+    const arc = body.op === 'arc';
+    const xy = ev(arc ? body.center : body.points);
+    if (arc && ev(body.end) - ev(body.start) !== 2 * Math.PI) throw new Error('expected a full turn');
+    const charge = 8 * (xy.length + (arc ? 0 : xy.reduce((n, point) => n + point.length, 0)));
+    const samples = arc ? 33 : xy.length + Number(body.closed);
+    const repetitions = ev(count);
+    for (let i = 0; i < repetitions; i++) {
+      bytes += charge;
+      if (bytes > limitOf('limitListBytes')) first ??= 'limitListBytes';
+      points += samples;
+      if (points > limitOf('limitOutput')) first ??= 'limitOutput';
+    }
+  }
+  if (c.code === 'limitListBytes' && points !== limitOf('limitOutput') + 1) throw new Error(c.id + ': expected competing point limit');
+  if (first !== c.outcome.code) throw new Error(c.id + ': first limit is ' + (first ?? 'none'));
+  return { limitListBytes: bytes, limitOutput: points };
+}
+
 const LIMITS = {};
 for (const { code, part } of cases) LIMITS[part ? `${code}.${part}` : code] = limitOf(code, part);
 const FIELDS = {
   format: 'ifcx-param-limit-vectors/1',
-  description: 'Boundary vectors for spec/limits.md, generated by spec/tools/limits.mjs; the Vectors section of limits.md defines this format.',
+  description: 'Boundary vectors for spec/limits.md, generated by spec/tools/limits.mjs. See Vectors in limits.md. The curve point cases recount both list bytes and points. The example evaluator alone does not meter list bytes.',
   limits: LIMITS,
 };
 // One case per line, so a diff names the cases it changes.
@@ -357,6 +537,13 @@ const text = `{\n${Object.entries(FIELDS).map(([k, v]) => `  ${JSON.stringify(k)
   + `  "cases": [\n${cases.map((c) => '    ' + JSON.stringify(c)).join(',\n')}\n  ]\n}\n`;
 const FILE = new URL('../vectors/limits.json', import.meta.url);
 
+const curveCounts = new Map();
+for (const c of cases) {
+  if (c.code !== 'limitOutput' && c.code !== 'limitListBytes') continue;
+  const usage = curveUsage(c);
+  if (usage[c.code] !== c.count) throw new Error(c.id + ': wrong curve count');
+  curveCounts.set(c, usage[c.code]);
+}
 if (process.argv.includes('--write')) { writeFileSync(FILE, text); console.log(`wrote ${cases.length} cases`); process.exit(0); }
 
 let failures = 0;
@@ -390,29 +577,45 @@ const recount = {
   // The longest member name or id string.
   limitName: (c) => maxOf([c.document], function longest(v) {
     if (v === null || typeof v !== 'object') return 0;
-    const ids = Array.isArray(v) ? [] : [...Object.keys(v), ...['id', 'part'].map((k) => v[k]).filter((x) => typeof x === 'string')];
+    const ids = Array.isArray(v) ? [] : [...Object.keys(v), ...['id', 'part', 'targetView'].map((k) => v[k]).filter((x) => typeof x === 'string')];
     return Math.max(maxOf(ids, (x) => [...x].length), maxOf(Object.values(v), longest));
   }),
   limitAstDepth: (c) => (c.value ? astDepth(c.value) : c.text.split('abs(').length),
   limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
+  limitRecordText: (c) => c.document.representations[0].ops.reduce((total, root, index) => {
+    let op = root; let path = '#/representations/0/ops/' + index;
+    while (op.op === 'group') { path += '/ops/0'; op = op.ops[0]; }
+    return total + op.count * op.body.reduce((sum, line, i) => sum + [path + '/body/' + i, line.style, line.class]
+      .reduce((bytes, v) => bytes + Buffer.byteLength(JSON.stringify(v)), 0), 0);
+  }, 0),
+  limitOutput: (c) => curveCounts.get(c),
+  limitListBytes: (c) => curveCounts.get(c),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
   // Every op's weight and the nodes of its lowered expressions, a repeat's body `max` times. It
-  // holds for these shapes: a key only where `max` is 0, one case or none that costs. A use adds what
+  // holds for these shapes: a key only where `max` is 0 or the body is empty, one case or none that costs. A use adds what
   // it places: the inputs and the cost of its definition. A name in an `of` counts 1, and so do an
-  // iteration, an entry and a port that hold nothing to count.
+  // iteration, an entry and a port that hold nothing to count, and each element a `flatten` gives. A place
+  // and a mirror count what they draw, and an op that only they name counts there alone.
   limitCost: function cost(c) {
     const { doc: d } = lower(c.document);
     const placed = (d) => entriesOf(lower(d).doc) + cost({ ...c, document: d });
+    const [only, draws] = [placedIds(d.representations), placements(d.representations.flatMap((r, i) => r.ops.map((op, j) => [op, `/representations/${i}/ops/${j}`])))];
     const costed = (x) => {
       if (x === null || typeof x !== 'object') return 0;
+      if (Array.isArray(x)) return x.filter((o) => !(o?.op && only.has(o.id))).reduce((s, o) => s + costed(o), 0);
+      if (x.op === 'flatten') return 1 + x.args[0].args.reduce((s, l) => s + l.args.length, 0) + costed(x.args);
       if (isAstNode(x)) return x.op === 'lit' ? 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0) : 1 + costed(x.args);
-      const { body: inner, key: _, ...own } = x;
-      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0) + (inner ? x.max * Math.max(1, costed(inner)) : 0);
+      // The entries of an element count 1 each.
+      if (x.op === 'element') return WEIGHTS.get('element') + x.representations.length + costed(x.properties) + costed(x.ifc) + costed(x.representations);
+      const { body: inner, key, ...own } = x;
+      return (x.op === 'use' ? placed(c.bundle[x.ref.definition]) : 0) + (WEIGHTS.get(x.op) ?? 0) + (x.of?.length ?? 0) + Object.values(own).reduce((s, v) => s + costed(v), 0)
+        + (draws.get(x) ?? []).flatMap((named) => named.with).reduce((s, [o]) => s + costed(o), 0) + (inner ? x.max * Math.max(1, costed(key) + costed(inner)) : 0);
     };
     const each = (list) => Object.values(list ?? {}).reduce((s, x) => s + Math.max(1, costed(x)), 0);
-    return costed(d.derived) + each(d.representations) + each(d.interface?.ports);
+    return costed(d.derived) + each(d.representations) + each(d.interface?.ports) + each(d.interface?.voids) + costed(d.interface?.outputs);
   },
+  limitDrawn: (c) => drawnCount(c.document),
   // Booleans(d) by recursion over the ops these cases use, whose ids are unique in their document.
   limitBooleanDepth: (c) => {
     const depth = (d) => {
@@ -423,6 +626,7 @@ const recount = {
       const of = (o) => {
         if (!known.has(o)) {
           known.set(o, o.op === 'union' ? 1 + maxOf(o.of, (id) => of(byId.get(id)) + (['union', 'block'].includes(byId.get(id).op) ? 0 : 1))
+            : o.op === 'mirror' ? maxOf(o.of, (id) => of(byId.get(id)))
             : o.op === 'use' ? depth(c.bundle[o.ref.definition]) : maxOf(o.ops ?? [], of));
         }
         return known.get(o);
@@ -432,8 +636,12 @@ const recount = {
     return depth(c.document);
   },
   limitTable: (c) => { const { rows, columns } = c.document.tables?.t ?? c.document; return Object.keys(rows).length * (c.part === 'cells' ? Object.keys(columns).length : 1); },
-  // Uses: max × (1 + Uses of the leaf, which holds no use).
-  limitUseCount: (c) => c.document.representations[0].ops[0].max,
+  // Uses: max × Uses of the body, and 1 for a use and an element and for what it reaches or holds.
+  limitUseCount: (c) => {
+    const uses = (o) => (o.op === 'repeat' ? o.max * uses(o.body) : o.op === 'use' ? 1 + all(c.bundle[o.ref.definition]) : o.op === 'element' ? 1 + all(o) : 0);
+    const all = (d) => d.representations.flatMap((r) => r.ops).reduce((s, o) => s + uses(o), 0);
+    return all(c.document);
+  },
   // Every slot path written out, for each identifier, and those of the shared children: a path's
   // bytes, and `"":"",` around it and a digest of 71.
   limitSlotBytes: (c) => {
@@ -453,13 +661,23 @@ const recount = {
     };
     return count(c.document);
   },
-  // The max call, its arguments, and the derived literal, read from the text so the recount does
+  // The max call, its arguments, and the derived literal or the datum's, read from the text so the recount does
   // not depend on the lowering it checks; it holds for this one shape.
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
+  // Each element is a 0; those of the inner call, if there is one, count twice.
+  limitListLength: (c) => {
+    if (c.id.startsWith('curve-flatten-')) return c.document.representations[0].ops[0].points.match(/\[[^[\]]*\]/g).length;
+    if (c.document) return [...c.document.derived.a.expr.matchAll(/\[([^[\]]+)\]/g)].reduce((s, [, l]) => s + l.split(',').length, 0);
+    return c.text.match(/0/g).length + (/flatten\(\[flatten\(\[\[([^\]]*)/.exec(c.text)?.[1].split(',').length ?? 0);
+  },
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
-  limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
-  limitUseDepth: (c) => { let d = 0; for (let x = c.document; x.representations[0].ops[0].op === 'use'; d++) x = c.bundle[x.representations[0].ops[0].ref.definition]; return d; },
+  limitPoints: (c) => ((c.document.representations[0].ops[0].profile ?? c.document.representations[0].ops[0]).points.match(/\[[^[\]]*\]/g) || []).length,
+  limitUseDepth: (c) => {
+    let d = 0; let [op] = c.document.representations[0].ops;
+    for (; ['use', 'element'].includes(op.op); d++) [op] = (op.op === 'use' ? c.bundle[op.ref.definition] : op).representations[0].ops;
+    return d;
+  },
   // The one string the expression reads from its scope, or the literals it holds.
   limitString: (c) => [...(c.scope?.values?.s ?? c.scope?.inputs?.s.default ?? c.scope?.tables.t.rows.r0.v ?? quoted(c.text).join(''))].length,
   // R × (K + L) per lookup.
@@ -467,7 +685,7 @@ const recount = {
     s + Object.keys(c.scope.tables[t].rows).length * (c.scope.tables[t].keys.length + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
 };
 // The codes the example tools enforce, and how their errors read.
-const byCode = Object.fromEntries(['limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent']
+const byCode = Object.fromEntries(['limitDrawn', 'limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent', 'limitListLength', 'limitRepeat']
   .map((code) => [code, (e) => e.code === code]));
 const ENFORCED = { ...byCode, limitPow: (e) => /pow takes an integer literal exponent/.test(e.message) };
 const { validate } = load();
@@ -485,7 +703,12 @@ for (const c of cases) {
   // The example tools: lowering, then for an expression case, evaluation.
   let got = null;
   try {
-    if (c.document) docs.forEach((d) => lower(d));
+    if (c.document) {
+      for (const d of docs) {
+        const { doc: l } = lower(d);
+        if (c.typing) for (const v of Object.values(l.derived ?? {})) typeOf(v.expr, l);
+      }
+    }
     else {
       const l = lower({ inputs: c.scope?.inputs || {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
       typeOf(l.checks.vector.expr, l);
@@ -497,7 +720,7 @@ for (const c of cases) {
   check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code ?? c.code).kind, `${where}: outcome kind is not its code's`);
   // A kind-only outcome expects any error except the case's own.
   const other = ENFORCED[c.code] ? (e) => !ENFORCED[c.code](e) : () => true;
-  const expected = c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : other;
+  const expected = c.id === 'polyline-10001' ? (e) => e.code === 'limitPoints' : c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : other;
   if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
   else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}`);
 }

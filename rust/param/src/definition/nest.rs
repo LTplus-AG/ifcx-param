@@ -125,8 +125,8 @@ pub(super) enum Nested {
 pub(super) type Pin = (String, String);
 
 /// What the pins of one document resolved to, and its Depth(d) (`spec/limits.md`, The static
-/// recurrence): 0 without uses, otherwise the greatest 1 + Depth(d′) over its uses, at any
-/// depth of its ops. Depth is read off the pins, so it is known whether or not each nested
+/// recurrence): 0 without uses and elements, otherwise the greatest 1 + Depth(d′) over its uses, at any
+/// depth of its ops, each element around one and each element itself counting 1. Depth is read off the pins, so it is known whether or not each nested
 /// definition loads.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Prepared {
@@ -134,6 +134,8 @@ pub(super) struct Prepared {
     pub(super) packages: BTreeMap<String, Result<Arc<Pinned>, LoadError>>,
     pub(super) uses: BTreeMap<Pin, Nested>,
     pub(super) depth: u32,
+    /// How deep its elements nest.
+    pub(super) elements: u32,
     /// The facts of the candidate document each slot `default` pins, read without loading it, or None
     /// when it does not resolve to the definition pinned. The load checks of a slot default read them.
     pub(super) candidates: BTreeMap<Pin, Option<Arc<Facts>>>,
@@ -227,8 +229,8 @@ impl<'r> Nest<'r> {
         if self.root.is_none() {
             self.root = Some(pin_of(doc).unwrap_or_default());
         }
-        let pins = ref_pins(doc);
-        let new: Vec<Pin> = pins
+        let refs = Uses::of(doc);
+        let new: Vec<Pin> = (refs.pins)
             .iter()
             .filter(|p| !self.loaded.contains_key(*p))
             .cloned()
@@ -259,8 +261,9 @@ impl<'r> Nest<'r> {
             packages,
             meshes: self.meshes.clone(),
             candidates,
-            depth: self.depth(&pins),
-            uses: pins
+            depth: self.depth(&refs),
+            elements: refs.elements,
+            uses: (refs.pins)
                 .into_iter()
                 .map(|pin| {
                     let nested = self.loaded[&pin].clone();
@@ -313,14 +316,14 @@ impl<'r> Nest<'r> {
         }
     }
 
-    /// Depth(d) of a document that names `pins`, as deep as it can be measured: a pin on a
+    /// Depth(d) of a document that names `refs`, as deep as it can be measured: a pin on a
     /// cycle, reported where it is named, or one that resolved to no definition counts as a
     /// definition without uses, so a cycle hides no chain past `limitUseDepth`.
-    fn depth(&self, pins: &[Pin]) -> u32 {
-        pins.iter()
-            .map(|p| self.depths.get(p).map_or(1, |d| d.saturating_add(1)))
-            .max()
-            .unwrap_or(0)
+    fn depth(&self, refs: &Uses) -> u32 {
+        let below = |pin: &Pin| self.depths.get(pin).copied().unwrap_or(0);
+        let uses = refs.pins.iter().zip(&refs.levels);
+        let uses = uses.map(|(pin, level)| below(pin).saturating_add(*level));
+        uses.max().unwrap_or(0).max(refs.elements)
     }
 
     /// Resolves and parses every pin reachable from `starts` that is not loaded yet, each once.
@@ -333,7 +336,7 @@ impl<'r> Nest<'r> {
     /// ([`Resolve`]).
     fn walk(&mut self, starts: Vec<Pin>) {
         let root = self.root.clone().unwrap_or_default();
-        let mut docs: BTreeMap<Pin, (Vec<Pin>, Value)> = BTreeMap::new();
+        let mut docs: BTreeMap<Pin, (Uses, Value)> = BTreeMap::new();
         let mut todo = starts.clone();
         while let Some(pin) = todo.pop() {
             if self.loaded.contains_key(&pin) || docs.contains_key(&pin) {
@@ -351,8 +354,8 @@ impl<'r> Nest<'r> {
                 // does not read keeps its outcome, as at any other id.
                 self.loaded.insert(pin, Nested::Cycle);
             } else {
-                let refs = ref_pins(&doc);
-                todo.extend(refs.iter().rev().cloned());
+                let refs = Uses::of(&doc);
+                todo.extend(refs.pins.iter().rev().cloned());
                 docs.insert(pin, (refs, doc));
             }
         }
@@ -369,7 +372,7 @@ impl<'r> Nest<'r> {
             starts.iter().filter(|p| edge(p)).map(|p| &*p.0).collect(),
         );
         for (pin, (refs, _)) in &docs {
-            let to = refs.iter().filter(|p| edge(p)).map(|p| &*p.0);
+            let to = refs.pins.iter().filter(|p| edge(p)).map(|p| &*p.0);
             ids.entry(&pin.0).or_default().extend(to);
         }
         let cyclic: BTreeSet<String> = cyclic(&ids).into_iter().map(str::to_string).collect();
@@ -386,7 +389,7 @@ impl<'r> Nest<'r> {
                 let Some((refs, _)) = acyclic.get(&pin) else {
                     continue;
                 };
-                match refs.get(next).cloned() {
+                match refs.pins.get(next).cloned() {
                     Some(child) => {
                         stack.push((pin, next + 1));
                         stack.push((child, 0));
@@ -396,7 +399,7 @@ impl<'r> Nest<'r> {
                         let depth = self.depth(&refs);
                         self.depths.insert(pin.clone(), depth);
                         let nested = self.load(doc);
-                        self.refs.insert(&pin, &refs);
+                        self.refs.insert(&pin, &refs.pins);
                         self.loaded.insert(pin, nested);
                     }
                 }
@@ -592,12 +595,12 @@ impl Nest<'_> {
             return Err(self.unread(pin));
         };
         self.root = Some(pin.0.clone());
-        let refs = ref_pins(&doc);
+        let refs = Uses::of(&doc);
         let errors = match Definition::load_any(doc, self) {
             Ok((def, ..)) => {
                 let def = Arc::new(def);
                 self.depths.insert(pin.clone(), self.depth(&refs));
-                self.refs.insert(pin, &refs);
+                self.refs.insert(pin, &refs.pins);
                 self.loaded
                     .insert(pin.clone(), Nested::Loaded(Arc::clone(&def)));
                 return Ok(def);
@@ -788,29 +791,53 @@ fn default_pins(doc: &Value) -> Vec<Pin> {
         .collect()
 }
 
-/// The pins of every `use` op in `doc`'s representations that has a well-formed `ref` and no
-/// `slot`, each once, in document order. Iterative, since ops nest as deep as the document does.
-fn ref_pins(doc: &Value) -> Vec<Pin> {
-    let mut out = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut todo: Vec<&Value> = doc.get_member("representations").into_iter().collect();
-    while let Some(v) = todo.pop() {
-        match v {
-            Value::Array(items) => todo.extend(items.iter().rev()),
-            Value::Object(m) => {
-                // A use with both `ref` and `slot` is a load error that names no pin.
-                if v.get_member("op") == Some(&Value::String("use".into()))
-                    && !m.contains_key("slot")
-                {
-                    let pin = m.get("ref").and_then(pin);
-                    out.extend(pin.filter(|pin| seen.insert(pin.clone())));
+/// What the ops of a document name.
+#[derive(Default)]
+struct Uses {
+    /// The pins of every `use` op that has a well-formed `ref` and no `slot`, each once, in document
+    /// order.
+    pins: Vec<Pin>,
+    /// For each, the most elements around a use of it, and 1 for the use.
+    levels: Vec<u32>,
+    /// How deep its elements nest.
+    elements: u32,
+}
+
+impl Uses {
+    /// Those of `doc`. Iterative, since ops nest as deep as the document does.
+    fn of(doc: &Value) -> Self {
+        let mut uses = Self::default();
+        let mut seen: BTreeMap<Pin, usize> = BTreeMap::new();
+        let reps = doc.get_member("representations");
+        let mut todo: Vec<(&Value, u32)> = reps.into_iter().map(|v| (v, 0)).collect();
+        while let Some((v, around)) = todo.pop() {
+            match v {
+                Value::Array(items) => todo.extend(items.iter().rev().map(|v| (v, around))),
+                Value::Object(m) => {
+                    let op = match m.get("op") {
+                        Some(Value::String(op)) => op.as_str(),
+                        _ => "",
+                    };
+                    // A use with both `ref` and `slot` is a load error that names no pin.
+                    if op == "use" && !m.contains_key("slot") {
+                        if let Some(pin) = m.get("ref").and_then(pin) {
+                            let at = *seen.entry(pin).or_insert_with_key(|pin| {
+                                uses.pins.push(pin.clone());
+                                uses.levels.push(0);
+                                uses.pins.len() - 1
+                            });
+                            uses.levels[at] = uses.levels[at].max(around + 1);
+                        }
+                    }
+                    let inside = around + u32::from(op == "element");
+                    uses.elements = uses.elements.max(inside);
+                    todo.extend(m.values().rev().map(|v| (v, inside)));
                 }
-                todo.extend(m.values().rev());
+                _ => {}
             }
-            _ => {}
         }
+        uses
     }
-    out
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ import { VALUE_TYPES, norm, rangeStepError, si, unitOf } from './units.mjs';
 import { combineDims, ifcAttributes, ifcValueError, scaleDim, typeOf } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, isWritten, propExpr } from './lower.mjs';
 import { portValueError } from './ports.mjs';
+import { datumOffset } from './datums.mjs';
 import { normalAxis, orthogonal } from './frames.mjs';
 
 // Unset rule: a missing value key leaves an input unset. Reading it gives its declared
@@ -50,6 +51,8 @@ const floorDiv = (a, b) => { const q = BigInt(a) / BigInt(b); return Number(BigI
 // A value read from a node or a context, with every -0 in it read as +0 (open item types-numerics.md T3).
 const normDeep = (v) => (Array.isArray(v) ? v.map(normDeep)
   : isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normDeep(x)])) : norm(v));
+// The values of a switch: what follows each key, then the default if there is one.
+const switchValues = (args) => args.filter((_, i) => i && (i % 2 === 0 || i === args.length - 1));
 const STRING_CAP = 4096;
 // A value whose string, if it is one, is within the cap, counted in code points: a result of concat or
 // format, and what an expression reads from an input or a lookup (spec/limits.md, limitString).
@@ -62,8 +65,9 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     tables[name] = own(packages, name);
     if (!tables[name]) throw new Error(`lookup package for table ${name} is not resolved`);
   }
-  // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3).
-  context = normDeep(context);
+  // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3). Of a
+  // binding only the fields that are declared and of their type are left.
+  context = boundContext(doc, normDeep(context));
   const values = {};
   for (const [id, inp] of Object.entries(doc.inputs)) {
     if (inp.type === 'material') continue;
@@ -74,12 +78,12 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const derived = {}; const datums = {};
   const has = Object.hasOwn;
   // Names bound by an enclosing op, such as a repeat index.
-  const locals = new Map();
+  let locals = new Map();
   // A derived value or datum is evaluated once, at definition scope: a repeat index read there is
   // an unbound name, never a value that would then be cached for every iteration.
   const outside = (fn) => {
-    const saved = new Map(locals); locals.clear();
-    try { return fn(); } finally { for (const [k, v] of saved) locals.set(k, v); }
+    const saved = locals; locals = new Map();
+    try { return fn(); } finally { locals = saved; }
   };
   const get = (name) => {
     if (locals.has(name)) return locals.get(name);
@@ -93,36 +97,44 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       return derived[name];
     }
     if (has(doc.datums || {}, name)) { if (!has(datums, name)) datums[name] = outside(() => datum(doc.datums[name], name)); return datums[name]; }
-    if (has(doc.context || {}, name)) return field([name]);
     // The reserved handedness context reads as a bare name, normal unless a mirroring use set it.
     if (name === 'handedness') return own(context, 'handedness') ?? 'normal';
     throw new Error('unbound name ' + name);
   };
-  // In an expression a datum is its signed offset. Only `plane` + `at` and `offset` + `by` in the object frame.
+  // In an expression a datum is its signed offset (spec/datums.md). A frame datum and a plane in one are 1.3.
   const datum = (d, name) => {
-    if (d.plane && d.at !== undefined && d.in === undefined) return ev(d.at);
-    if (d.offset !== undefined && d.by !== undefined) return finite(get(d.offset) + ev(d.by));
-    throw new Error('evaluator does not implement datum ' + name);
+    if (d.frame !== undefined || d.in !== undefined) throw new Error('evaluator does not implement datum ' + name);
+    const { path, offset } = datumOffset(name, d, get, ev, finite);
+    try { return finite(offset()); } catch (e) {
+      if (e instanceof EvaluationError) e.path ??= path;
+      throw e;
+    }
   };
-  // A field path reads a bound context: host.thickness; a bare name reads the whole binding.
-  // A context bound to null is unbound.
-  const field = ([name, ...path]) => {
-    if (!has(doc.context || {}, name)) throw new Error(`${name} is not a declared context`);
+  // A field path reads a bound context: host.thickness. A context bound to null is unbound.
+  const field = ([name, f, ...rest]) => {
+    if (!has(doc.context || {}, name) || !has(doc.context[name].provides || {}, f) || rest.length) throw new Error(`${[name, f, ...rest].join('.')} is not a declared field`);
     if (own(context, name) == null) fail('unbound context ' + name, 'contextUnbound');
-    return path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`, 'contextField'); return v[f]; }, context[name]);
+    if (!has(context[name], f)) fail(`no field ${f} in ${name}`, 'contextField');
+    return capped(context[name][f]);
   };
-  // The declared type of an input or derived value named by a one-name ref.
-  const declared = (n) => (n.args.length === 1 ? (own(doc.inputs, n.args[0]) || own(doc.derived, n.args[0]))?.type : undefined);
+  // The declared type of an input, a derived value or a context field that a ref names.
+  const declared = (n) => (n.args.length === 1 ? (own(doc.inputs, n.args[0]) || own(doc.derived, n.args[0])) : own(own(doc.context, n.args[0])?.provides, n.args[1]))?.type;
   // The static dimension where this tool can tell from literals and declared types; null otherwise.
   const dim = (n) => {
     const a = n.args;
     const combine = (sign) => { const x = dim(a[0]); const y = dim(a[1]); return x && y && combineDims(x, y, sign); };
     if (n.op === 'lit') return a.length === 2 ? a[1] : typeof a[0] === 'number' ? {} : null;
-    if (n.op === 'ref') return own(DECLARED_DIM, declared(n)) || null;
+    if (n.op === 'ref') {
+      if (a.length === 1 && has(doc.datums || {}, a[0])) return { m: 1 };
+      return own(DECLARED_DIM, declared(n)) || null;
+    }
     if (n.op === '*') return combine(1);
     if (n.op === '/') return combine(-1);
     if (n.op === 'div' || n.op === 'mod') return {};
     if (n.op === 'if') return dim(a[1]);
+    if (n.op === 'switch') return dim(a[2]);
+    if (n.op === 'len') return {};
+    if (n.op === 'at' || n.op === 'sum') return dim(elements(a[0])[0]);
     if (n.op === 'atan2') return { rad: 1 };
     if (['sin', 'cos', 'tan'].includes(n.op)) return {};
     if (n.op === 'lookup') return own(DECLARED_DIM, own(own(own(tables, a[0].args[0]), 'columns'), a[2].args[0])?.type) || null;
@@ -133,9 +145,17 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'roundTo') return dim(a[0]);
     return ['+', '-', 'neg', 'min', 'max', 'abs', 'floor', 'ceil', 'round'].includes(n.op) ? dim(a[0]) : null;
   };
+  // The elements of a list expression, and the values a switch can take: what its type unifies.
+  const elements = (n) => {
+    const a = n.args;
+    if (n.op === 'list') return a;
+    if (n.op === 'if') return [...elements(a[1]), ...elements(a[2])];
+    if (n.op === 'switch') return switchValues(a).flatMap(elements);
+    return n.op === 'at' || n.op === 'flatten' ? elements(a[0]).flatMap(elements) : [];
+  };
   // Statically an integer (Typing): an integer literal, an integer-typed input or derived value,
   // a lookup of an integer column, div, mod; + - * unary minus, min, max, abs and roundTo of
-  // integers; an if whose branches are both integers; floor, ceil and round of a dimensionless
+  // integers; an if or switch whose values are all integers; at and sum of a list of them; floor, ceil and round of a dimensionless
   // value. Their results are range-checked.
   const isInt = (n) => {
     const a = n.args;
@@ -145,12 +165,16 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'lookup') return own(own(own(tables, a[0].args[0]), 'columns'), a[2].args[0])?.type === 'integer';
     if (n.op === 'div' || n.op === 'mod') return true;
     if (n.op === 'if') return isInt(a[1]) && isInt(a[2]);
+    if (n.op === 'switch') return switchValues(a).every(isInt);
+    if (n.op === 'len') return true;
+    if (n.op === 'at' || n.op === 'sum') return elements(a[0]).every(isInt);
     if (['floor', 'ceil', 'round'].includes(n.op)) { const d = dim(a[0]); return !!d && !Object.keys(d).length; }
     return ['+', '-', '*', 'neg', 'min', 'max', 'abs', 'roundTo'].includes(n.op) && a.every(isInt);
   };
   const int = (n, v) => { if (isInt(n) && !Number.isSafeInteger(v)) fail('integer overflow', 'integerOverflow'); return finite(v); };
   // Ordering takes numbers only: enum members, strings and booleans are unordered.
   const order = (f, x, y) => { if (typeof x !== 'number' || typeof y !== 'number') throw new Error('ordering takes numbers'); return f(x, y); };
+  const list = (n, v) => { if (!Array.isArray(v)) throw new Error(`${n.op} takes a list`); return v; };
   const ev = (n) => {
     checkAst(n);
     const a = n.args;
@@ -169,6 +193,20 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       case '||': return ev(a[0]) || ev(a[1]);
       case '!': return !ev(a[0]);
       case 'if': return int(n, ev(a[0]) ? ev(a[1]) : ev(a[2]));
+      case 'switch': {
+        const on = ev(a[0]);
+        for (let i = 1; i + 1 < a.length; i += 2) if (on === ev(a[i])) return int(n, ev(a[i + 1]));
+        if (a.length % 2) fail('a switch with no key equal to its value and no default', 'switchMiss');
+        return int(n, ev(a.at(-1)));
+      }
+      case 'len': return list(n, ev(a[0])).length;
+      case 'at': {
+        const [items, i] = a.map(ev);
+        if (!(i >= 0 && i < list(n, items).length)) fail(`index ${i} in a list of ${items.length}`, 'listIndex');
+        return items[i];
+      }
+      case 'sum': return list(n, ev(a[0])).reduce((x, y) => int(n, x + y));
+      case 'flatten': return list(n, ev(a[0])).flatMap((x) => list(n, x));
       case 'max': case 'min': {
         if (a.length < 2) throw new Error(`${n.op} takes at least two arguments`);
         return int(n, Math[n.op](...a.map(ev)));
@@ -274,8 +312,14 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const checks = {}; const errors = {};
   // Derived values are evaluated on demand: one that nothing reads cannot fail the run. An error in
   // a check's expression fails that check with severity error; the other checks are still evaluated.
+  // A required context that is unbound fails the run before the checks (spec/evaluation.md, Canonical order).
   const run = (onToolError) => {
     let geometry = true;
+    const unbound = unboundContext(doc, context);
+    if (unbound !== undefined) {
+      for (const id of Object.keys(doc.derived || {})) try { get(id); } catch (e) { if (!(e instanceof EvaluationError)) throw e; }
+      return { values, derived, checks, errors, geometry: false, read: get, error: { code: 'contextUnbound', path: `/context/${unbound}` } };
+    }
     for (const [id, c] of Object.entries(doc.checks || {})) {
       let severity = c.severity;
       try { checks[id] = ev(c.expr) ? 'pass' : 'fail'; } catch (e) {
@@ -292,10 +336,37 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     for (const [k, v] of Object.entries(bindings)) locals.set(k, v);
     try { return ev(n); } finally { locals.clear(); for (const [k, v] of saved) locals.set(k, v); }
   };
-  return { ev, evWith, run };
+  // Bind once for the key and the whole body, including placed ops.
+  const withIndex = (name, index, body) => {
+    const had = locals.has(name); const previous = locals.get(name);
+    locals.set(name, index);
+    try { return body(); } finally {
+      if (had) locals.set(name, previous);
+      else locals.delete(name);
+    }
+  };
+  return { ev, evWith, withIndex, run };
 }
+// What a run reads of `context`: each binding with the fields that are declared and hold a value of their type
+// (spec/context.md, Binding).
+export const boundContext = (doc, context) => Object.fromEntries(Object.entries(context).map(([name, v]) => {
+  const provides = own(doc.context, name)?.provides ?? {};
+  return [name, isPlainObject(v) ? Object.fromEntries(Object.entries(v).filter(([f, x]) => own(provides, f) && storedFits(doc, provides[f].type, x))) : v];
+}));
+const storedFits = (doc, t, v) => (isPlainObject(t) ? own(doc.enums, t.enum)?.some((m) => m.id === v)
+  : own(VALUE_TYPES, t)?.dim ? Number.isFinite(v) : t === 'integer' ? Number.isSafeInteger(v) : typeof v === t);
+// The first required context, by name, that `context` leaves unbound.
+export const unboundContext = (doc, context) => Object.entries(doc.context ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))
+  .find(([name, c]) => c.required === true && own(context, name) == null)?.[0];
+// The members of a flex case's `context` that bind nothing, each as its path.
+export const contextErrors = (doc, ctx = {}) => Object.entries(ctx).flatMap(([name, b]) => {
+  if (name === 'handedness') return ['normal', 'mirrored'].includes(b) ? [] : [name];
+  const provides = own(doc.context, name)?.provides ?? {};
+  if (!own(doc.context, name) || (b !== null && !isPlainObject(b))) return [name];
+  return Object.entries(b ?? {}).filter(([f, v]) => !own(provides, f) || literalError(doc, provides[f].type, v)).map(([f]) => `${name}/${f}`);
+});
 // A flex case's context in SI: each binding's fields through si().
-const flexContext = (ctx = {}) => Object.fromEntries(Object.entries(ctx).map(([k, b]) => [k,
+export const flexContext = (ctx = {}) => Object.fromEntries(Object.entries(ctx).map(([k, b]) => [k,
   b && typeof b === 'object' && !Array.isArray(b) ? Object.fromEntries(Object.entries(b).map(([f, v]) => [f, si(v)])) : b]));
 // Range and step of the given values (step 4 of Evaluation and errors): the error code, or null.
 // A step is measured from the range's lower bound, or from 0 without a range (rangeStepError in units.mjs).
@@ -377,6 +448,51 @@ export function slotDefaultErrors(doc, id, candidate, value) {
   const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return [...whole, ...members.flatMap(([k, v]) => (bound.has(k) ? [{ code: 'slotBound', pointer: `/values/${k}` }] : slotValueErrors(candidate, { [k]: v })))];
 }
+const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
+// The forms of a pin and a digest (common-1.schema.json).
+const PIN = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?:\/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
+const DIGEST = /^sha256-[0-9a-f]{64}$/;
+// Whether `v` has the stored form of a slot value.
+export const isStoredSlot = (v) => isPlainObject(v) && typeof v.definition === 'string' && PIN.test(v.definition)
+  && typeof v.digest === 'string' && DIGEST.test(v.digest)
+  && Object.keys(v).every((k) => ['definition', 'digest', 'values'].includes(k))
+  && (v.values === undefined || isPlainObject(v.values));
+// Why a stored slot value's member `v` is no stored value of input type `t` on `candidate`
+// (value-resolution.md, Slots and nested values): `valueType`, `enumMember`, `notNfc` or null.
+const storedValueError = (candidate, t, v) => {
+  if (isPlainObject(t) && 'enum' in t) {
+    if (typeof v !== 'string') return 'valueType';
+    return candidate.enums[t.enum].some((m) => m.id === v) ? null : 'enumMember';
+  }
+  if (own(VALUE_TYPES, t)?.dim) return typeof v === 'number' && Number.isFinite(v) ? null : 'valueType';
+  if (t === 'integer') return Number.isSafeInteger(v) ? null : 'valueType';
+  if (t === 'boolean') return typeof v === 'boolean' ? null : 'valueType';
+  if (t === 'string') return typeof v !== 'string' ? 'valueType' : v.normalize('NFC') === v ? null : 'notNfc';
+  if (t === 'material') return isPlainObject(v) && Object.keys(v).length === 1 && typeof v.ref === 'string' ? null : 'valueType';
+  if (isPlainObject(t) && 'slot' in t) return isStoredSlot(v) ? null : 'valueType';
+  return 'valueType';
+};
+// The carrier checks of a stored slot key `value` on a node against its embedded `candidate`
+// (value-resolution.md, Slots and nested values): at most one of `slotClass` and `slotRequires`,
+// then at most one code per member of `values` in name order (`slotBound` before value checks). A
+// nested slot value is checked the same way against its own candidate, which `documents` gives by digest.
+export function storedSlotErrors(doc, id, candidate, value, documents) {
+  const code = slotCandidateError(doc, id, candidate);
+  const whole = code ? [{ code }] : [];
+  const bound = new Set(slotBindings(doc, id).map(([k]) => k));
+  const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+  return [...whole, ...members.flatMap(([k, v]) => {
+    const pointer = `/values/${token(k)}`;
+    if (bound.has(k)) return [{ code: 'slotBound', pointer }];
+    const t = own(candidate.inputs, k)?.type;
+    const err = t === undefined ? 'undeclaredKey' : storedValueError(candidate, t, v);
+    if (err) return [{ code: err, pointer }];
+    if (!t.slot) return [];
+    const inner = documents(v.digest);
+    if (inner?.kind !== 'definition' || `${inner.id}@${inner.version}` !== v.definition) return [{ code: 'is not embedded', pointer }];
+    return storedSlotErrors(candidate, k, inner, v, documents).map((e) => ({ ...e, pointer: pointer + (e.pointer ?? '') }));
+  })];
+}
 // The type a literal has by its form, as `typeOf` writes it: a JSON number is an integer, never a
 // quantity, and a quantity may have a compound unit. Undefined for what is no literal.
 const literalType = (lit) => {
@@ -416,6 +532,7 @@ export function runFlex(doc, packages = {}) {
         const code = Object.hasOwn(doc.inputs || {}, k) && literalError(doc, doc.inputs[k].type, v);
         return code ? [`value ${k}: ${code}`] : [];
       });
+      refused.push(...contextErrors(doc, c.context).map((at) => `context ${at}: binds nothing`));
       if (refused.length) { problems.push(...refused); return; }
       const given = Object.fromEntries(Object.entries(c.values).map(([k, v]) => [k, si(v)]));
       let raised = checkValues(doc, given); let geometry = !raised; let ports = {}; let properties = {}; let evaluated = false;
@@ -441,6 +558,7 @@ export function runFlex(doc, packages = {}) {
         // occurrence attribute is evaluated on its own; an evaluation error there is what
         // `error: "evaluation"` expects. `ifc.type` is evaluated for a type node only.
         geometry = r.geometry;
+        if (r.error) raised = 'evaluation';
         if (geometry) {
           const evaluation = () => { raised = 'evaluation'; };
           ports = evalPorts(doc, e.ev, (id, fn) => attempt(`port ${id}`, fn, evaluation)?.[0]);

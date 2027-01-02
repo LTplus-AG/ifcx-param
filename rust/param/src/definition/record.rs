@@ -16,7 +16,8 @@ use crate::jcs::{write_value, Length, Value};
 use crate::kernel::polygon::Cap;
 
 /// The frames of a record or of a shared child, innermost first: each evaluated `at`, as
-/// `{"origin": [...], "axis"?: [...], "refDirection"?: [...]}`. A clone shares them.
+/// `{"origin": [...], "axis"?: [...], "refDirection"?: [...]}`, and the plane of each `mirror`
+/// (1.1), as `{"mirror": {"x": ...}}`, with `y` or `z` for the other axes. A clone shares them.
 #[derive(Clone, Default)]
 pub struct Frames(Option<Arc<Link>>);
 
@@ -25,6 +26,8 @@ struct Link {
     at: Value,
     placement: Placement,
     len: usize,
+    /// Whether this frame and those around it hold an odd number of mirror planes.
+    mirrored: bool,
     around: Frames,
 }
 
@@ -54,8 +57,51 @@ impl Frames {
             placement: Placement::of(&at),
             at,
             len: self.len() + 1,
+            mirrored: self.mirrored(),
             around: self.clone(),
         })))
+    }
+
+    /// These frames around the plane of a `mirror`, normal to `axis` (0 for x) at `at`.
+    pub(super) fn around_mirror(&self, axis: usize, at: f64) -> Self {
+        let plane = BTreeMap::from([(["x", "y", "z"][axis].to_string(), Value::Number(at))]);
+        let plane = BTreeMap::from([("mirror".to_string(), Value::Object(plane))]);
+        Self(Some(Arc::new(Link {
+            placement: Placement::mirror(axis, at),
+            at: Value::Object(plane),
+            len: self.len() + 1,
+            mirrored: !self.mirrored(),
+            around: self.clone(),
+        })))
+    }
+
+    /// What a mirrored generated child starts with: the plane x = 0 of its own object frame.
+    pub(super) fn mirrored_child() -> Self {
+        Self::default().around_mirror(0, 0.0)
+    }
+
+    /// Whether they turn an outward mesh inside out: an odd number of them are mirror planes.
+    pub(super) fn mirrored(&self) -> bool {
+        self.0.as_ref().is_some_and(|link| link.mirrored)
+    }
+
+    /// The composed frame of a generated child placed in them, with its local x negated when they
+    /// are mirrored, which keeps it rigid (`spec/transforms-identity.md`, Reflection and winding).
+    pub(super) fn composed(&self) -> Placement {
+        let mut frame = Placement::composed(self.placements());
+        if self.mirrored() {
+            frame.axes[0] = frame.axes[0].map(|v| -v);
+        }
+        frame
+    }
+
+    /// The frames that place a generated child, innermost first. Those of a mirrored one start with the
+    /// plane x = 0 of its own object frame, which its records end with, so composed in order they give
+    /// the rigid placement that [`Frames::composed`] does.
+    pub(crate) fn placing(&self) -> Value {
+        let own = self.mirrored().then(Self::mirrored_child);
+        let own = own.iter().flat_map(Self::iter);
+        Value::Array(own.chain(self.iter()).cloned().collect())
     }
 
     /// Each frame as a placement, innermost first.
@@ -130,6 +176,7 @@ impl Prefix {
 /// `limitRecordText`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Size {
+    pub(super) curve_points: usize,
     pub(super) records: usize,
     pub(super) frames: usize,
     pub(super) text: u64,
@@ -139,6 +186,7 @@ impl Size {
     /// One record in `frames` with `text` bytes of text.
     pub(super) fn one(frames: &Frames, text: u64) -> Self {
         Self {
+            curve_points: 0,
             records: 1,
             frames: frames.len(),
             text,
@@ -147,6 +195,7 @@ impl Size {
 
     pub(super) fn and(self, other: Self) -> Self {
         Self {
+            curve_points: self.curve_points.saturating_add(other.curve_points),
             records: self.records.saturating_add(other.records),
             frames: self.frames.saturating_add(other.frames),
             text: self.text.saturating_add(other.text),
@@ -180,10 +229,10 @@ impl Record {
     }
 
     /// This record alone, without its operands, in a run with this prefix. Its text is the RFC 8785
-    /// bytes of the values of `path`, `material` and `part`; a member it lacks has none.
+    /// bytes of the values of `path`, `material`, `part`, `style` and `class`; a member it lacks has none.
     pub(super) fn own(&self, prefix: Prefix) -> Size {
         let mut text = Length::default();
-        for name in ["material", "part"] {
+        for name in ["material", "part", "style", "class"] {
             if let Some(value) = self.members.get(name) {
                 // A string, or an object of one, which has a canonical form.
                 let _ = write_value(&mut text, value);
@@ -193,7 +242,10 @@ impl Record {
             Some(Value::String(path)) => prefix.quoted(path),
             _ => 0,
         };
-        Size::one(&self.frames, text.0.saturating_add(path))
+        Size {
+            curve_points: super::bake::curve_count(self).unwrap_or(0),
+            ..Size::one(&self.frames, text.0.saturating_add(path))
+        }
     }
 
     /// Drops the members that count as text, for a record that is not counted yet.

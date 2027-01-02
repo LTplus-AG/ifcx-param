@@ -54,7 +54,7 @@ for (const c of vectors.cases) {
   let got; let error;
   let doc; let read;
   try { [doc, read] = vectorDoc(c, { ...vectors.scope, ...c.scope }); } catch (e) { fail(e.message); continue; }
-  try { got = read(lower(doc).doc); } catch (e) { error = e.message; }
+  try { got = read(lower(doc, { checkFields: false }).doc); } catch (e) { error = e.message; }
   if (c.error) { if (!error) fail(`vector ${c.id}: lowers to ${jcs(got)}, expected a ${c.error} error`); }
   else if (error) fail(`vector ${c.id}: ${error}`);
   else if (jcs(got) !== jcs(c.ast)) fail(`vector ${c.id}: lowers to ${jcs(got)}, expected ${jcs(c.ast)}`);

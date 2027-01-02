@@ -59,6 +59,8 @@ mod child;
 mod compose;
 mod context;
 mod cost;
+mod datum;
+mod element;
 mod eval;
 mod expand;
 mod file;
@@ -89,12 +91,15 @@ use std::sync::Arc;
 
 #[cfg(feature = "layer")]
 pub(crate) use bake::write_geometry;
+pub(crate) use bake::{append, baked, checked as checked_mesh, mesh_digest, stored_bytes, Budget};
 #[cfg(feature = "conformance")]
 pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 #[cfg(feature = "layer")]
 pub(crate) use child::input_key;
-pub use context::{Context, Cut, Handedness};
+pub(crate) use context::{cuts_value, utf16_cmp};
+pub use context::{Context, Cut, Handedness, HostNode, Surroundings};
+pub use element::ElementChild;
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
 pub use eval::{Evaluation, Failure, OtherRow, ValidationError};
@@ -116,9 +121,9 @@ pub(crate) use report::MAX_ERRORS;
 pub use type_node::{TypeNode, TypeNodes};
 
 use crate::expr::{
-    builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
-    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type, TypeEnv, Unit,
-    Val, AREA, VOLTAGE,
+    after, builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck,
+    Defaults, Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type,
+    TypeEnv, Unit, Val, AREA, MAX_LIST_LENGTH, VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -197,6 +202,29 @@ fn item_node(node: &Node, mut fails: impl FnMut(&Node) -> bool) -> (String, &Nod
         n = failed;
     }
     (out, n)
+}
+
+/// As [`item_node`], for an expression over `limitListLength`, which the `flatten` calls of an array's items
+/// count towards in order. Where items pass it only together, no text holds the error, and a later item that
+/// passes it alone is not the one: `node` itself.
+fn past_list_length<'n>(node: &'n Node, env: &TypeEnv) -> (String, &'n Node) {
+    let mut work = vec![(String::new(), node)];
+    let mut total = 0u64;
+    while let Some((at, n)) = work.pop() {
+        if let (None, NodeKind::List(items)) = (n.span, &n.kind) {
+            let items = items.iter().enumerate().rev();
+            work.extend(items.map(|(i, item)| (format!("{at}/{i}"), item)));
+            continue;
+        }
+        match typecheck(n, env) {
+            Ok(typed) => total += typed.as_ref().map_or(0, cost::flattened),
+            Err(_) => return (at, n),
+        }
+        if total > MAX_LIST_LENGTH as u64 {
+            break;
+        }
+    }
+    (String::new(), node)
 }
 
 impl fmt::Display for LoadError {
@@ -307,6 +335,8 @@ pub struct Definition {
     env: TypeEnv,
     /// Each enum's member ids.
     enums: BTreeMap<String, BTreeSet<String>>,
+    /// Stored values share the enum namespace across occurrences.
+    enum_scope: std::sync::OnceLock<Scope>,
     inputs: BTreeMap<String, Input>,
     /// Its `<id>@<version>`, which step 4 tells definitions apart by.
     pin: String,
@@ -321,9 +351,14 @@ pub struct Definition {
     /// What Uses(d) and Cost(d) were counted from, for step 4 to count again with the
     /// candidates in effect.
     recurrence: cost::Recurrence,
+    /// The expression of each derived value, and of each datum its offset.
     derived: BTreeMap<String, Node>,
-    /// The derived values, each after those it reads.
+    /// The derived values and datums, each after those it reads.
     derived_order: Vec<String>,
+    /// Positions in `derived_order` whose expressions are not shared literals.
+    dynamic_derived: Vec<usize>,
+    /// The datums among `derived`.
+    datums: BTreeMap<String, datum::Datum>,
     /// The checks in id order: id, expression, whether severity is `error`.
     checks: Vec<(String, Node, bool)>,
     /// Each `ui.enabled` and `ui.visible` in input id order: the input, the member, its expression.
@@ -337,12 +372,25 @@ pub struct Definition {
     /// their index here.
     graph: Vec<Op>,
     entries: Vec<Entry>,
+    /// Each void of `interface.voids` (1.1) in id order, as an entry of identifier [`VOID`] whose key is the name of its
+    /// child.
+    voids: Vec<Entry>,
+    /// The representation identifiers of the entries of its elements, which count as declared.
+    element_reps: BTreeSet<String>,
+    /// How deep its elements nest.
+    element_depth: u32,
     envelopes: Envelopes,
     /// The ports in id order, evaluated before `outputs`.
     ports: Vec<Port>,
     /// Whether the document declares `interface.ports`, so the derived record holds `ports`.
     declares_ports: bool,
     reads_handedness: bool,
+    /// The contexts it declares (1.1), and what its expressions and uses name of them.
+    contexts: BTreeMap<String, context::Declared>,
+    named: context::Named,
+    kinds: context::Kinds,
+    /// `interface.outputs` (1.1) in id order; none where the document declares none.
+    interface_outputs: Option<Published>,
     /// The bounds of the static recurrence (`spec/limits.md`) a parent's own add: Uses(d) and
     /// Cost(d).
     uses: u64,
@@ -395,10 +443,13 @@ struct CatalogTable {
     must_match: bool,
 }
 
+/// A derived value, or a datum as the expression that gives its offset.
 struct Derived {
     node: Node,
-    /// The derived values the expression reads, in any branch.
+    /// The derived values and datums the expression reads, in any branch.
     reads: Vec<String>,
+    /// Where a cycle that closes here is reported.
+    path: String,
 }
 
 #[derive(Debug, Clone)]
@@ -420,6 +471,9 @@ struct Input {
     /// Its `range` and `step`, `allowed` or `steps`, if it states any.
     test: Option<value_test::ValueTest>,
 }
+
+/// The identifier of the voids a definition declares, no representation identifier of a document.
+const VOID: &str = "Void";
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -444,7 +498,7 @@ struct RowTable<'v> {
 #[derive(Debug, Clone)]
 struct Op {
     /// The field path of the op, `#/representations/0/ops/1`.
-    path: String,
+    path: OpPath,
     when: Option<Node>,
     at: Option<Frame>,
     fate: Fate,
@@ -464,6 +518,9 @@ enum Fate {
     Hidden,
     /// Into the `operands` of the booleans whose `of` names it, whatever its `emit`.
     Consumed,
+    /// Nowhere where it stands, and it is not evaluated there: only a `place` or `mirror` names it,
+    /// and it is evaluated where that draws it, whatever its `emit`.
+    Placed,
 }
 
 impl Fate {
@@ -503,6 +560,12 @@ enum OpKind {
         key_nodes: u64,
         body: Vec<usize>,
     },
+    /// A `place` or `mirror` (1.1): the ops its `of` names, each drawn in its frame.
+    Place {
+        of: Vec<Drawn>,
+        /// Of a `mirror`, the axis its plane is normal to (0 for x) and where the plane lies on it.
+        mirror: Option<(usize, Node)>,
+    },
     /// A `use`: what it inserts, and each binding of `values` by nested input id,
     /// typed as that input.
     Use {
@@ -510,7 +573,25 @@ enum OpKind {
         id: String,
         target: Target,
         values: BTreeMap<String, Node>,
+        /// The contexts it passes on (1.1).
+        context: Vec<String>,
+        /// The elements around it in its definition, if any.
+        within: Option<Arc<element::Within>>,
     },
+    /// An `element` (1.1): a child with geometry, properties and attributes written here.
+    Element(Box<element::Element>),
+}
+
+/// An op that a `place` or `mirror` draws.
+#[derive(Debug, Clone)]
+struct Drawn {
+    /// Its graph slot.
+    op: usize,
+    /// It and the operands that booleans in it name beside it, in document order: what is evaluated
+    /// to draw it. Every `place` of the op shares the list.
+    with: Arc<[usize]>,
+    /// How many keyed `repeat`s enclose it where it stands, whose keys its use sites have.
+    keys: usize,
 }
 
 impl OpKind {
@@ -540,7 +621,44 @@ type Envelopes = Vec<(String, usize)>;
 
 /// Ops still to load, depth first: the graph slot each fills, its value, its path and the
 /// [`Loader::scopes`] entry it lowers in.
-type Work<'v> = Vec<(usize, &'v Value, String, usize)>;
+type Work<'v> = Vec<(usize, &'v Value, Position, usize)>;
+
+/// The path of an op in the input. Siblings share their list pointer.
+/// A single op in a case or repeat has no index.
+#[derive(Debug, Clone, Default)]
+struct Position(Arc<str>, Option<usize>);
+
+impl fmt::Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)?;
+        if let Some(i) = self.1 {
+            write!(f, "/{i}")?;
+        }
+        Ok(())
+    }
+}
+
+/// Retain just the position while loading. Records need the full path,
+/// with a leading '#', only if evaluation reaches the op.
+#[derive(Debug, Clone, Default)]
+struct OpPath {
+    position: Position,
+    full: std::sync::OnceLock<String>,
+}
+
+impl std::ops::Deref for OpPath {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        self.full.get_or_init(|| format!("#{}", self.position))
+    }
+}
+
+impl fmt::Display for OpPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self)
+    }
+}
 
 /// The names an op's expressions may read where a `repeat` encloses it, the innermost
 /// enclosing `repeat` without a `key`, if any, where a `use` or `element` is a load error, and
@@ -550,6 +668,13 @@ struct Scoped {
     scope: Scope,
     keyless: Option<String>,
     repeat: Option<String>,
+}
+
+/// The declaration types are needed even after quantities have been stored as SI numbers.
+#[derive(Debug, Clone, Default)]
+struct Published {
+    ordered: Vec<Output>,
+    types: BTreeMap<String, Type>,
 }
 
 /// A property or an `ifc` attribute.
@@ -636,6 +761,14 @@ const PORT_MEMBERS: &[&str] = &[
 
 #[derive(Debug, Clone)]
 enum Solid {
+    /// A planar leaf shares expansion, placement and record accounting with solids.
+    Curve {
+        kind: &'static str,
+        class: String,
+        style: String,
+        closed: bool,
+        members: Vec<(&'static str, Node)>,
+    },
     Block([Node; 3]),
     Extrude {
         profile: Profile,
@@ -755,6 +888,11 @@ const MAX_AST_NODES: usize = 100_000;
 /// Why an expression that typing leaves pending ([`typecheck`]) is unsupported.
 const UNTYPED: &str = "an expression typing does not cover yet";
 
+/// Why an expression that typing leaves pending and that calls `flatten` is unsupported in a member that
+/// nothing evaluates too: its elements count towards `limitListLength` and Cost (`spec/limits.md`), and
+/// only typing counts them.
+const UNCOUNTED: &str = "flatten in an expression typing does not cover yet";
+
 /// `limitRepeat`: the largest `max` of a `repeat`.
 const MAX_REPEAT: i64 = 10_000;
 
@@ -768,21 +906,23 @@ fn count(node: &Node) -> usize {
     }
 }
 
+/// Whether `node` calls `flatten`, in any branch.
+fn calls_flatten(node: &Node) -> bool {
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        match &n.kind {
+            NodeKind::Lit(_) | NodeKind::Ref(_) => {}
+            NodeKind::Get(inner, _) | NodeKind::Lambda(_, inner) => stack.push(inner),
+            NodeKind::Call { op, .. } if op.name == "flatten" => return true,
+            NodeKind::Call { args, .. } | NodeKind::List(args) => stack.extend(args),
+        }
+    }
+    false
+}
+
 /// The release a `language` such as `ifcx-param/1.0` names.
 fn release_of(language: &str) -> &str {
     language.strip_prefix("ifcx-param/").unwrap_or(language)
-}
-
-/// Whether release `since` comes after `release`; both are `major.minor`.
-fn after(since: &str, release: &str) -> bool {
-    let parse = |r: &str| {
-        let (major, minor) = r.split_once('.').unwrap_or((r, "0"));
-        (
-            major.parse::<u32>().unwrap_or(0),
-            minor.parse::<u32>().unwrap_or(0),
-        )
-    };
-    parse(since) > parse(release)
 }
 
 /// An op of `node` that a release later than `release` adds, if any.
@@ -792,7 +932,7 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
         let op = match &n.kind {
             NodeKind::Lit(_) | NodeKind::Ref(_) => None,
             NodeKind::List(args) => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 None
             }
             NodeKind::Get(inner, _) => {
@@ -804,7 +944,7 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
                 builtin("lambda")
             }
             NodeKind::Call { op, args } => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 Some(*op)
             }
         };
@@ -857,7 +997,7 @@ fn standard_property(v: &Value) -> Option<(&str, &str)> {
 
 /// An object's members in the order of their names' UTF-16 code units, the order RFC 8785 and
 /// the spec's "id order" and "key order" use.
-fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
+pub(crate) fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
     let mut out: Vec<_> = m.iter().collect();
     out.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
     out
@@ -1052,6 +1192,8 @@ impl Definition {
                 evaluation_digest: stored.evaluation_digest,
                 document_digest: stored.document_digest,
                 reads_handedness: stored.reads_handedness,
+                // Read from the lowered expressions too: those of the source are text.
+                named: stored.named,
                 ..def
             },
             bytes,
@@ -1065,17 +1207,25 @@ impl Definition {
     /// instance is stale, which a reader sees without evaluating it (`spec/hashes-records.md`, Bake profile
     /// digest).
     pub fn bake_profile_digest(&self, requested: &[String]) -> String {
-        let profile = Self::profile_value(&self.effective_profile(requested));
+        self.bake_profile_digest_at(requested, None)
+    }
+
+    /// As [`Definition::bake_profile_digest`], under a bake profile with the `cutHeight` given (1.1), which
+    /// counts for a definition that declares a view cut.
+    pub fn bake_profile_digest_at(&self, requested: &[String], cut_height: Option<f64>) -> String {
+        let profile = self.profile_value(&self.effective_profile(requested), cut_height);
         crate::hash::bake_profile_digest(&profile).expect("a profile has no number")
     }
 
-    /// The bake profile `representations` as `ifcxparam::bakeProfile` holds one.
-    fn profile_value(representations: &[String]) -> Value {
+    /// The effective bake profile of `representations` as `ifcxparam::bakeProfile` holds one.
+    fn profile_value(&self, representations: &[String], cut_height: Option<f64>) -> Value {
         let list = representations.iter().cloned().map(Value::String);
-        Value::Object(BTreeMap::from([(
-            "representations".to_string(),
-            Value::Array(list.collect()),
-        )]))
+        let list = ("representations".to_string(), Value::Array(list.collect()));
+        let mut out = BTreeMap::from([list]);
+        if let Some(height) = cut_height.filter(|h| h.is_finite() && self.reads_view_cut()) {
+            out.insert("cutHeight".to_string(), Value::Number(height));
+        }
+        Value::Object(out)
     }
 
     /// The effective bake profile of a requested one: `Body` plus each requested identifier
@@ -1083,6 +1233,7 @@ impl Definition {
     fn effective_profile(&self, requested: &[String]) -> Vec<String> {
         let declared = |r: &str| {
             self.entries.iter().any(|e| e.identifier == r)
+                || self.element_reps.contains(r)
                 || (r == "Clearance" && !self.envelopes.is_empty())
         };
         let mut out: BTreeSet<String> = requested.iter().filter(|r| declared(r)).cloned().collect();
@@ -1137,6 +1288,10 @@ struct Loader<'r> {
     /// tables. An expression that reads one is not checked further, so a failed declaration is
     /// reported once and not again at every reader.
     broken: BTreeSet<String>,
+    /// The contexts declared (1.1).
+    contexts: BTreeMap<String, context::Declared>,
+    /// Why a host context cannot be passed to a pinned child, by document digest and context name.
+    context_fits: BTreeMap<(String, String), Option<String>>,
     /// Whether the document is a package loaded by itself, so its enums are not known.
     alone: bool,
     /// For a lookup package, checked once for all that pin it: what it leaves to each definition.
@@ -1154,12 +1309,18 @@ struct Loader<'r> {
     graph: Vec<Option<Op>>,
     /// Where the op of each graph slot stands, for `of`.
     places: Vec<boolean::Place>,
+    /// Each representation entry so far, of the definition and of its elements.
+    arounds: Vec<element::Around>,
+    /// The representation identifiers of the entries of its elements.
+    element_reps: BTreeSet<String>,
     /// Where the ops being queued stand.
     place: boolean::Place,
     /// The `of` scopes given out so far.
     of_scopes: usize,
     /// The slots of the entries with a boolean, each op after those it holds and names.
     ranked: Vec<usize>,
+    /// Work counted by `limitDrawn` across every entry of the definition.
+    drawn: usize,
     /// What the ops of each record-set key hold.
     holds: BTreeMap<String, boolean::Holds>,
     /// The scope of each `repeat` body, entry 0 the document's, created at the first `repeat`.
@@ -1184,6 +1345,8 @@ struct Loader<'r> {
     enum_lacks: BTreeMap<(String, usize, String), Option<String>>,
     /// For Cost(d): the part of `weight` each graph slot's own members hold.
     own_weight: BTreeMap<usize, u64>,
+    /// The axis of each datum that loaded, 0 for x.
+    datum_axis: BTreeMap<String, usize>,
 }
 
 impl Loader<'_> {
@@ -1277,6 +1440,7 @@ impl Loader<'_> {
             return Err(self.finish().into());
         };
         self.release = release_of(known);
+        self.scope.in_release(self.release);
         const READ: &[&str] = &[
             "form",
             "kind",
@@ -1286,7 +1450,9 @@ impl Loader<'_> {
             "enums",
             "inputs",
             "tables",
+            "context",
             "derived",
+            "datums",
             "checks",
             "representations",
             "interface",
@@ -1295,7 +1461,7 @@ impl Loader<'_> {
         ];
         for k in top.keys() {
             let k = k.as_str();
-            if ["context", "datums"].contains(&k) {
+            if ["context", "datums"].contains(&k) && after("1.1", self.release) {
                 let e = self.beyond("1.1", &format!("/{k}"), format!("member {k:?}"));
                 self.report(e);
                 // The names it declares are not checked: an expression that reads one is not
@@ -1323,8 +1489,16 @@ impl Loader<'_> {
             _ => None,
         };
         let rows = self.rows(&tables, &inputs, properties);
-        let derived = self.derived(top.get("derived"));
+        let datums = match after("1.1", self.release) {
+            true => None,
+            false => top.get("datums"),
+        };
+        if !after("1.1", self.release) {
+            self.contexts = self.contexts(top.get("context"));
+        }
+        let (derived, datums) = self.derived(top.get("derived"), datums);
         let derived_order = acyclic(&derived, &mut self.errors);
+        let datums = self.datum_axes(datums, &derived_order);
         let ui = self.ui(top.get("inputs"));
         let checks = self.checks(top.get("checks"));
         self.flex_contexts(top);
@@ -1338,7 +1512,7 @@ impl Loader<'_> {
             .filter(|member| ifc.is_some_and(|ifc| ifc.get_member(member).is_some()))
             .collect();
         self.ifc_properties(top);
-        let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
+        let derived: BTreeMap<_, _> = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut entries = Vec::new();
         // The `Clearance` entries, whether they load or not, for the check below.
         let mut clearance = Vec::new();
@@ -1352,7 +1526,7 @@ impl Loader<'_> {
                     }
                     entries.extend(self.entry(entry, &path, &inputs));
                 }
-                self.child_names(list);
+                self.child_names(list, "/representations");
             }
             Some(_) => self.report(invalid("/representations", "not an array")),
         }
@@ -1363,7 +1537,18 @@ impl Loader<'_> {
             interface.and_then(|i| i.get_member("envelopes")),
             Some(Value::Object(e)) if !e.is_empty()
         );
-        let (envelopes, ports) = self.interface(interface, &inputs);
+        let (envelopes, ports, interface_outputs) = self.interface(interface, &inputs);
+        for port in &ports {
+            for (member, value) in &port.members {
+                if let PortMember::Frame(Frame {
+                    origin: Some(origin),
+                    ..
+                }) = value
+                {
+                    self.datum_point(origin, &format!("{}/{member}/origin", port.path));
+                }
+            }
+        }
         self.slot_defaults(&inputs);
         // `Clearance` is reserved for envelopes (Annex C item 56). Identifiers are an enum, so
         // only a `Clearance` entry can give a child name an envelope's could collide with.
@@ -1375,14 +1560,20 @@ impl Loader<'_> {
                 ));
             }
         }
+        let voids = self.voids(interface, &inputs);
         let envelope_ops: Vec<usize> = envelopes.iter().map(|(_, slot)| *slot).collect();
-        let entry_ops: Vec<usize> = entries.iter().flat_map(|e| e.ops.iter().copied()).collect();
+        // The ops of a void count as those of an entry.
+        let entry_ops: Vec<usize> = (entries.iter().chain(&voids))
+            .flat_map(|e| e.ops.iter().copied())
+            .collect();
+        self.datum_slots(&envelope_ops);
+        self.datum_slots(&entry_ops);
         let mut bounds = cost::bounds(
             &self.graph,
             &self.own_weight,
             &self.past,
             self.weight,
-            (&envelope_ops, &entry_ops),
+            (&envelope_ops, &entry_ops, &self.ranked),
             |_, target| cost::at_load(target),
         );
         // A slot counts 1 until step 4 knows the slot values nested in its own.
@@ -1444,7 +1635,7 @@ impl Loader<'_> {
         let counted = if past.is_empty() {
             Vec::new()
         } else {
-            cost::counted(&self.graph, &entry_ops)
+            cost::counted(&self.graph, &past, &entry_ops)
         };
         for (slot, past) in past {
             let covered = |code| match code {
@@ -1468,6 +1659,13 @@ impl Loader<'_> {
         if let Some(e) = mixed_solids(&self.graph, &entries) {
             self.report(e);
         }
+        let elements: Vec<LoadError> = (self.graph.iter().flatten())
+            .filter_map(|op| match &op.kind {
+                OpKind::Element(element) => mixed_solids(&self.graph, &element.entries),
+                _ => None,
+            })
+            .collect();
+        elements.into_iter().for_each(|e| self.report(e));
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)
             .into_iter()
@@ -1484,7 +1682,18 @@ impl Loader<'_> {
                 });
             }
         };
-        let defaults = Defaults::new(inputs.iter().map(|(id, input)| {
+        // Keep the full order for flex. Other callers only need to run
+        // expressions, with literal values already in scope. Both pay
+        // the same static cost, computed above from all declarations.
+        let mut literals = Vec::new();
+        let mut dynamic_derived = Vec::new();
+        for (i, name) in derived_order.iter().enumerate() {
+            match &derived[name].kind {
+                NodeKind::Lit(lit) => literals.push((name.as_str(), lit)),
+                _ => dynamic_derived.push(i),
+            }
+        }
+        let input_defaults = inputs.iter().map(|(id, input)| {
             let uri = || input.default_uri.clone().map(Val::String);
             // A slot input's value is only a presence marker, which `isSet` reads.
             let slot = || {
@@ -1502,8 +1711,9 @@ impl Loader<'_> {
                     .or_else(uri)
                     .or_else(slot),
             )
-        }))
-        .with_tables(std::mem::take(&mut self.lookup_tables));
+        });
+        let defaults = Defaults::new(input_defaults, literals)
+            .with_tables(std::mem::take(&mut self.lookup_tables));
         let compared = |at: &usize| rows[*at].index.inputs().count();
         let comparing: Vec<usize> = (0..rows.len()).filter(|at| compared(at) > 0).collect();
         let columns = comparing.iter().map(compared);
@@ -1518,6 +1728,7 @@ impl Loader<'_> {
             language,
             env: self.env,
             enums: self.enums,
+            enum_scope: std::sync::OnceLock::new(),
             pin: nest::pin_of(doc).unwrap_or_default(),
             class: match doc.get_member("class") {
                 Some(Value::String(c)) => c.clone(),
@@ -1540,15 +1751,24 @@ impl Loader<'_> {
             inputs,
             derived,
             derived_order,
+            dynamic_derived,
+            datums,
             checks,
             ui,
             ifc: declared_ifc,
             outputs,
             graph,
             entries,
+            voids,
+            element_reps: self.element_reps,
+            element_depth: self.nested.elements,
             envelopes,
             ports,
             declares_ports,
+            named: context::named(doc, &self.contexts),
+            kinds: context::Kinds::of(&self.contexts),
+            contexts: self.contexts,
+            interface_outputs,
             // A nested definition's expressions evaluate in this instance.
             reads_handedness: names_handedness(doc)
                 || self.nested.uses.values().any(|n| match n {
@@ -1708,23 +1928,31 @@ impl Loader<'_> {
     /// An op's `id`: the id grammar, and unique among the definition's op ids.
     fn op_id(&mut self, m: &BTreeMap<String, Value>, path: &str) {
         let Some(id) = m.get("id") else { return };
-        let path = format!("{path}/id");
         match id {
             Value::String(s) if is_id(s) => {
                 if !self.op_ids.insert(s.clone()) {
-                    self.report(invalid(&path, format!("a second op with the id {s:?}")));
+                    self.report(invalid(
+                        &format!("{path}/id"),
+                        format!("a second op with the id {s:?}"),
+                    ));
                 }
             }
-            _ => self.report(invalid(&path, "not an op id")),
+            _ => self.report(invalid(&format!("{path}/id"), "not an op id")),
         }
     }
 
     /// Reports each input, in id order, then each property, in key order, whose `ifcProperty`
     /// names the set and name of one before it. The wire schema checks its shape.
     fn ifc_properties(&mut self, top: &BTreeMap<String, Value>) {
+        let member = |name: &str| (format!("/{name}"), top.get(name));
+        self.same_properties(&["inputs", "properties"].map(member));
+    }
+
+    /// As [`Self::ifc_properties`], over the members given with their paths.
+    fn same_properties(&mut self, members: &[(String, Option<&Value>)]) {
         let mut seen = BTreeSet::new();
-        for member in ["inputs", "properties"] {
-            let Some(Value::Object(values)) = top.get(member) else {
+        for (at, values) in members {
+            let Some(Value::Object(values)) = values else {
                 continue;
             };
             for (key, v) in utf16_order(values) {
@@ -1733,7 +1961,7 @@ impl Loader<'_> {
                 };
                 if !seen.insert(pair) {
                     self.report(invalid(
-                        &format!("/{member}/{}/ifcProperty", token(key)),
+                        &format!("{at}/{}/ifcProperty", token(key)),
                         "another input or property names this set and name",
                     ));
                 }
@@ -1751,11 +1979,34 @@ impl Loader<'_> {
         inputs: &BTreeMap<String, Input>,
         derived: &BTreeMap<String, Derived>,
     ) -> Vec<Output> {
+        let mut out = self.property_outputs(properties, "/properties");
+        let Some(ifc) = ifc.and_then(|i| self.keep(obj(i, "/ifc"))) else {
+            return out;
+        };
+        // A class that is wrong has its own error, and allows nothing to check against.
+        if self.errors.found_at("/class") {
+            return out;
+        }
+        self.only(ifc, &["type", "occurrence"], "/ifc");
+        for node in ["occurrence", "type"] {
+            let Some(attrs) = ifc.get(node) else { continue };
+            let at = format!("/ifc/{node}");
+            let Some(attrs) = self.keep(obj(attrs, &at)) else {
+                continue;
+            };
+            let reads = Some((inputs, derived));
+            out.extend(self.attribute_outputs(attrs, &at, (class, node), reads));
+        }
+        out
+    }
+
+    /// The properties at `at`, in key order.
+    fn property_outputs(&mut self, properties: Option<&Value>, at: &str) -> Vec<Output> {
         let mut out = Vec::new();
-        if let Some(p) = properties.and_then(|p| self.keep(obj(p, "/properties"))) {
+        if let Some(p) = properties.and_then(|p| self.keep(obj(p, at))) {
             for (key, v) in utf16_order(p) {
                 // One field path for either form (`spec/evaluation.md`, Field paths).
-                let path = format!("/properties/{}", token(key));
+                let path = format!("{at}/{}", token(key));
                 // The schema's check reports the first of them, and a source document meets it last.
                 if !pattern::property_target(key) {
                     let message = format!("{key:?} is no key a property may have");
@@ -1790,65 +2041,61 @@ impl Loader<'_> {
                 }
             }
         }
-        let Some(ifc) = ifc.and_then(|i| self.keep(obj(i, "/ifc"))) else {
-            return out;
-        };
-        // A class that is wrong has its own error, and allows nothing to check against.
-        if self.errors.found_at("/class") {
-            return out;
-        }
-        self.only(ifc, &["type", "occurrence"], "/ifc");
-        for node in ["occurrence", "type"] {
-            let Some(attrs) = ifc.get(node) else { continue };
-            let Some(attrs) = self.keep(obj(attrs, &format!("/ifc/{node}"))) else {
+        out
+    }
+
+    /// The attributes `attrs` at `at`, in name order, which the list allows on the `node` of a `class`.
+    /// `reads` gives what those of a type node may not read.
+    #[allow(clippy::type_complexity)]
+    fn attribute_outputs(
+        &mut self,
+        attrs: &BTreeMap<String, Value>,
+        at: &str,
+        (class, node): (Option<&str>, &str),
+        reads: Option<(&BTreeMap<String, Input>, &BTreeMap<String, Derived>)>,
+    ) -> Vec<Output> {
+        let mut out = Vec::new();
+        for (name, v) in utf16_order(attrs) {
+            if name == "label" || name == "description" {
+                continue;
+            }
+            let path = format!("{at}/{}", token(name));
+            // A key the class does not allow is reported once, its value not typed.
+            let Some((ty, bound)) = self.keep(settable::attribute(class, node, name, &path)) else {
                 continue;
             };
-            for (name, v) in utf16_order(attrs) {
-                if name == "label" || name == "description" {
-                    continue;
+            let Some(typed) = self.typed(Some(v), &path, Some(&ty), node == "occurrence") else {
+                continue;
+            };
+            if let Some((inputs, derived)) = reads.filter(|_| node == "type") {
+                if let Some(name) = instance_read(&typed, inputs, derived, &self.contexts) {
+                    self.report(invalid(
+                        &path,
+                        format!("ifc.type reads {name:?}, an instance-scoped input or a context"),
+                    ));
                 }
-                let path = format!("/ifc/{node}/{}", token(name));
-                // A key the class does not allow is reported once, its value not typed.
-                let Some((ty, bound)) = self.keep(settable::attribute(class, node, name, &path))
-                else {
-                    continue;
-                };
-                let Some(typed) = self.typed(Some(v), &path, Some(&ty), node == "occurrence")
-                else {
-                    continue;
-                };
-                if node == "type" {
-                    if let Some(name) = instance_read(&typed, inputs, derived) {
-                        self.report(invalid(
-                            &path,
-                            format!(
-                                "ifc.type reads {name:?}, an instance-scoped input or a context"
-                            ),
-                        ));
-                    }
-                }
-                // A literal outside its IFC type; a computed value is tested at evaluation.
-                if let NodeKind::Lit(lit) = &typed.kind {
-                    if !bound.holds(&Val::from_lit(lit)) {
-                        let (code, reason) = bound.load_error();
-                        self.report(LoadError::Invalid {
-                            code,
-                            message: format!("ifc.{node}.{name} is {reason}"),
-                            source: SourceSpan::of(path.clone(), typed.span),
-                            path,
-                        });
-                        continue;
-                    }
-                }
-                out.push(Output {
-                    property: None,
-                    path: format!("#{path}"),
-                    pointer: path,
-                    node: typed,
-                    when: None,
-                    bound,
-                });
             }
+            // A literal outside its IFC type; a computed value is tested at evaluation.
+            if let NodeKind::Lit(lit) = &typed.kind {
+                if !bound.holds(&Val::from_lit(lit)) {
+                    let (code, reason) = bound.load_error();
+                    self.report(LoadError::Invalid {
+                        code,
+                        message: format!("ifc.{node}.{name} is {reason}"),
+                        source: SourceSpan::of(path.clone(), typed.span),
+                        path,
+                    });
+                    continue;
+                }
+            }
+            out.push(Output {
+                property: None,
+                path: format!("#{path}"),
+                pointer: path,
+                node: typed,
+                when: None,
+                bound,
+            });
         }
         out
     }
@@ -2233,11 +2480,15 @@ impl Loader<'_> {
         })
     }
 
-    fn derived(&mut self, derived: Option<&Value>) -> BTreeMap<String, Derived> {
+    fn derived(
+        &mut self,
+        derived: Option<&Value>,
+        datums: Option<&Value>,
+    ) -> (BTreeMap<String, Derived>, datum::Written) {
         let mut out = BTreeMap::new();
-        let Some(derived) = derived.and_then(|d| self.keep(obj(d, "/derived"))) else {
-            return out;
-        };
+        let none = BTreeMap::new();
+        let derived = derived.and_then(|d| self.keep(obj(d, "/derived")));
+        let derived = derived.unwrap_or(&none);
         let mut types = BTreeMap::new();
         for (name, d) in derived {
             let path = format!("/derived/{}", token(name));
@@ -2248,20 +2499,7 @@ impl Loader<'_> {
                 continue;
             };
             self.only(d, &["type", "expr", "label", "description"], &path);
-            let ty_json = d.get("type").unwrap_or(&Value::Null);
-            let ty = match Type::declared(ty_json) {
-                Some(
-                    t @ (Type::Quantity(_)
-                    | Type::Integer
-                    | Type::Boolean
-                    | Type::String
-                    | Type::Enum(_)),
-                ) => Some(t),
-                _ => {
-                    self.report(invalid(&format!("{path}/type"), "not a value type"));
-                    None
-                }
-            };
+            let ty = self.value_type(d.get("type"), &format!("{path}/type"));
             match (declared, ty) {
                 (Some(()), Some(ty)) => {
                     self.env.value(name, ty.clone());
@@ -2272,6 +2510,9 @@ impl Loader<'_> {
                 }
             }
         }
+        let datums = self.datum_names(datums);
+        let mut declared: BTreeSet<String> = types.keys().cloned().collect();
+        declared.extend(datums.keys().map(|id| id.to_string()));
         for (name, ty) in &types {
             let path = format!("/derived/{}/expr", token(name));
             let Some(node) = self.expr(derived[name].get_member("expr"), &path, ty) else {
@@ -2279,18 +2520,16 @@ impl Loader<'_> {
             };
             let mut reads = BTreeSet::new();
             refs(&node, &mut reads);
-            let reads = reads
-                .into_iter()
-                .filter(|r| types.contains_key(r))
-                .collect();
-            out.insert(name.clone(), Derived { node, reads });
+            let reads = reads.into_iter().filter(|r| declared.contains(r)).collect();
+            out.insert(name.clone(), Derived { node, reads, path });
         }
-        // A derived value whose expression failed is not in `out`; the cycle check skips it.
+        let written = self.datums(&datums, &declared, &mut out);
+        // One whose expression failed is not in `out`; the cycle check skips it.
         let loaded: BTreeSet<String> = out.keys().cloned().collect();
         for d in out.values_mut() {
             d.reads.retain(|r| loaded.contains(r));
         }
-        out
+        (out, written)
     }
 
     /// Lowers and types one expression member, which must fit `want`.
@@ -2299,8 +2538,9 @@ impl Loader<'_> {
     }
 
     /// Lowers and types one expression member, which must fit `want` when given. Typing that
-    /// stays pending (a 1.1 builtin, a field path) is unsupported for a member the slice
-    /// evaluates, and no obstacle for one it only types (`evaluated` false). An expression that
+    /// stays pending (a 1.2 builtin, a field path) is unsupported for a member the slice
+    /// evaluates, and for one it only types (`evaluated` false) where it calls `flatten`, whose
+    /// elements would go uncounted; no obstacle there otherwise. An expression that
     /// reads a broken name is lowered and counted, then gives None with nothing more reported.
     fn typed(
         &mut self,
@@ -2345,7 +2585,8 @@ impl Loader<'_> {
                 }
             }
         } else {
-            self.keep(Node::from_json(v).map_err(|e| expr_error(path, e)))?
+            let node = Node::from_json_in(v, self.release).map_err(|e| expr_error(path, e));
+            self.keep(node)?
         };
         let reads_broken = self.reads_broken(&node);
         // Names and releases are checked whether typing covers the expression or not (lowering
@@ -2354,8 +2595,7 @@ impl Loader<'_> {
             self.keep(resolve_names(&node, &self.scope).map_err(|e| expr_error(path, e)))?;
         }
         if let Some(op) = later_op(&node, self.release) {
-            let message = format!("{op} is not in release {}", self.release);
-            let e = Error::new(ErrorCode::UnknownFunction, message);
+            let e = Error::not_in(op, self.release);
             // The call is somewhere in the text: the span of the whole string that holds it.
             let release = self.release;
             let (at, text) = item_node(&node, |n| later_op(n, release).is_some());
@@ -2386,15 +2626,31 @@ impl Loader<'_> {
             Ok(t) => t,
             Err(e) => {
                 let env = &self.env;
-                let at = item(&node, |n| typecheck(n, env).is_err());
-                let source = SourceSpan::of(format!("{pointer}{at}"), e.span);
+                let (at, text) = match e.code {
+                    ErrorCode::ListLengthLimit => past_list_length(&node, env),
+                    _ => item_node(&node, |n| typecheck(n, env).is_err()),
+                };
+                // Only the combined length of several items can leave a
+                // flatten error without a single expression to point to.
+                // Other errors keep their span even if an item types alone.
+                let span = e
+                    .span
+                    .filter(|_| e.code != ErrorCode::ListLengthLimit || text.span.is_some());
+                let source = SourceSpan::of(format!("{pointer}{at}"), span);
                 self.report(located_error(path, e, source));
                 return None;
             }
         };
+        if let Some(typed) = &typed {
+            self.weight += cost::flattened(typed);
+        }
         match (typed, want) {
             (Some(t), Some(want)) if t.ty.fits(want) => {}
             (Some(_), None) => {}
+            (None, _) if calls_flatten(&node) => {
+                self.report(unsupported(path, UNCOUNTED));
+                return None;
+            }
             (None, _) if !evaluated => {}
             (None, _) => {
                 self.report(unsupported(path, UNTYPED));
@@ -2472,7 +2728,8 @@ impl Loader<'_> {
     /// A name is `<identifier>[@<view>][.<part>]` and a part is an input id, here or in a nested definition. So
     /// only a view can bring in a `/`, and two names are equal only where one entry's view is another's, a dot
     /// and an id.
-    fn child_names(&mut self, entries: &[Value]) {
+    /// `at` is the path of the list.
+    fn child_names(&mut self, entries: &[Value], at: &str) {
         let view = |entry: &Value| match (
             entry.get_member("identifier"),
             entry.get_member("targetView"),
@@ -2501,18 +2758,47 @@ impl Loader<'_> {
                 }
                 _ => continue,
             };
-            self.report(invalid(
-                &format!("/representations/{n}/targetView"),
-                message,
-            ));
+            self.report(invalid(&format!("{at}/{n}/targetView"), message));
         }
     }
 
     fn entry(&mut self, v: &Value, path: &str, inputs: &BTreeMap<String, Input>) -> Option<Entry> {
+        let (entry, ops) = self.entry_parts(v, path)?;
+        if ops.is_empty() && entry.when.is_none() {
+            self.weight += cost::LEAST;
+        }
+        let (identifier, key) = (entry.identifier.clone(), entry.key.clone());
+        let ops = self.op_tree(
+            (ops, false),
+            &format!("{path}/ops"),
+            inputs,
+            identifier,
+            key,
+        );
+        entry.complete(ops)
+    }
+
+    /// A representation entry, of the definition or of an `element`, and its ops, still to load. None when
+    /// it has no list of them, or when they are of a later release or milestone, and not checked.
+    fn entry_parts<'v>(
+        &mut self,
+        v: &'v Value,
+        path: &str,
+    ) -> Option<(element::EntryParts, &'v [Value])> {
         let m = self.keep(obj(v, path))?;
         let mut later = false;
         let identifier = match self.keep(str_member(m, "identifier", path)) {
-            Some(i) if body_key::REPS.contains(&i) => Some(i.to_string()),
+            Some(i @ ("Body" | "Clearance")) => Some(i.to_string()),
+            Some(i @ ("FootPrint" | "Annotation")) if !after("1.1", self.release) => {
+                if !matches!(m.get("targetView"), Some(Value::String(v)) if matches!(v.as_str(), "PLAN_VIEW" | "ELEVATION_VIEW" | "SECTION_VIEW"))
+                {
+                    self.report(invalid(
+                        &format!("{path}/targetView"),
+                        "a 2D entry needs a plan, elevation or section view",
+                    ));
+                }
+                Some(i.to_string())
+            }
             Some(i @ ("FootPrint" | "Annotation" | "Axis")) => {
                 let since = if i == "Axis" { "1.2" } else { "1.1" };
                 let e = self.beyond(since, &format!("{path}/identifier"), i);
@@ -2565,37 +2851,66 @@ impl Loader<'_> {
             self.report(invalid(&format!("{path}/ops"), "missing or not an array"));
             return None;
         };
-        if ops.is_empty() && when.is_none() {
-            self.weight += cost::LEAST;
-        }
-        let ops = self.op_tree(ops, &format!("{path}/ops"), inputs, key.as_deref());
-        Some(Entry {
-            path: format!("#{path}"),
-            identifier: identifier?,
-            key: key?,
-            when: present(when)?,
-            ops,
-        })
+        let entry = element::EntryParts {
+            path: path.to_string(),
+            identifier,
+            key,
+            when,
+        };
+        Some((entry, ops))
     }
 
-    /// Loads the ops of `list`, at `<path>/<i>`, and every op they hold into the graph, depth
-    /// first in document order, and returns their slots. `key` is the entry's record-set key.
+    /// Loads the ops of `list`, at `<path>/<i>` or with `single` the one op at `path`, and every op they hold into the graph, depth
+    /// first in document order, and returns their slots. `identifier` and `key`, its record-set key, are
+    /// the entry's.
     /// Iterative, since ops nest as deep as the document does.
     fn op_tree(
         &mut self,
-        list: &[Value],
+        (list, single): (&[Value], bool),
         path: &str,
         inputs: &BTreeMap<String, Input>,
-        key: Option<&str>,
+        identifier: Option<String>,
+        key: Option<String>,
     ) -> Vec<usize> {
         let mut work = Vec::new();
         let base = self.graph.len();
-        self.place = self.of_scope(None);
-        let slots = self.reserve(list, path, 0, &mut work);
+        self.arounds.push(element::Around {
+            identifier,
+            key,
+            within: None,
+        });
+        self.place = boolean::Place {
+            entry: self.arounds.len() - 1,
+            ..self.of_scope(None)
+        };
+        let slots = match list {
+            [op] if single => {
+                let slot = self.slot(None);
+                work.push((slot, op, Position(path.into(), None), 0));
+                vec![slot]
+            }
+            list => self.reserve(list, path, 0, &mut work),
+        };
         // Every op in document order, for the booleans once all have loaded.
         let mut written = Vec::new();
         let mut stopped = false;
-        while let Some((slot, v, path, scope)) = work.pop() {
+        let mut path = String::new();
+        let mut prefix: Option<Arc<str>> = None;
+        while let Some((slot, v, position, scope)) = work.pop() {
+            // The same allocation means the same prefix. An equal
+            // string elsewhere simply starts another run of siblings.
+            if prefix.as_ref().is_some_and(|s| Arc::ptr_eq(s, &position.0)) {
+                path.truncate(position.0.len());
+            } else {
+                #[cfg(test)]
+                boolean::tests::PREFIXES.with(|n| n.set(n.get() + 1));
+                path.clear();
+                path.push_str(&position.0);
+                prefix = Some(Arc::clone(&position.0));
+            }
+            if let Some(i) = position.1 {
+                write!(path, "/{i}").expect("writing to a string");
+            }
             if self.stopped(&path) {
                 stopped = true;
                 break;
@@ -2604,14 +2919,17 @@ impl Loader<'_> {
             written.push(boolean::Written {
                 slot,
                 value: v,
-                path: boolean::keeps_path(v).then(|| path.clone()),
+                path: boolean::keeps_path(v).then(|| position.clone()),
             });
             self.place = boolean::Place {
                 holder: Some(slot),
                 ..self.places[slot]
             };
             let weight = self.weight;
-            self.graph[slot] = self.op(v, &path, inputs, &mut work);
+            self.graph[slot] = self.op(v, &path, inputs, &mut work).map(|mut op| {
+                op.path.position = position;
+                op
+            });
             self.own_weight.insert(slot, self.weight - weight);
             if let Some(past) = self.use_past.take() {
                 self.past.insert(slot, past);
@@ -2620,7 +2938,7 @@ impl Loader<'_> {
         self.use_scope(0);
         self.place = boolean::Place::default();
         if !stopped {
-            self.booleans(base, &written, key);
+            self.booleans(base, &written);
         }
         slots
     }
@@ -2631,6 +2949,7 @@ impl Loader<'_> {
         boolean::Place {
             holder,
             scope: self.of_scopes,
+            entry: self.place.entry,
         }
     }
 
@@ -2686,7 +3005,7 @@ impl Loader<'_> {
             Value::Array(ops) => self.reserve(ops, &path, scope, work),
             op => {
                 let slot = self.slot(None);
-                work.push((slot, op, path, scope));
+                work.push((slot, op, Position(path.into(), None), scope));
                 vec![slot]
             }
         };
@@ -2706,12 +3025,13 @@ impl Loader<'_> {
         let first = self.graph.len();
         self.graph.extend(list.iter().map(|_| None));
         self.places.resize(self.graph.len(), self.place);
+        let prefix: Arc<str> = path.into();
         for (i, v) in list.iter().enumerate().rev() {
             // The watchdog is asked here too, since each path repeats the names above it.
             if self.stopped(path) {
                 break;
             }
-            work.push((first + i, v, format!("{path}/{i}"), scope));
+            work.push((first + i, v, Position(Arc::clone(&prefix), Some(i)), scope));
         }
         (first..self.graph.len()).collect()
     }
@@ -2727,8 +3047,32 @@ impl Loader<'_> {
     ) -> Option<Op> {
         let m = self.keep(obj(v, path))?;
         let name = self.keep(str_member(m, "op", path))?;
+        if self.planar() {
+            match name {
+                "line" | "arc" | "polyline" => return self.curve(name, m, path),
+                "group" | "switch" | "repeat" | "place" | "mirror" => {}
+                _ => {
+                    self.report(invalid(
+                        &format!("{path}/op"),
+                        "only curves and their placements in a 2D entry",
+                    ));
+                    return None;
+                }
+            }
+        } else if matches!(name, "line" | "arc" | "polyline") && !after("1.1", self.release) {
+            self.report(invalid(&format!("{path}/op"), "a curve outside a 2D entry"));
+            return None;
+        }
+        if self.in_void() && ["use", "element", "mesh"].contains(&name) {
+            let message = format!("a {name} in a void");
+            self.report(invalid(&format!("{path}/op"), message));
+            return None;
+        }
         match name {
             "group" | "switch" | "repeat" => self.structure(name, m, path, work),
+            "place" | "mirror" if !after("1.1", self.release) => {
+                self.structure(name, m, path, work)
+            }
             "use" | "element" => match self.keyless().cloned() {
                 Some(repeat) => {
                     self.op_id(m, path);
@@ -2739,6 +3083,7 @@ impl Loader<'_> {
                     None
                 }
                 None if name == "use" => self.use_op(m, path, inputs),
+                None if !after("1.1", self.release) => self.element(m, path, inputs, work),
                 None => self.solid(name, m, path, inputs, false),
             },
             _ => self.solid(name, m, path, inputs, false),
@@ -2798,7 +3143,7 @@ impl Loader<'_> {
             }
             "mesh" if !envelope => (self.mesh_digest(m, &p("digest")), &["digest"]),
             "difference" | "union" if !envelope => {
-                let boolean = self.boolean(name, m.get("of"), &p("of"));
+                let boolean = self.boolean(name, m.get("of"), path);
                 (boolean.map(Solid::Boolean), &["of", "clips"])
             }
             _ if !envelope && PROFILES.iter().any(|(n, _)| *n == name) => {
@@ -2826,8 +3171,15 @@ impl Loader<'_> {
             let e = self.beyond("1.2", &p("clips"), "clips (Annex C item 37)");
             self.report(e);
         }
+        // The child of a void has no material and is one solid, so nothing names a part of it.
+        let void = !envelope && self.in_void();
+        for k in ["material", "part"] {
+            if void && m.contains_key(k) {
+                self.report(invalid(&p(k), format!("a {k} in a void")));
+            }
+        }
         // An envelope's `part`, `emit` and `material` are reported as unknown members only.
-        let get = |k: &str| m.get(k).filter(|_| !envelope);
+        let get = |k: &str| m.get(k).filter(|_| !envelope && (!void || k == "emit"));
         let part = get("part");
         if matches!(part, Some(v) if !matches!(v, Value::String(s) if structural(s))) {
             self.report(invalid(&p("part"), "not a structural string"));
@@ -2842,29 +3194,19 @@ impl Loader<'_> {
                 None
             }
             None => Some(None),
-            Some(v) => match self
-                .expr(Some(v), &p("material"), &Type::Material)
-                .map(|n| n.kind)
-            {
-                Some(NodeKind::Ref(names))
-                    if names.len() == 1
-                        && matches!(inputs.get(&names[0]), Some(i) if i.ty == Type::Material) =>
-                {
-                    Some(Some(names[0].clone()))
-                }
-                Some(_) => {
-                    self.report(invalid(
-                        &p("material"),
-                        "not a bare reference to a material input",
-                    ));
-                    None
-                }
-                None => None,
-            },
+            Some(v) => self.material_input(v, &p("material"), inputs).map(Some),
         };
         let (when, at) = common?;
         Some(Op {
-            path: format!("#{path}"),
+            // The op tree installs positions for every non-envelope.
+            path: if envelope {
+                OpPath {
+                    position: Position(path.into(), None),
+                    ..Default::default()
+                }
+            } else {
+                OpPath::default()
+            },
             when,
             at,
             // An op that an `of` names is marked consumed once the entry has loaded.
@@ -2920,7 +3262,20 @@ impl Loader<'_> {
         let when = m
             .get("when")
             .map(|w| self.expr(Some(w), &p("when"), &Type::Boolean));
-        let at = m.get("at").map(|at| self.frame(at, &p("at")));
+        let at = m.get("at").map(|at| {
+            if envelope || !self.planar() {
+                return self.frame(at, &p("at"));
+            }
+            let f = self.keep(obj(at, &p("at")))?;
+            self.only(f, &["origin"], &p("at"));
+            let origin = f
+                .get("origin")
+                .map(|v| self.list(Some(v), &p("at/origin"), 2, length()));
+            Some(Frame {
+                origin: present(origin)?,
+                axes: None,
+            })
+        });
         Some((present(when)?, present(at)?))
     }
 
@@ -3051,21 +3406,74 @@ impl Loader<'_> {
         Some(Frame { origin, axes })
     }
 
+    /// `interface.outputs` (1.1, `spec/context.md`, Outputs) in id order, each an expression of a value type.
+    fn interface_outputs(&mut self, v: &Value) -> Published {
+        let mut out = Published::default();
+        let Some(m) = self.keep(obj(v, "/interface/outputs")) else {
+            return out;
+        };
+        for (id, d) in utf16_order(m) {
+            let path = format!("/interface/outputs/{}", token(id));
+            self.id(id, &path);
+            let Some(d) = self.keep(obj(d, &path)) else {
+                continue;
+            };
+            self.only(d, &["type", "expr", "label", "description"], &path);
+            let Some(ty) = self.value_type(d.get("type"), &format!("{path}/type")) else {
+                continue;
+            };
+            let pointer = format!("{path}/expr");
+            if let Some(node) = self.expr(d.get("expr"), &pointer, &ty) {
+                out.types.insert(id.clone(), ty);
+                out.ordered.push(Output {
+                    property: Some(id.clone()),
+                    path: format!("#{pointer}"),
+                    pointer,
+                    node,
+                    when: None,
+                    bound: Bound::None,
+                });
+            }
+        }
+        out
+    }
+
+    /// A type a value can have that is computed, `type` at `at`.
+    fn value_type(&mut self, ty: Option<&Value>, at: &str) -> Option<Type> {
+        match Type::declared(ty.unwrap_or(&Value::Null)) {
+            Some(
+                t @ (Type::Quantity(_)
+                | Type::Integer
+                | Type::Boolean
+                | Type::String
+                | Type::Enum(_)),
+            ) => Some(t),
+            _ => {
+                self.report(invalid(at, "not a value type"));
+                None
+            }
+        }
+    }
+
     fn interface(
         &mut self,
         v: Option<&Value>,
         inputs: &BTreeMap<String, Input>,
-    ) -> (Envelopes, Vec<Port>) {
+    ) -> (Envelopes, Vec<Port>, Option<Published>) {
         let mut envelopes = Vec::new();
         let mut ports = Vec::new();
+        let mut outputs = None;
         let Some(m) = v.and_then(|v| self.keep(obj(v, "/interface"))) else {
-            return (envelopes, ports);
+            return (envelopes, ports, outputs);
         };
         for k in ["outputs", "voids"] {
-            if m.contains_key(k) {
+            if m.contains_key(k) && after("1.1", self.release) {
                 let e = self.beyond("1.1", &format!("/interface/{k}"), format!("interface {k}"));
                 self.report(e);
             }
+        }
+        if !after("1.1", self.release) {
+            outputs = m.get("outputs").map(|o| self.interface_outputs(o));
         }
         if let Some(p) = m.get("ports") {
             if let Some(p) = self.keep(obj(p, "/interface/ports")) {
@@ -3100,12 +3508,15 @@ impl Loader<'_> {
                     };
                     self.only(am, &["point", "label", "description"], &path);
                     let point = Type::List(vec![length(); 3].into());
-                    self.typed(
+                    let point = self.typed(
                         am.get("point"),
                         &format!("{path}/point"),
                         Some(&point),
                         false,
                     );
+                    if let Some(point) = point {
+                        self.datum_point(&point, &format!("{path}/point"));
+                    }
                 }
             }
         }
@@ -3123,7 +3534,139 @@ impl Loader<'_> {
                 }
             }
         }
-        (envelopes, ports)
+        (envelopes, ports, outputs)
+    }
+
+    /// The voids of `interface` (1.1, `spec/cuts.md`, Voids), in id order: each one op or a list of them. A definition
+    /// that declares one has no `cutOut` beside it.
+    fn voids(&mut self, interface: Option<&Value>, inputs: &BTreeMap<String, Input>) -> Vec<Entry> {
+        let Some(Value::Object(m)) = interface.filter(|_| !after("1.1", self.release)) else {
+            return Vec::new();
+        };
+        let Some(voids) = m.get("voids") else {
+            return Vec::new();
+        };
+        let Some(voids) = self.keep(obj(voids, "/interface/voids")) else {
+            return Vec::new();
+        };
+        if let (false, Some(Value::Object(envelopes))) = (voids.is_empty(), m.get("envelopes")) {
+            for (id, envelope) in utf16_order(envelopes) {
+                if envelope.get_member("kind") == Some(&Value::String("cutOut".into())) {
+                    self.report(invalid(
+                        &format!("/interface/envelopes/{}/kind", token(id)),
+                        "a cutOut beside interface.voids, which takes its place",
+                    ));
+                }
+            }
+        }
+        let mut entries = Vec::new();
+        for (id, ops) in utf16_order(voids) {
+            let path = format!("/interface/voids/{}", token(id));
+            self.id(id, &path);
+            let key = match voids.len() {
+                1 => VOID.to_string(),
+                _ => format!("{VOID}.{id}"),
+            };
+            let (list, single) = match ops {
+                Value::Array(list) => (list.as_slice(), false),
+                op => (std::slice::from_ref(op), true),
+            };
+            if list.is_empty() {
+                self.weight += cost::LEAST;
+            }
+            let (identifier, name) = (Some(VOID.to_string()), Some(key.clone()));
+            let ops = self.op_tree((list, single), &path, inputs, identifier, name);
+            entries.push(Entry {
+                path: format!("#{path}"),
+                identifier: VOID.to_string(),
+                key,
+                when: None,
+                ops,
+            });
+        }
+        entries
+    }
+
+    fn planar(&self) -> bool {
+        matches!(
+            self.arounds
+                .get(self.place.entry)
+                .and_then(|a| a.identifier.as_deref()),
+            Some("FootPrint" | "Annotation")
+        )
+    }
+
+    fn curve(&mut self, name: &str, m: &BTreeMap<String, Value>, path: &str) -> Option<Op> {
+        let (kind, fields): (_, &[&str]) = match name {
+            "line" => ("line", &["from", "to"]),
+            "arc" => ("arc", &["center", "end", "radius", "start"]),
+            _ => ("polyline", &["closed", "points"]),
+        };
+        let (when, at) =
+            self.common(m, path, &[&["class", "style"][..], fields].concat(), false)?;
+        let class = self.keep(str_member(m, "class", path))?;
+        if !matches!(class, "cut" | "projection") {
+            self.report(invalid(
+                &format!("{path}/class"),
+                "expected cut or projection",
+            ));
+        }
+        let style = self.keep(str_member(m, "style", path))?;
+        if !style
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+            || !style
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            || style.len() > 64
+        {
+            self.report(invalid(&format!("{path}/style"), "expected a style role of up to 64 ASCII letters, digits, underscores or hyphens, starting with a letter"));
+        }
+        let mut closed = false;
+        let mut members = Vec::new();
+        for &k in fields {
+            let p = format!("{path}/{k}");
+            let v = m.get(k);
+            let node = match k {
+                "closed" => {
+                    match v {
+                        Some(Value::Bool(b)) => closed = *b,
+                        None => {}
+                        _ => self.report(invalid(&p, "expected a boolean")),
+                    }
+                    continue;
+                }
+                "points" => self.points(v, &p),
+                "start" | "end" => self.expr(v, &p, &angle()),
+                "radius" => self.expr(v, &p, &length()),
+                _ => self.list(v, &p, 2, length()),
+            }?;
+            members.push((k, node));
+        }
+        Some(Op {
+            path: OpPath::default(),
+            when,
+            at,
+            fate: Fate::of(m.get("emit")),
+            rank: 0,
+            kind: OpKind::Solid {
+                material: None,
+                solid: Solid::Curve {
+                    kind,
+                    class: class.into(),
+                    style: style.into(),
+                    closed,
+                    members,
+                },
+            },
+        })
+    }
+
+    /// Whether the op being loaded is one of a void.
+    fn in_void(&self) -> bool {
+        let around = self.arounds.get(self.place.entry);
+        around.is_some_and(|around| around.identifier.as_deref() == Some(VOID))
     }
 
     /// An envelope: a cutOut is one extrude of a circle, any other kind one block.
@@ -3322,8 +3865,12 @@ impl Member for Value {
 /// The depth is an expression's, which lowering caps at `limitAstDepth`.
 fn refs(node: &Node, out: &mut BTreeSet<String>) {
     match &node.kind {
+        // A context field as `host.thickness`.
         NodeKind::Ref(path) => {
-            out.insert(path[0].clone());
+            out.insert(match path.get(1) {
+                Some(field) => crate::expr::field_name(&path[0], field),
+                None => path[0].clone(),
+            });
         }
         NodeKind::Call { args, .. } | NodeKind::List(args) => {
             args.iter().for_each(|a| refs(a, out))
@@ -3345,6 +3892,7 @@ fn instance_read(
     node: &Node,
     inputs: &BTreeMap<String, Input>,
     derived: &BTreeMap<String, Derived>,
+    contexts: &BTreeMap<String, context::Declared>,
 ) -> Option<String> {
     let mut names = BTreeSet::new();
     refs(node, &mut names);
@@ -3354,7 +3902,11 @@ fn instance_read(
         if !seen.insert(name.clone()) {
             continue;
         }
-        if name == "handedness" || inputs.get(&name).is_some_and(|i| i.instance) {
+        let context = name.split('.').next().unwrap_or_default();
+        if name == "handedness"
+            || contexts.contains_key(context)
+            || inputs.get(&name).is_some_and(|i| i.instance)
+        {
             return Some(name);
         }
         if let Some(d) = derived.get(&name) {
@@ -3372,15 +3924,18 @@ fn instance_read(
 /// document order, through `group`, `switch` and `repeat`; a `use` adds none of them, since a
 /// mix it merges in is the evaluation error `mixedPartition`. Only drawn solids count: an operand,
 /// an op with `emit: false` and what either holds do not (Annex C item 129, ruled 2026-12-22). An op
-/// that failed to load, and what it holds, is skipped.
+/// that failed to load, and what it holds, is skipped. One that only a `place` or `mirror` names counts
+/// where that draws it.
 fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
     let mut split_of: BTreeMap<&str, bool> = BTreeMap::new();
     for entry in entries {
         let mut stack: Vec<usize> = entry.ops.iter().rev().copied().collect();
+        // Those that a `place` or `mirror` draws, each walked once.
+        let mut placed: BTreeSet<usize> = BTreeSet::new();
         while let Some(slot) = stack.pop() {
             let Some(op) = &graph[slot] else { continue };
             let held: &[usize] = match &op.kind {
-                _ if op.fate != Fate::Drawn => &[],
+                _ if op.fate != Fate::Drawn && !placed.contains(&slot) => &[],
                 OpKind::Solid { material, .. } => {
                     let split = material.is_some();
                     if *split_of.entry(&entry.key).or_insert(split) != split {
@@ -3398,7 +3953,12 @@ fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
                     stack.extend(cases.values().rev().flat_map(|ops| ops.iter().rev()));
                     &[]
                 }
-                OpKind::Use { .. } => &[],
+                OpKind::Place { of, .. } => {
+                    let new = of.iter().rev().map(|drawn| drawn.op);
+                    stack.extend(new.filter(|&op| placed.insert(op)));
+                    &[]
+                }
+                OpKind::Use { .. } | OpKind::Element(_) => &[],
             };
             stack.extend(held.iter().rev());
         }
@@ -3460,7 +4020,7 @@ fn acyclic(derived: &BTreeMap<String, Derived>, errors: &mut Found) -> Vec<Strin
                         stack.push((to.as_str(), 0));
                     } else {
                         errors.push(invalid(
-                            &format!("/derived/{}/expr", token(name)),
+                            &derived[name].path,
                             format!("a cycle through {to:?}"),
                         ));
                     }

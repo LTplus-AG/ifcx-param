@@ -31,6 +31,21 @@
         "refDirection": { "$ref": "#/$defs/vec3" }
       }
     },
+    "mirror": {
+      "description": "The evaluated plane of a `mirror` (1.1), a length in SI on the one axis it is normal to: p becomes 2 × the length − p there.",
+      "type": "object",
+      "required": ["mirror"],
+      "additionalProperties": false,
+      "properties": {
+        "mirror": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": { "x": { "$ref": "#/$defs/number" }, "y": { "$ref": "#/$defs/number" }, "z": { "$ref": "#/$defs/number" } }
+        }
+      }
+    },
     "material": {
       "description": "A material value: a node path, or a dictionary URI where no node is resolved (spec/value-resolution.md V5).",
       "oneOf": [
@@ -58,13 +73,19 @@
       "type": "object",
       "required": ["record", "path", "frames"],
       "properties": {
-        "record": { "enum": ["extrude", "revolve", "boolean", "mesh"] },
+        "record": { "enum": ["extrude", "revolve", "boolean", "mesh", "line", "arc", "polyline"] },
         "path": { "$ref": "#/$defs/fieldPath" },
-        "frames": { "description": "Innermost first.", "type": "array", "items": { "$ref": "#/$defs/frame" } },
+        "frames": { "description": "Innermost first.", "type": "array", "items": { "if": { "type": "object", "required": ["mirror"] }, "then": { "$ref": "#/$defs/mirror" }, "else": { "$ref": "#/$defs/frame" } } },
         "material": { "$ref": "#/$defs/material" },
         "part": { "type": "string", "minLength": 1 }
       },
       "oneOf": [
+        { "required": ["class", "style", "from", "to"],
+          "properties": {"record": {"const": "line"}, "class": {"enum": ["cut", "projection"]}, "style": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}, "material": false, "part": false, "from": {"$ref": "#/$defs/vec2"}, "to": {"$ref": "#/$defs/vec2"}} },
+        { "required": ["class", "style", "center", "radius", "start", "end"],
+          "properties": {"record": {"const": "arc"}, "class": {"enum": ["cut", "projection"]}, "style": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}, "material": false, "part": false, "center": {"$ref": "#/$defs/vec2"}, "radius": {"$ref": "#/$defs/number"}, "start": {"$ref": "#/$defs/number"}, "end": {"$ref": "#/$defs/number"}} },
+        { "required": ["class", "style", "points", "closed"],
+          "properties": {"record": {"const": "polyline"}, "class": {"enum": ["cut", "projection"]}, "style": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}, "material": false, "part": false, "points": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/vec2"}}, "closed": {"type": "boolean"}} },
         { "description": "An extrude record in block form.", "required": ["block"],
           "properties": { "record": { "const": "extrude" },
             "block": { "type": "object", "required": ["x", "y", "z"], "additionalProperties": false,
@@ -82,14 +103,14 @@
       "unevaluatedProperties": false
     },
     "recordSet": {
-      "description": "The records of one evaluation: each representation key in assembly order, and the envelopes.",
+      "description": "The records of one evaluation: each representation key and each void (1.1) in assembly order, and the envelopes.",
       "type": "object",
       "required": ["representations"],
       "additionalProperties": false,
       "properties": {
         "representations": {
           "type": "object",
-          "propertyNames": { "pattern": "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$" },
+          "propertyNames": { "pattern": "^(?:(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?|Void(?:\\.[A-Za-z][A-Za-z0-9_]*)?)$" },
           "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/record" }, "minItems": 1 }
         },
         "envelopes": {
@@ -138,14 +159,17 @@
       }
     },
     "outputDigest": {
+      "description": "A name with a `/` is that of a baked node of an `element` child (1.1).",
       "type": "object",
-      "propertyNames": { "pattern": "^[^/]+$" },
+      "propertyNames": { "pattern": "^[^/]+(?:/[^/]+)*$" },
       "additionalProperties": { "$ref": "#/$defs/digest" }
     },
     "context": {
       "type": "object",
       "minProperties": 1,
-      "properties": { "handedness": { "enum": ["normal", "mirrored"] } },
+      "properties": { "handedness": { "enum": ["normal", "mirrored"] }, "$mirrorX": { "oneOf": [{ "const": true }, { "type": "object" }] } },
+      "if": { "required": ["$mirrorX"], "properties": { "$mirrorX": { "const": true } } },
+      "then": { "required": ["handedness"] },
       "additionalProperties": { "type": "object" }
     },
     "cuts": {
@@ -164,7 +188,7 @@
     },
     "instanceMembers": {
       "if": { "required": ["language"], "properties": { "language": { "const": "ifcx-param/1.0" } } },
-      "then": { "properties": { "outputs": false, "cuts": false, "baseKnown": false } },
+      "then": { "properties": { "outputs": false, "cuts": false, "baseKnown": false, "outputDigest": { "propertyNames": { "pattern": "^[^/]+$" } } } },
       "dependentRequired": { "ports": ["portsDigest"], "portsDigest": ["ports"] },
       "properties": {
         "bakeProfileDigest": { "$ref": "#/$defs/digest" },

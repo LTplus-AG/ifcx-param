@@ -112,6 +112,30 @@
       "digest": "sha256-71330b581bc893c6480804b43b07b3e95f7f0702405f2ce7f3a5736df4b9ce2e"
     },
     {
+      "name": "nested definition that reads handedness",
+      "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/handed\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"side\",\"op\":\"group\",\"ops\":[],\"when\":{\"args\":[{\"args\":[\"handedness\"],\"op\":\"ref\"},{\"args\":[\"normal\"],\"op\":\"lit\"}],\"op\":\"==\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-c98bb55d185f3dccc3c64622b1b417b0893f621ddd89651867149d6e0088b3eb"
+    },
+    {
+      "name": "root with a non-shared reference",
+      "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/handed-root\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"inner\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/handed@1.0.0\",\"digest\":\"sha256-c98bb55d185f3dccc3c64622b1b417b0893f621ddd89651867149d6e0088b3eb\"},\"shared\":false}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-f9521fe68ad469b88a4a7fe7ae28daca4c8bada0aa7d2c54887f45391016ef93"
+    },
+    {
+      "name": "root with a shared reference",
+      "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/handed-shared\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"inner\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/handed@1.0.0\",\"digest\":\"sha256-c98bb55d185f3dccc3c64622b1b417b0893f621ddd89651867149d6e0088b3eb\"},\"shared\":true}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-2a99909f081d9c75aa46d800774fc722b414da9a2868b9aedc4ca9646a60fc35"
+    },
+    {
+      "name": "root with a slot default",
+      "text": "{\"class\":\"IfcPipeFitting\",\"form\":\"canonical\",\"id\":\"example.org/test/handed-slot\",\"inputs\":{\"part\":{\"default\":{\"definition\":\"example.org/test/handed@1.0.0\",\"digest\":\"sha256-c98bb55d185f3dccc3c64622b1b417b0893f621ddd89651867149d6e0088b3eb\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcPipeFitting\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"inner\",\"op\":\"use\",\"slot\":\"part\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-247b35311fa8cf1edda779e50606ba9ead9b579770b4ea6bcb5ae12ebcffca60"
+    },
+    {
       "name": "the lever handle pretty-printed is not canonical",
       "text": "{\n  \"class\": \"IfcDiscreteAccessory\",\n  \"form\": \"canonical\",\n  \"id\": \"example.org/hardware/lever-handle\",\n  \"inputs\": {\n    \"leverLength\": {\n      \"default\": {\n        \"q\": \"120\",\n        \"u\": \"mm\"\n      },\n      \"label\": {\n        \"en\": \"Lever length\"\n      },\n      \"type\": \"length\"\n    },\n    \"material\": {\n      \"default\": {\n        \"uri\": \"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL\"\n      },\n      \"type\": \"material\"\n    },\n    \"projection\": {\n      \"default\": {\n        \"q\": \"65\",\n        \"u\": \"mm\"\n      },\n      \"label\": {\n        \"en\": \"Projection\"\n      },\n      \"range\": [\n        {\n          \"q\": \"40\",\n          \"u\": \"mm\"\n        },\n        {\n          \"q\": \"100\",\n          \"u\": \"mm\"\n        }\n      ],\n      \"type\": \"length\"\n    },\n    \"roseDiameter\": {\n      \"default\": {\n        \"q\": \"52\",\n        \"u\": \"mm\"\n      },\n      \"label\": {\n        \"en\": \"Rose size\"\n      },\n      \"type\": \"length\"\n    }\n  },\n  \"interface\": {\n    \"anchors\": {\n      \"spindle\": {\n        \"point\": {\n          \"args\": [\n            {\n              \"args\": [\n                0,\n                {\n                  \"m\": 1\n                }\n              ],\n              \"op\": \"lit\"\n            },\n            {\n              \"args\": [\n                0,\n                {\n                  \"m\": 1\n                }\n              ],\n              \"op\": \"lit\"\n            },\n            {\n              \"args\": [\n                0,\n                {\n                  \"m\": 1\n                }\n              ],\n              \"op\": \"lit\"\n            }\n          ],\n          \"op\": \"list\"\n        }\n      }\n    }\n  },\n  \"kind\": \"definition\",\n  \"language\": \"ifcx-param/1.0\",\n  \"licence\": \"Apache-2.0\",\n  \"manufacturer\": \"Example Hardware Ltd\",\n  \"outputGrant\": \"ifcx-param-output-1.0\",\n  \"representations\": [\n    {\n      \"identifier\": \"Body\",\n      \"ops\": [\n        {\n          \"id\": \"rose\",\n          \"material\": {\n            \"args\": [\n              \"material\"\n            ],\n            \"op\": \"ref\"\n          },\n          \"op\": \"block\",\n          \"x\": {\n            \"args\": [\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      {\n                        \"args\": [\n                          \"roseDiameter\"\n                        ],\n                        \"op\": \"ref\"\n                      }\n                    ],\n                    \"op\": \"neg\"\n                  },\n                  {\n                    \"args\": [\n                      2\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"/\"\n              },\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      \"roseDiameter\"\n                    ],\n                    \"op\": \"ref\"\n                  },\n                  {\n                    \"args\": [\n                      2\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"/\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"y\": {\n            \"args\": [\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      {\n                        \"args\": [\n                          \"roseDiameter\"\n                        ],\n                        \"op\": \"ref\"\n                      }\n                    ],\n                    \"op\": \"neg\"\n                  },\n                  {\n                    \"args\": [\n                      2\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"/\"\n              },\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      \"roseDiameter\"\n                    ],\n                    \"op\": \"ref\"\n                  },\n                  {\n                    \"args\": [\n                      2\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"/\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"z\": {\n            \"args\": [\n              {\n                \"args\": [\n                  0,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  0.01,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              }\n            ],\n            \"op\": \"list\"\n          }\n        },\n        {\n          \"id\": \"neck\",\n          \"material\": {\n            \"args\": [\n              \"material\"\n            ],\n            \"op\": \"ref\"\n          },\n          \"op\": \"block\",\n          \"x\": {\n            \"args\": [\n              {\n                \"args\": [\n                  -0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"y\": {\n            \"args\": [\n              {\n                \"args\": [\n                  -0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"z\": {\n            \"args\": [\n              {\n                \"args\": [\n                  0.01,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      \"projection\"\n                    ],\n                    \"op\": \"ref\"\n                  },\n                  {\n                    \"args\": [\n                      0.02,\n                      {\n                        \"m\": 1\n                      }\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"-\"\n              }\n            ],\n            \"op\": \"list\"\n          }\n        },\n        {\n          \"id\": \"lever\",\n          \"material\": {\n            \"args\": [\n              \"material\"\n            ],\n            \"op\": \"ref\"\n          },\n          \"op\": \"block\",\n          \"x\": {\n            \"args\": [\n              {\n                \"args\": [\n                  -0.01,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  0.01,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"y\": {\n            \"args\": [\n              {\n                \"args\": [\n                  -0.008,\n                  {\n                    \"m\": 1\n                  }\n                ],\n                \"op\": \"lit\"\n              },\n              {\n                \"args\": [\n                  \"leverLength\"\n                ],\n                \"op\": \"ref\"\n              }\n            ],\n            \"op\": \"list\"\n          },\n          \"z\": {\n            \"args\": [\n              {\n                \"args\": [\n                  {\n                    \"args\": [\n                      \"projection\"\n                    ],\n                    \"op\": \"ref\"\n                  },\n                  {\n                    \"args\": [\n                      0.02,\n                      {\n                        \"m\": 1\n                      }\n                    ],\n                    \"op\": \"lit\"\n                  }\n                ],\n                \"op\": \"-\"\n              },\n              {\n                \"args\": [\n                  \"projection\"\n                ],\n                \"op\": \"ref\"\n              }\n            ],\n            \"op\": \"list\"\n          }\n        }\n      ]\n    }\n  ],\n  \"uri\": \"https://example.org/ifcx-param/hardware/lever-handle/1.0.0.json\",\n  \"version\": \"1.0.0\"\n}",
       "canonical": false
@@ -187,6 +211,18 @@
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/rack\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"latch\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/latch@1.0.0\",\"digest\":\"sha256-ed5f18e0048d1c3cb65c73910c424b699d1e70a4c68373c8a218606404cb549f\"},\"shared\":true}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
       "digest": "sha256-7bff2b24a7e5fc0ee011210270e98cdb98a3653b352ceaffb0e60173c2bca6f3"
+    },
+    {
+      "name": "a handle that only a mirror draws",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mirrored-latch\",\"inputs\":{\"finish\":{\"default\":{\"uri\":\"https://example.org/material/brass\"},\"type\":\"material\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"handle\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle@1.0.0\",\"digest\":\"sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b\"},\"shared\":true,\"values\":{\"material\":{\"args\":[\"finish\"],\"op\":\"ref\"}}},{\"id\":\"other\",\"of\":[\"handle\"],\"op\":\"mirror\",\"plane\":{\"x\":{\"args\":[0.45,{\"m\":1}],\"op\":\"lit\"}}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-dda82fad41ed3b601cfa4b7c2b08802c54b1b3a5bd2b15a3bc60e68b86d629f2"
+    },
+    {
+      "name": "elements",
+      "text": "{\"class\":\"IfcStair\",\"form\":\"canonical\",\"id\":\"example.org/test/steps\",\"inputs\":{\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"n\":{\"default\":3,\"scope\":\"instance\",\"type\":\"integer\"},\"oak\":{\"default\":{\"uri\":\"https://example.org/oak\"},\"type\":\"material\"},\"tagged\":{\"default\":false,\"type\":\"boolean\"},\"w\":{\"default\":{\"q\":\"1.2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"properties\":{\"bsi::ifc::prop::NumberOfRiser\":{\"args\":[\"n\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"landing\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"class\":\"IfcStairFlight\",\"id\":\"flight\",\"ifc\":{\"NumberOfRisers\":{\"args\":[\"n\"],\"op\":\"ref\"},\"PredefinedType\":{\"args\":[\"STRAIGHT\"],\"op\":\"lit\"}},\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"element\",\"properties\":{\"bsi::ifc::prop::Mark\":{\"expr\":{\"args\":[\"F1\"],\"op\":\"lit\"},\"when\":{\"args\":[\"tagged\"],\"op\":\"ref\"}},\"bsi::ifc::prop::Width\":{\"args\":[\"w\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"body\":{\"at\":{\"origin\":{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[0.3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[0.2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"}],\"op\":\"list\"}},\"id\":\"tread\",\"material\":{\"args\":[\"oak\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"count\":{\"args\":[\"n\"],\"op\":\"ref\"},\"id\":\"treads\",\"index\":\"i\",\"max\":20,\"op\":\"repeat\"},{\"id\":\"string\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"class\":\"IfcRailing\",\"id\":\"rail\",\"op\":\"element\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"bar\",\"of\":[\"tube\",\"bore\"],\"op\":\"difference\"},{\"id\":\"tube\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"bore\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}]},{\"identifier\":\"Clearance\",\"ops\":[{\"id\":\"head\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]},{\"class\":\"IfcMember\",\"id\":\"post\",\"op\":\"element\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"shaft\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"list\"}}]}]},{\"id\":\"far\",\"of\":[\"post\"],\"op\":\"mirror\",\"plane\":{\"x\":{\"args\":[\"w\"],\"op\":\"ref\"}}},{\"class\":\"IfcMember\",\"id\":\"spare\",\"op\":\"element\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"blank\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"when\":{\"args\":[\"tagged\"],\"op\":\"ref\"}},{\"class\":\"IfcBuildingElementProxy\",\"id\":\"void\",\"op\":\"element\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-1385b6ea2edeb86cafe03ba1ef70888e81c2c7bb7a69daeb011a3659005c0c01"
     },
     {
       "name": "a nested enum input",
@@ -4768,6 +4804,1432 @@
       },
       "bytes": "{\"class\":\"IfcElectricDistributionBoard\",\"form\":\"canonical\",\"id\":\"example.org/test/standard\",\"inputs\":{\"rated\":{\"default\":{\"q\":\"16\",\"u\":\"A\"},\"type\":\"current\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"a::P\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"a::Q\":{\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[{\"args\":[\"rated\"],\"op\":\"ref\"},{\"args\":[0,{\"A\":1}],\"op\":\"lit\"}],\"op\":\">\"}}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
       "digest": "sha256-551e91f4a074339ed5f98bea5cb7610c6a82db2151ebc3560e6cae5004752399"
+    },
+    {
+      "name": "datums of each form, without their labels",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/planes",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "shift": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "unread": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          }
+        },
+        "datums": {
+          "left": {
+            "plane": "x",
+            "at": {
+              "op": "ref",
+              "args": ["shift"]
+            },
+            "label": {
+              "en": "Left"
+            },
+            "description": {
+              "en": "The left face"
+            }
+          },
+          "right": {
+            "offset": "left",
+            "by": {
+              "op": "ref",
+              "args": ["width"]
+            },
+            "label": {
+              "en": "Right"
+            }
+          },
+          "mid": {
+            "midpoint": ["left", "right"]
+          },
+          "flip": {
+            "mirror": "left",
+            "about": "mid"
+          },
+          "free": {
+            "offset": "mid",
+            "by": {
+              "op": "ref",
+              "args": ["unread"]
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["mid"]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["flip"]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/planes",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "shift": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "unread": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          }
+        },
+        "datums": {
+          "left": {
+            "plane": "x",
+            "at": {
+              "op": "ref",
+              "args": ["shift"]
+            }
+          },
+          "right": {
+            "offset": "left",
+            "by": {
+              "op": "ref",
+              "args": ["width"]
+            }
+          },
+          "mid": {
+            "midpoint": ["left", "right"]
+          },
+          "flip": {
+            "mirror": "left",
+            "about": "mid"
+          },
+          "free": {
+            "offset": "mid",
+            "by": {
+              "op": "ref",
+              "args": ["unread"]
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["mid"]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["flip"]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"datums\":{\"flip\":{\"about\":\"mid\",\"mirror\":\"left\"},\"free\":{\"by\":{\"args\":[\"unread\"],\"op\":\"ref\"},\"offset\":\"mid\"},\"left\":{\"at\":{\"args\":[\"shift\"],\"op\":\"ref\"},\"plane\":\"x\"},\"mid\":{\"midpoint\":[\"left\",\"right\"]},\"right\":{\"by\":{\"args\":[\"width\"],\"op\":\"ref\"},\"offset\":\"left\"}},\"form\":\"canonical\",\"id\":\"example.org/test/planes\",\"inputs\":{\"shift\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"},\"width\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[\"mid\"],\"op\":\"ref\"},{\"args\":[\"flip\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
+      "digest": "sha256-b75fba72cb2aaf15d1d821983a21ef12d13fac8be06e23a9fe3d9ed5da6eb893"
+    },
+    {
+      "name": "contexts and outputs, without their labels",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/reveal",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          }
+        },
+        "context": {
+          "host": {
+            "from": "parent",
+            "class": ["IfcWall"],
+            "label": {
+              "en": "Wall"
+            },
+            "description": {
+              "en": "The wall it is in"
+            },
+            "provides": {
+              "thickness": {
+                "type": "length",
+                "from": {
+                  "output": "thickness",
+                  "attribute": "bsi::ifc::prop::Width"
+                }
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "spare": {
+                "type": "integer"
+              },
+              "unread": {
+                "type": "string"
+              }
+            }
+          },
+          "cut": {
+            "kind": "viewCut",
+            "provides": {
+              "height": {
+                "type": "length"
+              }
+            }
+          }
+        },
+        "derived": {
+          "depth": {
+            "type": "length",
+            "expr": {
+              "op": "if",
+              "args": [
+                {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["host"]
+                    }
+                  ]
+                },
+                {
+                  "op": "ref",
+                  "args": ["host", "thickness"]
+                },
+                {
+                  "op": "lit",
+                  "args": [
+                    0.1,
+                    {
+                      "m": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "interface": {
+          "outputs": {
+            "depth": {
+              "type": "length",
+              "expr": {
+                "op": "ref",
+                "args": ["depth"]
+              },
+              "label": {
+                "en": "Depth"
+              }
+            },
+            "rated": {
+              "type": "boolean",
+              "expr": {
+                "op": "&&",
+                "args": [
+                  {
+                    "op": "isBound",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["host"]
+                      }
+                    ]
+                  },
+                  {
+                    "op": ">",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["host", "rating"]
+                      },
+                      {
+                        "op": "lit",
+                        "args": [30]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["width"]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["depth"]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "mark",
+                "op": "block",
+                "when": {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["cut"]
+                    }
+                  ]
+                },
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "bsi::ifc::prop::FireRating": {
+            "expr": {
+              "op": "if",
+              "args": [
+                {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["host"]
+                    }
+                  ]
+                },
+                {
+                  "op": "if",
+                  "args": [
+                    {
+                      "op": ">",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "args": ["width"]
+                        },
+                        {
+                          "op": "lit",
+                          "args": [
+                            5,
+                            {
+                              "m": 1
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["host", "spare"]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["host", "rating"]
+                    }
+                  ]
+                },
+                {
+                  "op": "lit",
+                  "args": [0]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/reveal",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          }
+        },
+        "context": {
+          "host": {
+            "from": "parent",
+            "class": ["IfcWall"],
+            "provides": {
+              "thickness": {
+                "type": "length",
+                "from": {
+                  "output": "thickness",
+                  "attribute": "bsi::ifc::prop::Width"
+                }
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "spare": {
+                "type": "integer"
+              },
+              "unread": {
+                "type": "string"
+              }
+            }
+          },
+          "cut": {
+            "kind": "viewCut",
+            "provides": {
+              "height": {
+                "type": "length"
+              }
+            }
+          }
+        },
+        "derived": {
+          "depth": {
+            "type": "length",
+            "expr": {
+              "op": "if",
+              "args": [
+                {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["host"]
+                    }
+                  ]
+                },
+                {
+                  "op": "ref",
+                  "args": ["host", "thickness"]
+                },
+                {
+                  "op": "lit",
+                  "args": [
+                    0.1,
+                    {
+                      "m": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "interface": {
+          "outputs": {
+            "depth": {
+              "type": "length",
+              "expr": {
+                "op": "ref",
+                "args": ["depth"]
+              }
+            },
+            "rated": {
+              "type": "boolean",
+              "expr": {
+                "op": "&&",
+                "args": [
+                  {
+                    "op": "isBound",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["host"]
+                      }
+                    ]
+                  },
+                  {
+                    "op": ">",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["host", "rating"]
+                      },
+                      {
+                        "op": "lit",
+                        "args": [30]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["width"]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "args": ["depth"]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "mark",
+                "op": "block",
+                "when": {
+                  "op": "isBound",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "args": ["cut"]
+                    }
+                  ]
+                },
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "bsi::ifc::prop::FireRating": {
+            "op": "if",
+            "args": [
+              {
+                "op": "isBound",
+                "args": [
+                  {
+                    "op": "ref",
+                    "args": ["host"]
+                  }
+                ]
+              },
+              {
+                "op": "if",
+                "args": [
+                  {
+                    "op": ">",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "args": ["width"]
+                      },
+                      {
+                        "op": "lit",
+                        "args": [
+                          5,
+                          {
+                            "m": 1
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "ref",
+                    "args": ["host", "spare"]
+                  },
+                  {
+                    "op": "ref",
+                    "args": ["host", "rating"]
+                  }
+                ]
+              },
+              {
+                "op": "lit",
+                "args": [0]
+              }
+            ]
+          }
+        }
+      },
+      "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"context\":{\"cut\":{\"kind\":\"viewCut\",\"provides\":{\"height\":{\"type\":\"length\"}}},\"host\":{\"class\":[\"IfcWall\"],\"from\":\"parent\",\"provides\":{\"rating\":{\"type\":\"integer\"},\"spare\":{\"type\":\"integer\"},\"thickness\":{\"from\":{\"attribute\":\"bsi::ifc::prop::Width\",\"output\":\"thickness\"},\"type\":\"length\"},\"unread\":{\"type\":\"string\"}}}},\"derived\":{\"depth\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[\"host\",\"thickness\"],\"op\":\"ref\"},{\"args\":[0.1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"if\"},\"type\":\"length\"}},\"form\":\"canonical\",\"id\":\"example.org/test/reveal\",\"inputs\":{\"width\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"interface\":{\"outputs\":{\"depth\":{\"expr\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"type\":\"length\"},\"rated\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[{\"args\":[\"host\",\"rating\"],\"op\":\"ref\"},{\"args\":[30],\"op\":\"lit\"}],\"op\":\">\"}],\"op\":\"&&\"},\"type\":\"boolean\"}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"properties\":{\"bsi::ifc::prop::FireRating\":{\"args\":[{\"args\":[{\"args\":[\"host\"],\"op\":\"ref\"}],\"op\":\"isBound\"},{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[5,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">\"},{\"args\":[\"host\",\"spare\"],\"op\":\"ref\"},{\"args\":[\"host\",\"rating\"],\"op\":\"ref\"}],\"op\":\"if\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"if\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"mark\",\"op\":\"block\",\"when\":{\"args\":[{\"args\":[\"cut\"],\"op\":\"ref\"}],\"op\":\"isBound\"},\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
+      "digest": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e"
+    },
+    {
+      "name": "a use that passes its host on",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/lining",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {},
+        "context": {
+          "host": {
+            "from": "parent",
+            "class": ["IfcWall"],
+            "label": {
+              "en": "Wall"
+            },
+            "description": {
+              "en": "The wall it is in"
+            },
+            "provides": {
+              "thickness": {
+                "type": "length",
+                "from": {
+                  "output": "thickness",
+                  "attribute": "bsi::ifc::prop::Width"
+                }
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "spare": {
+                "type": "integer"
+              },
+              "unread": {
+                "type": "string"
+              }
+            }
+          },
+          "cut": {
+            "kind": "viewCut",
+            "provides": {
+              "height": {
+                "type": "length"
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "reveal",
+                "op": "use",
+                "shared": true,
+                "ref": {
+                  "definition": "example.org/test/reveal@1.0.0",
+                  "digest": "sha256-545e123e12f8087844853a610897f7e14310c61100246c29c2fe7f93411f6ba0"
+                },
+                "context": ["host"]
+              }
+            ]
+          }
+        ]
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/lining",
+        "language": "ifcx-param/1.1",
+        "class": "IfcBuildingElementProxy",
+        "inputs": {},
+        "context": {
+          "host": {
+            "from": "parent",
+            "class": ["IfcWall"],
+            "provides": {
+              "thickness": {
+                "type": "length",
+                "from": {
+                  "output": "thickness",
+                  "attribute": "bsi::ifc::prop::Width"
+                }
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "spare": {
+                "type": "integer"
+              },
+              "unread": {
+                "type": "string"
+              }
+            }
+          },
+          "cut": {
+            "kind": "viewCut",
+            "provides": {
+              "height": {
+                "type": "length"
+              }
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "reveal",
+                "op": "use",
+                "shared": true,
+                "ref": {
+                  "definition": "example.org/test/reveal"
+                },
+                "context": ["host"]
+              }
+            ]
+          }
+        ]
+      },
+      "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"context\":{\"cut\":{\"kind\":\"viewCut\",\"provides\":{\"height\":{\"type\":\"length\"}}},\"host\":{\"class\":[\"IfcWall\"],\"from\":\"parent\",\"provides\":{\"rating\":{\"type\":\"integer\"},\"spare\":{\"type\":\"integer\"},\"thickness\":{\"from\":{\"attribute\":\"bsi::ifc::prop::Width\",\"output\":\"thickness\"},\"type\":\"length\"},\"unread\":{\"type\":\"string\"}}}},\"form\":\"canonical\",\"id\":\"example.org/test/lining\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"context\":[\"host\"],\"id\":\"reveal\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/reveal\"},\"shared\":true}]}]}",
+      "digest": "sha256-22370ad83ca291dfafae67f50bb0eab7256868b14f3c558dedbf58fbfe6d4c91"
+    },
+    {
+      "name": "element with FootPrint and shared use",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/element-plan",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "projection": {
+            "type": "length",
+            "default": {
+              "q": "65",
+              "u": "mm"
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "leaf",
+                "op": "element",
+                "class": "IfcMember",
+                "representations": [
+                  {
+                    "identifier": "FootPrint",
+                    "targetView": "PLAN_VIEW",
+                    "ops": [
+                      {
+                        "id": "edge",
+                        "op": "line",
+                        "style": "frame",
+                        "class": "cut",
+                        "from": {
+                          "op": "list",
+                          "args": [
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "to": {
+                          "op": "list",
+                          "args": [
+                            {
+                              "op": "ref",
+                              "args": ["width"]
+                            },
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "grip",
+                "op": "use",
+                "shared": true,
+                "ref": {
+                  "definition": "example.org/hardware/lever-handle@1.0.0",
+                  "digest": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b"
+                },
+                "values": {
+                  "projection": {
+                    "op": "ref",
+                    "args": ["projection"]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/element-plan",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "projection": {
+            "type": "length",
+            "default": {
+              "q": "65",
+              "u": "mm"
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "leaf",
+                "op": "element",
+                "class": "IfcMember",
+                "representations": [
+                  {
+                    "identifier": "FootPrint",
+                    "targetView": "PLAN_VIEW",
+                    "ops": [
+                      {
+                        "id": "edge",
+                        "op": "line",
+                        "style": "frame",
+                        "class": "cut",
+                        "from": {
+                          "op": "list",
+                          "args": [
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "to": {
+                          "op": "list",
+                          "args": [
+                            {
+                              "op": "ref",
+                              "args": ["width"]
+                            },
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "grip",
+                "op": "use",
+                "shared": true,
+                "ref": {
+                  "definition": "example.org/hardware/lever-handle"
+                },
+                "values": {
+                  "projection": {
+                    "op": "ref",
+                    "args": ["projection"]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "bytes": "{\"class\":\"IfcDoor\",\"form\":\"canonical\",\"id\":\"example.org/test/element-plan\",\"inputs\":{\"projection\":{\"default\":{\"q\":\"65\",\"u\":\"mm\"},\"type\":\"length\"},\"width\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"class\":\"IfcMember\",\"id\":\"leaf\",\"op\":\"element\",\"representations\":[{\"identifier\":\"FootPrint\",\"ops\":[{\"class\":\"cut\",\"from\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"id\":\"edge\",\"op\":\"line\",\"style\":\"frame\",\"to\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"targetView\":\"PLAN_VIEW\"}]},{\"id\":\"grip\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle\"},\"shared\":true,\"values\":{\"projection\":{\"args\":[\"projection\"],\"op\":\"ref\"}}}]}]}",
+      "digest": "sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799"
     }
   ],
   "packages": [
@@ -6756,6 +8218,73 @@
       "digest": "sha256-b7ae826250f71e9ca4372dde45fc89196509291da6262dc2a8601c8181bf1958"
     },
     {
+      "name": "elements, whose entries are declared too",
+      "definition": "example.org/test/steps@1.0.0",
+      "given": {
+        "mat": {
+          "ref": "steel"
+        },
+        "oak": {
+          "ref": "oak"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-38699b25b32133afd27fec37609c41ebb1477aa7a5b94e7a58fd83cf177e5fa2",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body", "Clearance"]
+        },
+        "values": {
+          "mat": "steel",
+          "oak": "oak",
+          "n": 3,
+          "w": 1.2,
+          "tagged": false
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-38699b25b32133afd27fec37609c41ebb1477aa7a5b94e7a58fd83cf177e5fa2\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"mat\":\"steel\",\"n\":3,\"oak\":\"oak\",\"tagged\":false,\"w\":1.2}}",
+      "digest": "sha256-7359698eb3fe6e942842a9820dd7e32dc53669a2dee45521f0953b798460222a"
+    },
+    {
+      "name": "elements, Body only",
+      "definition": "example.org/test/steps@1.0.0",
+      "given": {
+        "mat": {
+          "ref": "steel"
+        },
+        "oak": {
+          "ref": "oak"
+        },
+        "n": 3
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-38699b25b32133afd27fec37609c41ebb1477aa7a5b94e7a58fd83cf177e5fa2",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "mat": "steel",
+          "oak": "oak",
+          "n": 3,
+          "w": 1.2,
+          "tagged": false
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-38699b25b32133afd27fec37609c41ebb1477aa7a5b94e7a58fd83cf177e5fa2\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"mat\":\"steel\",\"n\":3,\"oak\":\"oak\",\"tagged\":false,\"w\":1.2}}",
+      "digest": "sha256-67cfd330c326f070953a4668af4b713a843b0f628485e0d4d94d7b1b330026b0"
+    },
+    {
       "name": "basin B600 as a cut host with one opening",
       "definition": "example.org/sanitary/wall-basin@1.0.0",
       "cuts": [
@@ -6766,7 +8295,9 @@
           "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0.1,0,0.2,1]]
         }
       ],
-      "base": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849",
+      "base": {
+        "BodyBase": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849"
+      },
       "given": {
         "material": {
           "ref": "a243b7a1-718b-572d-82be-88907b548174"
@@ -6802,10 +8333,12 @@
             "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0.1,0,0.2,1]]
           }
         ],
-        "base": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849"
+        "base": {
+          "BodyBase": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849"
+        }
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"base\":\"sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849\",\"context\":{},\"cuts\":[{\"child\":\"opening\",\"digest\":\"sha256-4e7ba40328eee49c03ebf12bed83a10f42022b10601b9963ee299e50cbde0026\",\"transform\":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0.1,0,0.2,1]],\"void\":\"Void\"}],\"definition\":\"sha256-6c97366cb945474b17eaf9bdf5e5b7d7e5e06cfa05c2422c1c66b312e180e4b5\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bowlHeight\":0.16,\"depth\":0.45,\"material\":\"a243b7a1-718b-572d-82be-88907b548174\",\"tailLength\":0.3,\"tapHoleOffset\":0.09,\"wasteDiameter\":0.032,\"width\":0.6}}",
-      "digest": "sha256-e202ef1c4fa74a01e2ec61ad7bb2cb0669fce8190732200eaf20a7a5b2e05bc6"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"base\":{\"BodyBase\":\"sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849\"},\"context\":{},\"cuts\":[{\"child\":\"opening\",\"digest\":\"sha256-4e7ba40328eee49c03ebf12bed83a10f42022b10601b9963ee299e50cbde0026\",\"transform\":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0.1,0,0.2,1]],\"void\":\"Void\"}],\"definition\":\"sha256-6c97366cb945474b17eaf9bdf5e5b7d7e5e06cfa05c2422c1c66b312e180e4b5\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bowlHeight\":0.16,\"depth\":0.45,\"material\":\"a243b7a1-718b-572d-82be-88907b548174\",\"tailLength\":0.3,\"tapHoleOffset\":0.09,\"wasteDiameter\":0.032,\"width\":0.6}}",
+      "digest": "sha256-e13ca66a73d26a2c403fc15d78967adc1394fa264375e97f0add810c7606c901"
     },
     {
       "name": "lever handle 1.0.0 type node",
@@ -7218,6 +8751,87 @@
       "digest": "sha256-c688343cda14c1fbee6667418caa304ebd5ef33ba56ff0d69cdcec08032418b3"
     },
     {
+      "name": "only the target of a non-shared ref reads handedness",
+      "definition": "example.org/test/handed-root@1.0.0",
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-b41b98c791fd12fb782dcc9157e8db0e16913c4b4f5c9540ceb37b4122cc8539",
+        "uses": {
+          "inner": "sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {
+          "handedness": "normal"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-b41b98c791fd12fb782dcc9157e8db0e16913c4b4f5c9540ceb37b4122cc8539\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"inner\":\"sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-7ffbbe9729aa7544a4126ce727ad2763889f42c2417851ce903d58a1b8f280bf"
+    },
+    {
+      "name": "only the target of a shared ref reads handedness",
+      "definition": "example.org/test/handed-shared@1.0.0",
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-39ab2bf73b2efcf2081d74f47f2a63d691ba1f6122b3f8a837464f856bd9c91a",
+        "uses": {
+          "inner": "sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {
+          "handedness": "normal"
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-39ab2bf73b2efcf2081d74f47f2a63d691ba1f6122b3f8a837464f856bd9c91a\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"inner\":\"sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-52f440f1f2fd73f05a1194476c4af3371097d425fcb09a9add3356c0e5878b04"
+    },
+    {
+      "name": "only the slot candidate reads handedness",
+      "definition": "example.org/test/handed-slot@1.0.0",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-6fdbaf42a99a13df250301d12ee336fea04bfc2fe847fca03ce6d0f27dd80496",
+        "uses": {
+          "inner": "sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "part": {
+            "definition": "example.org/test/handed",
+            "values": {}
+          }
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-6fdbaf42a99a13df250301d12ee336fea04bfc2fe847fca03ce6d0f27dd80496\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"inner\":\"sha256-b5fcc9006f3f094f2c213ba7b67edbdb3e451ecb3f5396f525b9c913d7633ef0\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"part\":{\"definition\":\"example.org/test/handed\",\"values\":{}}}}",
+      "digest": "sha256-226d4b94922563f0c4fe167c8f59210d530ef2b591061b39e53682dd3c7855ff"
+    },
+    {
       "name": "holder, a braced frame, nested bracket 1.0.0 at mount/brace",
       "definition": "example.org/test/holder@1.0.0",
       "given": {
@@ -7570,6 +9184,300 @@
       "digest": "sha256-49dbeccbe0b7b7c0e56a9604b543d31c84ebae45351083b6c5cb1cf642800875"
     },
     {
+      "name": "contexts, none bound",
+      "definition": "example.org/test/reveal@1.0.0",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-87a277394b312deb505d98ae55b807f98291e5b124344db5f8f0d212f69b0217"
+    },
+    {
+      "name": "contexts, the host bound, with a field that nothing reads",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-049d99a2d980c7885cec75dfd19f129d9df8b1661c3278ec9b86b741aa6d7626"
+    },
+    {
+      "name": "contexts, the host bound, that field changed",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "b"
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-049d99a2d980c7885cec75dfd19f129d9df8b1661c3278ec9b86b741aa6d7626"
+    },
+    {
+      "name": "contexts, the host bound, a field of another type counted as lacking",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a",
+          "spare": "x"
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-049d99a2d980c7885cec75dfd19f129d9df8b1661c3278ec9b86b741aa6d7626"
+    },
+    {
+      "name": "contexts, the host bound, with the field that only an untaken branch names",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a",
+          "spare": 1
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60,
+            "spare": 1
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"spare\":1,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-4da0f14fded09a209fda8e883d51ccd6ac9fe01691d5c45fff0947c70a287ca4"
+    },
+    {
+      "name": "contexts, a view cut that only isBound names",
+      "definition": "example.org/test/reveal@1.0.0",
+      "context": {
+        "cut": {
+          "height": 1.1
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "cut": {}
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"cut\":{}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-589a83a5517a2ac93c755169a6e703c906e41a62f8bb933593bf1ce8bdf371f3"
+    },
+    {
+      "name": "contexts, a bake profile without a cut height",
+      "definition": "example.org/test/reveal@1.0.0",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-ad0c835766dfb8f1629ed1a22e0364826beab14727251f2766418b6c0a6a1752"
+    },
+    {
+      "name": "a use that passes the host on names every field",
+      "definition": "example.org/test/lining@1.0.0",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        },
+        "cut": {
+          "height": 1.1
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-22370ad83ca291dfafae67f50bb0eab7256868b14f3c558dedbf58fbfe6d4c91",
+        "uses": {
+          "reveal": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        },
+        "values": {},
+        "context": {
+          "host": {
+            "thickness": 0.3,
+            "rating": 60,
+            "unread": "a"
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"context\":{\"host\":{\"rating\":60,\"thickness\":0.3,\"unread\":\"a\"}},\"cuts\":[],\"definition\":\"sha256-22370ad83ca291dfafae67f50bb0eab7256868b14f3c558dedbf58fbfe6d4c91\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{\"reveal\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-6163f5284dbb140b748840bef54cf02a32d31ff09cdef75e4472a5b17a79ed8f"
+    },
+    {
+      "name": "generated child with the host passed on",
+      "definition": "example.org/test/reveal@1.0.0",
+      "useSite": "reveal",
+      "context": {
+        "handedness": "normal",
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "handedness": "normal",
+          "host": {
+            "thickness": 0.3,
+            "rating": 60
+          }
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\",\"host\":{\"rating\":60,\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-e4c0030c7e217ee623c163c5faa12a79ecfd4c62ef3f0c149ce0ef356ba0750f"
+    },
+    {
       "name": "a slot default that sets a length",
       "definition": "example.org/test/latch@1.0.0",
       "given": {
@@ -7783,6 +9691,51 @@
       },
       "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"handedness\":\"normal\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
       "digest": "sha256-2ab23013ea1b1fdc8e1de4005a14f37c780b169a2b4cd8831fd7c136ce624afc"
+    },
+    {
+      "name": "generated child of a mirrored use",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "useSite": "handle",
+      "root": {
+        "definition": "example.org/test/mirrored-latch@1.0.0",
+        "given": {
+          "finish": {
+            "ref": "material-brass"
+          }
+        }
+      },
+      "context": {
+        "handedness": "mirrored",
+        "$mirrorX": true
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "mirrored",
+          "$mirrorX": true
+        },
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{\"$mirrorX\":true,\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-de774c75119c6b3ccd4e1f2741ed23dfb366eaa7a2c39b44da7fdc8429127f01"
     },
     {
       "name": "generated child whose use binds a material that is at its own default",
@@ -8080,6 +10033,54 @@
       },
       "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
       "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "basin, Body only, with a cut height: it declares no view cut",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"],
+        "cutHeight": 1.1
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "a definition with a view cut, without a cut height",
+      "definition": "example.org/test/reveal@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "a definition with a view cut, with a cut height",
+      "definition": "example.org/test/reveal@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"],
+        "cutHeight": 1.1
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"],
+          "cutHeight": 1.1
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"cutHeight\":1.1,\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-02fefe633802e5490d25065673d27ec99842f686f7b82c681049bf117209d6ca"
     },
     {
       "name": "basin, no Body in the list: it is always baked",
@@ -9498,9 +11499,61 @@
       }
     },
     {
+      "name": "a generated child reflected by its parent",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0",
+        "context": {
+          "handedness": "normal",
+          "$mirrorX": true
+        }
+      }
+    },
+    {
       "name": "a plain host of 1.1 (casement-in-wall.ifcx)",
       "record": {
-        "sourceHash": "sha256-cadaa524c58bc0dfc81b3f697be1fdac49b26948a21ae48fc79abf7b193cbfce",
+        "sourceHash": "sha256-379a798a2420c25e10a46b6d0a2a5b5f6223cc2cb11e0c6b3036b91d592dd771",
         "outputDigest": {
           "BodyBase": "sha256-10666a7534a61c82976dca81a3ec105f8222c740f2e54ddd9244477b380ed024",
           "Body": "sha256-e149a59aba96a942eab0a85c11632f6a85cafa15e758482369bc9915d74bd0c3"
@@ -9617,6 +11670,54 @@
           }
         ],
         "baseKnown": true
+      }
+    },
+    {
+      "name": "the baked nodes of an element, and of one in it",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+          "flight/Body": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+          "flight/tread/Body.wood": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.1"
       }
     },
     {
@@ -10484,6 +12585,270 @@
       }
     },
     {
+      "name": "two cuts in the order of UTF-16 code units",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.1",
+        "cuts": [
+          {
+            "child": "🚪",
+            "void": "Void",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          },
+          {
+            "child": "～",
+            "void": "Void",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          }
+        ],
+        "baseKnown": true
+      }
+    },
+    {
+      "name": "two cuts out of that order",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.1",
+        "cuts": [
+          {
+            "child": "～",
+            "void": "Void",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          },
+          {
+            "child": "🚪",
+            "void": "Void",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          }
+        ],
+        "baseKnown": true
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/cuts"
+      }
+    },
+    {
+      "name": "two voids of one opening out of order",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.1",
+        "cuts": [
+          {
+            "child": "5d3a0e8c-6a39-5d0e-9d0c-0f6d2a1f7c11",
+            "void": "Void.b",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          },
+          {
+            "child": "5d3a0e8c-6a39-5d0e-9d0c-0f6d2a1f7c11",
+            "void": "Void.a",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          }
+        ],
+        "baseKnown": true
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/cuts"
+      }
+    },
+    {
+      "name": "one void of an opening twice",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.1",
+        "cuts": [
+          {
+            "child": "5d3a0e8c-6a39-5d0e-9d0c-0f6d2a1f7c11",
+            "void": "Void",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          },
+          {
+            "child": "5d3a0e8c-6a39-5d0e-9d0c-0f6d2a1f7c11",
+            "void": "Void",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          }
+        ],
+        "baseKnown": true
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/cuts"
+      }
+    },
+    {
       "name": "a cut without its transform",
       "record": {
         "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
@@ -11177,6 +13542,56 @@
       }
     },
     {
+      "name": "an outputDigest in 1.1 for a name with an empty step",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "flight//Body": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.1"
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/outputDigest"
+      }
+    },
+    {
       "name": "an evaluator without a version",
       "record": {
         "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
@@ -11382,6 +13797,112 @@
       "expect": {
         "code": "recordShape",
         "pointer": "/language"
+      }
+    },
+    {
+      "name": "a reflection without handedness",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0",
+        "context": {
+          "$mirrorX": true
+        }
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/context"
+      }
+    },
+    {
+      "name": "an object under an unknown context key in 1.0",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0",
+        "context": {
+          "$mirrorX": {}
+        }
       }
     },
     {
@@ -12014,6 +14535,74 @@
       "digest": "sha256-bfb007c213efc6dd5d489b1b526d182b52e86477d963b7d5825da3f5fa6d7265"
     },
     {
+      "name": "normal generated child, whose body does not read handedness",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "representation": "Body",
+      "useSite": "handle",
+      "context": {
+        "handedness": "normal"
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-a652fe521801998834a4750feb21d0b9eed3e1da49648eedea52037c5aa485d2"
+    },
+    {
+      "name": "mirrored generated child, whose body does not read handedness",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "representation": "Body",
+      "useSite": "handle",
+      "context": {
+        "handedness": "mirrored",
+        "$mirrorX": true
+      },
+      "given": {
+        "material": {
+          "ref": "material-brass"
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "leverLength": 0.12,
+          "material": "material-brass",
+          "projection": 0.065,
+          "roseDiameter": 0.052
+        },
+        "context": {
+          "handedness": "mirrored",
+          "$mirrorX": true
+        },
+        "cuts": []
+      },
+      "bytes": "{\"context\":{\"$mirrorX\":true,\"handedness\":\"mirrored\"},\"cuts\":[],\"definition\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"leverLength\":0.12,\"material\":\"material-brass\",\"projection\":0.065,\"roseDiameter\":0.052}}",
+      "digest": "sha256-2efa80fb32c56e6b854ad8e44c0b48ac41b4a13313fc80afa87106cd221c5840"
+    },
+    {
       "name": "booleans Body, values only an operand reads",
       "definition": "example.org/test/booleans@1.0.0",
       "representation": "Body",
@@ -12040,6 +14629,144 @@
       },
       "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-308aba6853a59badbac3e00b2d2632926747293113cb4e1de177a432e20702a5\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"bore\":0.1,\"mat\":\"steel\",\"rest\":true,\"w\":2}}",
       "digest": "sha256-2eab854ac1987c702c4511b47d27d597d2f66a4282cf31c4dbfe24c34fadb8fa"
+    },
+    {
+      "name": "planes Body, values only datums read",
+      "definition": "example.org/test/planes@1.0.0",
+      "representation": "Body",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-b75fba72cb2aaf15d1d821983a21ef12d13fac8be06e23a9fe3d9ed5da6eb893",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "shift": 1,
+          "width": 1
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-b75fba72cb2aaf15d1d821983a21ef12d13fac8be06e23a9fe3d9ed5da6eb893\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"shift\":1,\"width\":1}}",
+      "digest": "sha256-73c7d28dd16bb8460b209f523d88acf35ddd2af862a2d30664e267e9cd2017c3"
+    },
+    {
+      "name": "contexts Body, a field that only a property reads",
+      "definition": "example.org/test/reveal@1.0.0",
+      "representation": "Body",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 60,
+          "unread": "a"
+        },
+        "cut": {
+          "height": 1.1
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3
+          },
+          "cut": {}
+        },
+        "cuts": []
+      },
+      "bytes": "{\"context\":{\"cut\":{},\"host\":{\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-a39cb7d7c2723075265541aa85d50acf0d0b97547fd94cfc439749435f3019e2"
+    },
+    {
+      "name": "contexts Body, that field changed",
+      "definition": "example.org/test/reveal@1.0.0",
+      "representation": "Body",
+      "context": {
+        "host": {
+          "thickness": 0.3,
+          "rating": 30,
+          "unread": "a"
+        },
+        "cut": {
+          "height": 1.2
+        }
+      },
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "width": 1
+        },
+        "context": {
+          "host": {
+            "thickness": 0.3
+          },
+          "cut": {}
+        },
+        "cuts": []
+      },
+      "bytes": "{\"context\":{\"cut\":{},\"host\":{\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"width\":1}}",
+      "digest": "sha256-a39cb7d7c2723075265541aa85d50acf0d0b97547fd94cfc439749435f3019e2"
+    },
+    {
+      "name": "element and shared use Body, inputs read only below them",
+      "definition": "example.org/test/element-plan@1.0.0",
+      "representation": "Body",
+      "given": {
+        "width": 1,
+        "projection": 0.065
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{}}",
+      "digest": "sha256-3b244bc07eb7b514e8794f8b53e2b426ca5f45650509915053af1b1033b32b24"
+    },
+    {
+      "name": "element and shared use Body, those inputs changed",
+      "definition": "example.org/test/element-plan@1.0.0",
+      "representation": "Body",
+      "given": {
+        "width": 2,
+        "projection": 0.08
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{}}",
+      "digest": "sha256-3b244bc07eb7b514e8794f8b53e2b426ca5f45650509915053af1b1033b32b24"
     }
   ],
   "dependencies": [
@@ -12226,6 +14953,22 @@
     {
       "name": "a bake profile digest follows the effective profile",
       "compare": [["bakeProfileDigest","basin, Body and Clearance (catalog-products.ifcx)","basin, Body only","differ"], ["bakeProfileDigest","basin, Body and Clearance (catalog-products.ifcx)","basin, another order and one name twice","same"], ["bakeProfileDigest","elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)","elbow, Body only","same"]]
+    },
+    {
+      "name": "a generated child and its mirror image (1.1)",
+      "compare": [["sourceHash","generated child whose material the use binds","generated child of a mirrored use","differ"], ["bodyKey","normal generated child, whose body does not read handedness","mirrored generated child, whose body does not read handedness","differ"]]
+    },
+    {
+      "name": "a bake profile digest follows a cut height only for a definition with a view cut (1.1)",
+      "compare": [["bakeProfileDigest","basin, Body only","basin, Body only, with a cut height: it declares no view cut","same"], ["bakeProfileDigest","a definition with a view cut, without a cut height","a definition with a view cut, with a cut height","differ"]]
+    },
+    {
+      "name": "a host changes what reads it (1.1)",
+      "compare": [["sourceHash","contexts, none bound","contexts, the host bound, with a field that nothing reads","differ"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, that field changed","same"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, a field of another type counted as lacking","same"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, with the field that only an untaken branch names","differ"], ["bodyKey","contexts Body, a field that only a property reads","contexts Body, that field changed","same"]]
+    },
+    {
+      "name": "body key skips elements and shared uses (1.1)",
+      "compare": [["bodyKey","element and shared use Body, inputs read only below them","element and shared use Body, those inputs changed","same"]]
     },
     {
       "name": "body key against sourceHash",

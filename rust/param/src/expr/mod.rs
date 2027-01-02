@@ -62,7 +62,9 @@ pub(crate) use eval::{Defaults, Inputs, TableRows};
 pub use lower::lower;
 pub(crate) use lower::{lower_item, resolve_names};
 pub use print::to_text;
+pub(crate) use scope::after;
 pub use scope::{NameKind, Scope};
+pub(crate) use types::{field_name, MAX_LIST_LENGTH};
 pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};
 pub use units::Dimension;
 pub(crate) use units::{dimension, norm, on_step, ExactQuantity, Unit, AREA, VOLTAGE};
@@ -188,6 +190,9 @@ pub enum ErrorCode {
     /// object or a type typing computes. A unit within `limitUnitNames` cannot reach it.
     /// Registry code `limitExponent`.
     ExponentLimit,
+    /// The `flatten` calls of one expression give more than 10,000 elements. Registry code
+    /// `limitListLength`.
+    ListLengthLimit,
     /// A lambda anywhere but as a direct argument of `map` (rule 11).
     LambdaPosition,
     /// `null` in an expression position (open item G3).
@@ -240,6 +245,7 @@ impl ErrorCode {
             Self::UnknownUnit => "unknownUnit",
             Self::UnitNamesLimit => "limitUnitNames",
             Self::ExponentLimit => "limitExponent",
+            Self::ListLengthLimit => "limitListLength",
             Self::LambdaPosition => "lambdaPosition",
             Self::Null => "null",
             Self::InvalidValue => "invalidValue",
@@ -255,8 +261,8 @@ impl ErrorCode {
     /// The code of the spec's error-code registry (`spec/error-codes.md`) for this error, met in
     /// a definition's expressions or declarations: each limit code ([`ErrorCode::TooDeep`],
     /// [`ErrorCode::PowLimit`], [`ErrorCode::DigitsLimit`], [`ErrorCode::UnitNamesLimit`],
-    /// [`ErrorCode::ExponentLimit`]) is its `limit` code, and every other code but
-    /// [`ErrorCode::NoTextForm`] is `load` (Annex C item 92).
+    /// [`ErrorCode::ExponentLimit`], [`ErrorCode::ListLengthLimit`]) is its `limit` code, and
+    /// every other code but [`ErrorCode::NoTextForm`] is `load` (Annex C item 92).
     /// `None` for `NoTextForm`, a printer error.
     /// Document JSON errors map through
     /// [`JcsError::registry_code`](crate::jcs::JcsError::registry_code).
@@ -266,7 +272,8 @@ impl ErrorCode {
             | Self::PowLimit
             | Self::DigitsLimit
             | Self::UnitNamesLimit
-            | Self::ExponentLimit => Some(self.as_str()),
+            | Self::ExponentLimit
+            | Self::ListLengthLimit => Some(self.as_str()),
             Self::NoTextForm => None,
             _ => Some("load"),
         }
@@ -301,6 +308,13 @@ impl Error {
             span: self.span.or(span),
             ..self
         }
+    }
+
+    pub(crate) fn not_in(op: &str, release: &str) -> Self {
+        Self::new(
+            ErrorCode::UnknownFunction,
+            format!("{op} is not in release {release}"),
+        )
     }
 
     pub(crate) fn too_deep() -> Self {

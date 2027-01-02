@@ -113,14 +113,15 @@ impl From<LoadError> for LoadErrors {
 /// apart the members whose paths are reported alike; 0 for a whole one.
 type Key = (Vec<u16>, usize, &'static str, u64);
 
-/// The limits a load finds at the document itself, in the order step 4 charges them
-/// (`spec/limits.md`, Rules).
-const CHARGES: [&str; 5] = [
+/// The limits at the document itself in load report order. Only the
+/// first five are charged again in step 4 (`spec/evaluation.md`, Load report).
+const CHARGES: [&str; 6] = [
     "limitUseDepth",
     "limitUseCount",
     "limitSlotBytes",
     "limitCost",
     "limitBooleanDepth",
+    "limitDrawn",
 ];
 
 /// The first [`MAX_ERRORS`] entries of one kind, and how many were found.
@@ -527,6 +528,8 @@ mod tests {
         let mut found = Found::default();
         for code in [
             "load",
+            "limitDrawn",
+            "ifcBound",
             "limitCost",
             "limitSlotBytes",
             "limitUseCount",
@@ -549,6 +552,8 @@ mod tests {
                 "limitSlotBytes",
                 "limitCost",
                 "limitBooleanDepth",
+                "limitDrawn",
+                "ifcBound",
                 "load"
             ]
         );

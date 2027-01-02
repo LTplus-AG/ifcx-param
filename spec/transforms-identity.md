@@ -56,7 +56,7 @@ Local z is ẑ = â, local x is x̂ = r̂, and local y is
 ŷ = ẑ × x̂ = (ẑ1 × x̂2 − ẑ2 × x̂1, ẑ2 × x̂0 − ẑ0 × x̂2, ẑ0 × x̂1 − ẑ1 × x̂0).
 
 Every frame is therefore right-handed, and every v1.0 placement is a rotation and a translation;
-no v1.0 op reflects.
+no v1.0 op reflects. The [plane of a `mirror`](#mirror-planes) (1.1) is the one entry of `frames` that does.
 
 **Matrix convention.** Points are column vectors. A frame is the matrix whose columns are x̂, ŷ, ẑ
 and o, the origin, acting on (p0, p1, p2, 1). No matrix product is formed: a local point p is taken
@@ -91,11 +91,10 @@ the column matrix above: four rows of four numbers, [x̂0, x̂1, x̂2, 0], [ŷ0,
 
 Example: `handle:sash1` in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) has the
 group origin (0.06, 0.11499999999999999, 0.06) around the `use` frame with origin
-(0.6099999999999999, 0.060000000000000005, 0.54), axis (0, 1, 0) and refDirection (1, 0, 0), and so
-`[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6699999999999999,0.175,0.6000000000000001,1]]`; the first case of
-`placements` in [vectors/transforms.json](vectors/transforms.json) holds it. The example draws the
-handle through `place` (1.1); the stored transform holds only the `use` frame and the group around
-it, and what `place` adds is specified in M2 (Annex C item 4).
+(0.6199999999999999, 0.060000000000000005, 0.54), axis (0, 1, 0) and refDirection (1, 0, 0), and so
+`[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6799999999999999,0.175,0.6000000000000001,1]]`; the first case of
+`placements` in [vectors/transforms.json](vectors/transforms.json) holds it. In the example the
+handle is drawn by a `place` (1.1) in that group; a `place` without `at` adds no frame.
 
 **Rounding.** Only baked mesh points are rounded, once, in object coordinates
 ([Meshes](ops.md#numbers)). Records, port frames included, hold the unrounded values.
@@ -124,24 +123,57 @@ The frame is in the profile record, as its member `frame`, and not in the solid'
 ## Reflection and winding
 
 Winding is the order of a triangle's indices. Only meshes have one; a profile's point order never
-matters ([Outlines](ops.md#outlines)), turned over by its own frame or not ([Profile frames](#profile-frames)). A reflection of a solid arises only from `mirror` (1.1). The plane a
-`mirror` reflects through, and what it produces, are specified in M2 from the rules here (Annex C
-item 4); given a reflection, each record kind changes as below.
+matters ([Outlines](ops.md#outlines)), turned over by its own frame or not ([Profile frames](#profile-frames)). A reflection of a solid arises only from `mirror` (1.1), through its
+[plane](#mirror-planes). What is under an odd number of planes is reflected, and each record kind changes as below.
+Under an even number the planes give a turn or a move, and nothing in the last column applies.
 
 | Record kind | Winding and handedness in v1.0 | Under a reflection (1.1) |
 |---|---|---|
 | Baked mesh of procedural records | counter-clockwise seen from outside ([Assembly](ops.md#assembly)) | each point reflected before rounding; each triangle (a, b, c) written (a, c, b) |
-| Generated child of a mirrored `use` | placed by its composed frame, a rigid one | `handedness` is `mirrored`. The child is placed at the reflected frame with local x negated, so its placement stays rigid. Its mesh from procedural records is baked mirrored: in its own object frame each point's x is negated before rounding, and each triangle (a, b, c) is written (a, c, b). What a reflection does to a supplied mesh in it is open (Annex C item 51). |
-| Supplied mesh | as published, kept | open (Annex C item 51) |
-| Procedural record (profile, solid, boolean) | right-handed frames; outline order normalised | specified in M2 (Annex C item 4) |
-| Port frame in the derived record | as evaluated, in the object frame | specified in M2 (Annex C item 4) |
+| Generated child of a mirrored `use` | placed by its composed frame, a rigid one | `handedness` switches sides. The child is placed at the reflected frame with local x negated, so its placement stays rigid. Its mesh from procedural records is baked mirrored: in its own object frame each point's x is negated before rounding, and each triangle (a, b, c) is written (a, c, b). So is a supplied mesh in it. |
+| Supplied mesh | as published, kept | as a baked mesh: each placed point reflected before rounding, each triangle (a, b, c) written (a, c, b) (provisional, Annex C item 51) |
+| Procedural record (profile, solid, boolean) | right-handed frames; outline order normalised | unchanged, with the plane as an entry of `frames`. A kernel gets the operands reflected and facing outward |
+| Port frame in the derived record | as evaluated, in the object frame | of a mirrored child: `origin`, `axis` and `refDirection` each with x negated, in its own object frame |
+
+## Mirror planes
+
+A `mirror` (1.1) has a `plane`, an object with exactly one of `x`, `y` and `z`, a length c: the plane on which that coordinate
+is c. It lies in the frame of the `mirror` op, so after its own `at`. Another count of members is a load error, and so is a
+plane written as an expression, as no expression of v1.1 gives one. These rules are provisional
+(Annex C item 4).
+
+**As a frame.** What a `mirror` draws has the plane as one entry of its `frames`, `{"mirror": {"x": c}}`, between the frames of the
+op drawn and the `at` of the `mirror`. It takes the coordinate p of that axis to (2 × c) − p and leaves the
+other two as they are; a direction gets that component negated. 2 × c is exact unless it overflows, so a point is rounded once.
+
+**Composed frames.** A frame carried through a plane has its origin taken as a point and its three axes as directions. Under an
+odd number of planes the result is left-handed, and no placement holds such a frame.
+
+**A mirrored `use`.** A `use` under a plane is evaluated with the other `handedness`: `mirrored` where the definition around it reads `normal`, and
+the reverse, for each plane. So a `use` in a mirrored child that is itself mirrored reads `normal`.
+
+* One that is not shared merges its geometry in, with the plane in the `frames` as for any op.
+* One that is shared and under an odd number of planes gives a mirrored child. It is placed at its composed frame with local x negated, which makes the frame right-handed again.
+  To make up for it, all it draws is reflected through x = 0 of its own object frame: each record
+  ends its `frames` with `{"mirror": {"x": 0}}`, each port frame is reflected, and the children it generates are placed
+  through that plane as through any other. That last plane is the plane of no op, but a frame of each record of the child, so `limitFrames` counts it there.
+* An `element` is placed as a shared `use` is, its records, and the children in it, included. Its expressions are those of the definition around it, so they read the `handedness`
+  that one reads, and only a `use` in it reads the other.
+* A `handedness` that a flex case or an instance binds is a value that expressions read. It reflects
+  nothing. The generated record stores `context.$mirrorX: true` exactly when its own geometry is reflected.
+  A reader applies that plane only for this flag, including when a 1.1 parent places a 1.0 child.
+  It binds the stored `handedness` independently. A 1.0 placement never adds the flag.
+
+**Example.** A `mirror` with the plane `{"x": "= 1 m"}` of a shared `use` with the origin [0.25, 0, 0]: the composed frame has the origin
+[1.75, 0, 0] and the x axis [−1, 0, 0], and the child is placed at [1.75, 0, 0] with the x axis [1, 0, 0]. A point at x = 0.5 of its
+definition is baked at −0.5 and so lies at 1.25 in the parent, which is 2 × 1 − (0.25 + 0.5).
 
 ## Generated identity
 
 Every `use` op, and `element` (1.1), has a required `id`.
 
 **Address.** A generated child's parent node is the nearest node that encloses its op: the
-top-level instance, or a shared generated child. Its address is a list of steps from that node: one
+top-level instance, or a shared generated child, or the child of an `element` (1.1). Its address is a list of steps from that node: one
 step for each enclosing `use` that is not shared, outermost first, then one for the op itself. A
 step is an op id and the keys of the `repeat`s that enclose that op within the definition holding
 it, outermost first.
@@ -155,8 +187,14 @@ its keys, outermost first: `handle:sash1`, `post:r1:c2`, `leaf:left/handle:h1`. 
 relative to the parent node; which use sites `sourceHash` and `dependencies` list is in
 [Hashes and records](hashes-records.md#sourcehash).
 
+The address of a child in an element starts at the element, so a shared `use` `bracket` in the element `tread` of `flight` has the
+use site `bracket` and its parent node is the child `tread`. A list of an instance that names use sites runs through its elements: there
+it is `flight/tread/bracket` (provisional, Annex C item 4).
+
 **Child name.** The use site with each `/` replaced by `~`, so it never contains `/`:
 `leaf:left~handle:h1`. The child sits under this name in its parent node's `children`.
+If two children need the same name, including a baked child and a generated child, the writer refuses the write
+and reports the parent and the name. This is a check on the actual edges at write time. The definition still loads.
 
 **Path.** The child's path is UUIDv5(identity namespace, N), where N is the UTF-8 encoding of the
 parent node's path followed, for each step, by `/` and its op id and then `/`
@@ -187,17 +225,19 @@ parent path `aad3cf1a-bd58-4c55-825a-21ebfacaa264`, path `c79d1f0d-8531-5a03-ac5
 GlobalId `37dHyDXJ5Q0wnRjmzEAHHu`.
 
 **What adds to identity.** `group`, `switch`, `place` (1.1) and `mirror` (1.1) add nothing; a
-`repeat` adds its key to the steps inside it. A shared `use` nested in two non-shared uses therefore
+`repeat` adds its key to the steps inside it. A `use` that a `place` or `mirror` draws has the address of the place where
+it is written, with the keys of the `repeat`s around that place. A shared `use` nested in two non-shared uses therefore
 gets two paths and two GlobalIds. Two equal keys within one `repeat` are an evaluation error, and so
-is placing one `use` twice (1.1), which gives a duplicate address. The paths of embedded documents
+is placing one `use` twice (1.1), shared or not, which gives a duplicate address: `duplicateKey` at the `id` of the
+`use` where it is evaluated the second time. The paths of embedded documents
 and baked nodes are in the sketch's [IFCX carrier](../docs/spec-sketch.md#ifcx-carrier) and
 [Hashes](hashes-records.md).
 
 ## Vectors
 
 [vectors/transforms.json](vectors/transforms.json) holds frames with the axes and transformed
-points they give, frames composed innermost first, stored placements (a signed zero written as
-`0` among them), and invalid frames. The orthogonality bound has cases on both sides: the bound and
+points they give, frames composed innermost first, mirror planes among them, stored placements (a signed zero written as
+`0` and those of mirrored children among them), and invalid frames. The orthogonality bound has cases on both sides: the bound and
 the double after it, in both signs; long and short axes; the worst frames of the search in
 `spec/tools/frame-axes.mjs`; and frames that a fused multiply-add, or another order of the sum, would
 judge the other way.

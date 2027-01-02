@@ -126,14 +126,16 @@ fn record_holds(name: &str, v: &Value, release: u64) -> bool {
         "bakeProfileDigest" | "inputsHash" | "sourceHash" => is_digest(v),
         "dependencies" => dependencies(v),
         "outputDigest" => {
+            // From 1.1 on a name can be that of a child of an `element`, `flight/Body`.
+            let one = |k: &String| k.split('/').all(|step| !step.is_empty());
             digests(v)
-                && matches!(v, Value::Object(m) if m.keys().all(|k| !k.is_empty() && !k.contains('/')))
+                && matches!(v, Value::Object(m) if m.keys().all(|k| one(k) && (release >= 1 || !k.contains('/'))))
         }
         "evaluator" => matches!(v, Value::String(s) if evaluator(s)),
         "language" => self::release(v).is_some(),
         "context" => context(v),
         "outputs" => release >= 1 && matches!(v, Value::Object(_)),
-        "cuts" => release >= 1 && matches!(v, Value::Array(cuts) if cuts.iter().all(cut)),
+        "cuts" => release >= 1 && matches!(v, Value::Array(list) if cuts(list)),
         "baseKnown" => release >= 1 && matches!(v, Value::Bool(_)),
         _ => false,
     }
@@ -185,8 +187,20 @@ fn context(v: &Value) -> bool {
     let side = |v: &Value| matches!(v, Value::String(s) if s == "normal" || s == "mirrored");
     matches!(v, Value::Object(m) if !m.is_empty() && m.iter().all(|(k, v)| match k.as_str() {
         "handedness" => side(v),
+        "$mirrorX" if matches!(v, Value::Bool(true)) => m.contains_key("handedness"),
         _ => matches!(v, Value::Object(_)),
     }))
+}
+
+/// Whether `list` is the `cuts` of a stamp: each entry complete, and after the one before it by `child` and then `void`
+/// (`spec/cuts.md`, The stamp), so no pair is there twice.
+fn cuts(list: &[Value]) -> bool {
+    let name = |v: &Value, k: &str| match v.get_member(k) {
+        Some(Value::String(s)) => s.encode_utf16().collect(),
+        _ => Vec::new(),
+    };
+    let key = |v: &Value| (name(v, "child"), name(v, "void"));
+    list.iter().all(cut) && list.windows(2).all(|w| key(&w[0]) < key(&w[1]))
 }
 
 fn cut(v: &Value) -> bool {

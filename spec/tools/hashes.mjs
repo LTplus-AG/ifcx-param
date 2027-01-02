@@ -15,9 +15,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
-  bakeProfilePreimage, inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, si, evaluator,
+  bakeProfilePreimage, inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, readContext, si, evaluator,
 } from '../../docs/examples/tools/lib.mjs';
-import { emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
+import { checkDrawings, curves } from './curve-cases.mjs';
+import { emitInstance, emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
 import { load } from './schemas.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -167,6 +168,16 @@ const bendSource = {
 };
 const bend = lower(bendSource).doc;
 
+// Only the nested definition names handedness.
+const handed = lower({ ...bendSource, id: 'example.org/test/handed',
+  representations: [{ identifier: 'Body', ops: [{ id: 'side', op: 'group', when: '= handedness == "normal"', ops: [] }] }],
+}).doc;
+const handedParent = (id, target, inputs = {}) => lower({ ...bendSource, id: `example.org/test/${id}`, inputs,
+  representations: [{ identifier: 'Body', ops: [{ id: 'inner', op: 'use', ...target }] }],
+}).doc;
+const handedRoot = handedParent('handed-root', { ref: ref(handed), shared: false });
+const handedShared = handedParent('handed-shared', { ref: ref(handed), shared: true });
+
 // A holder whose slot `frame` takes a frame candidate, which has its own slot `bracket`, read only
 // in a branch its default does not take. Bracket 1.0.1 changes metadata only; 2.0.0 a default. A
 // definition's slot default holds scalar literals only, so the nested slot value is the instance's.
@@ -180,6 +191,9 @@ const bracket = lower(bracketSource('1.0.0', '20')).doc;
 const bracket101 = lower(bracketSource('1.0.1', '20', { label: { en: 'Bracket, renamed' } })).doc;
 const bracket200 = lower(bracketSource('2.0.0', '30')).doc;
 const slotType = (cls) => ({ slot: { class: cls, requires: {} } });
+const handedSlot = handedParent('handed-slot', { slot: 'part' }, {
+  part: { type: slotType(handed.class), default: { ...ref(handed), values: {} } },
+});
 // Rows that choose the bracket, in an inline table and in a catalog package.
 const bracketRows = { columns: { bracket: { role: 'input' } }, rows: { a: { bracket: ref(bracket) }, b: { bracket: { ...ref(bracket101), values: { depth: { q: '25', u: 'mm' } } } } } };
 const { keys: _keys, accessories: _accessories, ...bare } = pkgSource;
@@ -234,6 +248,21 @@ const placedProfiles = lower({
   ] }],
 }).doc;
 
+// Profiles guarded by `when: false`: members are skipped, no record is emitted, and a difference
+// whose first operand is skipped emits nothing (eval.rs, O1/O6).
+const profileWhen = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/profile-when', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: {},
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'a', op: 'extrude', depth: '= 1 m', profile: { op: 'rectangle', when: false, x: '= 1 m / 0', y: '= 1 m' } },
+    { id: 'b', op: 'block', x: at(0, 1), y: at(0, 1), z: at(0, 1) },
+    { id: 'd', op: 'difference', of: ['a', 'b'] },
+    { id: 'c', op: 'revolve', angle: '= 90 deg', profile: { op: 'circle', when: false, radius: '= 0 m' } },
+    { id: 'e', op: 'block', x: at(0, 1), y: at(0, 1), z: at(0, 1) },
+  ] }],
+  interface: { envelopes: { hole: { kind: 'cutOut', op: 'extrude', depth: '= 1 m', profile: { op: 'circle', when: false, radius: '= 0 m' } } } },
+}).doc;
+
 // Envelopes of kind `cutOut`: `ceiling` in no frame of its own, `wall` turned by its `at`, beside a
 // block of another kind. The Body holds none of them.
 const downlight = lower({
@@ -250,6 +279,31 @@ const downlight = lower({
       at: { origin: ['= 50 mm', '= 0 m', '= 1.2 m'], axis: [0, 1, 0], refDirection: [1, 0, 0] } },
     works: { kind: 'installation', op: 'block', x: ['= -hole', '= hole'], y: ['= -hole', '= hole'], z: ['= 0 m', '= depth'] },
   } },
+}).doc;
+
+// Voids (cuts.md): `daylight` is one op; `sill` a list of a boolean, an op that is its operand, a repeat and an op that is
+// switched off; `none` draws nothing, so it has no child. Evaluated whatever the bake profile.
+const gate = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/gate', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcDoor',
+  inputs: { w: { type: 'length', default: { q: '1.2', u: 'm' } }, t: { type: 'length', default: { q: '0.3', u: 'm' } }, n: { type: 'integer', default: 2 } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'leaf', op: 'block', x: ['= 0 m', '= w'], y: ['= 0 m', '= 40 mm'], z: ['= 0 m', '= 2 m'] }] }],
+  interface: { voids: {
+    sill: [
+      { id: 'tray', op: 'difference', of: ['bed', 'lip'] },
+      { id: 'bed', op: 'block', x: ['= -0.1 m', '= w + 0.1 m'], y: ['= -10 mm', '= t'], z: ['= -0.1 m', '= 0 m'] },
+      { id: 'lip', op: 'block', x: ['= -0.2 m', '= w + 0.2 m'], y: ['= t - 20 mm', '= t + 20 mm'], z: ['= -0.2 m', '= -50 mm'] },
+      { id: 'pins', op: 'repeat', index: 'i', count: '= n', max: 4, body: { id: 'pin', op: 'extrude', depth: '= t / 2', profile: { op: 'circle', radius: '= 20 mm' }, at: { origin: ['= (i + 1) * 0.4 m', '= 0 m', '= -0.2 m'], axis: [0, 1, 0], refDirection: [1, 0, 0] } } },
+      { id: 'spare', op: 'block', when: '= n > 3', x: ['= 0 m', '= w'], y: ['= 0 m', '= t'], z: ['= 2 m', '= 3 m'] },
+    ],
+    daylight: { id: 'hole', op: 'block', x: ['= 0 m', '= w'], y: ['= -10 mm', '= t + 10 mm'], z: ['= 0 m', '= 2 m'] },
+    none: [{ id: 'never', op: 'block', when: '= n > 3', x: ['= 0 m', '= w'], y: ['= 0 m', '= t'], z: ['= 2 m', '= 3 m'] }],
+  } },
+}).doc;
+// A definition that declares one void, whose child is `Void` whatever its id.
+const slot = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/slot', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcWindow',
+  inputs: { w: { type: 'length', default: { q: '0.5', u: 'm' } } },
+  interface: { voids: { through: { id: 'hole', op: 'block', x: ['= 0 m', '= w'], y: ['= -10 mm', '= 0.31 m'], z: ['= 0 m', '= 1 m'] } } },
 }).doc;
 
 // Booleans (Annex C item 4, H2, O2, O6). `cut` names ops before and after it, in `of` order rather
@@ -366,6 +420,55 @@ const standard = lower({
   properties: { 'a::P': { expr: '= 1 m', ifcProperty: { set: 'Pset_A', name: 'P' } }, 'a::Q': { expr: '= 1 m', displayUnit: 'mm', ifcProperty: { set: 'Pset_A', name: 'Q' }, when: '= rated > 0 A' } },
 }).doc;
 
+// Datums: `shift` is read by the body through two of them, `unread` by one that no op reads.
+const planes = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/planes', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: Object.fromEntries(['shift', 'width', 'unread'].map((id) => [id, { type: 'length', default: { q: '1', u: 'm' } }])),
+  datums: { left: { plane: 'x', at: '= shift', label: { en: 'Left' }, description: { en: 'The left face' } }, right: { offset: 'left', by: '= width', label: { en: 'Right' } },
+    mid: { midpoint: ['left', 'right'] }, flip: { mirror: 'left', about: 'mid' }, free: { offset: 'mid', by: '= unread' } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: '= [mid, flip]', y: unit, z: unit }] }],
+}).doc;
+
+// A definition with contexts: its body reads a field of the host through a derived value and whether a plan cut is known,
+// a property two more, one in a branch that is not taken, and nothing the last.
+const reveal = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/reveal', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: { width: { type: 'length', default: { q: '1', u: 'm' } } },
+  context: {
+    host: { from: 'parent', class: ['IfcWall'], label: { en: 'Wall' }, description: { en: 'The wall it is in' }, provides: { thickness: { type: 'length', from: { output: 'thickness', attribute: 'bsi::ifc::prop::Width' } },
+      rating: { type: 'integer' }, spare: { type: 'integer' }, unread: { type: 'string' } } },
+    cut: { kind: 'viewCut', provides: { height: { type: 'length' } } },
+  },
+  derived: { depth: { type: 'length', expr: '= if(isBound(host), host.thickness, 0.1 m)' } },
+  interface: { outputs: { depth: { type: 'length', expr: '= depth', label: { en: 'Depth' } }, rated: { type: 'boolean', expr: '= isBound(host) && host.rating > 30' } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: '= [0 m, width]', y: '= [0 m, depth]', z: unit }, { id: 'mark', op: 'block', when: '= isBound(cut)', x: unit, y: unit, z: unit }] }],
+  properties: { 'bsi::ifc::prop::FireRating': { expr: '= if(isBound(host), if(width > 5 m, host.spare, host.rating), 0)' } },
+}).doc;
+// One that passes its host on.
+const lining = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/lining', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: {}, context: reveal.context,
+  representations: [{ identifier: 'Body', ops: [{ id: 'reveal', op: 'use', shared: true, ref: ref(reveal), context: ['host'] }] }],
+}).doc;
+const HOST = { thickness: 0.3, rating: 60, unread: 'a' };
+const CUT = { representations: ['Body'], cutHeight: 1.1 };
+
+// Inputs read only by an element's FootPrint or by a shared use do not enter the Body key.
+const elementPlan = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/element-plan', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcDoor',
+  inputs: {
+    width: { type: 'length', default: { q: '1', u: 'm' } },
+    projection: { type: 'length', default: { q: '65', u: 'mm' } },
+  },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'body', op: 'block', x: unit, y: unit, z: unit },
+    { id: 'leaf', op: 'element', class: 'IfcMember', representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops: [
+      { id: 'edge', op: 'line', style: 'frame', class: 'cut', from: ['= 0 m', '= 0 m'], to: ['= width', '= 0 m'] },
+    ] }] },
+    { id: 'grip', op: 'use', shared: true, ref: ref(handle), values: { projection: '= projection' } },
+  ] }],
+}).doc;
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -392,6 +495,10 @@ const documents = [
   docCase('handle pair, 1.0.0 and 1.1.0 at two sites', jcs(pairVersions)),
   docCase('handle pair, 1.0.0 at both sites', jcs(pairSame)),
   docCase('handle pair, 1.0.0 and 1.0.1 at two sites', jcs(pairRepin)),
+  docCase('nested definition that reads handedness', jcs(handed)),
+  docCase('root with a non-shared reference', jcs(handedRoot)),
+  docCase('root with a shared reference', jcs(handedShared)),
+  docCase('root with a slot default', jcs(handedSlot)),
   { name: 'the lever handle pretty-printed is not canonical', text: JSON.stringify(handle, null, 2), canonical: false },
 ];
 
@@ -407,6 +514,10 @@ const evaluation = [
   evalCase('a slot value in an input cell, its pin reduced to the id', slotCell),
   evalCase('a port member and properties with a when (Annex C item 165)', whens),
   evalCase('an input and properties with an ifcProperty (Annex C item 177)', standard),
+  evalCase('datums of each form, without their labels', planes),
+  evalCase('contexts and outputs, without their labels', reveal),
+  evalCase('a use that passes its host on', lining),
+  evalCase('element with FootPrint and shared use', elementPlan),
 ];
 
 const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });
@@ -483,7 +594,7 @@ const sourceCase = (name, doc, opts) => ({
   ...(opts.base !== undefined ? { base: opts.base } : {}),
   ...(opts.stated ? { bakeProfile: opts.profile } : {}),
   given: opts.values,
-  ...vec(sourcePreimage(doc, opts)),
+  ...vec(sourcePreimage(doc, opts.context ? { ...opts, context: readContext(doc, opts.context) } : opts)),
 });
 const handleOpts = (values) => ({ values, profile });
 const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
@@ -502,8 +613,8 @@ const latch = lower({
 const FINISH = { finish: { ref: 'material-brass' } };
 const leverKey = (values) => ({ ...FINISH, lever: { ...ref(handle), values } });
 const latchCase = (name, given) => sourceCase(name, latch, { values: given, profile: { representations: ['Body'] }, uses: { handle: evalOf(handle), bound: evalOf(handle) } });
-const latchChild = (name, useSite, values, given = FINISH, doc = latch) => sourceCase(name, handle,
-  { values, profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite, root: { doc, given } });
+const latchChild = (name, useSite, values, given = FINISH, doc = latch, handedness = 'normal') => sourceCase(name, handle,
+  { values, profile: { representations: ['Body'] }, context: { handedness, ...(handedness === 'mirrored' && { $mirrorX: true }) }, useSite, root: { doc, given } });
 // A definition that places the latch and sets nothing, so the latch passes its own default URI on to the handle it binds.
 const rack = lower({
   form: 'source', kind: 'definition', id: 'example.org/test/rack', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
@@ -534,6 +645,69 @@ const meshPlacer = lowerMeshes('mesh-placer', {}, placed.map(([id, , x]) => mesh
 const [spareMesh, plugMesh, extraMesh] = [tetra, placed[1][1], { ...tetra, points: [[0, 0, 0], [0.25, 0, 0], [0, 0.25, 0], [0, 0, 0.25]] }];
 const flag = (value) => ({ type: 'boolean', default: value });
 const fitting = lowerMeshes('mesh-fitting', { capped: flag(true) }, [meshOp('plug'), meshOp('cap', { when: '= capped' })], { plug: plugMesh, cap: extraMesh });
+// Placed ops (1.1). `ghost`, `pane` and what `flip` draws are hidden or named only by a `place` or
+// `mirror`; `post` is drawn by two and nowhere else. `flip` brings the operands of `cut` along, and
+// `twice` reflects that again. `rows` draws `rail` in each iteration in the plane of that one, and then
+// `knob`, whose own index has the same name. `seal` is a supplied mesh.
+const placedOps = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/placed-ops', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: { ...MAT, w: { type: 'length', default: { q: '2', u: 'm' } }, n: { type: 'integer', default: 2 }, both: { type: 'boolean', default: true } },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'hand', op: 'group', at: { origin: at(0, 1, 0) }, ops: [
+      { id: 'set', op: 'place', of: ['pane', 'post'], at: { origin: at(5, 0, 0) } },
+      { id: 'other', op: 'mirror', of: ['post'], plane: { x: '= w / 2' }, when: '= both' },
+    ] },
+    box('post', 0, { at: { origin: at(0, 0, 2), axis: [0, 1, 0], refDirection: [1, 0, 0] } }),
+    box('pane', 1, { emit: false }),
+    { id: 'flip', op: 'mirror', of: ['cut'], plane: { y: '= 0 m' }, at: { origin: at(0, 0, 4) } },
+    box('blank', 2), box('hole', 3, { at: { origin: at(0, 0.5, 0) } }),
+    { id: 'cut', op: 'difference', of: ['blank', 'hole'], material: '= mat' },
+    { id: 'twice', op: 'mirror', of: ['flip'], plane: { z: '= w' } },
+    { id: 'rows', op: 'repeat', index: 'i', count: '= n', max: 3, body: [
+      { id: 'pair', op: 'mirror', of: ['rail', 'knobs'], plane: { x: '= i * 1 m' } },
+      box('end', 7, { at: { origin: ['= i * 10 m', '= 0 m', '= 0 m'] } }),
+    ] },
+    box('rail', 4), { id: 'knobs', op: 'repeat', index: 'i', count: 2, max: 2, body: box('knob', 5, { at: { origin: ['= i * 1 m', '= 0 m', '= 0 m'] } }) },
+    { id: 'seals', op: 'mirror', of: ['seal'], plane: { x: '= 0 m' } },
+    { id: 'seal', op: 'mesh', digest: digestOf(tetra), material: '= mat' },
+  ] }],
+}).doc;
+// A leaf of a door that stands at its left, and mirrored: a shared `use` that only a `mirror` names.
+const mirroredLatch = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/mirrored-latch', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: { finish: { type: 'material', default: { uri: 'https://example.org/material/brass' } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'handle', op: 'use', shared: true, ref: ref(handle), values: { material: '= finish' } },
+    { id: 'other', op: 'mirror', of: ['handle'], plane: { x: '= 0.45 m' } }] }],
+}).doc;
+// Elements (1.1). `flight` stands in a frame of its own, in two materials, with an entry that only the profile with
+// `Clearance` bakes; `rail` in it takes no material, and its boolean and its `of` are in the scope of its own
+// entry, as the `panel` of each part is. `post` is drawn by a mirror only, at no frame of its own; `spare` stands
+// behind a `when` that is false; `void` draws nothing.
+const steps = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/steps', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcStair',
+  inputs: { ...MAT, oak: { type: 'material', default: { uri: 'https://example.org/oak' } }, n: { type: 'integer', scope: 'instance', default: 3 },
+    w: { type: 'length', default: { q: '1.2', u: 'm' } }, tagged: flag(false) },
+  properties: { 'bsi::ifc::prop::NumberOfRiser': '= n' },
+  representations: [{ identifier: 'Body', ops: [
+    box('landing', 1),
+    { id: 'flight', op: 'element', class: 'IfcStairFlight', material: '= mat', at: { origin: at(0, 0, 3), axis: [0, 0, 1], refDirection: [0, 1, 0] },
+      ifc: { PredefinedType: 'STRAIGHT', NumberOfRisers: '= n' }, properties: { 'bsi::ifc::prop::Width': '= w', 'bsi::ifc::prop::Mark': { expr: 'F1', when: '= tagged' } },
+      representations: [
+        { identifier: 'Body', ops: [
+          { id: 'treads', op: 'repeat', index: 'i', count: '= n', max: 20, body: box('tread', 1, { material: '= oak', at: { origin: ['= i * 0.3 m', '= 0 m', '= i * 0.2 m'] } }) },
+          box('string', 2),
+          { id: 'rail', op: 'element', class: 'IfcRailing', at: { origin: at(0, 1, 0) }, representations: [{ identifier: 'Body', ops: [
+            { id: 'bar', op: 'difference', of: ['tube', 'bore'] },
+            ...['tube', 'bore'].map((id, i) => ({ id, op: 'block', x: span(0, 1), y: span(0, i + 1), z: span(0, 1) }))] }] },
+        ] },
+        { identifier: 'Clearance', ops: [{ id: 'head', op: 'block', x: span(0, 1), y: span(0, 1), z: span(0, 2) }] },
+      ] },
+    { id: 'post', op: 'element', class: 'IfcMember', representations: [{ identifier: 'Body', ops: [{ id: 'shaft', op: 'block', x: span(0, 1), y: span(0, 1), z: ['= 0 m', '= w'] }] }] },
+    { id: 'far', op: 'mirror', of: ['post'], plane: { x: '= w' } },
+    { id: 'spare', op: 'element', class: 'IfcMember', when: '= tagged', representations: [{ identifier: 'Body', ops: [box('blank', 1)] }] },
+    { id: 'void', op: 'element', class: 'IfcBuildingElementProxy' },
+  ] }],
+}).doc;
 const meshHider = lowerMeshes('mesh-hider', { extended: flag(false) }, [
   { id: 'stand', op: 'block', x: unit, y: unit, z: unit },
   meshOp('spare', { emit: false }), meshOp('extra', { when: '= extended' }),
@@ -573,6 +747,8 @@ documents.push(
   docCase('nested elbow', jcs(bend)),
   docCase('a handle through a slot and by ref', jcs(latch)),
   docCase('a use of that definition, which sets nothing', jcs(rack)),
+  docCase('a handle that only a mirror draws', jcs(mirroredLatch)),
+  docCase('elements', jcs(steps)),
   docCase('a nested enum input', jcs(flap)),
   docCase('a nested enum input bound to an enum of the parent', jcs(wicket)),
   docCase('repinned elbow', jcs(elbowDims101)),
@@ -587,11 +763,15 @@ documents.push(
   docCase('whens', jcs(whens)),
 );
 meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]), meshCase('a third supplied tetrahedron', extraMesh));
-// The documents by use site of `doc`, whose uses are direct ops with a `ref` in `docs`: those a
-// non-shared `use` reaches too, but none inside a shared child, whose own record lists them (H3).
-const useSites = (doc, docs) => Object.fromEntries(doc.representations.flatMap((r) => r.ops).filter((op) => op.op === 'use').flatMap((op) => {
+// These fixtures put uses directly in entries. An element adds a path step, but no pin.
+const localUses = (holder, prefix = '') => (holder.representations ?? []).flatMap((r) => r.ops.flatMap((op) => {
+  if (op.op === 'element') return localUses(op, prefix + op.id + '/');
+  return op.op === 'use' ? [[prefix + op.id, op]] : [];
+}));
+// A non-shared use contributes its nested pins. A shared child records its own (H3).
+const useSites = (doc, docs) => Object.fromEntries(localUses(doc).flatMap(([id, op]) => {
   const child = docs.find((d) => sha(jcs(d)) === op.ref.digest);
-  return [[op.id, child], ...(op.shared ? [] : Object.entries(useSites(child, docs)).map(([site, d]) => [`${op.id}/${site}`, d]))];
+  return [[id, child], ...(op.shared ? [] : Object.entries(useSites(child, docs)).map(([site, d]) => [`${id}/${site}`, d]))];
 }));
 // [name, definition, bake profile] of the cases over `meshPair`, and the definitions they use.
 const PAIRED_USES = [meshPair, meshSharer, meshHolder];
@@ -612,7 +792,9 @@ const source = [
   sourceCase('elbow, project bake profile Body only', elbow, { values: E, profile: { representations: ['Body'] }, packages: { dims: dimsEval } }),
   sourceCase('basin B600 with tapHoleOffset 100 mm', basin, { values: { ...B6, tapHoleOffset: 0.1 }, profile }),
   // A cut host adds `base`; the digests stand in for a BodyBase and an opening's Void.
-  sourceCase('basin B600 as a cut host with one opening', basin, { values: B6, profile, base: sha('BodyBase'),
+  sourceCase('elements, whose entries are declared too', steps, { values: { ...STEEL, oak: { ref: 'oak' } }, profile }),
+  sourceCase('elements, Body only', steps, { values: { ...STEEL, oak: { ref: 'oak' }, n: 3 }, profile: { representations: ['Body'] } }),
+  sourceCase('basin B600 as a cut host with one opening', basin, { values: B6, profile, base: { BodyBase: sha('BodyBase') },
     cuts: [{ child: 'opening', void: 'Void', digest: sha('Void'), transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0.1, 0, 0.2, 1]] }] }),
   sourceCase('lever handle 1.0.0 type node', handle, handleOpts({ material: { ref: 'material-steel' } })),
   sourceCase('lever handle 1.0.1 type node, metadata only', handle101, handleOpts({ material: { ref: 'material-steel' } })),
@@ -624,6 +806,12 @@ const source = [
   sourceCase('handle pair, a slot value with its own values', pairSame, pairOpts(pairSame, { left: evalOf(handle), right: evalOf(handle), extra: evalOf(handle110) }, { ...ref(handle110), values: { projection: 0.07 } })),
   sourceCase('elbow nested at a use site, its package read there', bend, { values: {}, profile, uses: { bend: evalOf(elbow) }, packages: { 'bend/dims': dimsEval } }),
   ...BRACKETS.map(([tag, b]) => sourceCase(`holder, a slot value with a nested bracket ${tag}`, holder, holderOpts(b))),
+  sourceCase('only the target of a non-shared ref reads handedness', handedRoot,
+    { values: {}, profile, uses: { inner: evalOf(handed) }, context: { handedness: 'normal' } }),
+  sourceCase('only the target of a shared ref reads handedness', handedShared,
+    { values: {}, profile, uses: { inner: evalOf(handed) }, context: { handedness: 'normal' } }),
+  sourceCase('only the slot candidate reads handedness', handedSlot,
+    { values: {}, profile, uses: { inner: evalOf(handed) } }),
   sourceCase('holder, a braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true)),
   sourceCase('holder, a nested bracket 1.0.0 slot value with no values', holder,
     { ...holderOpts(bracket), values: { frame: { ...ref(frame), values: { bracket: ref(bracket) } } } }),
@@ -635,11 +823,21 @@ const source = [
   sourceCase('a nested enum input bound to an enum of the parent', wicket, { values: { side: 'right' }, profile: { representations: ['Body'] }, uses: { leaf: evalOf(flap) } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
     { values: { projection: 0.065 }, profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
+  sourceCase('contexts, none bound', reveal, { values: {}, profile: CUT }),
+  sourceCase('contexts, the host bound, with a field that nothing reads', reveal, { values: {}, profile: CUT, context: { host: HOST } }),
+  sourceCase('contexts, the host bound, that field changed', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, unread: 'b' } } }),
+  sourceCase('contexts, the host bound, a field of another type counted as lacking', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, spare: 'x' } } }),
+  sourceCase('contexts, the host bound, with the field that only an untaken branch names', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, spare: 1 } } }),
+  sourceCase('contexts, a view cut that only isBound names', reveal, { values: {}, profile: CUT, context: { cut: { height: 1.1 } } }),
+  sourceCase('contexts, a bake profile without a cut height', reveal, { values: {}, profile: { representations: ['Body'] } }),
+  sourceCase('a use that passes the host on names every field', lining, { values: {}, profile: CUT, context: { host: HOST, cut: { height: 1.1 } }, uses: { reveal: evalOf(reveal) } }),
+  sourceCase('generated child with the host passed on', reveal, { values: {}, profile: { representations: ['Body'] }, context: { handedness: 'normal', host: HOST }, useSite: 'reveal' }),
   latchCase('a slot default that sets a length', FINISH),
   latchCase('a slot key that sets the length of the slot default', leverKey({ leverLength: 0.11 })),
   latchChild('generated child at its default material, the length from a slot default', 'handle', { leverLength: 0.11 }),
   latchChild('generated child whose slot value names a material node', 'handle', { leverLength: 0.11, material: { ref: 'material-steel' } }, leverKey({ leverLength: 0.11, material: { ref: 'material-steel' } })),
   latchChild('generated child whose material the use binds', 'bound', { material: { ref: 'material-brass' } }),
+  latchChild('generated child of a mirrored use', 'handle', { material: { ref: 'material-brass' } }, FINISH, mirroredLatch, 'mirrored'),
   latchChild('generated child whose use binds a material that is at its own default', 'latch/bound', { material: latch.inputs.finish.default }, {}, rack),
 ];
 
@@ -677,10 +875,13 @@ const outputs = [
 
 // bakeProfileDigest: the bake profile of a project, and the effective one of an instance of a definition, by
 // which a reader without an evaluator tells an object baked under another (hashes-records.md, Bake profile digest).
-const profileCase = (name, doc, representations) => ({ name, definition: pin(doc), bakeProfile: { representations }, ...vec(bakeProfilePreimage(doc, { representations })) });
+const profileCase = (name, doc, representations, more = {}) => ({ name, definition: pin(doc), bakeProfile: { representations, ...more }, ...vec(bakeProfilePreimage(doc, { representations, ...more })) });
 const profiles = [
   profileCase('basin, Body and Clearance (catalog-products.ifcx)', basin, profile.representations),
   profileCase('basin, Body only', basin, ['Body']),
+  profileCase('basin, Body only, with a cut height: it declares no view cut', basin, ['Body'], { cutHeight: 1.1 }),
+  profileCase('a definition with a view cut, without a cut height', reveal, ['Body']),
+  profileCase('a definition with a view cut, with a cut height', reveal, ['Body'], { cutHeight: 1.1 }),
   profileCase('basin, no Body in the list: it is always baked', basin, ['Clearance']),
   profileCase('basin, an empty list', basin, []),
   profileCase('basin, another order and one name twice', basin, ['Clearance', 'Body', 'Clearance']),
@@ -769,9 +970,11 @@ const badPort = { ports: { a: pipePort({ size: 0 }) } };
 const derivedRecord = [
   recordCase('basin B600 (catalog-products.ifcx)', instanceRecord),
   recordCase('generated child handle:sash1, with a context (casement-in-wall.ifcx)', record(casement, P.sash1)),
+  recordCase('a generated child reflected by its parent', recordEdit({ context: { handedness: 'normal', $mirrorX: true } })),
   recordCase('a plain host of 1.1 (casement-in-wall.ifcx)', record(casement, P.wall)),
   recordCase('no output, no use and no package', recordEdit({ outputDigest: {}, dependencies: { definition: instanceRecord.dependencies.definition, uses: {}, packages: {} } })),
   recordCase('a cut host of 1.1 with outputs', later({ outputs: {}, cuts: [cut], baseKnown: true })),
+  recordCase('the baked nodes of an element, and of one in it', later({ outputDigest: { Body: instanceRecord.sourceHash, 'flight/Body': instanceRecord.sourceHash, 'flight/tread/Body.wood': instanceRecord.sourceHash } })),
   recordCase('a release this version of the specification does not know, with a member it does not know', recordEdit({ language: 'ifcx-param/9.0', colour: 'white' })),
   recordCase('a port of such a release, with a member it does not know: the digest holds', recordEdit({ language: 'ifcx-param/9.0', ...portRecord({ a: pipePort({ size: 0, colour: 'white' }) }) })),
   recordFault('a port of such a release changed after the digest was written', '/portsDigest', recordEdit({ language: 'ifcx-param/9.0', ports: { a: pipePort() } }), 'portDigest'),
@@ -786,6 +989,10 @@ const derivedRecord = [
   recordFault('cuts in a record that states no release: the member list is that of 1.0', '/cuts', { ...without(instanceRecord, 'language'), cuts: [] }),
   recordFault('cuts without baseKnown', '/baseKnown', later({ cuts: [] })),
   recordFault('baseKnown without cuts', '/cuts', later({ baseKnown: false })),
+  recordCase('two cuts in the order of UTF-16 code units', later({ cuts: [{ ...cut, child: '\u{1F6AA}' }, { ...cut, child: '\uFF5E' }], baseKnown: true })),
+  recordFault('two cuts out of that order', '/cuts', later({ cuts: [{ ...cut, child: '\uFF5E' }, { ...cut, child: '\u{1F6AA}' }], baseKnown: true })),
+  recordFault('two voids of one opening out of order', '/cuts', later({ cuts: [{ ...cut, void: 'Void.b' }, { ...cut, void: 'Void.a' }], baseKnown: true })),
+  recordFault('one void of an opening twice', '/cuts', later({ cuts: [cut, cut], baseKnown: true })),
   recordFault('a cut without its transform', '/cuts', later({ cuts: [without(cut, 'transform')], baseKnown: false })),
   recordFault('outputs that are a list', '/outputs', later({ outputs: [] })),
   recordFault('a bakeProfileDigest that is the profile itself', '/bakeProfileDigest', recordEdit({ bakeProfileDigest: { representations: ['Body'] } })),
@@ -799,10 +1006,13 @@ const derivedRecord = [
   recordFault('dependencies with one mesh twice', '/dependencies', recordEdit({ dependencies: { ...instanceRecord.dependencies, meshes: [cut.digest, cut.digest] } })),
   recordFault('an outputDigest of one string', '/outputDigest', recordEdit({ outputDigest: instanceRecord.sourceHash })),
   recordFault('an outputDigest for a child name with a slash', '/outputDigest', recordEdit({ outputDigest: { 'tap/Body': instanceRecord.sourceHash } })),
+  recordFault('an outputDigest in 1.1 for a name with an empty step', '/outputDigest', later({ outputDigest: { 'flight//Body': instanceRecord.sourceHash } })),
   recordFault('an evaluator without a version', '/evaluator', recordEdit({ evaluator: 'ifcx-param' })),
   recordFault('an evaluator with a space in its name', '/evaluator', recordEdit({ evaluator: 'my tool@1.0.0' })),
   recordFault('a language without a minor release', '/language', recordEdit({ language: 'ifcx-param/1' })),
   recordFault('a language of a release before 1.0', '/language', recordEdit({ language: 'ifcx-param/0.9' })),
+  recordFault('a reflection without handedness', '/context', recordEdit({ context: { $mirrorX: true } })),
+  recordCase('an object under an unknown context key in 1.0', recordEdit({ context: { $mirrorX: {} } })),
   recordFault('an empty context', '/context', recordEdit({ context: {} })),
   recordFault('a handedness outside its set', '/context', recordEdit({ context: { handedness: 'left' } })),
   recordFault('a missing member comes before a port fault', '/sourceHash', { ...without(instanceRecord, 'sourceHash'), ...badPort }),
@@ -815,10 +1025,11 @@ const bodyCase = (name, doc, opts, rep) => ({
   name,
   definition: pin(doc),
   representation: rep,
+  ...(opts.useSite ? { useSite: opts.useSite } : {}),
   ...(opts.context ? { context: opts.context } : {}),
   ...(opts.cuts ? { cuts: opts.cuts } : {}),
   given: opts.values,
-  ...vec(bodyKeyPreimage(doc, opts, rep)),
+  ...vec(bodyKeyPreimage(doc, opts.context ? { ...opts, context: readContext(doc, opts.context) } : opts, rep)),
 });
 const bodyKey = [
   bodyCase('basin B600 Body', basin, { values: B6, profile }, 'Body'),
@@ -828,7 +1039,14 @@ const bodyKey = [
   ...BRACKETS.map(([tag, b]) => bodyCase(`holder Body, nested bracket ${tag}`, holder, holderOpts(b), 'Body')),
   bodyCase('holder Body, braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true), 'Body'),
   bodyCase('placed profiles Body, values only a profile frame reads', placedProfiles, { values: {}, profile }, 'Body'),
+  ...['normal', 'mirrored'].map((handedness) => bodyCase(`${handedness} generated child, whose body does not read handedness`, handle,
+    { values: { material: { ref: 'material-brass' } }, profile: { representations: ['Body'] }, context: { handedness, ...(handedness === 'mirrored' && { $mirrorX: true }) }, useSite: 'handle' }, 'Body')),
   bodyCase('booleans Body, values only an operand reads', booleans, { values: STEEL, profile }, 'Body'),
+  bodyCase('planes Body, values only datums read', planes, { values: {}, profile }, 'Body'),
+  bodyCase('contexts Body, a field that only a property reads', reveal, { values: {}, profile: CUT, context: { host: HOST, cut: { height: 1.1 } } }, 'Body'),
+  bodyCase('contexts Body, that field changed', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, rating: 30 }, cut: { height: 1.2 } } }, 'Body'),
+  bodyCase('element and shared use Body, inputs read only below them', elementPlan, { values: { width: 1, projection: 0.065 }, profile: { representations: ['Body', 'FootPrint'] }, uses: { grip: evalOf(handle) } }, 'Body'),
+  bodyCase('element and shared use Body, those inputs changed', elementPlan, { values: { width: 2, projection: 0.08 }, profile: { representations: ['Body', 'FootPrint'] }, uses: { grip: evalOf(handle) } }, 'Body'),
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.
@@ -907,6 +1125,24 @@ const scenarios = [
     ['bakeProfileDigest', 'basin, Body and Clearance (catalog-products.ifcx)', 'basin, another order and one name twice', 'same'],
     ['bakeProfileDigest', 'elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)', 'elbow, Body only', 'same'],
   ] },
+  { name: 'a generated child and its mirror image (1.1)', compare: [
+    ['sourceHash', 'generated child whose material the use binds', 'generated child of a mirrored use', 'differ'],
+    ['bodyKey', 'normal generated child, whose body does not read handedness', 'mirrored generated child, whose body does not read handedness', 'differ'],
+  ] },
+  { name: 'a bake profile digest follows a cut height only for a definition with a view cut (1.1)', compare: [
+    ['bakeProfileDigest', 'basin, Body only', 'basin, Body only, with a cut height: it declares no view cut', 'same'],
+    ['bakeProfileDigest', 'a definition with a view cut, without a cut height', 'a definition with a view cut, with a cut height', 'differ'],
+  ] },
+  { name: 'a host changes what reads it (1.1)', compare: [
+    ['sourceHash', 'contexts, none bound', 'contexts, the host bound, with a field that nothing reads', 'differ'],
+    ['sourceHash', 'contexts, the host bound, with a field that nothing reads', 'contexts, the host bound, that field changed', 'same'],
+    ['sourceHash', 'contexts, the host bound, with a field that nothing reads', 'contexts, the host bound, a field of another type counted as lacking', 'same'],
+    ['sourceHash', 'contexts, the host bound, with a field that nothing reads', 'contexts, the host bound, with the field that only an untaken branch names', 'differ'],
+    ['bodyKey', 'contexts Body, a field that only a property reads', 'contexts Body, that field changed', 'same'],
+  ] },
+  { name: 'body key skips elements and shared uses (1.1)', compare: [
+    ['bodyKey', 'element and shared use Body, inputs read only below them', 'element and shared use Body, those inputs changed', 'same'],
+  ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 as a cut host with one opening', 'differ'],
@@ -926,9 +1162,15 @@ const trigUsed = new Map();
 // The diagnostics partition() reports while the examples are built, by example name (H7).
 const uriReports = {};
 const recordExample = (name, doc, values, prof, pkgs, more = {}) => {
-  const set = emitRecords(doc, values, prof, pkgs);
-  const children = partition(set, (child, uri) => { (uriReports[name] ??= []).push([child, uri]); });
-  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: children, ...more };
+  // The records and the children of the instance, and of each element in it, as a member where there is one.
+  const node = ({ set, elements }) => ({ records: set, partition: partition(set, (child, uri) => { (uriReports[name] ??= []).push([child, uri]); }),
+    ...(Object.keys(elements).length && { elements: Object.fromEntries(Object.entries(elements).map(([id, e]) => [id, element(e)])) }) });
+  const element = ({ class: cls, material, frames, properties, ifc, ...own }) => ({
+    class: cls, ...(material && { material }), frames: [...(frames.filter((f) => f.mirror).length % 2 ? [{ mirror: { x: 0 } }] : []), ...frames],
+    ...node(own), properties, ...(Object.keys(ifc).length && { ifc: { occurrence: ifc } }),
+  });
+  const emitted = emitInstance(doc, values, prof, pkgs, more.context);
+  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, ...node(emitted), ...(emitted.outputs && { outputs: emitted.outputs }), ...more };
 };
 const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
 // The evaluator calls Math.sin, cos, tan and atan2 directly, so the generator records through them
@@ -958,6 +1200,7 @@ try {
     recordExample(UNSPLIT, bracket, {}, profile),
     recordExample(URI_MATERIAL, handle, {}, profile, {}, { flex: true }),
     recordExample('profiles with their own frames', placedProfiles, {}, profile),
+    recordExample('profile with when false', profileWhen, {}, profile),
     recordExample('booleans', booleans, STEEL, profile),
     recordExample('booleans, empty operands', booleans, { ...STEEL, rest: false }, profile),
     recordExample('booleans in a repeat and a switch', booleanScopes, STEEL, profile),
@@ -965,22 +1208,32 @@ try {
     recordExample('composed operands, two or more records each', booleanComposed, STEEL, profile),
     recordExample('composed operands, one record each', booleanComposed, { ...STEEL, n: 1, end: 'plain' }, profile),
     recordExample('composed operands, no records', booleanComposed, { ...STEEL, n: 0, end: 'bare' }, profile),
+    recordExample('placed and mirrored ops', placedOps, STEEL, profile),
+    recordExample('placed and mirrored ops, one switched off and none repeated', placedOps, { ...STEEL, both: false, n: 0 }, profile),
+    recordExample('elements', steps, { ...STEEL, oak: { ref: 'oak' } }, profile),
+    recordExample('elements, one switched on and a property with it, Body only', steps, { ...STEEL, oak: { ref: 'oak' }, n: 1, tagged: true }, { representations: ['Body'] }),
+    recordExample('contexts, none bound', reveal, {}, CUT),
+    recordExample('contexts, a host and a view cut', reveal, {}, CUT, {}, { context: { host: HOST, cut: { height: 1.1 } } }),
     recordExample('cutOut envelopes', downlight, {}, profile),
+    recordExample('voids, one of them empty', gate, {}, { representations: ['Body'] }),
+    recordExample('one void and no Body', slot, {}, profile),
     recordExample('supplied meshes, one placed twice', meshPlacer, {}, profile),
   ];
 } finally { Object.assign(Math, realTrig); }
 const records = {
   spec: 'spec/hashes-records.md#worked-examples',
   // The definitions of the examples that no example carrier embeds.
-  documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
+  documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)), docCase('profile when', jcs(profileWhen)),
     docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
     docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight)),
-    docCase('mesh placer', jcs(meshPlacer))],
+    docCase('placed ops', jcs(placedOps)), docCase('elements', jcs(steps)), docCase('contexts', jcs(reveal)), docCase('gate', jcs(gate)), docCase('slot', jcs(slot)), docCase('mesh placer', jcs(meshPlacer))],
   // The supplied meshes the examples place, which are their pin list too.
   meshes: placed.slice(0, 2).map(([id, mesh]) => { const { bytes, digest } = vec(mesh); return { name: `mesh ${id}`, bytes, digest }; }),
   trig: [...trigUsed.values()],
   examples,
+  curves,
 };
+checkDrawings();
 
 // ---- part (1): the files on their own ----
 
@@ -1001,7 +1254,7 @@ const REQUIRED = {
 // Each document a vector reads, by document digest: its pin, and its evaluation digest (a
 // definition's) or its package evaluation digest (a package's).
 const READ = new Map([
-  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, flap, wicket, meshPlacer, meshHider, fitting,
+  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, flap, wicket, reveal, meshPlacer, meshHider, fitting,
     meshPair, meshSharer, meshHolder, meshCover, meshOuter]
     .map((d) => [sha(jcs(d)), { doc: d, pin: pin(d), digest: evalOf(d) }]),
   ...[dims, dims101].map((p) => [sha(jcs(p)), { pin: pin(p), digest: digestOf(packageEvaluationProjection(p)) }]),
@@ -1015,6 +1268,7 @@ const resolvedMeshes = (doc, given, asked, reads = (r) => ['Body', ...asked].inc
   let e; const E = () => (e ??= evaluator(doc, given()));
   const walk = (op, entry) => {
     if (op.when !== undefined && !E().ev(op.when)) return [];
+    if (op.op === 'element') return entries(op, (r) => ['Body', ...asked].includes(r.identifier));
     if (op.op === 'mesh') return [E().ev(op.digest)];
     if (op.op === 'group') return op.ops.flatMap((o) => walk(o, entry));
     if (op.op === 'repeat' || op.op === 'switch') throw new Error(`this check does not expand a ${op.op}`);
@@ -1027,13 +1281,28 @@ const resolvedMeshes = (doc, given, asked, reads = (r) => ['Body', ...asked].inc
     const sameKey = (r) => r.identifier === entry.identifier && r.targetView === entry.targetView;
     return resolvedMeshes(child, values, asked, sameKey);
   };
-  return doc.representations.filter(reads).flatMap((r) => r.ops.flatMap((op) => walk(op, r)));
+  const entries = (holder, take) => holder.representations.filter(take).filter((r) => r.when === undefined || E().ev(r.when))
+    .flatMap((r) => r.ops.flatMap((op) => walk(op, r)));
+  return entries(doc, reads);
 };
 // Whether one of the nested use sites `path`, op ids from the root's, is a shared child.
-const inShared = (root, uses, path) => path.some((id, i) => {
-  const holder = i === 0 ? root : READ.get(uses[path.slice(0, i).join('/')])?.doc;
-  return holder?.representations.flatMap((r) => r.ops).find((o) => o.op === 'use' && o.id === id)?.shared === true;
-});
+const inShared = (root, uses, path) => {
+  let holder = root;
+  for (let i = 0; i < path.length; i++) {
+    const op = holder?.representations.flatMap((r) => r.ops).find((o) => o.id === path[i]);
+    if (op?.op === 'use' && op.shared) return true;
+    holder = op?.op === 'element' ? op : READ.get(uses[path.slice(0, i + 1).join('/')])?.doc;
+  }
+  return false;
+};
+// An element keeps the owning stamp. A shared use below it starts another one.
+{
+  const inside = (id, child) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'element', id, representations: child.representations }] }] });
+  const root = { ...meshSharer, ...inside('flight', inside('tread', meshSharer)) };
+  const site = 'flight/tread/pair';
+  ok(useSites(root, [meshPair])[site] === meshPair && inShared(root, {}, site.split('/')), 'shared use under two elements');
+  ok(isDeepStrictEqual(resolvedMeshes(root, () => ({}), []), [digestOf(spareMesh)]), 'only the mesh outside the shared use belongs to the owner');
+}
 // A dependencies case against the preimage of its sourceHash case (hashes-records.md,
 // dependencies): `definition` is the document whose evaluation digest the preimage states, and
 // `uses` and `packages` have the preimage's keys, each a document whose digest the preimage
@@ -1051,12 +1320,9 @@ const dependenciesOk = (c, src) => {
   // direct ops, default slots and one level of nesting (the elbow reads its own table).
   const root = READ.get(d.definition)?.doc;
   if (!root) return false;
-  for (const rep of root.representations ?? []) {
-    for (const op of rep.ops) {
-      if (op.op !== 'use') continue;
-      const target = op.ref ?? src.given[op.slot] ?? root.inputs[op.slot].default;
-      if (d.uses?.[op.id] !== target.digest) return false;
-    }
+  for (const [site, op] of localUses(root)) {
+    const target = op.ref ?? src.given[op.slot] ?? root.inputs[op.slot].default;
+    if (d.uses?.[site] !== target.digest) return false;
   }
   // A shared child records the use sites inside it itself (H3).
   for (const site of Object.keys(d.uses ?? {})) {
@@ -1102,9 +1368,10 @@ function selfCheck(h, r) {
         const doc = [...READ.values()].find((d) => d.pin === c.definition)?.doc;
         const declared = [...(doc?.representations ?? []).map((x) => x.identifier), ...(Object.keys(doc?.interface?.envelopes ?? {}).length ? ['Clearance'] : [])];
         const representations = ['Annotation', 'Axis', 'Body', 'Clearance', 'FootPrint'].filter((x) => x === 'Body' || (declared.includes(x) && c.bakeProfile.representations.includes(x)));
-        ok(isDeepStrictEqual(c.preimage, { v: 'ifcx-param-profile/1', bakeProfile: { representations } }), `${s} "${c.name}": the effective profile`);
+        const cut = Object.values(doc?.context ?? {}).some((x) => x.kind === 'viewCut') && c.bakeProfile.cutHeight !== undefined ? { cutHeight: c.bakeProfile.cutHeight } : {};
+        ok(isDeepStrictEqual(c.preimage, { v: 'ifcx-param-profile/1', bakeProfile: { representations, ...cut } }), `${s} "${c.name}": the effective profile`);
       }
-      if (s === 'sourceHash' && c.base !== undefined) ok(c.preimage?.base === c.base, `${s} "${c.name}": preimage base disagrees with case base`);
+      if (s === 'sourceHash' && c.base !== undefined) ok(isDeepStrictEqual(c.preimage?.base, c.base), `${s} "${c.name}": preimage base disagrees with case base`);
       // Every pin in a slot value, nested ones included, is reduced to its id (ruled 2026-12-07).
       if (s === 'sourceHash' || s === 'bodyKey') ok(pinsReduced(c.preimage?.values), `${s} "${c.name}": a slot value keeps a pin or a digest, or has no values`);
       // A slot path is the input id, `.` before each nested input id, after `<use site>/` (H6).
@@ -1173,25 +1440,27 @@ function selfCheck(h, r) {
   // else `<key>.<part>`, each with its part's record indices in order and the material node they
   // share, if any; and `Clearance.<id>` for each envelope.
   for (const d of r.documents) ok(sha(d.text) === d.digest && r.examples.some((e) => e.digest === d.digest), `records document "${d.name}": digest, and an example reads it`);
-  const placedMeshes = r.examples.flatMap((e) => Object.values(e.records.representations).flat()).flatMap((rec) => (rec.record === 'mesh' ? [rec.digest] : []));
+  // An example and, at any depth, its elements.
+  const everyNode = (e, name) => [[e, name], ...Object.entries(e.elements ?? {}).flatMap(([id, x]) => everyNode(x, `${name}, ${id}`))];
+  const placedMeshes = r.examples.flatMap((e) => everyNode(e, e.name)).flatMap(([e]) => Object.values(e.records.representations).flat()).flatMap((rec) => (rec.record === 'mesh' ? [rec.digest] : []));
   ok(isDeepStrictEqual([...new Set(placedMeshes)].sort(), r.meshes.map((m) => m.digest).sort()) && r.meshes.every((m) => sha(m.bytes) === m.digest && jcs(JSON.parse(m.bytes)) === m.bytes),
     'records meshes: the canonical bytes of each mesh a record places, once, and no other');
-  for (const e of r.examples) {
+  for (const [e, name] of r.examples.flatMap((x) => everyNode(x, x.name))) {
     const want = {};
     for (const [key, list] of Object.entries(e.records.representations)) {
       const parts = [...new Set(list.map((rec) => rec.part))];
       for (const part of parts) {
         const records = list.flatMap((rec, i) => (rec.part === part ? [i] : []));
         const material = list[records[0]].material;
-        ok(records.every((i) => isDeepStrictEqual(list[i].material, material)), `records "${e.name}": part ${part} of ${key} has one material`);
-        ok(part !== undefined || (parts.length === 1 && material === undefined), `records "${e.name}": records of ${key} without a part are all of its records and name no material`);
+        ok(records.every((i) => isDeepStrictEqual(list[i].material, material)), `records "${name}": part ${part} of ${key} has one material`);
+        ok(part !== undefined || (parts.length === 1 && material === undefined), `records "${name}": records of ${key} without a part are all of its records and name no material`);
         want[parts.length === 1 ? key : `${key}.${part}`] = {
           representation: key, ...(part === undefined ? {} : { part }), records, inherits: material?.ref === undefined ? {} : { material: material.ref },
         };
       }
     }
     for (const id of Object.keys(e.records.envelopes ?? {})) want[`Clearance.${id}`] = { envelope: id, inherits: {} };
-    ok(isDeepStrictEqual(e.partition, want), `records "${e.name}": the partition is the rule's`);
+    ok(isDeepStrictEqual(e.partition, want), `records "${name}": the partition is the rule's`);
   }
   return found.length;
 }
@@ -1235,7 +1504,7 @@ function carrierCheck() {
   ok(isDeepStrictEqual(uriReports, { [URI_MATERIAL]: [['Body', handle.inputs.material.default.uri]] }), `the partition reports the default URI material: ${JSON.stringify(uriReports)}`);
   const { validate } = load();
   for (const d of [projection, projection101, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101,
-    bracket, bracket101, bracket200, frame, holder, latch, rack]) {
+    bracket, bracket101, bracket200, frame, holder, latch, rack, steps]) {
     ok(validate(d), `synthetic document ${d.id}@${d.version} passes the wire schemas: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
   }
 }
@@ -1320,7 +1589,7 @@ const MUTATIONS = [
   ['a mesh that a record places dropped from the file', (h, r) => { r.meshes.pop(); }],
   ['a bodyKey case with given dropped', (h) => { delete h.bodyKey[0].given; }],
   ['a cut host case whose cuts disagree with preimage', (h) => { const c = h.sourceHash.find((x) => x.cuts); c.cuts = []; }],
-  ['a cut host case whose base disagrees with preimage', (h) => { const c = h.sourceHash.find((x) => x.base); c.base = `sha256-${'0'.repeat(64)}`; }],
+  ['a cut host case whose base disagrees with preimage', (h) => { const c = h.sourceHash.find((x) => x.base); c.base.BodyBase = `sha256-${'0'.repeat(64)}`; }],
 ];
 function mutationCheck(h, r) {
   let caught = 0;
@@ -1369,6 +1638,14 @@ carrierCheck();
 // The reference emitter throws for what it does not read, and so writes no wrong record.
 const refusesOp = (more) => { try { emitRecords({ ...wicket, inputs: {}, representations: [{ identifier: 'Body', ops: [{ ...flap.representations[0].ops[0].cases.left, ...more }] }] }, {}, profile); return false; } catch (e) { return /does not implement a frame with rotate|frame written as an expression|a part without a material/.test(e.message); } };
 ok(!refusesOp({ at: {} }) && [{ at: { rotate: {} } }, { at: { op: 'ref', args: ['f'] } }, { part: 'p' }].every(refusesOp), 'the emitter refuses a rotated frame, a frame written as an expression and a part without a material');
+// A `repeat` in a void binds its index for what stands there and for what a `place` draws there.
+{
+  const body = { op: 'group', id: 'g', ops: [{ op: 'block', id: 'b', x: ['= 0 m', '= (i + 1) * 1 m'], y: ['= 0 m', '= 1 m'], z: ['= 0 m', '= 1 m'] },
+    { op: 'place', id: 'p', of: ['b'], at: { origin: ['= i * 2 m', '= 0 m', '= 0 m'] } }] };
+  const { doc } = lower({ language: 'ifcx-param/1.1', inputs: {}, interface: { voids: { v: { op: 'repeat', id: 'r', index: 'i', count: 2, max: 2, body } } } });
+  const got = emitRecords(doc, {}, profile).representations.Void?.map((r) => [r.block.x, r.frames[0].origin[0]]);
+  ok(isDeepStrictEqual(got, [[[0, 1], 0], [[0, 2], 2]]), 'a repeat in a void binds its index for what a place draws');
+}
 const caught = mutationCheck(hashes, records);
 for (const p of problems) console.log('FAIL ' + p);
 console.log(`${n} hash cases, ${records.examples.length} record examples, ${caught}/${MUTATIONS.length} mutations caught, ${problems.length} failures`);

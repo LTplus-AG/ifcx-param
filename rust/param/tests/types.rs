@@ -282,6 +282,13 @@ fn typing_beyond_the_vectors() {
         ("= 1 J / 1 s == 1 W", r#""boolean""#),
         // An untaken branch is typed too, and an error there is a load error (below).
         ("= if(true, 1, 2)", r#""integer""#),
+        ("= len([])", r#""integer""#),
+        ("= switch(n, 1, [1], 2, [2.5], [3])", "[{}]"),
+        ("= at([[1, len], [2.5, len]], n)", r#"[{},{"m":1}]"#),
+        (
+            "= flatten([[len], [n, flag]])",
+            r#"[{"m":1},"integer","boolean"]"#,
+        ),
     ];
     for &(text, want) in typed {
         assert_eq!(type_of(text), Ok(Some(want.to_string())), "{text}");
@@ -290,7 +297,8 @@ fn typing_beyond_the_vectors() {
     for text in [
         "= host.side + 1",
         "= profile",
-        "= len(1) + true",
+        "= length(profile) + true",
+        "= len(host.layers) + true",
         "= (len).x",
         "= isBound(host) && host.depth > 0 m",
     ] {
@@ -316,6 +324,14 @@ fn typing_beyond_the_vectors() {
             "= pow(pow(pow(pow(pow(pow(pow(pow(len, 16), 16), 16), 16), 16), 16), 16), 16)",
             ErrorCode::ExponentLimit,
         ),
+        ("= len(1)", ErrorCode::Type),
+        ("= sum([])", ErrorCode::Type),
+        ("= at([1, flag], 0)", ErrorCode::Type),
+        ("= flatten([1])", ErrorCode::Type),
+        ("= switch(mat, 1, 2)", ErrorCode::Type),
+        ("= switch(n, 1, 2, 1, 3)", ErrorCode::Type),
+        ("= switch(n, n, 2)", ErrorCode::LiteralArgument),
+        ("= switch(n, 1)", ErrorCode::Arity),
         ("= pow(len, 17)", ErrorCode::PowLimit),
         ("= pow(len, -1)", ErrorCode::LiteralArgument),
     ];

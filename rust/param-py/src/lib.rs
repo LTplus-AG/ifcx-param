@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use cap::Cap;
 use ifcx_param::conformance;
-use ifcx_param::definition::{Catalogs, Context, FileLimits, Handedness, Meshes, Resolve};
+use ifcx_param::definition::{Catalogs, FileLimits, Handedness, Meshes, Resolve};
 use ifcx_param::document::{report, report_within, Document, Flex, Form};
 use ifcx_param::jcs::{canonical_string, parse, parse_document, Value};
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
@@ -203,13 +203,16 @@ impl ParamDocument {
         values: &str,
         representations: &[String],
         handedness: &str,
+        context: &str,
     ) -> Result<Flex, String> {
         let values = object(values)?;
-        let handedness = Handedness::parse(handedness);
-        let context = Context {
-            handedness: handedness.ok_or("handedness: not normal or mirrored")?,
-            ..Context::default()
-        };
+        let bound = self.document.context(&Value::Object(object(context)?));
+        let mut context = bound.map_err(|at| format!("context: {at} binds nothing"))?;
+        let side = Handedness::parse(handedness).ok_or("handedness: not normal or mirrored")?;
+        // The one in `context` stands unless another than the default is given.
+        if side != Handedness::default() {
+            context.handedness = side;
+        }
         let call = Call(&self.documents, watch);
         Ok(self
             .document
@@ -239,7 +242,7 @@ impl ParamDocument {
 
     /// Evaluates with `values`, a JSON object of input ids to values over the defaults. `part` is
     /// `values` or `geometry` for that part only, with each list and map at about `max_bytes` at most.
-    #[pyo3(signature = (values, representations, handedness, part, max_bytes, limits))]
+    #[pyo3(signature = (values, representations, handedness, context, part, max_bytes, limits))]
     #[allow(clippy::too_many_arguments)]
     fn flex(
         &self,
@@ -247,13 +250,14 @@ impl ParamDocument {
         values: &str,
         representations: Vec<String>,
         handedness: &str,
+        context: &str,
         part: Option<&str>,
         max_bytes: Option<usize>,
         limits: Limits,
     ) -> PyResult<String> {
         let max = max_bytes.unwrap_or(usize::MAX);
         run(py, limits, |watch| {
-            let flex = self.evaluate(watch, values, &representations, handedness)?;
+            let flex = self.evaluate(watch, values, &representations, handedness, context)?;
             let result = match part {
                 None => flex.to_json(),
                 Some("values") => flex.values_json(max),
@@ -273,10 +277,11 @@ impl ParamDocument {
         values: &str,
         representations: Vec<String>,
         handedness: &str,
+        context: &str,
         limits: Limits,
     ) -> PyResult<String> {
         run(py, limits, |watch| {
-            let flex = self.evaluate(watch, values, &representations, handedness)?;
+            let flex = self.evaluate(watch, values, &representations, handedness, context)?;
             Ok(layer::bake_json(&flex, &mut NoKernel))
         })
     }

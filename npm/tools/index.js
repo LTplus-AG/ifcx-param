@@ -11,7 +11,7 @@ import { bounded, size } from './bounded.js';
 import { bounds } from './bounds.js';
 import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObject, own, parse, problem, refuse, reported, short, stringify, token, tokens, withDocument, withParsed } from './document.js';
 import { fragmentsFor, hintFor } from './hints.js';
-import { digestsIn, frameWarnings, meshWarnings, nameWarnings } from './lint.js';
+import { digestsIn, frameWarnings, keyWarnings, meshWarnings, nameWarnings, voidWarnings } from './lint.js';
 import { MAX_OPS, patch } from './patch.js';
 import { bareExpected, bareNumbers, rejectedValues } from './values.js';
 
@@ -66,19 +66,30 @@ function checkLoaded(env, loaded, json) {
   const { diagnostics, total, left } = rejectedValues(loaded, json, Date.now() + env.casesMs, MAX_CASE);
   const message = `the values of this case and those after it are not checked: the cases before took ${env.casesMs / 1000} s`;
   const atDefaults = (part) => loaded.flex({}, { part, maxBytes: MAX_RESULT });
+  const inHost = (values, context, handedness) => {
+    try {
+      return loaded.flex(values, { handedness, context, part: 'geometry', maxBytes: MAX_RESULT });
+    } catch {
+      // A case whose values or context the definition does not take is reported by its own check.
+      return undefined;
+    }
+  };
   const canonical = JSON.parse(loaded.canonical);
   const names = nameWarnings(canonical, each(own(canonical, 'tables')).flatMap(([name, t]) => (own(t, 'columns') ? [[`#/tables/${token(name)}`, t.columns]] : [])));
   const meshes = meshWarnings(digestsIn(json), (digest) => meshOf(env, digest));
+  const keys = keyWarnings(canonical);
   const warnings = [
     ...(left === undefined ? [] : [{ path: `#/flex/${left}`, message }]),
     ...names.warnings,
     ...meshes.warnings,
+    ...keys.warnings,
     ...frameWarnings(json, atDefaults, (digest) => env.bundle().entries.get(digest).json),
+    ...voidWarnings(json, inHost, (digest) => env.bundle().entries.get(digest).json),
   ];
   return {
     ok: !total, diagnostics,
     ...(warnings.length && { warnings }),
-    ...cutLists({ '/diagnostics': [diagnostics, total], '/warnings': [warnings, warnings.length + [names, meshes].reduce((n, l) => n + l.total - l.warnings.length, 0)] }),
+    ...cutLists({ '/diagnostics': [diagnostics, total], '/warnings': [warnings, warnings.length + [names, meshes, keys].reduce((n, l) => n + l.total - l.warnings.length, 0)] }),
   };
 }
 
@@ -200,8 +211,6 @@ function holder(bundle, doc, row) {
 /** Evaluates `doc` with the values of the row's type node and `values` over the defaults, and passes the `part`
  * of the instance to `use`, which may add to the warnings. `representations` gives the profile for the loaded document. */
 function evaluate(env, { doc, values = {}, context = {}, row }, part, representations, use) {
-  const other = Object.keys(context).find((k) => k !== 'handedness');
-  if (other !== undefined) return refuse({ kind: 'load', code: 'load' }, `a release 1.0 definition binds the context handedness only, not ${other}`);
   const parsed = parse(env.evaluator, doc);
   if (parsed.failure) return parsed.failure;
   const given = parse(env.evaluator, values);
@@ -222,8 +231,16 @@ function evaluate(env, { doc, values = {}, context = {}, row }, part, representa
         warnings.push({ path: `#/tables/${token(table)}`, message: `this table did not check the values: the row leaves ${inputs} open, which each occurrence sets for itself. Give ${inputs} in \`values\` to check one` });
       }
     }
-    const profile = { representations: representations(loaded), handedness: context.handedness };
-    const flex = loaded.flex(all, { ...profile, part, maxBytes: MAX_RESULT });
+    const { handedness, ...bound } = context;
+    const profile = { representations: representations(loaded), handedness, context: bound };
+    let flex;
+    try {
+      flex = loaded.flex(all, { ...profile, part, maxBytes: MAX_RESULT });
+    } catch (e) {
+      // A member that names no declared context or field, or is no literal of the field's type.
+      if (!/^context: /.test(e.message)) throw e;
+      return refuse({ kind: 'load', code: 'load' }, e.message);
+    }
     // An expression reached a member past the evaluator's scope.
     if (flex.unsupported.length) return { ok: false, ...reported(flex) };
     return use(flex, () => JSON.parse(loaded.canonical), warnings);
@@ -237,8 +254,7 @@ function flex(env, args) {
     derived: r.derived, checks: r.checks,
     properties: r.properties ?? {},
     ...(r.ports && { ports: r.ports }),
-    // Interface outputs are release 1.2: a definition that declares one is refused at load.
-    outputs: {},
+    outputs: r.outputs ?? {},
     ...reported(r),
     ...(r.sourceHash && { sourceHash: r.sourceHash }),
   }));
@@ -442,7 +458,7 @@ const DOC = { type: ['object', 'string'], description: 'The definition document:
 const INSTANCE = {
   doc: DOC,
   values: { type: 'object', description: 'Input ids to values over the defaults, each a typed literal as a flex case writes it: {"q": "900", "u": "mm"}, 3, true, "text", {"enum": "E", "member": "m"}, or a material\'s URI. A bare number for a quantity is read in SI (700 is 700 m), with a warning. Inside a slot value a quantity is always that number.' },
-  context: { type: 'object', properties: { handedness: { enum: ['normal', 'mirrored'] } }, description: 'The evaluation context.' },
+  context: { type: 'object', properties: { handedness: { enum: ['normal', 'mirrored'] } }, additionalProperties: { type: ['object', 'null'] }, description: 'The evaluation context: handedness, and each context the definition declares (1.1) bound to the fields it provides as typed literals, such as {"host": {"thickness": {"q": "300", "u": "mm"}}}. One left out is unbound.' },
   row: { type: 'string', description: 'A row id of an inline table, or of the catalog package of a definition with a catalog table: its values apply under `values`, and both together must be a row of each table, in its own table that row.' },
 };
 

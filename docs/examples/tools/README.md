@@ -18,7 +18,8 @@ and `check-reference.mjs`, `check-products.mjs`, `check-lowering.mjs` and `check
 | `types.mjs` | The static type of a lowered expression, and the load rules of `ifc` attributes: settable on the class, a literal enumeration value a member, the value of its attribute's kind, a literal within its IFC bound. |
 | `settable-attributes.json` | A copy of the [settable-attribute list](../../../spec/settable-attributes.json) for `types.mjs`; `check-settable.mjs` keeps it equal. |
 | `lower.mjs` | Tokenizer and parser, lowering by position, the load rules below. |
-| `booleans.mjs` | The load rules on the `of` of a `difference` or `union`, and the ids of the ops consumed. `lower.mjs` has no nested definitions, so it does not look into a `use`. |
+| `booleans.mjs` | The load rules on `of`, including [`limitDrawn`](../../../spec/limits.md#counting-placed-ops) for placements, and the ids of the ops consumed. `lower.mjs` has no nested definitions, so it does not look into a `use`. |
+| `datums.mjs` | The load rules of `datums`: one form, names, parallel axes and the slot of another axis; and the offset of each. |
 | `frames.mjs` | The `frameAxis` tests of a frame: a direction has a length, and two are at right angles within the bound. `spec/tools/geometry.mjs` takes them from here. |
 | `ports.mjs` | The closed sets of a port's `domain`, `flow`, `system` and `voltageType`, of `keyKind` and of an input's `part`, a copy that `spec/tools/check.mjs` keeps equal to the wire schema's, and `portPhases`, `portSize` and `portVoltageType`; the rule that a required `size` has no `when`; the preimage of a record's `portsDigest` and the check of its ports that needs no definition. |
 | `ifc-property.mjs` | The load rules of `ifcProperty`: its shape, and that no two values of one node name the same standard property. |
@@ -233,10 +234,11 @@ recomputes, with the preimages in [Hashes and records](../../../spec/hashes-reco
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded
-definition, with the context each case states, and its slot defaults against a candidate the file
-embeds: its class, the inputs and ports the slot requires, the enum members its uses pass, and the `values` (names, types, units, and
+definition, with the context each case states, and its slot defaults and stored slot keys (on
+type nodes and occurrences, overridden selections included) against a candidate the file
+embeds: its class, the inputs and ports the slot requires, the enum members its uses pass, and the `values` (names, types, units or stored form, and
 no input that a `use` of the slot binds), with the [codes](../../../spec/value-resolution.md#slots-and-nested-values)
-`slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType` and `enumMember`; every baked node's `outputDigest`, content path and
+`slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType`, `enumMember` and `notNfc`; every baked node's `outputDigest`, content path and
 non-empty mesh; each entry of the bake profile with a solid op, its own or in a group, baked
 on every evaluated occurrence (what only a repeat, a switch, a boolean or a `use` draws is not followed); baked child edges against each record's `outputDigest` map, in both directions;
 baked child names within the effective bake profile (`Void` allowed), and a child that takes the name of a
@@ -258,11 +260,11 @@ definition has no representation of that name, a mesh for each envelope whose `w
 other catalog field; `TypeName` equal to the row id; `ifcxparam::ifc` equal to the evaluated
 `ifc.type` on type nodes and `ifc.occurrence` on instances, and absent where the definition
 declares none; no `ifcxparam::` key outside the core keys and the value, slot and bind
-prefixes; value and slot keys naming declared inputs, and bind keys naming declared contexts, of the
-pinned definition, and no bind key on a type node; `property`
+prefixes; value and slot keys naming declared inputs of the pinned definition, and no bind key, which is 1.2; `property`
 targets; row input values only under `mustMatchRow`; baked meshes with finite 3D points and
-triangle indices within the points; no `usd::` attribute on a node a baked node inherits; generated
-children: exactly the names the definition's `use` and `element` ops produce (a repeat's keys
+triangle indices within the points, and no `usd::` attribute on a node a baked node inherits.
+It follows the selected `switch` cases and their `place` and `mirror` references to check
+the names the definition's `use` and `element` ops produce (a repeat's keys
 evaluated), keys in the key grammar, each pinning its `use`'s `ref` or slot value, their paths, and
 each generated child path used once; the stored values of each generated child against those its use site
 gives (`childValue`), from which its `sourceHash` is recomputed; and the `material` edge of each
@@ -304,14 +306,15 @@ A malformed file gives failed checks and exit 1, not a crash.
 - That an instance whose first evaluation failed carries the `failed` marker.
 - Strings: encoding for export or display, lone surrogates outside embedded documents, bidi
   controls. Two project nodes, two documents with one `id@version`, and the content of
-  `ifcxparam::stale` and of stored slot `values`.
+  `ifcxparam::stale`.
 - Nested use sites: it does not expand a non-shared `use`. A child named through one (`~` after
   the id of an op) fails with "cannot resolve nested child name", and a non-shared `use` whose
   definition is not embedded or generates children fails with "cannot check generated
   children". No example has one.
-- Generated children under a second `repeat`, or under an ancestor op with its own `when` or
-  `cases`: such a shared `use` or `element` fails with "cannot check generated children of ...
-  under a nested repeat or a conditional ancestor". No carrier has one.
+- Generated children under a second `repeat` (and on a type node, a generated child edge under a
+  conditional ancestor): such a shared `use` or `element` fails with "cannot check generated
+  children of ... under a nested repeat or a conditional ancestor". On an instance, conditional
+  ancestors (`when` and `switch`) are evaluated by `generatedSites`. No carrier has a nested repeat.
 - The value of the record stamp field `evaluator` beyond its form, which the record schema
   checks, and that the `*Type` edge name matches the class.
 - `Clearance` visibility.

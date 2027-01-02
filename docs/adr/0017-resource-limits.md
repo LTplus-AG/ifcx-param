@@ -71,8 +71,9 @@ Amended 2026-12-22 (maintainer): v1.0 is released with the numbers as they are. 
 limit, a per-file one included, or lower a price in Cost, and never does the reverse. The numbers are chosen
 and not calibrated on real content; the op weights are measured. `difference` and `union` weigh 1, for the
 evaluator's own part; no weight counts the kernel's work, which the kernel-steps watchdog and `limitOutput`
-bound. The values of the three [watchdogs](../../spec/limits.md#watchdogs-and-per-file-limits) are placeholders
-and can change at any time.
+bound. The values of the [watchdogs](../../spec/limits.md#watchdogs-and-per-file-limits) for kernel steps and wall
+time are placeholders and can change at any time. Decided 2027-01-01 (maintainer): the format prescribes no number
+for memory, and each program sets its own.
 M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
 names in one unit string, the magnitude of a dimension exponent, and a `repeat`'s `max`
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114). Amended 2026-12-07
@@ -90,6 +91,13 @@ the total, each path at most 4,096 characters
 ([L6 and L7](../../spec/limits.md#decisions), items 122 and 123). Charging path text at each place
 that copies a name was tried and dropped: every new copy needed its own charge. The memory
 [watchdog](../../spec/limits.md#watchdogs-and-per-file-limits) covers what the limits leave open.
+
+In 1.1 [`limitDrawn`](../../spec/limits.md#counting-placed-ops) allows 1,000,000 units per definition
+to resolve what each distinct placement target draws with it (Annex C item 4). Loading checks even
+a body with zero iterations. Its placements add nothing to Cost, yet every boolean reference there
+must be resolved. Each walk counts the ops it visits and all their boolean operand names.
+The entries share one count. The load report lists this code after the five step 4 charges at
+the same path. Step 4 uses the lists already found and does not charge this limit again.
 
 Decided 2026-12-22 (maintainer): booleans nest at most 256 deep
 (`limitBooleanDepth`, item 127), `limitRecords` counts every record a boolean holds, each copy
@@ -116,6 +124,12 @@ before it is done. Three bounds do that.
 A failed charge of step 4 names its slot key only where the slot values given times those ops are at most
 1,000,000. Finding the key goes over the ops again for each slot key, so the product bounds the time, to
 about 2 seconds on the test machine. An instance with many slot values and few ops still gets its key.
+
+Provisional 2027-01-01 (item 212): `limitCutWork` bounds the work a kernel is given to cut a host in 1.1, before the first call.
+Neither the kernel-steps watchdog nor `limitOutput` does: a watchdog leaves a host pending on one machine and not on another, and a few hundred
+triangles of openings over each other can take minutes. It is a count and promises no time. The count is made of what every evaluator has, the triangles and boxes of the operands, and not of
+what a kernel reports, so it is the same with every kernel. Its number comes from times of one kernel.
+A sum per file bounds the hosts together, like the other numbers per file: the hosts beyond it are pending.
 
 These bounds do not cover what each placement of a `use` reads again: the inputs and the data
 packages of its definition, and the members of its slot value. `limitCost` counts them, for a shared

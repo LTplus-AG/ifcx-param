@@ -38,7 +38,7 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
 - `document.describe()` gives the inputs with their types, defaults, ranges and steps, the
   derived values and checks without their expressions, each property with the type of its value, and the
   representation identifiers.
-- `document.flex(values, { representations, handedness })` evaluates with values over the defaults, as a
+- `document.flex(values, { representations, handedness, context })` evaluates with values over the defaults, as a
   flex case writes them: `{ q, u }` quantities, integers, booleans, strings, `{ enum, member }`,
   a material's URI, bare or as `{ uri }`. It returns each derived value (a quantity in SI), each check as `pass` or
   `fail`, and, when the instance evaluated, `sourceHash`, the record set with its
@@ -61,7 +61,7 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   itself. No check runs, and a slot value given beside the row is not held to its candidate: `flex` does both. A
   definition without `manufacturer` or `uri` gives `catalogField`; `part: 'values'` gives its values all the same.
   `unchecked` in the result names the tables that wait for a value only an occurrence gives.
-- `document.checkChildren(path, nodes, values, { representations, handedness })` checks that the generated children
+- `document.checkChildren(path, nodes, values, { representations, handedness, context })` checks that the generated children
   of the instance at `path` store the values their use sites give. `nodes` holds the nodes of the file by path, as
   `{ attributes, inherits }`, and `values` what the instance resolves to, as for `flex`. Each key that is missing,
   extra or different is a `childValue` at its `node` and `attribute`. A child that is not in `nodes` is not checked.
@@ -158,6 +158,11 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   unbounded, so an origin beside a face but in its plane passes. After a `difference` there is a
   warning only when the origin lies outside the bounds on every axis, because the cut solid may have
   a boundary plane inside them.
+- `param_check` warns of what a 1.1 definition takes away from its host. A `cutOut` envelope in a definition without `interface.voids`
+  cuts nothing, at the envelope. A void that may not reach through its host is at the void: it is measured in the first 8 flex cases that
+  give the lengths of the host, and at the defaults in a host of 300 mm, along each axis on which it grows with such a length. It should be
+  2 mm deeper than that, and end neither at 0 nor at that length, where a host at the origin has its faces. Where the
+  host really stands is not known here, so the cut itself decides.
 - `param_check` and `param_preview` warn of a supplied mesh that is not closed: an edge that does not lie
   between two triangles which face the same way. That is allowed, and the mesh is placed as it is.
   `param_check` looks at each mesh of the bundle whose digest the document or data package itself holds,
@@ -182,7 +187,8 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   `ok` is always that of the whole. A flex case takes at most 65,536 bytes, with its own
   `truncated` and the values that differ kept first, cases that pass leave half the room to those that do not, and `summary` counts them all.
 - `param_flex` and `param_preview` take the values of `row`, then `values`, over the defaults.
-  `context` binds `handedness` only, and `outputs` is empty, until the evaluator covers more.
+  `context` binds `handedness` and the contexts the definition declares, whose fields are typed literals:
+  `{"host": {"thickness": {"q": "300", "u": "mm"}}}`. `outputs` holds its `interface.outputs`.
 - `row` gives the values of its type node, as `document.typeNode` does. They must be those of a row of
   each table with `input` columns, `values` included: another combination is `rowNoMatch`, and that of another row than `row` is `rowMismatch`. A table that
   compares an instance-scoped input the row leaves open checks nothing until `values` gives one, and

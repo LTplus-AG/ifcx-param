@@ -12,6 +12,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::bake::{leaves_plane, marker, normal_length, orthogonal, profile_outline, Placement};
+use super::element::{root_record, ElementChild};
 use super::file::{self, FileLimit, FileMeter};
 use super::nest::{Host, Resolve};
 use super::record::{Frames, Prefix, Record, RecordSet, Size};
@@ -346,7 +347,7 @@ pub(super) fn under(site: &str, path: &str) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evaluation {
     pub(super) child_order: Vec<String>,
-    children: BTreeMap<String, (Frames, Evaluation)>,
+    pub(super) children: BTreeMap<String, (Frames, Evaluation)>,
     pub(super) records: RecordSet,
     partition: Value,
     source_preimage: Value,
@@ -354,6 +355,8 @@ pub struct Evaluation {
     body_keys: BTreeMap<String, (Value, String)>,
     /// Each port whose `when` holds to its evaluated form, when the definition declares ports.
     pub(super) ports: Option<Value>,
+    /// The evaluated `interface.outputs` by id, when the definition declares them.
+    pub(super) published: Option<Value>,
     properties: BTreeMap<String, Value>,
     /// The attributes evaluated of each member of `ifc` that belongs on the instance, by name.
     ifc: BTreeMap<&'static str, BTreeMap<String, Value>>,
@@ -377,6 +380,8 @@ pub struct Evaluation {
     pub(super) key: String,
     /// The materials and slot values of a generated child, as a node stores them, by input id.
     pub(super) carried: BTreeMap<String, Value>,
+    /// Set on a child that an `element` op makes.
+    pub(super) element: Option<ElementChild>,
 }
 
 /// The row of a table that an occurrence's values match, when its type node names another
@@ -399,8 +404,88 @@ impl Evaluation {
         self.other_row.as_ref()
     }
 
+    /// The class and the material of a child that an `element` op makes (1.1). `None` for an instance and
+    /// for a shared child, which have a definition. Such a child has no source hash, no body key and no
+    /// document of its own: those are empty, and the derived record of the instance lists what it bakes.
+    pub fn element(&self) -> Option<&ElementChild> {
+        self.element.as_ref()
+    }
+
+    /// The child of an `element`, with the records of its entries and nothing else yet.
+    pub(super) fn of_element(
+        element: ElementChild,
+        records: RecordSet,
+        entries: Vec<(String, Range<usize>)>,
+        properties: BTreeMap<String, Value>,
+        ifc: BTreeMap<String, Value>,
+    ) -> Self {
+        let mut members = BTreeMap::new();
+        if !ifc.is_empty() {
+            members.insert("occurrence", ifc);
+        }
+        Self {
+            child_order: Vec::new(),
+            children: BTreeMap::new(),
+            partition: partition(&records),
+            records,
+            source_preimage: obj([]),
+            source_hash: String::new(),
+            body_keys: BTreeMap::new(),
+            ports: None,
+            published: None,
+            properties,
+            ifc: members,
+            language: String::new(),
+            document_digest: String::new(),
+            packages: BTreeMap::new(),
+            uses: BTreeMap::new(),
+            entries,
+            meshes: BTreeMap::new(),
+            composed: BTreeSet::new(),
+            other_row: None,
+            pin: String::new(),
+            key: String::new(),
+            carried: BTreeMap::new(),
+            element: Some(element),
+        }
+    }
+
+    /// Puts the use site `site`, where a non-shared `use` expands what placed this child, before the
+    /// field paths of an `element`, which start at the instance. Those of a shared child start at its own.
+    pub(super) fn root(
+        &mut self,
+        site: &str,
+        asked: &impl Fn() -> Result<(), Failure>,
+    ) -> Result<(), Failure> {
+        let Some(element) = &mut self.element else {
+            return Ok(());
+        };
+        asked()?;
+        element.site = format!("{site}/{}", element.site);
+        for record in self.records.representations.values_mut().flatten() {
+            root_record(record, site, asked)?;
+        }
+        let composed = std::mem::take(&mut self.composed);
+        self.composed = composed.iter().map(|path| under(site, path)).collect();
+        let mut children = self.children.values_mut();
+        children.try_for_each(|(_, child)| child.root(site, asked))
+    }
+
+    /// The field path of an error at `path` of the child at use site `site`, from where the paths of
+    /// this one start.
+    pub(super) fn path_below(&self, site: &str, path: &str) -> String {
+        if self.children[site].1.element.is_some() {
+            return path.to_string();
+        }
+        match &self.element {
+            Some(element) => under(&format!("{}/{site}", element.site), path),
+            None => under(site, path),
+        }
+    }
+
     /// Generated instances by use site, each with its placement frames (innermost first)
-    /// and its own evaluation. Each child owns its nested shared instances.
+    /// and its own evaluation. Each child owns its nested shared instances. Under an odd number of mirror
+    /// planes the child is a mirrored one, and [`Evaluation::shared_transform`] gives its rigid placement.
     pub fn shared_children(&self) -> &BTreeMap<String, (Frames, Evaluation)> {
         &self.children
     }
@@ -422,7 +507,7 @@ impl Evaluation {
     /// when the composed frame is not finite, a case the spec gives no code yet.
     pub fn shared_transform(&self, site: &str) -> Option<Value> {
         let (frames, _) = self.children.get(site)?;
-        Placement::composed(frames.placements()).transform()
+        frames.composed().transform()
     }
 
     /// The record set, `{"representations": {...}, "envelopes"?: {...}}`, built anew at each call.
@@ -452,6 +537,12 @@ impl Evaluation {
     /// `None` when the definition declares no ports.
     pub fn ports(&self) -> Option<&Value> {
         self.ports.as_ref()
+    }
+
+    /// The value of each of `interface.outputs` (1.1) in its stored form, by its id, as the derived record
+    /// holds them for the objects that read this one as their host. `None` when the definition declares none.
+    pub fn outputs(&self) -> Option<&Value> {
+        self.published.as_ref()
     }
 
     /// Each declared property's value in its stored form, by its key: a quantity in SI. One whose
@@ -547,7 +638,10 @@ impl Mixes {
 pub(crate) struct Trace<'f> {
     pub(crate) file: Option<&'f FileMeter>,
     pub(crate) catalogs: Option<&'f Catalogs>,
+    /// Flex exposes all derived values and datums, including unreferenced literals.
+    pub(crate) keep_derived: bool,
     pub(crate) derived: BTreeMap<String, Value>,
+    pub(crate) datums: BTreeMap<String, Value>,
     pub(crate) checks: BTreeMap<String, bool>,
     /// The outcomes of [`Run::ui`], once the values were taken.
     pub(crate) ui: Option<BTreeMap<String, Value>>,
@@ -683,6 +777,7 @@ impl Definition {
         let result = self.flex_into(given, form, profile, context, resolver, &mut trace);
         Flex {
             derived: trace.derived,
+            datums: (!self.datums.is_empty()).then_some(trace.datums),
             checks: trace.checks,
             ui: trace.ui,
             result,
@@ -691,12 +786,18 @@ impl Definition {
 
     /// The enums, the only names a typed literal reads.
     pub(super) fn enum_scope(&self) -> Scope {
-        let mut scope = Scope::new();
-        for (name, members) in &self.enums {
-            // Declared at load, so they fit the grammar.
-            let _ = scope.declare_enum(name, members.iter().cloned());
-        }
-        scope
+        self.enum_scope
+            .get_or_init(|| {
+                let mut scope = Scope::new();
+                for (name, members) in &self.enums {
+                    #[cfg(test)]
+                    meter_tests::ENUM_MEMBERS.with(|n| n.set(n.get() + members.len()));
+                    // Declared at load, so they fit the grammar.
+                    let _ = scope.declare_enum(name, members.iter().cloned());
+                }
+                scope
+            })
+            .clone()
     }
 
     /// The stored form of `v`, a typed literal a flex case expects of a value of type `ty`, or
@@ -741,11 +842,11 @@ impl Definition {
         &self,
         given: &BTreeMap<String, Value>,
         profile: &[String],
+        context: &super::Context,
         resolver: &dyn Resolve,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
-        let context = super::Context::default();
-        self.flex_into(given, Form::Literal, profile, &context, resolver, trace)
+        self.flex_into(given, Form::Literal, profile, context, resolver, trace)
     }
 
     /// As [`Definition::flex_in`], filling `trace`.
@@ -794,6 +895,7 @@ impl Definition {
         }
         let host = Host::new(resolver);
         let given = Some(&flex);
+        trace.keep_derived = true;
         let evaluation = self.with_run(
             &values,
             given,
@@ -848,6 +950,9 @@ impl Definition {
             "handedness",
             Val::String(context.handedness.as_str().into()),
         );
+        let mut meter = Meter::new(trace.file, Some(host));
+        let bound = self.bindings(context, &mut meter)?;
+        self.read_contexts(&mut resolved, &bound);
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
@@ -898,20 +1003,31 @@ impl Definition {
                 (id.clone(), Arc::new(obj([(form, v.clone())])))
             })
             .collect();
+        // A generated child that is mirrored is one on its own too, and no other instance is: what a
+        // flex case binds is a value to read.
+        let mirrored = context.generated && context.mirror_x;
         let mut run = Run {
             def: self,
             requested: profile.to_vec(),
+            profile: Vec::new(),
+            within: String::new(),
             handedness: context.handedness,
+            bound,
+            mirrored,
+            placing: 0,
             child_order: Vec::new(),
             children: BTreeMap::new(),
             values: resolved,
             stored: source_values,
-            frames: Frames::default(),
+            frames: match mirrored {
+                true => Frames::mirrored_child(),
+                false => Frames::default(),
+            },
             made: Size::default(),
             steps: Steps::new(STEPS),
-            meter: Meter::new(trace.file, Some(host)),
+            meter,
             deferred: BTreeMap::new(),
-            keys: Vec::new(),
+            keys: super::expand::Keys::default(),
             key: String::new(),
             reads: Reads::new(self, Prefix::default()),
             prefix: Prefix::default(),
@@ -938,48 +1054,19 @@ impl Definition {
         trace: &mut Trace<'_>,
         context: &super::Context,
     ) -> Result<Evaluation, Failure> {
-        run.derive(&mut trace.derived)?;
+        run.derive(trace)?;
+        run.required_contexts()?;
         run.checks(&mut trace.checks)?;
         let profile = self.effective_profile(&run.requested);
-        let listed: Vec<_> = self
-            .entries
-            .iter()
-            .filter(|e| profile.contains(&e.identifier))
-            .collect();
-        let mut representations = BTreeMap::new();
-        let mut entries = Vec::new();
-        // The last listed entry of each key, after which its partition is tested.
-        let last: BTreeMap<&str, usize> = listed
-            .iter()
-            .enumerate()
-            .map(|(i, e)| (e.key.as_str(), i))
-            .collect();
-        let mut mixes = Mixes::default();
-        for (i, entry) in listed.iter().enumerate() {
-            let holds = match &entry.when {
-                Some(when) => run.boolean(when, &At(&entry.path, "when"))?,
-                None => true,
-            };
-            if holds {
-                let mut list = Vec::new();
-                run.key.clone_from(&entry.key);
-                run.ops(&entry.ops, &mut list)?;
-                mixes.note(&entry.key, &entry.path, &list);
-                if !list.is_empty() {
-                    let records: &mut Vec<Record> =
-                        representations.entry(entry.key.clone()).or_default();
-                    let start = records.len();
-                    records.extend(list);
-                    entries.push((entry.key.clone(), start..records.len()));
-                }
-            }
-            // Tested after the last entry sharing the key, so an op error in any of them comes
-            // first (`spec/evaluation.md`, step 6).
-            if last[entry.key.as_str()] == i {
-                if let Some(path) = mixes.mixed(&entry.key) {
-                    return Err(Run::fail(path, "mixedPartition"));
-                }
-            }
+        run.profile.clone_from(&profile);
+        let (mut representations, mut entries) = run.drawn(&self.entries)?;
+        if !self.voids.is_empty() {
+            // Whatever the bake profile, which does not name them: a host is cut by what the record states.
+            run.profile.push(super::VOID.into());
+            let (voids, ranges) = run.drawn(&self.voids)?;
+            run.profile.pop();
+            representations.extend(voids);
+            entries.extend(ranges);
         }
         let mut envelopes = BTreeMap::new();
         if profile.iter().any(|p| p == "Clearance") {
@@ -995,6 +1082,12 @@ impl Definition {
         // properties and `ifc.occurrence`. The ports are kept for the derived record, the
         // properties for a tool and the attributes for the layer writer. A failure fails the
         // instance.
+        let mut published = BTreeMap::new();
+        for out in self.interface_outputs.iter().flat_map(|o| &o.ordered) {
+            if let (Some(v), Some(id)) = (run.output(out)?, &out.property) {
+                published.insert(id.clone(), v);
+            }
+        }
         let mut ports = BTreeMap::new();
         for port in &self.ports {
             if let Some(p) = run.port(port)? {
@@ -1026,13 +1119,7 @@ impl Definition {
             envelopes,
         };
         let partition = partition(&records);
-        let context_val = match context.generated || self.reads_handedness {
-            true => obj([(
-                "handedness",
-                Value::String(context.handedness.as_str().into()),
-            )]),
-            false => obj([]),
-        };
+        let context_val = self.context_value(context, &run.bound);
         let cuts_val = super::context::cuts_value(&context.cuts)?;
         run.finish_packages();
         let mut source_map = BTreeMap::from([
@@ -1060,7 +1147,10 @@ impl Definition {
                         .collect(),
                 ),
             ),
-            ("bakeProfile".to_string(), Self::profile_value(&profile)),
+            (
+                "bakeProfile".to_string(),
+                self.profile_value(&profile, context.cut_height),
+            ),
             (
                 "values".to_string(),
                 Value::Object(std::mem::take(&mut run.stored)),
@@ -1069,15 +1159,20 @@ impl Definition {
             ("cuts".to_string(), cuts_val),
         ]);
         if let Some(base) = &context.base {
-            source_map.insert("base".to_string(), Value::String(base.clone()));
+            source_map.insert("base".to_string(), crate::cut::base_value(base));
         }
         let source_preimage = Value::Object(source_map);
         // Hashing writes the preimage out, and each body key copies what it reads of it.
         run.meter.exhausted(|| "#".into())?;
         let source_hash =
             value_digest(&source_preimage).map_err(|_| Run::fail("#/inputs", "nonFinite"))?;
-        let body_keys =
-            super::body_key::compute(self, &source_preimage, &profile, run.node, &run.meter)?;
+        let body_keys = super::body_key::compute(
+            self,
+            &source_preimage,
+            &profile,
+            (run.node, run.mirrored),
+            &run.meter,
+        )?;
         trace.uses = run.sites.take();
         Ok(Evaluation {
             child_order: std::mem::take(&mut run.child_order),
@@ -1088,6 +1183,7 @@ impl Definition {
             source_hash,
             body_keys,
             ports: self.declares_ports.then_some(Value::Object(ports)),
+            published: (self.interface_outputs.is_some()).then_some(Value::Object(published)),
             properties,
             ifc,
             language: self.language.clone(),
@@ -1107,6 +1203,7 @@ impl Definition {
             pin: self.pin.clone(),
             key: self.key.clone(),
             carried,
+            element: None,
         })
     }
 
@@ -1217,7 +1314,7 @@ impl Definition {
             .filter(|(k, _)| !self.inputs.contains_key(*k))
             .map(|(k, _)| error("undeclaredKey", k))
             .collect();
-        // Every input is set below; the defaults carry the tables `lookup` reads.
+        // Every input is set below. Defaults also supply tables and derived literals.
         let mut values = Values::over(&self.defaults);
         let mut source = BTreeMap::new();
         let mut slots = BTreeMap::new();
@@ -1572,7 +1669,21 @@ impl fmt::Display for At<'_> {
 
 pub(super) struct Run<'d> {
     pub(super) requested: Vec<String>,
+    /// The effective bake profile of the instance, which the entries of an `element` go by, also in a
+    /// non-shared `use`.
+    pub(super) profile: Vec<String>,
+    /// The use site of the `element` around what evaluates and a `/`, empty outside one.
+    pub(super) within: String,
+    /// What `handedness` reads in this run. A `use` in an odd number of mirror planes of it passes
+    /// the other side.
     pub(super) handedness: super::context::Handedness,
+    /// What the declared contexts are bound to in this run.
+    pub(super) bound: super::context::Bindings,
+    /// Whether the frames around this run are mirrored: those of a mirrored generated child, whose
+    /// geometry and ports are reflected through x = 0, or of a non-shared `use` under a `mirror`.
+    pub(super) mirrored: bool,
+    /// Number of placements currently drawing an op in this definition.
+    pub(super) placing: usize,
     pub(super) child_order: Vec<String>,
     pub(super) children: BTreeMap<String, (Frames, Evaluation)>,
     pub(super) def: &'d Definition,
@@ -1581,7 +1692,7 @@ pub(super) struct Run<'d> {
     pub(super) values: Values,
     /// The root inputs' `sourceHash` forms, a material's its node path; empty in a nested run.
     pub(super) stored: BTreeMap<String, Value>,
-    /// The evaluated `at` of each op enclosing the one being evaluated.
+    /// The evaluated `at` of each op enclosing the one being evaluated, and each mirror plane.
     pub(super) frames: Frames,
     /// The records made so far, for `limitRecords`, the frames that they and the shared children
     /// placed list, for `limitFrames`, and the text of the records, for `limitRecordText`, over every
@@ -1592,7 +1703,7 @@ pub(super) struct Run<'d> {
     pub(super) meter: Meter<'d>,
     pub(super) deferred: BTreeMap<String, Vec<Charge>>,
     /// The key of the current iteration of each enclosing keyed `repeat`, outermost first.
-    pub(super) keys: Vec<String>,
+    pub(super) keys: super::expand::Keys,
     /// The record-set key of the representation entry being expanded.
     pub(super) key: String,
     /// Each use site expanded so far, nested ones under their site, to its definition.
@@ -1640,43 +1751,65 @@ impl Run<'_> {
             }
         }
     }
-    /// Computes every derived value in the order load fixed, each after those it reads, and
-    /// returns those that evaluated. A value whose expression fails is stored as failed, with
-    /// its field path, and raises only where an evaluated expression reads it.
-    pub(super) fn derive(&mut self, out: &mut BTreeMap<String, Value>) -> Result<(), Failure> {
-        for name in &self.def.derived_order {
-            self.meter
-                .exhausted(|| format!("#/derived/{}/expr", token(name)))?;
-            let typed = typecheck(&self.def.derived[name], &self.def.env)
-                .ok()
-                .flatten()
-                .expect("typed at load");
-            let mut events = Vec::new();
-            let value = evaluate_tracking(&typed, &self.values, &mut |event| {
-                self.meter.scan(&event)?;
-                events.push(event);
-                Ok(())
-            });
-            if self.meter.scans.tripped() {
-                return Err(Failure::Pending {
-                    path: format!("#/derived/{}/expr", token(name)),
-                });
+
+    /// Flex needs the complete trace, even on a later failure. Ordinary
+    /// evaluation already has every literal in the definition's shared scope.
+    pub(super) fn derive(&mut self, trace: &mut Trace<'_>) -> Result<(), Failure> {
+        let def = self.def;
+        let order = &def.derived_order;
+        if trace.keep_derived {
+            for name in order {
+                self.derive_one(name, Some(trace))?;
             }
-            if !events.is_empty() {
-                self.deferred.insert(name.clone(), events);
+        } else {
+            for &i in &def.dynamic_derived {
+                self.derive_one(&order[i], None)?;
             }
-            match value {
-                Ok(v) => {
-                    out.insert(name.clone(), json(&v));
-                    self.values.value(name, v);
-                }
-                Err(e) => {
-                    let e = match e.path {
-                        Some(_) => e,
-                        None => e.with_path(format!("#/derived/{}/expr", token(name))),
+        }
+        Ok(())
+    }
+
+    /// Keep an error at its own path until an evaluated expression reads it.
+    fn derive_one(&mut self, name: &str, trace: Option<&mut Trace<'_>>) -> Result<(), Failure> {
+        let datum = self.def.datums.get(name);
+        let path = || match datum {
+            Some(d) => format!("#/datums/{}/{}", token(name), d.member),
+            None => format!("#/derived/{}/expr", token(name)),
+        };
+        self.meter.exhausted(path)?;
+        let typed = typecheck(&self.def.derived[name], &self.def.env)
+            .ok()
+            .flatten()
+            .expect("typed at load");
+        let mut events = Vec::new();
+        let value = evaluate_tracking(&typed, &self.values, &mut |event| {
+            self.meter.scan(&event)?;
+            events.push(event);
+            Ok(())
+        });
+        if self.meter.scans.tripped() {
+            return Err(Failure::Pending { path: path() });
+        }
+        if !events.is_empty() {
+            self.deferred.insert(name.to_string(), events);
+        }
+        match value {
+            Ok(v) => {
+                if let Some(trace) = trace {
+                    let out = match datum {
+                        Some(_) => &mut trace.datums,
+                        None => &mut trace.derived,
                     };
-                    self.values.failed(name, e);
+                    out.insert(name.to_string(), json(&v));
                 }
+                self.values.value(name, v);
+            }
+            Err(e) => {
+                let e = match e.path {
+                    Some(_) => e,
+                    None => e.with_path(path()),
+                };
+                self.values.failed(name, e);
             }
         }
         Ok(())
@@ -1888,6 +2021,7 @@ impl Run<'_> {
         };
         let frames = self.at(op)?;
         let kind = match solid {
+            Solid::Curve { kind, .. } => *kind,
             Solid::Revolve { .. } => "revolve",
             Solid::Mesh(_) => "mesh",
             Solid::Boolean(_) => "boolean",
@@ -1895,11 +2029,78 @@ impl Run<'_> {
         };
         let mut r = BTreeMap::from([("record".to_string(), Value::String(kind.into()))]);
         if !matches!(solid, Solid::Boolean(_)) {
-            r.insert("path".into(), Value::String(op.path.clone()));
+            r.insert("path".into(), Value::String(op.path.to_string()));
         }
         let mut ears = None;
         // `material` is read where its name falls among the members.
         match solid {
+            Solid::Curve {
+                kind,
+                class,
+                style,
+                closed,
+                members,
+            } => {
+                r.insert("style".into(), Value::String(style.clone()));
+                r.insert("class".into(), Value::String(class.clone()));
+                for &(k, ref node) in members {
+                    let v = self.eval(node, &p(k))?;
+                    r.insert(k.into(), json(&v));
+                }
+                // Compare in the same coordinates and at the same precision as the baked run.
+                // The records themselves keep the original, unrounded coordinates.
+                let key = |point: &Value| {
+                    let Value::Array(xy) = point else {
+                        unreachable!()
+                    };
+                    let n = |i: usize| match xy[i] {
+                        Value::Number(v) => v,
+                        _ => unreachable!(),
+                    };
+                    let placed = frames
+                        .placements()
+                        .fold([n(0), n(1), 0.0], |p, f| f.apply(p));
+                    let bits = |x| {
+                        let v = super::bake::round(x)
+                            .ok_or_else(|| Self::fail(&op.path, "nonFinite"))?;
+                        Ok::<_, Failure>(if v == 0.0 { 0 } else { v.to_bits() })
+                    };
+                    Ok::<_, Failure>((bits(placed[0])?, bits(placed[1])?))
+                };
+                match *kind {
+                    "line" if key(&r["from"])? == key(&r["to"])? => {
+                        return Err(Self::fail(p("to"), "curvePoints"))
+                    }
+                    "polyline" => {
+                        let Value::Array(points) = &r["points"] else {
+                            unreachable!()
+                        };
+                        if points.len() < (if *closed { 3 } else { 2 }) {
+                            return Err(Self::fail(p("points"), "curvePoints"));
+                        }
+                        let mut seen = BTreeSet::new();
+                        for point in points {
+                            if !seen.insert(key(point)?) {
+                                return Err(Self::fail(p("points"), "curvePoints"));
+                            }
+                        }
+                        r.insert("closed".into(), Value::Bool(*closed));
+                    }
+                    "arc" => {
+                        let number = |k: &str| match &r[k] {
+                            Value::Number(n) => *n,
+                            _ => unreachable!(),
+                        };
+                        if number("radius") <= 0.0 {
+                            return Err(Self::fail(p("radius"), "nonPositiveSize"));
+                        }
+                        if super::bake::arc_segments(number("end") - number("start")).is_none() {
+                            return Err(Self::fail(p("end"), "arcSweep"));
+                        }
+                    }
+                    _ => {}
+                }
+            }
             Solid::Block(intervals) => {
                 self.material(op, material, &mut r)?;
                 let mut block = BTreeMap::new();
@@ -2235,6 +2436,56 @@ impl Run<'_> {
         Ok(())
     }
 
+    /// The records of `all`, the entries of the definition or of an `element`, whose identifier the
+    /// bake profile of the instance has: by record-set key, and for each entry with records its key and
+    /// their range in that list.
+    #[allow(clippy::type_complexity)]
+    pub(super) fn drawn(
+        &mut self,
+        all: &[super::Entry],
+    ) -> Result<(BTreeMap<String, Vec<Record>>, Vec<(String, Range<usize>)>), Failure> {
+        let listed: Vec<_> = all
+            .iter()
+            .filter(|e| self.profile.contains(&e.identifier))
+            .collect();
+        let mut representations = BTreeMap::new();
+        let mut entries = Vec::new();
+        // The last listed entry of each key, after which its partition is tested.
+        let last: BTreeMap<&str, usize> = listed
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.key.as_str(), i))
+            .collect();
+        let mut mixes = Mixes::default();
+        for (i, entry) in listed.iter().enumerate() {
+            let holds = match &entry.when {
+                Some(when) => self.boolean(when, &At(&entry.path, "when"))?,
+                None => true,
+            };
+            if holds {
+                let mut list = Vec::new();
+                self.key.clone_from(&entry.key);
+                self.ops(&entry.ops, &mut list)?;
+                mixes.note(&entry.key, &entry.path, &list);
+                if !list.is_empty() {
+                    let records: &mut Vec<Record> =
+                        representations.entry(entry.key.clone()).or_default();
+                    let start = records.len();
+                    records.extend(list);
+                    entries.push((entry.key.clone(), start..records.len()));
+                }
+            }
+            // Tested after the last entry sharing the key, so an op error in any of them comes
+            // first (`spec/evaluation.md`, step 6).
+            if last[entry.key.as_str()] == i {
+                if let Some(path) = mixes.mixed(&entry.key) {
+                    return Err(Self::fail(path, "mixedPartition"));
+                }
+            }
+        }
+        Ok((representations, entries))
+    }
+
     /// A port's evaluated form, in the object frame: its `when`, then its members in name order.
     /// The frame is written as evaluated, with the object axes when the `at` gives none, since a
     /// derived port's frame has both axes (`record-1.schema.json`); then its labels and each
@@ -2264,6 +2515,16 @@ impl Run<'_> {
                             .or_insert_with(|| vector([0.0, 0.0, 1.0]));
                         m.entry("refDirection".into())
                             .or_insert_with(|| vector([1.0, 0.0, 0.0]));
+                        // A mirrored child's port, in the object frame: reflected through x = 0.
+                        if self.mirrored {
+                            for v in m.values_mut() {
+                                if let Value::Array(v) = v {
+                                    if let Some(Value::Number(x)) = v.first_mut() {
+                                        *x = 0.0 - *x;
+                                    }
+                                }
+                            }
+                        }
                     }
                     frame
                 }
@@ -2309,6 +2570,12 @@ impl Run<'_> {
             Some(o) => json(&self.eval(o, &At(path, "origin"))?),
             None => Value::Array(vec![Value::Number(0.0); 3]),
         };
+        let mut origin = origin;
+        if let Value::Array(xyz) = &mut origin {
+            if xyz.len() == 2 {
+                xyz.push(Value::Number(0.0));
+            }
+        }
         f.insert("origin".to_string(), origin);
         if let (Some((a, av)), Some((_, ref_direction))) = (axis, &at.axes) {
             let (r, rv) = direction(self, ref_direction, "refDirection")?;
@@ -2338,6 +2605,31 @@ struct Swept {
 fn partition(records: &RecordSet) -> Value {
     let mut children = BTreeMap::new();
     for (key, list) in &records.representations {
+        if key.starts_with("FootPrint@") || key.starts_with("Annotation@") {
+            let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+            for (i, record) in list.iter().enumerate() {
+                let (Some(Value::String(style)), Some(Value::String(class))) =
+                    (record.get_member("style"), record.get_member("class"))
+                else {
+                    unreachable!()
+                };
+                groups
+                    .entry(format!("{key}.{style}.{class}"))
+                    .or_default()
+                    .push(Value::Number(i as f64));
+            }
+            for (name, indices) in groups {
+                children.insert(
+                    name,
+                    obj([
+                        ("representation", Value::String(key.clone())),
+                        ("records", Value::Array(indices)),
+                        ("inherits", obj([])),
+                    ]),
+                );
+            }
+            continue;
+        }
         // Each part's records and the first record's material, by part name.
         // Records without a part take the object's material: no `part`, no `material`.
         let mut parts: BTreeMap<Option<String>, (Vec<Value>, Option<Value>)> = BTreeMap::new();
@@ -2396,6 +2688,152 @@ fn partition(records: &RecordSet) -> Value {
 mod meter_tests {
     use super::*;
     use crate::expr::{NameKind, TypeEnv};
+
+    thread_local! {
+        pub(super) static ENUM_MEMBERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Guards that shared literal derived values and datums match flex on
+    /// geometry, outputs and reported values, including negative zero,
+    /// promoted integers and strings past the input string limit.
+    #[test]
+    fn occurrences_share_literal_derived_values_but_flex_reports_them_all() {
+        struct NoBooleans;
+        impl crate::kernel::Kernel for NoBooleans {
+            fn difference(
+                &mut self,
+                _: &Mesh,
+                _: &[Mesh],
+            ) -> Result<Mesh, crate::kernel::KernelFailure> {
+                Err(crate::kernel::KernelFailure::Rejected(
+                    "no boolean kernel".into(),
+                ))
+            }
+
+            fn union(&mut self, _: &[Mesh]) -> Result<Mesh, crate::kernel::KernelFailure> {
+                Err(crate::kernel::KernelFailure::Rejected(
+                    "no boolean kernel".into(),
+                ))
+            }
+        }
+
+        let long = "a".repeat(4_097);
+        for size in [16, 32] {
+            let constants = (0..size)
+                .map(|i| format!(r#""a{i}":{{"type":"integer","expr":"= {i}"}}"#))
+                .collect::<Vec<_>>()
+                .join(",");
+            let text = format!(
+                r#"{{"form":"source","kind":"definition","id":"example.org/shared",
+                "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcBuildingElementProxy",
+                "inputs":{{"n":{{"type":"integer","default":0}}}},
+                "datums":{{"base":{{"plane":"z","at":"= 0.25 m"}}}},
+                "derived":{{{constants},
+                    "negZero":{{"type":"length","expr":"= -0 mm"}},
+                    "scale":{{"type":"dimensionless","expr":"= 3"}},
+                    "longText":{{"type":"string","expr":"= \"{long}\""}},
+                    "next":{{"type":"integer","expr":"= n + a1"}}}},
+                "representations":[{{"identifier":"Body","ops":[{{"id":"b","op":"block",
+                    "x":"= [negZero, base + 1 m]",
+                    "y":"= [0 m, scale * 0.5 m]",
+                    "z":"= [0 m, 1 m]"}}]}}],
+                "interface":{{"outputs":{{
+                    "zero":{{"type":"length","expr":"= negZero"}},
+                    "level":{{"type":"length","expr":"= base"}},
+                    "ratio":{{"type":"dimensionless","expr":"= scale"}},
+                    "text":{{"type":"string","expr":"= longText"}}}}}},
+                "properties":{{
+                    "org.example::prop::Index":"= next + a2",
+                    "org.example::prop::Zero":"= negZero",
+                    "org.example::prop::Level":"= base",
+                    "org.example::prop::Ratio":"= scale",
+                    "org.example::prop::Text":"= longText"}}}}"#
+            );
+            let doc = crate::document::Document::load(&text).unwrap();
+            let given = |n| BTreeMap::from([("n".to_string(), Value::Number(n as f64))]);
+            Values::take_integer_writes();
+            for n in 0..size {
+                let evaluation = doc.definition().evaluate(&given(n), &[]).unwrap();
+                assert_eq!(
+                    evaluation.properties()["org.example::prop::Index"],
+                    Value::Number((n + 3) as f64)
+                );
+            }
+            // One changing integer per occurrence, independent of the
+            // number of constants, even when some of them are read.
+            assert_eq!(Values::take_integer_writes(), size);
+            let flex = doc.flex(&given(2), &[]);
+            assert_eq!(flex.derived().len(), size + 4);
+            for i in 0..size {
+                assert_eq!(
+                    flex.derived()[format!("a{i}").as_str()],
+                    Value::Number(i as f64)
+                );
+            }
+            assert_eq!(flex.derived()["negZero"], Value::Number(0.0));
+            assert!(matches!(
+                &flex.derived()["negZero"],
+                Value::Number(x) if x.to_bits() == 0.0_f64.to_bits()
+            ));
+            assert_eq!(flex.derived()["scale"], Value::Number(3.0));
+            assert_eq!(flex.derived()["longText"], Value::String(long.clone()));
+            assert_eq!(flex.derived()["next"], Value::Number(3.0));
+            let datums = flex.datums().unwrap();
+            assert_eq!(datums.len(), 1);
+            assert_eq!(datums["base"], Value::Number(0.25));
+            let ordinary = doc.definition().evaluate(&given(2), &[]).unwrap();
+            let flexed = flex.evaluation().unwrap();
+            assert_eq!(flexed, &ordinary);
+            assert_eq!(flexed.records(), ordinary.records());
+            assert_eq!(flexed.properties(), ordinary.properties());
+            let outputs = ordinary.outputs().unwrap();
+            assert_eq!(flexed.outputs(), Some(outputs));
+            assert_eq!(outputs.get_member("zero"), Some(&Value::Number(0.0)));
+            assert!(matches!(
+                outputs.get_member("zero"),
+                Some(Value::Number(x)) if x.to_bits() == 0.0_f64.to_bits()
+            ));
+            assert_eq!(outputs.get_member("level"), Some(&Value::Number(0.25)));
+            assert_eq!(outputs.get_member("ratio"), Some(&Value::Number(3.0)));
+            assert_eq!(
+                outputs.get_member("text"),
+                Some(&Value::String(long.clone()))
+            );
+            assert_eq!(
+                ordinary.properties()["org.example::prop::Text"],
+                Value::String(long.clone())
+            );
+            let ordinary_bake = ordinary.bake(&mut NoBooleans).unwrap();
+            let flex_bake = flexed.bake(&mut NoBooleans).unwrap();
+            assert!(ordinary_bake.children().contains_key("Body"));
+            assert_eq!(flex_bake, ordinary_bake);
+        }
+    }
+
+    #[cfg(feature = "layer")]
+    #[test]
+    fn stored_values_share_one_enum_scope_per_definition() {
+        for size in [16, 32] {
+            let members = (0..size)
+                .map(|i| format!(r#""m{i}""#))
+                .collect::<Vec<_>>()
+                .join(",");
+            let text = format!(
+                r#"{{"form":"source","kind":"definition","id":"example.org/shared",
+            "version":"1.0.0","language":"ifcx-param/1.0","class":"IfcBuildingElementProxy",
+            "enums":{{"E":[{members}]}},"inputs":{{"x":{{"type":"integer","default":0}}}},
+            "representations":[{{"identifier":"Body","ops":[{{"op":"group","ops":[]}}]}}]}}"#
+            );
+            ENUM_MEMBERS.with(|n| n.set(0));
+            let document = crate::document::Document::load(&text).unwrap();
+            for i in 0..size {
+                let values = BTreeMap::from([("x".to_string(), Value::Number(i as f64))]);
+                let stored = document.definition().stored_values(&values).unwrap();
+                assert_eq!(stored.values().next(), values.get("x"));
+            }
+            assert_eq!(ENUM_MEMBERS.with(std::cell::Cell::get), size);
+        }
+    }
 
     /// `concat` counts 3 nodes in `limitCost`, whatever it joins, so the scan watchdog counts the
     /// text: 62,500,000 code points an instance, ASCII text not at all.

@@ -36,6 +36,38 @@ impl Document {
         self.cases().len()
     }
 
+    /// The evaluation context that `bound` gives, the `context` of a flex case: `handedness`, and each
+    /// context the definition declares as an object of typed literals or, where it is unbound, `null`. `null` is
+    /// an empty one.
+    ///
+    /// # Errors
+    ///
+    /// The JSON Pointer in `bound` of the first member, in name order, that is no side, names no declared
+    /// context or field, or is no literal of the field's type.
+    pub fn context(&self, bound: &Value) -> Result<Context, String> {
+        let mut context = Context::default();
+        let members = match bound {
+            Value::Null => NO_MEMBERS,
+            Value::Object(m) => m,
+            _ => return Err(String::new()),
+        };
+        for (name, v) in members {
+            let at = format!("/{}", crate::definition::token(name));
+            match (name.as_str(), v) {
+                ("handedness", Value::String(h)) => {
+                    context.handedness = Handedness::parse(h).ok_or(at)?;
+                }
+                ("handedness", _) => return Err(at),
+                (_, v) => {
+                    if let Some(fields) = self.definition.bound_literals(name, v, &at)? {
+                        context.bound.insert(name.clone(), fields);
+                    }
+                }
+            }
+        }
+        Ok(context)
+    }
+
     /// Runs flex case `index` under the bake profile `Body`, with slot candidates found through
     /// `resolver`; `None` past the last case. No geometry is baked, so `kernelBoolean`, which
     /// only a kernel raises, is not raised here, and a case that expects it fails.
@@ -43,8 +75,8 @@ impl Document {
     /// Returns `{"index", "pass", "expected", "actual", "mismatches", "diagnostics",
     /// "unsupported"}`: `expected` is the case's `expect`; `actual` has the same members, the
     /// derived values, checks and properties the case names; `mismatches` holds the JSON Pointer
-    /// in `expect` of each member that differs, or `/context/handedness` for a side that is
-    /// none, and is empty exactly when the case passes. A case that
+    /// in `expect` of each member that differs, or that of a member of `context` that binds
+    /// nothing (`/context/handedness` for a side that is none), and is empty exactly when the case passes. A case that
     /// reaches an unsupported construct or a watchdog (`pending`) decides nothing: it has no
     /// `pass`, `actual` or `mismatches`.
     ///
@@ -57,23 +89,17 @@ impl Document {
         let expect = case.get_member("expect").unwrap_or(&Value::Null);
         let mut cut = Cut::new(max);
 
-        // The load refuses any other name, and a declared context is unsupported there.
-        let mut context = Context::default();
-        if let Some(v) = members(case, "context").get("handedness") {
-            let side = match v {
-                Value::String(h) => Handedness::parse(h),
-                _ => None,
-            };
-            let Some(side) = side else {
-                let at = Value::String("/context/handedness".into());
+        let context = match self.context(case.get_member("context").unwrap_or(&Value::Null)) {
+            Ok(context) => context,
+            Err(at) => {
+                let at = Value::String(format!("/context{at}"));
                 out.insert("pass".into(), Value::Bool(false));
                 out.insert("actual".into(), Value::Object(BTreeMap::new()));
                 out.insert("mismatches".into(), Value::Array(vec![at]));
                 out.insert("expected".into(), expected(expect, &[], &mut cut));
                 return Some(with_report(out, &[], cut));
-            };
-            context.handedness = side;
-        }
+            }
+        };
 
         let flex = self
             .definition

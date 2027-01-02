@@ -224,6 +224,21 @@ fn a_null_result_cell_is_unset_cell() {
 }
 
 #[test]
+fn the_list_builtins_and_switch_have_codes_of_their_own() {
+    for (text, code) in [
+        ("= switch(n, 1, 2 m)", EvalErrorCode::SwitchMiss),
+        ("= at([1, 2], 2)", EvalErrorCode::ListIndex),
+        ("= at([1, 2], -1)", EvalErrorCode::ListIndex),
+        (
+            "= sum([9007199254740991, 1])",
+            EvalErrorCode::IntegerOverflow,
+        ),
+    ] {
+        assert_eq!(eval(text).unwrap_err().code, code, "{text}");
+    }
+}
+
+#[test]
 fn the_caller_sets_the_field_path() {
     let e = eval("= opt + 1 m").unwrap_err();
     assert_eq!(e.path, None);
@@ -309,9 +324,9 @@ fn on_stack<T: Send>(size: usize, f: impl FnOnce() -> T + Send) -> T {
 }
 
 /// Every shape at the deepest depth that lowers evaluates on a 1 MiB stack in a debug build, so
-/// evaluation reaches as deep as lowering and typing do. Natively, lowering and typing run on a
-/// larger stack, so the 1 MiB is `evaluate`'s alone. This is the tripwire for the evaluator's
-/// frame sizes, and CI also runs it on wasm32-wasip1.
+/// evaluation reaches as deep as lowering and typing do. Typing gets 1.5 MiB, since a document loads
+/// on a thread of 2 MiB, and lowering natively more, so each size is that step's alone. This is the
+/// tripwire for the frame sizes of both, and CI also runs it on wasm32-wasip1.
 #[test]
 fn the_deepest_expressions_evaluate_on_a_small_stack() {
     let n = ifcx_param::expr::MAX_AST_DEPTH - 1;
@@ -338,6 +353,11 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
             Val::String("x".into()),
         ),
         (deepest("[", "n", "]"), list),
+        (deepest("switch(n, 7, ", "len", ", 1 m)"), Val::Number(2.0)),
+        (deepest("switch(n, 1, 1 m, ", "len", ")"), Val::Number(2.0)),
+        // A list adds a level here too.
+        (nested("at([", "abs(len)", "], 0)", n / 2), Val::Number(2.0)),
+        (nested("sum([", "abs(len)", "])", n / 2), Val::Number(2.0)),
         // The key list adds a level, so half as many lookups, and `abs` fills the last level.
         (
             nested("lookup(t, [", "abs(len)", r#"], "w", "exact")"#, n / 2),
@@ -348,7 +368,9 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
     for (text, want) in cases {
         let got = on_stack(64 << 20, || {
             let node = lower(&Value::String(text.clone()), &scope).unwrap();
-            let typed = typecheck(&node, &env).unwrap().unwrap();
+            let typed = on_stack(3 << 19, || typecheck(&node, &env))
+                .unwrap()
+                .unwrap();
             on_stack(1 << 20, || evaluate(&typed, &values))
         });
         assert_eq!(got, Ok(want), "{text:.20}");

@@ -10,7 +10,7 @@
   "licence": "Apache-2.0",
   "outputGrant": "ifcx-param-output-1.0",
 
-  "enums": { "Hinge": ["left", "right"], "Swing": ["inward", "outward"] },
+  "enums": { "Hinge": ["left", "right"] },
 
   "inputs": {
     "width": { "type": "length", "default": {"q": "985", "u": "mm"},
@@ -21,22 +21,25 @@
                 "range": [{"q": "1900", "u": "mm"}, {"q": "2500", "u": "mm"}], "step": {"q": "5", "u": "mm"},
                 "schedulable": true, "uri": "https://example.org/dict/prop/DoorStructuralOpeningHeight",
                 "label": {"en": "Structural opening height"}, "ui": {"group": "dimensions", "order": 2} },
-    "frameWidth": { "type": "length", "default": {"q": "50", "u": "mm"}, "label": {"en": "Frame face width"} },
-    "frameDepthMin": { "type": "length", "default": {"q": "60", "u": "mm"}, "label": {"en": "Minimum frame depth"} },
-    "leafThickness": { "type": "length", "default": {"q": "40", "u": "mm"}, "label": {"en": "Leaf thickness"} },
-    "undercut": { "type": "length", "default": {"q": "8", "u": "mm"}, "label": {"en": "Leaf undercut"} },
+    "frameWidth": { "type": "length", "default": {"q": "50", "u": "mm"},
+                    "range": [{"q": "20", "u": "mm"}, {"q": "200", "u": "mm"}], "label": {"en": "Frame face width"} },
+    "frameDepthMin": { "type": "length", "default": {"q": "60", "u": "mm"},
+                       "range": [{"q": "40", "u": "mm"}, {"q": "300", "u": "mm"}], "label": {"en": "Minimum frame depth"} },
+    "leafThickness": { "type": "length", "default": {"q": "40", "u": "mm"},
+                       "range": [{"q": "20", "u": "mm"}, {"q": "100", "u": "mm"}], "label": {"en": "Leaf thickness"} },
+    "undercut": { "type": "length", "default": {"q": "8", "u": "mm"},
+                  "range": [{"q": "0", "u": "mm"}, {"q": "50", "u": "mm"}], "label": {"en": "Leaf undercut"} },
     "hinge": { "type": {"enum": "Hinge"}, "default": {"enum": "Hinge", "member": "left"},
-               "label": {"en": "Hinge side, seen from the exterior"} },
-    "swing": { "type": {"enum": "Swing"}, "default": {"enum": "Swing", "member": "inward"}, "scope": "instance",
-               "label": {"en": "Opens towards"} },
-    "handleHeight": { "type": "length", "default": {"q": "1050", "u": "mm"}, "scope": "instance",
+               "label": {"en": "Hinge side, looking in the opening direction"} },
+    "handleHeight": { "type": "length", "default": {"q": "1050", "u": "mm"},
+                      "range": [{"q": "600", "u": "mm"}, {"q": "2000", "u": "mm"}], "scope": "instance",
                       "label": {"en": "Handle height"} },
     "frameMaterial": { "type": "material",
                        "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"} },
     "leafMaterial": { "type": "material",
                       "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"} },
     "handleModel": { "type": {"slot": {"class": "IfcDiscreteAccessory",
-                                       "requires": {"inputs": {"projection": "length", "roseDiameter": "length"}}}},
+                                       "requires": {"inputs": {"projection": "length", "roseDiameter": "length", "leverLength": "length"}}}},
                      "scope": "instance",
                      "default": {"definition": "example.org/hardware/lever-handle@1.0.0",
                                  "digest": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b",
@@ -56,21 +59,28 @@
   },
 
   "derived": {
+    "tol": { "type": "length", "expr": "= 0.001 mm" },
     "frameDepth": { "type": "length", "expr": "= max(host.thickness, frameDepthMin)" },
     "clearWidth": { "type": "length", "expr": "= width - 2 * frameWidth" },
     "leafHeight": { "type": "length", "expr": "= height - frameWidth - undercut" },
-    "isCut": { "type": "boolean", "expr": "= isBound(cut) && cut.height > 0 m && cut.height < height" },
-    "hingeX": { "type": "length", "expr": "= if(hinge == Hinge.left, inL, inR)" },
-    "swingFace": { "type": "length", "expr": "= if(swing == Swing.inward, intFace, extFace)" },
-    "swingReach": { "type": "length", "expr": "= if(swing == Swing.inward, clearWidth, -clearWidth)" }
+    "isCut": { "type": "boolean", "expr": "= isBound(cut) && cut.height > tol && cut.height < height - tol" },
+    "cutsHead": { "type": "boolean", "expr": "= isCut && cut.height >= inT - tol" },
+    "cutsLeaf": { "type": "boolean", "expr": "= isCut && !cutsHead && cut.height >= undercut - tol" },
+    "hingeX": { "type": "length", "expr": "= if(hinge == Hinge.left, inL, inR)" }
   },
 
   "checks": {
-    "clearWidthMin": { "expr": "= clearWidth >= 800 mm", "severity": "warning",
+    "hostPositive": { "expr": "= host.thickness >= 10 mm - tol", "severity": "error",
+                      "message": {"en": "Host wall thickness must be at least 10 mm"} },
+    "clearWidthMin": { "expr": "= clearWidth >= 800 mm - tol", "severity": "warning",
                        "message": {"en": "Clear width below 800 mm"} },
-    "clearWidthPositive": { "expr": "= clearWidth > 0 m", "severity": "error",
+    "clearWidthPositive": { "expr": "= clearWidth >= 10 mm - tol", "severity": "error",
                             "message": {"en": "Frame leaves no clear width"} },
-    "handleInLeaf": { "expr": "= handleHeight > max(900 mm, undercut + 200 mm) && handleHeight < height - frameWidth - 200 mm", "severity": "error",
+    "leafFitsFrame": { "expr": "= leafThickness <= frameDepth + tol", "severity": "error",
+                       "message": {"en": "Leaf thicker than the frame"} },
+    "handleOnLeaf": { "expr": "= clearWidth - 70 mm >= 26 mm - tol", "severity": "error",
+                      "message": {"en": "Handle rose extends past the leaf"} },
+    "handleInLeaf": { "expr": "= handleHeight >= max(900 mm, undercut + 200 mm) - tol && handleHeight <= height - frameWidth - 200 mm + tol", "severity": "error",
                       "message": {"en": "Handle height outside the leaf"} }
   },
 
@@ -89,7 +99,7 @@
 
   "representations": [
     { "identifier": "Body", "ops": [
-      { "id": "frame", "op": "extrude", "material": "= frameMaterial", "emit": false,
+      { "id": "frame", "op": "extrude", "material": "= frameMaterial",
         "profile": { "op": "polygon", "points": [
           [{"q": "0", "u": "m"}, {"q": "0", "u": "m"}], ["= frameWidth", {"q": "0", "u": "m"}],
           ["= frameWidth", "= height - frameWidth"], ["= width - frameWidth", "= height - frameWidth"],
@@ -104,48 +114,45 @@
             "x": [{"q": "0", "u": "m"}, "= clearWidth"], "y": [{"q": "0", "u": "m"}, "= leafThickness"],
             "z": [{"q": "0", "u": "m"}, "= leafHeight"] },
           { "id": "handleInt", "op": "use", "slot": "handleModel", "shared": true,
-            "values": { "projection": {"q": "65", "u": "mm"}, "roseDiameter": {"q": "52", "u": "mm"} },
+            "values": { "projection": {"q": "65", "u": "mm"}, "roseDiameter": {"q": "52", "u": "mm"}, "leverLength": {"q": "120", "u": "mm"} },
             "at": { "origin": ["= clearWidth - 70 mm", "= leafThickness", "= handleHeight - undercut"],
                     "axis": [0, 1, 0], "refDirection": [1, 0, 0] } },
           { "id": "handleExt", "op": "use", "slot": "handleModel", "shared": true,
-            "values": { "projection": {"q": "65", "u": "mm"}, "roseDiameter": {"q": "52", "u": "mm"} },
+            "values": { "projection": {"q": "65", "u": "mm"}, "roseDiameter": {"q": "52", "u": "mm"}, "leverLength": {"q": "120", "u": "mm"} },
             "at": { "origin": ["= clearWidth - 70 mm", {"q": "0", "u": "m"}, "= handleHeight - undercut"],
                     "axis": [0, -1, 0], "refDirection": [-1, 0, 0] } }
         ] },
-      { "id": "leafHanded", "op": "switch", "on": "= hinge", "emit": false,
+      { "id": "leafHanded", "op": "switch", "on": "= hinge",
         "cases": { "left": { "op": "place", "of": ["leaf"] },
-                   "right": { "op": "mirror", "plane": { "x": "= width / 2" }, "of": ["leaf"] } } },
-      { "id": "placed", "op": "switch", "on": "= swing",
-        "cases": { "inward": { "op": "place", "of": ["frame", "leafHanded"] },
-                   "outward": { "op": "mirror", "plane": { "y": "= host.thickness / 2" }, "of": ["frame", "leafHanded"] } } }
+                   "right": { "op": "mirror", "plane": { "x": "= width / 2" }, "of": ["leaf"] } } }
     ] },
     { "identifier": "FootPrint", "targetView": "PLAN_VIEW", "when": "= isCut", "ops": [
-      { "id": "plan", "op": "group", "emit": false, "ops": [
-        { "id": "jambL", "op": "polyline", "class": "cut", "style": "frame", "closed": true,
-          "points": [["= left", "= intFace - frameDepth"], ["= inL", "= intFace - frameDepth"], ["= inL", "= intFace"], ["= left", "= intFace"]] },
-        { "id": "jambR", "op": "mirror", "plane": { "x": "= width / 2" }, "of": ["jambL"] },
-        { "id": "symbol", "op": "group", "emit": false, "ops": [
-          { "id": "leafLine", "op": "line", "class": "projection", "style": "door-leaf",
-            "from": ["= inL", "= intFace"], "to": ["= inL", "= intFace + clearWidth"] },
-          { "id": "swingArc", "op": "arc", "class": "projection", "style": "door-swing",
-            "center": ["= inL", "= intFace"], "radius": "= clearWidth",
-            "start": {"q": "0", "u": "deg"}, "end": {"q": "90", "u": "deg"} } ] },
-        { "id": "symbolHanded", "op": "switch", "on": "= hinge",
-          "cases": { "left": { "op": "place", "of": ["symbol"] },
-                     "right": { "op": "mirror", "plane": { "x": "= width / 2" }, "of": ["symbol"] } } } ] },
-      { "id": "planPlaced", "op": "switch", "on": "= swing",
-        "cases": { "inward": { "op": "place", "of": ["plan"] },
-                   "outward": { "op": "mirror", "plane": { "y": "= host.thickness / 2" }, "of": ["plan"] } } }
+      { "id": "headCut", "op": "polyline", "class": "cut", "style": "frame", "closed": true, "when": "= cutsHead",
+        "points": [["= left", "= intFace - frameDepth"], ["= right", "= intFace - frameDepth"],
+                   ["= right", "= intFace"], ["= left", "= intFace"]] },
+      { "id": "jambL", "op": "polyline", "class": "cut", "style": "frame", "closed": true, "when": "= !cutsHead",
+        "points": [["= left", "= intFace - frameDepth"], ["= inL", "= intFace - frameDepth"], ["= inL", "= intFace"], ["= left", "= intFace"]] },
+      { "id": "jambLeft", "op": "place", "of": ["jambL"] },
+      { "id": "jambR", "op": "mirror", "plane": { "x": "= width / 2" }, "of": ["jambL"] },
+      { "id": "symbol", "op": "group", "emit": false, "ops": [
+        { "id": "leafLine", "op": "line", "class": "projection", "style": "door-leaf",
+          "from": ["= inL", "= intFace"], "to": ["= inL", "= intFace + clearWidth"] },
+        { "id": "swingArc", "op": "arc", "class": "projection", "style": "door-swing",
+          "center": ["= inL", "= intFace"], "radius": "= clearWidth",
+          "start": {"q": "0", "u": "deg"}, "end": {"q": "90", "u": "deg"} } ] },
+      { "id": "symbolHanded", "op": "switch", "on": "= hinge", "when": "= cutsLeaf",
+        "cases": { "left": { "op": "place", "of": ["symbol"] },
+                   "right": { "op": "mirror", "plane": { "x": "= width / 2" }, "of": ["symbol"] } } }
     ] }
   ],
 
   "interface": {
-    "anchors": { "hinge": { "point": ["= hingeX", "= swingFace", "= floor"] } },
+    "anchors": { "hinge": { "point": ["= hingeX", "= intFace", "= floor"] } },
     "voids": { "wallOpening": { "op": "block", "x": ["= left", "= right"],
                                 "y": ["= extFace - 10 mm", "= intFace + 10 mm"], "z": ["= floor - 10 mm", "= top"] } },
     "envelopes": { "operation": { "kind": "operation", "op": "block",
                                   "x": ["= inL", "= inR"],
-                                  "y": ["= min(swingFace, swingFace + swingReach)", "= max(swingFace, swingFace + swingReach)"],
+                                  "y": ["= intFace", "= intFace + clearWidth"],
                                   "z": ["= floor", "= inT"] } }
   },
 
@@ -159,22 +166,31 @@
   "flex": [
     { "values": { "width": {"q": "1110", "u": "mm"} },
       "context": { "host": { "thickness": {"q": "175", "u": "mm"} }, "cut": { "height": {"q": "1100", "u": "mm"} } },
-      "expect": { "derived": { "frameDepth": {"q": "175", "u": "mm"}, "clearWidth": {"q": "1010", "u": "mm"}, "isCut": true },
-                  "checks": { "clearWidthMin": "pass", "handleInLeaf": "pass" } } },
-    { "values": { "hinge": {"enum": "Hinge", "member": "right"}, "swing": {"enum": "Swing", "member": "outward"} },
+      "expect": { "derived": { "frameDepth": {"q": "175", "u": "mm"}, "clearWidth": {"q": "1010", "u": "mm"},
+                               "isCut": true, "cutsHead": false, "cutsLeaf": true },
+                  "checks": { "clearWidthMin": "pass", "handleInLeaf": "pass", "leafFitsFrame": "pass", "handleOnLeaf": "pass" } } },
+    { "values": { "hinge": {"enum": "Hinge", "member": "right"} },
       "context": { "host": { "thickness": {"q": "50", "u": "mm"} } },
       "expect": { "derived": { "frameDepth": {"q": "60", "u": "mm"}, "isCut": false,
-                               "hingeX": {"q": "0.9349999999999999", "u": "m"}, "swingFace": {"q": "0", "u": "m"},
-                               "swingReach": {"q": "-885", "u": "mm"} },
-                  "checks": { "handleInLeaf": "pass" } } },
+                               "hingeX": {"q": "0.9349999999999999", "u": "m"} },
+                  "checks": { "handleInLeaf": "pass", "leafFitsFrame": "pass" } } },
+    { "values": {},
+      "context": { "host": { "thickness": {"q": "300", "u": "mm"} }, "cut": { "height": {"q": "2080", "u": "mm"} } },
+      "expect": { "derived": { "isCut": true, "cutsHead": true, "cutsLeaf": false } } },
+    { "values": {},
+      "context": { "host": { "thickness": {"q": "300", "u": "mm"} }, "cut": { "height": {"q": "4", "u": "mm"} } },
+      "expect": { "derived": { "isCut": true, "cutsHead": false, "cutsLeaf": false } } },
     { "values": { "width": {"q": "735", "u": "mm"}, "handleHeight": {"q": "2000", "u": "mm"} },
       "context": { "host": { "thickness": {"q": "100", "u": "mm"} } },
       "expect": { "checks": { "clearWidthMin": "fail", "handleInLeaf": "fail" }, "geometry": "none" } },
-    { "values": { "width": {"q": "985", "u": "mm"}, "frameWidth": {"q": "500", "u": "mm"} },
+    { "values": { "leafThickness": {"q": "80", "u": "mm"} },
+      "context": { "host": { "thickness": {"q": "50", "u": "mm"} } },
+      "expect": { "checks": { "leafFitsFrame": "fail" }, "geometry": "none" } },
+    { "values": { "frameWidth": {"q": "460", "u": "mm"} },
       "context": { "host": { "thickness": {"q": "100", "u": "mm"} } },
-      "expect": { "checks": { "clearWidthMin": "fail", "clearWidthPositive": "fail" }, "geometry": "none" } },
-    { "values": { "undercut": {"q": "900", "u": "mm"} },
+      "expect": { "error": "range", "geometry": "none" } },
+    { "values": { "undercut": {"q": "-20", "u": "mm"} },
       "context": { "host": { "thickness": {"q": "100", "u": "mm"} } },
-      "expect": { "checks": { "handleInLeaf": "fail" }, "geometry": "none" } }
+      "expect": { "error": "range", "geometry": "none" } }
   ]
 }

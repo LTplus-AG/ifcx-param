@@ -132,7 +132,8 @@ impl Node {
         }
     }
 
-    /// Collects every declared name the node reads outside lambda variables that shadow it.
+    /// Collects every declared name the node reads outside lambda variables that shadow it, a context
+    /// field as `host.thickness`.
     pub(crate) fn collect_reads(&self, out: &mut std::collections::BTreeSet<String>) {
         self.collect_reads_where(out, &mut Vec::new());
     }
@@ -146,7 +147,10 @@ impl Node {
             NodeKind::Lit(_) => {}
             NodeKind::Ref(path) => {
                 if let Some(n) = path.first().filter(|n| !shadowed.contains(&n.as_str())) {
-                    out.insert(n.clone());
+                    out.insert(match path.get(1) {
+                        Some(field) => super::field_name(n, field),
+                        None => n.clone(),
+                    });
                 }
             }
             NodeKind::Lambda(var, body) => {
@@ -189,7 +193,12 @@ impl Node {
     /// lambda only directly under `map` or a lambda, and the AST depth limit. Strings are put in
     /// NFC. Names are not resolved; [`super::lower`] does that.
     pub fn from_json(value: &Value) -> Result<Node, Error> {
-        from_json_at(value, 1, false)
+        from_json_at(value, 1, false, None)
+    }
+
+    /// As `from_json`, with release diagnostics for a definition document.
+    pub(crate) fn from_json_in(value: &Value, release: &str) -> Result<Node, Error> {
+        from_json_at(value, 1, false, Some(release))
     }
 }
 
@@ -276,7 +285,12 @@ fn identifier(s: &Value, what: &str) -> Result<String, Error> {
 
 /// [`Node::from_json`] for a node at `depth` in its tree (the root is 1), where a lambda is
 /// allowed when `lambda_ok`.
-pub(crate) fn from_json_at(value: &Value, depth: usize, lambda_ok: bool) -> Result<Node, Error> {
+pub(crate) fn from_json_at(
+    value: &Value,
+    depth: usize,
+    lambda_ok: bool,
+    release: Option<&str>,
+) -> Result<Node, Error> {
     if depth > MAX_AST_DEPTH {
         return Err(Error::too_deep());
     }
@@ -289,7 +303,7 @@ pub(crate) fn from_json_at(value: &Value, depth: usize, lambda_ok: bool) -> Resu
             format!("unknown op {op}"),
         ));
     };
-    let child = |v: &Value, lambda_ok| from_json_at(v, depth + 1, lambda_ok);
+    let child = |v: &Value, lambda_ok| from_json_at(v, depth + 1, lambda_ok, release);
     let children = |lambda_ok| {
         args.iter()
             .map(|a| child(a, lambda_ok))
@@ -321,7 +335,16 @@ pub(crate) fn from_json_at(value: &Value, depth: usize, lambda_ok: bool) -> Resu
         ("list", _) => NodeKind::List(children(false)?),
         _ => {
             let args = children(b.lambda_args)?;
-            check_args(b, &args)?;
+            // Attribute a bad argument list to this call. A later builtin
+            // elsewhere in the expression cannot change its diagnostic.
+            check_args(b, &args).map_err(|e| {
+                if matches!(e.code, ErrorCode::Arity | ErrorCode::LiteralArgument) {
+                    if let Some(release) = release.filter(|r| super::after(b.since, r)) {
+                        return Error::not_in(b.name, release);
+                    }
+                }
+                e
+            })?;
             NodeKind::Call { op: b, args }
         }
     };
