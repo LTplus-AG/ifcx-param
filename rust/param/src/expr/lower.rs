@@ -69,7 +69,7 @@ fn lower_at(
                 check_enum(scope, name, member)?;
                 NodeKind::Lit(lit.clone()).into()
             } else if members(value, ["op", "args"]).is_some() {
-                let node = ast::from_json_at(value, depth, false)?;
+                let node = ast::from_json_at(value, depth, false, scope.release)?;
                 check_names(&node, scope, &mut Vec::new())?;
                 node
             } else {

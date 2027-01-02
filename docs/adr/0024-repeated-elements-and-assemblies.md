@@ -6,8 +6,8 @@ decision-makers: Louis Trümpler
 
 # Repeated elements, frame datums and rotation
 
-**Release:** v1.3. A proposal: the maintainer has not ruled on any of it, and nothing here is normative until the M4
-slices put it in `spec/`. It builds on [0023](0023-paths-sweeps-layers-and-joins.md).
+**Release:** v1.3. Partly decided: the maintainer decided lists as inputs, the identity of a repeated part and the value of one single part on
+1 January 2027 ([Decisions](#decisions) 1 to 3). The rest is a proposal. Nothing here is normative until the M4 slices put it in `spec/`. It builds on [0023](0023-paths-sweeps-layers-and-joins.md).
 
 ## Context and Problem Statement
 
@@ -33,7 +33,7 @@ For lists such as column widths:
 
 ## Decision Outcome
 
-Proposed: keep the author's key, and allow lists of scalars as inputs.
+Decided by the maintainer on 1 January 2027: keep the author's key, and allow lists of scalars as inputs.
 
 ### `repeat` over `element`
 
@@ -86,7 +86,8 @@ axis of F.
 
 ### Lists as inputs
 
-Proposed addition: `{list: <scalar type>, max: n}` as an input type, the scalar being a length, angle, number, integer,
+Decided by the maintainer on 1 January 2027: lists of scalars are an input type in 1.3. Proposed form:
+`{list: <scalar type>, max: n}`, the scalar being a length, angle, number, integer,
 boolean, string or enum.
 
 * `max` is a literal up to 10,000. A longer value is `listMax`. An empty list is allowed; a check can refuse it.
@@ -175,12 +176,16 @@ Sources:
 * Parts keep their paths when a count changes, but only the author can choose a layout where they also keep their place.
 * The static limits take every `max` at once. Authors of nested repeats will meet `limitUseCount` or `limitCost` first.
 
-## Decisions for the maintainer
+## Decisions
 
-1. **Lists as inputs.** (a) Scalar lists in 1.3; (b) in 1.2 with the other list types; (c) not at all. Recommended: (a).
-   Nothing in 1.2 needs them, and the stored form and an editor for them are work of their own.
-2. **Panel identity.** (a) The author's key, with the advice above; (b) rules for matching parts after a change. Recommended: (a).
-3. **Value for one panel.** (a) Out, use a slot or a list of flags; (b) inputs keyed by child. Recommended: (a).
+Numbers 1 to 3 are decided. The others are recommendations the maintainer has not ruled on.
+
+1. **Lists as inputs.** Decided by the maintainer on 1 January 2027: lists of scalars, in 1.3. Reason: irregular grids and several openings need them, and nothing
+   in 1.2 does. Not taken: in 1.2, or not at all.
+2. **Panel identity.** Decided by the maintainer on 1 January 2027: the author's key stays the identity, with the advice above. Reason: no key keeps both identity and
+   place once the layout moves. Not taken: rules for matching parts after a change.
+3. **Value for one panel.** Decided by the maintainer on 1 January 2027: not in 1.3; an author offers a slot or a list of flags. Reason: an input keyed by
+   child would be a second way to set values. Not taken: inputs keyed by child.
 4. **Nested repeats.** (a) Elements count as uses, and authors write tight maxima; (b) a limit of their own for elements; (c) raise
    `limitUseCount` and `limitCost`. Recommended: (a).
 5. **Turning handrails.** (a) Out of 1.3; (b) a sweep that rolls. Recommended: (a).
@@ -205,4 +210,4 @@ Slices 1 and 2 need nothing from 1.2, so they can start once the 1.1 slices they
 
 Amends the direction in [0002](0002-declarative-core-and-datums.md),
 [0003](0003-expression-language-units-and-geometric-types.md), which says that no input declares a `list`, and
-[0010](0010-composition-iteration-and-generated-identity.md), which change when this record is accepted.
+[0010](0010-composition-iteration-and-generated-identity.md), which change further when this record is accepted.

@@ -508,6 +508,10 @@ fn layout(kind: Kind) -> Layout {
                 "protocol",
                 "cut",
                 "pairs",
+                "work",
+                "near",
+                "host",
+                "settle",
             ],
             &["spec"],
             |_, list, c| cuts::run(list, c),
@@ -3021,6 +3025,7 @@ mod file_limits {
                 FileLimit::Cost => "cost",
                 FileLimit::Lookup => "lookup",
                 FileLimit::ValueBytes => "values",
+                FileLimit::CutWork => "cutWork",
             };
             let path = stop.path.clone().unwrap_or_default();
             let stop = [("limit", limit.to_string()), ("path", path)];
@@ -3040,6 +3045,7 @@ mod file_limits {
                 "cost" => &mut limits.cost,
                 "lookup" => &mut limits.lookup,
                 "values" => &mut limits.value_bytes,
+                "cutWork" => &mut limits.cut_work,
                 _ => return Err(format!("no per-file limit {name:?}")),
             };
             *limit = match n {

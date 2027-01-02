@@ -91,7 +91,7 @@ use std::sync::Arc;
 
 #[cfg(feature = "layer")]
 pub(crate) use bake::write_geometry;
-pub(crate) use bake::{append, baked, checked as checked_mesh, stored_bytes, Budget};
+pub(crate) use bake::{append, baked, checked as checked_mesh, mesh_digest, stored_bytes, Budget};
 #[cfg(feature = "conformance")]
 pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
@@ -384,6 +384,7 @@ pub struct Definition {
     /// The contexts it declares (1.1), and what its expressions and uses name of them.
     contexts: BTreeMap<String, context::Declared>,
     named: context::Named,
+    kinds: context::Kinds,
     /// `interface.outputs` (1.1) in id order; none where the document declares none.
     interface_outputs: Option<Published>,
     /// The bounds of the static recurrence (`spec/limits.md`) a parent's own add: Uses(d) and
@@ -493,7 +494,7 @@ struct RowTable<'v> {
 #[derive(Debug, Clone)]
 struct Op {
     /// The field path of the op, `#/representations/0/ops/1`.
-    path: String,
+    path: OpPath,
     when: Option<Node>,
     at: Option<Frame>,
     fate: Fate,
@@ -616,7 +617,44 @@ type Envelopes = Vec<(String, usize)>;
 
 /// Ops still to load, depth first: the graph slot each fills, its value, its path and the
 /// [`Loader::scopes`] entry it lowers in.
-type Work<'v> = Vec<(usize, &'v Value, String, usize)>;
+type Work<'v> = Vec<(usize, &'v Value, Position, usize)>;
+
+/// The path of an op in the input. Siblings share their list pointer.
+/// A single op in a case or repeat has no index.
+#[derive(Debug, Clone, Default)]
+struct Position(Arc<str>, Option<usize>);
+
+impl fmt::Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)?;
+        if let Some(i) = self.1 {
+            write!(f, "/{i}")?;
+        }
+        Ok(())
+    }
+}
+
+/// Retain just the position while loading. Records need the full path,
+/// with a leading '#', only if evaluation reaches the op.
+#[derive(Debug, Clone, Default)]
+struct OpPath {
+    position: Position,
+    full: std::sync::OnceLock<String>,
+}
+
+impl std::ops::Deref for OpPath {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        self.full.get_or_init(|| format!("#{}", self.position))
+    }
+}
+
+impl fmt::Display for OpPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self)
+    }
+}
 
 /// The names an op's expressions may read where a `repeat` encloses it, the innermost
 /// enclosing `repeat` without a `key`, if any, where a `use` or `element` is a load error, and
@@ -890,7 +928,7 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
         let op = match &n.kind {
             NodeKind::Lit(_) | NodeKind::Ref(_) => None,
             NodeKind::List(args) => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 None
             }
             NodeKind::Get(inner, _) => {
@@ -902,40 +940,12 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
                 builtin("lambda")
             }
             NodeKind::Call { op, args } => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 Some(*op)
             }
         };
         if let Some(op) = op.filter(|op| after(op.since, release)) {
             return Some(op.name);
-        }
-    }
-    None
-}
-
-/// The error of an expression that calls `op`, which `release` does not have.
-fn not_in(op: &str, release: &str) -> Error {
-    let message = format!("{op} is not in release {release}");
-    Error::new(ErrorCode::UnknownFunction, message)
-}
-
-/// As [`later_op`], for an expression as the document holds it, whose calls need not be well formed.
-fn later_call(v: &Value, release: &str) -> Option<&'static str> {
-    let mut stack = vec![v];
-    while let Some(v) = stack.pop() {
-        match v {
-            Value::Array(items) => stack.extend(items),
-            Value::Object(m) if is_expr(m) => {
-                let op = match m.get("op") {
-                    Some(Value::String(op)) => crate::expr::builtin(op),
-                    _ => None,
-                };
-                if let Some(op) = op.filter(|op| after(op.since, release)) {
-                    return Some(op.name);
-                }
-                stack.extend(m.get("args"));
-            }
-            _ => {}
         }
     }
     None
@@ -983,7 +993,7 @@ fn standard_property(v: &Value) -> Option<(&str, &str)> {
 
 /// An object's members in the order of their names' UTF-16 code units, the order RFC 8785 and
 /// the spec's "id order" and "key order" use.
-fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
+pub(crate) fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
     let mut out: Vec<_> = m.iter().collect();
     out.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
     out
@@ -1276,6 +1286,8 @@ struct Loader<'r> {
     broken: BTreeSet<String>,
     /// The contexts declared (1.1).
     contexts: BTreeMap<String, context::Declared>,
+    /// Why a host context cannot be passed to a pinned child, by document digest and context name.
+    context_fits: BTreeMap<(String, String), Option<String>>,
     /// Whether the document is a package loaded by itself, so its enums are not known.
     alone: bool,
     /// For a lookup package, checked once for all that pin it: what it leaves to each definition.
@@ -1303,6 +1315,8 @@ struct Loader<'r> {
     of_scopes: usize,
     /// The slots of the entries with a boolean, each op after those it holds and names.
     ranked: Vec<usize>,
+    /// Work counted by `limitDrawn` across every entry of the definition.
+    drawn: usize,
     /// What the ops of each record-set key hold.
     holds: BTreeMap<String, boolean::Holds>,
     /// The scope of each `repeat` body, entry 0 the document's, created at the first `repeat`.
@@ -1734,6 +1748,7 @@ impl Loader<'_> {
             ports,
             declares_ports,
             named: context::named(doc, &self.contexts),
+            kinds: context::Kinds::of(&self.contexts),
             contexts: self.contexts,
             interface_outputs,
             // A nested definition's expressions evaluate in this instance.
@@ -1895,14 +1910,16 @@ impl Loader<'_> {
     /// An op's `id`: the id grammar, and unique among the definition's op ids.
     fn op_id(&mut self, m: &BTreeMap<String, Value>, path: &str) {
         let Some(id) = m.get("id") else { return };
-        let path = format!("{path}/id");
         match id {
             Value::String(s) if is_id(s) => {
                 if !self.op_ids.insert(s.clone()) {
-                    self.report(invalid(&path, format!("a second op with the id {s:?}")));
+                    self.report(invalid(
+                        &format!("{path}/id"),
+                        format!("a second op with the id {s:?}"),
+                    ));
                 }
             }
-            _ => self.report(invalid(&path, "not an op id")),
+            _ => self.report(invalid(&format!("{path}/id"), "not an op id")),
         }
     }
 
@@ -2550,13 +2567,7 @@ impl Loader<'_> {
                 }
             }
         } else {
-            let node = Node::from_json(v).map_err(|e| {
-                let bad_args = matches!(e.code, ErrorCode::Arity | ErrorCode::LiteralArgument);
-                match later_call(v, self.release).filter(|_| bad_args) {
-                    Some(op) => expr_error(path, not_in(op, self.release)),
-                    None => expr_error(path, e),
-                }
-            });
+            let node = Node::from_json_in(v, self.release).map_err(|e| expr_error(path, e));
             self.keep(node)?
         };
         let reads_broken = self.reads_broken(&node);
@@ -2566,7 +2577,7 @@ impl Loader<'_> {
             self.keep(resolve_names(&node, &self.scope).map_err(|e| expr_error(path, e)))?;
         }
         if let Some(op) = later_op(&node, self.release) {
-            let e = not_in(op, self.release);
+            let e = Error::not_in(op, self.release);
             // The call is somewhere in the text: the span of the whole string that holds it.
             let release = self.release;
             let (at, text) = item_node(&node, |n| later_op(n, release).is_some());
@@ -2601,7 +2612,12 @@ impl Loader<'_> {
                     ErrorCode::ListLengthLimit => past_list_length(&node, env),
                     _ => item_node(&node, |n| typecheck(n, env).is_err()),
                 };
-                let span = e.span.filter(|_| text.span.is_some());
+                // Only the combined length of several items can leave a
+                // flatten error without a single expression to point to.
+                // Other errors keep their span even if an item types alone.
+                let span = e
+                    .span
+                    .filter(|_| e.code != ErrorCode::ListLengthLimit || text.span.is_some());
                 let source = SourceSpan::of(format!("{pointer}{at}"), span);
                 self.report(located_error(path, e, source));
                 return None;
@@ -2852,7 +2868,7 @@ impl Loader<'_> {
         let slots = match list {
             [op] if single => {
                 let slot = self.slot(None);
-                work.push((slot, op, path.to_string(), 0));
+                work.push((slot, op, Position(path.into(), None), 0));
                 vec![slot]
             }
             list => self.reserve(list, path, 0, &mut work),
@@ -2860,7 +2876,23 @@ impl Loader<'_> {
         // Every op in document order, for the booleans once all have loaded.
         let mut written = Vec::new();
         let mut stopped = false;
-        while let Some((slot, v, path, scope)) = work.pop() {
+        let mut path = String::new();
+        let mut prefix: Option<Arc<str>> = None;
+        while let Some((slot, v, position, scope)) = work.pop() {
+            // The same allocation means the same prefix. An equal
+            // string elsewhere simply starts another run of siblings.
+            if prefix.as_ref().is_some_and(|s| Arc::ptr_eq(s, &position.0)) {
+                path.truncate(position.0.len());
+            } else {
+                #[cfg(test)]
+                boolean::tests::PREFIXES.with(|n| n.set(n.get() + 1));
+                path.clear();
+                path.push_str(&position.0);
+                prefix = Some(Arc::clone(&position.0));
+            }
+            if let Some(i) = position.1 {
+                write!(path, "/{i}").expect("writing to a string");
+            }
             if self.stopped(&path) {
                 stopped = true;
                 break;
@@ -2869,14 +2901,17 @@ impl Loader<'_> {
             written.push(boolean::Written {
                 slot,
                 value: v,
-                path: boolean::keeps_path(v).then(|| path.clone()),
+                path: boolean::keeps_path(v).then(|| position.clone()),
             });
             self.place = boolean::Place {
                 holder: Some(slot),
                 ..self.places[slot]
             };
             let weight = self.weight;
-            self.graph[slot] = self.op(v, &path, inputs, &mut work);
+            self.graph[slot] = self.op(v, &path, inputs, &mut work).map(|mut op| {
+                op.path.position = position;
+                op
+            });
             self.own_weight.insert(slot, self.weight - weight);
             if let Some(past) = self.use_past.take() {
                 self.past.insert(slot, past);
@@ -2952,7 +2987,7 @@ impl Loader<'_> {
             Value::Array(ops) => self.reserve(ops, &path, scope, work),
             op => {
                 let slot = self.slot(None);
-                work.push((slot, op, path, scope));
+                work.push((slot, op, Position(path.into(), None), scope));
                 vec![slot]
             }
         };
@@ -2972,12 +3007,13 @@ impl Loader<'_> {
         let first = self.graph.len();
         self.graph.extend(list.iter().map(|_| None));
         self.places.resize(self.graph.len(), self.place);
+        let prefix: Arc<str> = path.into();
         for (i, v) in list.iter().enumerate().rev() {
             // The watchdog is asked here too, since each path repeats the names above it.
             if self.stopped(path) {
                 break;
             }
-            work.push((first + i, v, format!("{path}/{i}"), scope));
+            work.push((first + i, v, Position(Arc::clone(&prefix), Some(i)), scope));
         }
         (first..self.graph.len()).collect()
     }
@@ -3089,7 +3125,7 @@ impl Loader<'_> {
             }
             "mesh" if !envelope => (self.mesh_digest(m, &p("digest")), &["digest"]),
             "difference" | "union" if !envelope => {
-                let boolean = self.boolean(name, m.get("of"), &p("of"));
+                let boolean = self.boolean(name, m.get("of"), path);
                 (boolean.map(Solid::Boolean), &["of", "clips"])
             }
             _ if !envelope && PROFILES.iter().any(|(n, _)| *n == name) => {
@@ -3144,7 +3180,15 @@ impl Loader<'_> {
         };
         let (when, at) = common?;
         Some(Op {
-            path: format!("#{path}"),
+            // The op tree installs positions for every non-envelope.
+            path: if envelope {
+                OpPath {
+                    position: Position(path.into(), None),
+                    ..Default::default()
+                }
+            } else {
+                OpPath::default()
+            },
             when,
             at,
             // An op that an `of` names is marked consumed once the entry has loaded.

@@ -1183,10 +1183,9 @@ fn the_file_counts_operands_and_results() {
         (&one, 8, false, 0),
         (&one, 7, true, 0),
     ] {
-        let mut run = FileRun::new(FileLimits {
-            vertices,
-            ..FileLimits::default()
-        });
+        let mut limits = FileLimits::default();
+        limits.vertices = vertices;
+        let mut run = FileRun::new(limits);
         let instance = Instance {
             path: "o",
             definition: document.definition(),

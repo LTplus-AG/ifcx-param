@@ -14,7 +14,7 @@ Numbering is frozen from first publication. After that a decision is never renum
 replaced ADR keeps its file and gets `status: superseded by NNNN`.
 
 Status values: `draft` means the record is the maintainer's current position and open to comment;
-`accepted` means the maintainer has settled it. `proposal` means nobody has ruled on it yet. Neither means any standards
+`accepted` means the maintainer has settled it. `proposal` means it is not ruled on as a whole; the ADR names the parts that are decided. Neither means any standards
 group has agreed to it. The last column names the main choices an ADR records.
 
 The ADRs of v1.0 are accepted since 2026-12-23, except 0018. Where one of them also describes a later release,
@@ -47,16 +47,16 @@ gives each one's release and binds no other implementation.
 | [0015](0015-materials-and-layer-sets.md) | Materials, layer sets and profile sets | v1.0; layer and profile sets v1.2 | accepted | `material` input as a node reference; baked parts per material; layer and profile sets as input types (v1.2) |
 | [0016](0016-2d-symbols-and-representations.md) | Authored 2D symbols per view, `section` optional | v1.1; `section` pending | draft | authored 2D ops per view with a lint; `FootPrint` and `Annotation` in v1.1; `section` pending |
 | [0017](0017-resource-limits.md) | Resource profile | v1.0 | accepted | semantic counters and watchdogs; per-file limits leave instances pending |
-| [0018](0018-licence-and-output-grant.md) | Licences, output grant and disclaimer | v1.0 | draft | specification text CC BY 4.0, reference code MPL-2.0; SPDX `licence` per document; recommended output grant, required on a data package; catalog fields may travel inside project data only; `disclaimer` |
+| [0018](0018-licence-and-output-grant.md) | Licences, output grant and disclaimer | v1.0 | draft | specification text CC BY 4.0, reference code MPL-2.0, example files CC0 1.0; SPDX `licence` per document; recommended output grant, required on a data package; catalog fields may travel inside project data only; `disclaimer` |
 
 ## Proposals
 
-The maintainer has not ruled on these. They decide nothing until then, and are not the maintainer's current position.
+Only the parts that an ADR's Decisions section marks as decided (1 January 2027) are settled. The rest decides nothing until the maintainer rules on it, and is not the maintainer's current position.
 
 | ADR | Title | Release | Status | Main choices |
 |---|---|---|---|---|
-| [0023](0023-paths-sweeps-layers-and-joins.md) | Paths, sweeps, layer sets and wall joins | v1.2 | proposal | mitred sweeps fixed by formula; joins as end planes in place of `clips`; exterior on the right of travel; level height in the object frame |
-| [0024](0024-repeated-elements-and-assemblies.md) | Repeated elements, frame datums and rotation | v1.3 | proposal | the author's key stays the identity; `rotate` evaluates to an ordinary frame; lists of scalars as inputs; five products written out as tests |
+| [0023](0023-paths-sweeps-layers-and-joins.md) | Paths, sweeps, layer sets and wall joins | v1.2 | proposal, partly decided | decided: exterior on the right of travel, joins as end planes in place of `clips`, `cavity` layers, constituent sets in IFC4; proposed: mitred sweeps fixed by formula, level height in the object frame |
+| [0024](0024-repeated-elements-and-assemblies.md) | Repeated elements, frame datums and rotation | v1.3 | proposal, partly decided | decided: the author's key stays the identity, lists of scalars as inputs, no value for one single panel; proposed: `rotate` evaluates to an ordinary frame; five products written out as tests |
 
 ## Implementation decisions (ifc-lite)
 

@@ -42,18 +42,18 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 179, 179),
-    ("cuts.json", Cuts, 95, 95),
-    ("file-limits.json", FileLimits, 116, 116),
-    ("hashes.json", Hashes, 294, 294),
+    ("cuts.json", Cuts, 157, 157),
+    ("file-limits.json", FileLimits, 117, 117),
+    ("hashes.json", Hashes, 305, 305),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
-    ("limits.json", Limits, 188, 188),
+    ("limits.json", Limits, 196, 196),
     ("load.json", Load, 185, 185),
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 139, 139),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 57, 57),
-    ("resolution.json", Resolution, 546, 546),
+    ("resolution.json", Resolution, 547, 547),
     ("transforms.json", Transforms, 46, 46),
 ];
 
@@ -1298,14 +1298,15 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`294/294`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes, none of them pending, and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 294);
+    let hashes = VECTORS.iter().find(|v| v.file == "hashes.json").unwrap();
+    assert_eq!(base_report.cases.len(), hashes.cases);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",
@@ -1526,6 +1527,45 @@ fn every_hash_vector_bytes_member_is_checked() {
     );
 }
 
+// #170. The runner looks for a matching code anywhere in the report.
+// These vectors must isolate one failure, including the last walk that
+// would otherwise find a misplaced operand.
+#[test]
+fn drawn_vectors_have_no_other_load_errors() {
+    let vectors = VECTORS.iter().find(|v| v.file == "limits.json").unwrap();
+    let Value::Object(file) = parse(vectors.source).unwrap() else {
+        panic!()
+    };
+    let Value::Array(cases) = &file["cases"] else {
+        panic!()
+    };
+    let mut checked = 0;
+    for case in cases {
+        let Value::Object(case) = case else { panic!() };
+        if case["code"] != Value::String("limitDrawn".into()) {
+            continue;
+        }
+        let text = canonical_string(&case["document"]).unwrap();
+        let result = Document::load(&text);
+        if case["outcome"] == Value::String("ok".into()) {
+            result.unwrap();
+        } else {
+            let errors = result.unwrap_err();
+            assert_eq!(errors.total(), 1, "{:?}: {errors:?}", case["id"]);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            let (code, path) = if case["id"] == Value::String("drawn-elsewhere-at".into()) {
+                ("load", "#/representations/1/ops/62/of")
+            } else {
+                ("limitDrawn", "#")
+            };
+            assert_eq!(errors[0].code, Some(code), "{errors:?}");
+            assert_eq!(errors[0].path.as_deref(), Some(path));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 6);
+}
+
 #[test]
 fn limit_cases_check_what_they_pin() {
     use ifcx_param::conformance::{NotYet, Outcome};
@@ -1537,6 +1577,12 @@ fn limit_cases_check_what_they_pin() {
     let case =
         |code: &str, rest: &str| format!(r#"{{"id": "c", "code": "{code}", "count": 0, {rest}}}"#);
     let failed = |c: &str| matches!(outcome(c), Outcome::Fail(_));
+    // #167: accepting an expression which the vector says exceeds the flatten
+    // limit is a failed check, even though the expression itself is valid.
+    assert!(failed(&case(
+        "limitListLength",
+        r#""text": "= flatten([[1]])", "outcome": {"kind": "load", "code": "limitListLength"}"#
+    )));
     // A type left pending is not accepted.
     assert!(failed(&case(
         "limitAstDepth",

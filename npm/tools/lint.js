@@ -141,7 +141,8 @@ export function voidWarnings(doc, flex, mesh) {
     const held = Object.entries(result.records.representations).filter(([key, r]) => key.split('.')[0] === 'Void' && r.length);
     return Object.fromEntries(held.map(([key, r]) => [key, bounds(r, [], mesh)]));
   };
-  const cases = (own(doc, 'flex') ?? []).slice(0, MAX_CASES).map((c, i) => [`in flex case ${i}`, own(c, 'values') ?? {}, own(c, 'context') ?? {}]);
+  const all = own(doc, 'flex') ?? [];
+  const cases = all.slice(0, MAX_CASES).map((c, i) => [`in flex case ${i}`, own(c, 'values') ?? {}, own(c, 'context') ?? {}]);
   const assumed = {};
   for (const [name, field] of lengths) (assumed[name] ??= {})[field] = literal(300);
   cases.push(['at the defaults, in a host of 300 mm,', {}, assumed]);
@@ -167,7 +168,12 @@ export function voidWarnings(doc, flex, mesh) {
       }
     }
   }
-  return voids.filter(([id]) => found.has(id)).map(([id]) => ({ path: `#/interface/voids/${token(id)}`, message: found.get(id) }));
+  const warnings = voids.filter(([id]) => found.has(id)).map(([id]) => ({ path: `#/interface/voids/${token(id)}`, message: found.get(id) }));
+  if (all.length > MAX_CASES) warnings.push({
+    path: `#/flex/${MAX_CASES}`,
+    message: `The void overshoot check covers only the first ${MAX_CASES} of ${all.length} flex cases and the defaults. Move a later case into the first ${MAX_CASES} to check it.`,
+  });
+  return warnings;
 }
 
 /** How many of the warnings on names are given, and of those on meshes. */

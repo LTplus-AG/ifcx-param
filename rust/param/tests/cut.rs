@@ -247,6 +247,29 @@ fn a_zero_has_no_sign() {
     assert_eq!(sorted(&other), other);
 }
 
+/// A stamp is sorted (`spec/cuts.md`, The stamp). The openings have no order.
+#[test]
+fn a_stamp_out_of_order_is_never_current() {
+    let inner = cuts(&[Some((1, 1)), Some((2, 1))]);
+    let turned = [inner[1].clone(), inner[0].clone()];
+    assert!(is_current(false, &inner, &turned, false));
+    for openings in [&inner[..], &turned[..]] {
+        assert!(!is_current(false, &turned, openings, false));
+        let diff = differences(&turned, openings);
+        assert_eq!(diff.len(), 1);
+        assert_eq!(
+            (diff[0].child.as_str(), diff[0].change),
+            (inner[0].child.as_str(), Change::Changed)
+        );
+        let repaired = recut(true, &turned, openings).unwrap();
+        assert!(is_current(false, &repaired.cuts, openings, false));
+        assert_eq!(
+            recut(false, &turned, openings).unwrap_err().code,
+            "baseUnknown"
+        );
+    }
+}
+
 #[test]
 fn duplicate_void_keys_are_never_current() {
     let one = cuts(&[Some((1, 1)), None]);
@@ -270,5 +293,15 @@ fn duplicate_void_keys_are_never_current() {
             assert_eq!(diff.len(), 1);
             assert_eq!(diff[0].change, Change::Changed);
         }
+    }
+}
+
+#[test]
+fn a_transform_without_a_source_hash_is_never_current() {
+    let mut stamp = cuts(&[Some((1, 1)), None]);
+    for coordinate in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        stamp[0].transform[3][1] = coordinate;
+        assert_eq!(ifcx_param::cut::plain_source_hash(None, &stamp), None);
+        assert!(!is_current(false, &stamp, &stamp, false));
     }
 }

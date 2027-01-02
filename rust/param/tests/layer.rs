@@ -12,9 +12,9 @@ mod common;
 mod openings;
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use common::{canon, entries, get, items, text, Boxes, NoKernel};
+use common::{canon, entries, get, items, text, Boxes, NoKernel, Scripted};
 use ifcx_param::definition::{FileLimits, Meshes, Resolve};
 use ifcx_param::document::Document;
 use ifcx_param::hash::{baked_node_path, digest, identity_uuid};
@@ -615,10 +615,8 @@ fn a_stopped_run_leaves_the_rest_pending() {
 
     // A window and its handle are two instances.
     let two = input(&ty, &format!("{}, {}", at("b"), at("a")));
-    let limits = FileLimits {
-        instances: 2,
-        ..FileLimits::default()
-    };
+    let mut limits = FileLimits::default();
+    limits.instances = 2;
     let layer = write(&two, &bundle, limits, &mut NoKernel).expect("written");
     assert_eq!(results(&layer), ["a"]);
     assert_eq!(pending(&layer), ["b"]);
@@ -747,10 +745,8 @@ fn an_invalid_input_writes_nothing() {
     // The property is one that only an occurrence has, and none is evaluated here.
     let bare = without(&ok, &["schemas", "org.example::prop::Mark"]);
     assert!(refused(&bare, &bundle).ends_with("whose descriptor is missing /schemas"));
-    let none = FileLimits {
-        instances: 0,
-        ..FileLimits::default()
-    };
+    let mut none = FileLimits::default();
+    none.instances = 0;
     assert!(write(&ok, &bundle, none, &mut NoKernel).is_ok());
     assert!(write(&bare, &bundle, none, &mut NoKernel).is_err());
     // A material that is no node, or a node without a material, and an edge to no node.
@@ -1136,14 +1132,26 @@ fn a_wall_that_is_not_cut_has_no_result() {
 
 /// An opening `size` wide and high whose void goes from `from` to `to` through its host, as deep as `thickness`
 /// itself. It reads nothing of its host.
-fn opening(name: &str, size: &str, [from, to]: [&str; 2], thickness: &str) -> String {
+fn opening(name: &str, size: &str, reach: [&str; 2], thickness: &str) -> String {
+    opening_when("= true", name, size, reach, thickness)
+}
+
+/// That opening, its void drawn when `when` holds.
+fn opening_when(
+    when: &str,
+    name: &str,
+    size: &str,
+    [from, to]: [&str; 2],
+    thickness: &str,
+) -> String {
     hosting(
         name,
         &r#""class": "IfcWindow", "inputs": {},
-        "interface": {"voids": {"hole": {"id": "h", "op": "block",
+        "interface": {"voids": {"hole": {"id": "h", "op": "block", "when": "WHEN",
             "x": "= [0 m, SIZE]", "y": "= [FROM, TO]", "z": "= [0 m, SIZE]"}}},
         "representations": [{"identifier": "Body", "ops": [{"id": "b", "op": "block",
             "x": "= [0 m, SIZE]", "y": "= [0 m, THICK]", "z": "= [0 m, SIZE]"}]}]"#
+            .replace("WHEN", when)
             .replace("SIZE", size)
             .replace("FROM", from)
             .replace("TO", to)
@@ -1153,13 +1161,18 @@ fn opening(name: &str, size: &str, [from, to]: [&str; 2], thickness: &str) -> St
 
 /// A definition of 1.1 whose `Body` is `ops`, in which `#name` stands for the reference to one of `uses`.
 fn using(name: &str, ops: &str, uses: &[(&str, &String)]) -> String {
+    using_with("", name, ops, uses)
+}
+
+/// That definition with `more` members.
+fn using_with(more: &str, name: &str, ops: &str, uses: &[(&str, &String)]) -> String {
     let mut ops = ops.to_string();
     for (used, document) in uses {
         ops = ops.replace(&format!("\"#{used}\""), &pin(used, document));
     }
     let source = format!(
         r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
-        "version": "1.0.0", "language": "ifcx-param/1.1", "class": "IfcWall", "inputs": {{}},
+        "version": "1.0.0", "language": "ifcx-param/1.1", "class": "IfcWall", "inputs": {{}}, {more}
         "representations": [{{"identifier": "Body", "ops": [{ops}]}}]}}"#
     );
     let find = |_: &str, wanted: &str| {
@@ -1322,10 +1335,8 @@ fn a_cut_is_charged_to_the_file() {
                 children,
             ));
         }
-        let limits = FileLimits {
-            vertices,
-            ..FileLimits::default()
-        };
+        let mut limits = FileLimits::default();
+        limits.vertices = vertices;
         let input = with_openings(&all, "");
         write(&input, &bundle, limits, &mut Boxes::default())
     };
@@ -1361,6 +1372,124 @@ fn a_cut_is_charged_to_the_file() {
     }
 }
 
+/// The work of the cuts is summed over the file, in the order of the hosts. The host that passes the sum and those after it are
+/// pending, each with the limit in its message, and none is written uncut. A caller may raise the sum.
+#[test]
+fn the_work_of_the_cuts_of_a_file_is_bounded() {
+    // A wall and a window of 12 triangles each: 2 x 12^2 + 200 x 24 + 1.
+    const ONE: u64 = 5089;
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let bundle = Bundle::of(&[&wall, &window]);
+    let mut all = vec![placed("window", ("window", &window), [1.0, 0.0, 1.0], &[])];
+    // Given the other way round, and taken by path.
+    for path in ["w4", "w3", "w2", "w1"] {
+        all.push(placed(path, ("wall", &wall), [0.0; 3], &["window"]));
+    }
+    all.push(placed("x", ("wall", &wall), [0.0; 3], &[]));
+    let input = with_openings(&all, "");
+    for (cut_work, cut) in [(4 * ONE, 4), (4 * ONE - 1, 3), (2 * ONE, 2), (ONE - 1, 0)] {
+        let mut limits = FileLimits::default();
+        limits.cut_work = cut_work;
+        let mut kernel = Boxes::default();
+        let layer = write(&input, &bundle, limits, &mut kernel).expect("written");
+        assert_eq!(kernel.calls.len(), cut, "{cut_work}");
+        let file = json(&layer.json);
+        for n in 1..=4 {
+            let path = format!("w{n}");
+            let derived = has(nodes(&file)[path.as_str()], "ifcxparam::derived");
+            assert_eq!(derived, n <= cut, "{cut_work} {path}");
+            if derived {
+                let window = Some(vec!["window".to_string()]);
+                assert_eq!(stamped(&file, &path), window, "{cut_work} {path}");
+            }
+        }
+        // What is not cut keeps its result.
+        for path in ["window", "x"] {
+            assert!(has(nodes(&file)[path], "ifcxparam::derived"), "{path}");
+        }
+        let pending = (cut + 1..=4).map(|n| {
+            let stop = "evaluation stopped at the per-file limit on work of cuts";
+            format!("w{n} pending: {stop}, at instance w{}", cut + 1)
+        });
+        assert_eq!(codes(&layer.issues), pending.collect::<Vec<_>>().join("; "));
+        assert!(layer.issues.iter().all(|i| i.diagnostic.pending));
+    }
+}
+
+/// #180: each parent must give the same declared bindings. The opening
+/// sorts before either wall, so a host output also tests dependency order.
+#[test]
+fn a_shared_opening_has_one_context_in_either_order() {
+    let wall = wall();
+    let cut = r#""cut":{"kind":"viewCut","provides":{"height":{"type":"length"}}}"#;
+    let host = r#""host":{"from":"parent","provides":{"thickness":{"type":"length","from":{"output":"thickness"}}}}"#;
+    for (declaration, height, want) in [
+        (cut, "cut.height", r#"{"cut":{"height":1}}"#),
+        (host, "host.thickness", r#"{"host":{"thickness":0.3}}"#),
+    ] {
+        let pane = hosting(
+            "pane",
+            &format!(
+                r#""class":"IfcWindow","inputs":{{}},
+            "context":{{{declaration}}},
+            "interface":{{"voids":{{"hole":{{"id":"h","op":"block",
+                "x":"= [0 m, 1 m]","y":"= [-10 mm, 310 mm]","z":"= [0 m, {height}]"}}}}}},
+            "representations":[{{"identifier":"Body","ops":[{}]}}]"#,
+                solid(["1 m", "50 mm", "1 m"])
+            ),
+        );
+        let bundle = Bundle::of(&[&wall, &pane]);
+        for differs in [false, true] {
+            let z = if differs && declaration == cut {
+                0.5
+            } else {
+                0.0
+            };
+            let mut other = placed("other", ("wall", &wall), [0.0, 0.0, z], &["a-pane"]);
+            if differs && declaration == host {
+                other = other.replace(r#""ref":"#, r#""values":{"w":{"q":"250","u":"mm"}},"ref":"#);
+            }
+            let mut occurrences = [
+                placed("wall", ("wall", &wall), [0.0; 3], &["a-pane"]),
+                other,
+                placed("a-pane", ("pane", &pane), [1.0, 0.0, 0.5], &[]),
+            ];
+            for _ in 0..2 {
+                occurrences.swap(0, 1);
+                let input = json(
+                    &canon(&with_openings(&occurrences, ""))
+                        .replace(r#""Wall":"wall""#, r#""Wall":"wall","Other":"other""#),
+                );
+                if differs {
+                    let result = write(
+                        &input,
+                        &bundle,
+                        FileLimits::default(),
+                        &mut Boxes::default(),
+                    );
+                    assert_eq!(
+                        codes(&result.expect_err("conflicting contexts")),
+                        "a-pane openingContext"
+                    );
+                } else {
+                    let name = if declaration == host {
+                        "cut-shared"
+                    } else {
+                        "cut-view"
+                    };
+                    let (file, issues) = written_by(name, &input, &bundle, &mut Boxes::default());
+                    assert_eq!(codes(&issues), "");
+                    assert_eq!(context(&file, "a-pane"), want);
+                    for path in ["wall", "other"] {
+                        assert_eq!(stamped(&file, path).unwrap(), ["a-pane"]);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// An opening that a host generates cuts it, beside those that are occurrences in it, and so in a wall that is
 /// generated itself.
 #[test]
@@ -1393,6 +1522,46 @@ fn a_generated_opening_cuts_its_host() {
     let stamp = stamped(&file, "wall").expect("cut");
     assert_eq!(stamp.len(), 2);
     assert!(stamp.contains(&"window".to_string()));
+    // #180: another host must never quietly keep its whole body when it
+    // names a generated opening. Check both kinds of input child edge.
+    let generated = stamp.iter().find(|id| *id != "window").unwrap();
+    let other = using("other", &solid(["5 m", "300 mm", "3 m"]), &[]);
+    let more = Bundle::of(&[&vent, &wall, &other]);
+    for plain in [false, true] {
+        let mut placed_hosts = vec![placed("wall", ("wall", &wall), [0.0; 3], &[])];
+        let edge = if plain {
+            format!(r#""Vent":"{generated}""#)
+        } else {
+            placed_hosts.push(placed("other", ("other", &other), [0.0; 3], &[generated]));
+            String::new()
+        };
+        let input = with_openings(&placed_hosts, &edge);
+        let result = write(&input, &more, FileLimits::default(), &mut Boxes::default());
+        let found = result.expect_err("outside edge to generated opening");
+        let host = if plain { "plain" } else { "other" };
+        assert_eq!(codes(&found), format!("{host} generatedOpening"));
+    }
+    // Of two such hosts the first by UTF-16 code units is named, whichever the input has first.
+    let mut hosts =
+        [WIDE, DOOR, "other"].map(|path| placed(path, ("other", &other), [0.0; 3], &[generated]));
+    for _ in 0..3 {
+        hosts.rotate_left(1);
+        let mut all = vec![placed("wall", ("wall", &wall), [0.0; 3], &[])];
+        all.extend(hosts[..2].iter().cloned());
+        let result = write(
+            &with_openings(&all, ""),
+            &more,
+            FileLimits::default(),
+            &mut Boxes::default(),
+        );
+        let there = |path: &str| {
+            all.iter()
+                .any(|o| o.contains(&format!(r#""path": "{path}""#)))
+        };
+        let first = ["other", DOOR, WIDE].into_iter().find(|path| there(path));
+        let found = codes(&result.expect_err("two outside edges"));
+        assert_eq!(found, format!("{} generatedOpening", first.unwrap()));
+    }
     let left = volume_of(&file, "wall", "Body");
     assert!((left - (4.5 - 0.3 - 0.003)).abs() < 1e-9, "{left}");
 
@@ -1410,10 +1579,624 @@ fn a_generated_opening_cuts_its_host() {
     assert!((left - (4.5 - 0.003)).abs() < 1e-9, "{left}");
 }
 
-/// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is.
+/// A door, U+1F6AA, and a wide tilde, U+FF5E: in this order by UTF-16 code units, the other way round in UTF-8.
+const DOOR: &str = "\u{1f6aa}";
+const WIDE: &str = "\u{ff5e}";
+
+/// An opening is a child with a stored void. A generated child whose void draws nothing is none, so another node may name it.
+#[test]
+fn a_generated_child_without_a_stored_void_is_no_opening() {
+    let vent = opening_when("= false", "vent", "100 mm", ["-10 mm", "310 mm"], "20 mm");
+    let ops = format!(
+        r##"{}, {{"id": "v", "op": "use", "shared": true, "ref": "#vent",
+            "at": {{"origin": ["= 3 m", "= 0 m", "= 1 m"]}}}}"##,
+        solid(["5 m", "300 mm", "3 m"])
+    );
+    let wall = using("wall", &ops, &[("vent", &vent)]);
+    let other = using("other", &solid(["5 m", "300 mm", "3 m"]), &[]);
+    let bundle = Bundle::of(&[&vent, &wall, &other]);
+    let wall = placed("wall", ("wall", &wall), [0.0; 3], &[]);
+    let input = with_openings(std::slice::from_ref(&wall), "");
+    let (file, _) = written_by("", &input, &bundle, &mut NoKernel);
+    let children = entries(get(nodes(&file)["wall"], "children"));
+    let generated = children.iter().find(|(name, _)| *name == "v");
+    let generated = text(generated.expect("the vent").1);
+    let other = placed("other", ("other", &other), [0.0; 3], &[generated]);
+    let input = with_openings(&[wall, other], "");
+    let (file, issues) = written_by("cut-not-drawn", &input, &bundle, &mut NoKernel);
+    assert_eq!(codes(&issues), "");
+    assert_eq!(stamped(&file, "wall"), None);
+}
+
+/// Hosts are cut, and named in issues, in the order of their paths by UTF-16 code units.
+#[test]
+fn hosts_are_taken_in_the_order_of_the_specification() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let bundle = Bundle::of(&[&wall, &window, &vent]);
+    let input = with_openings(
+        &[
+            placed("wall", ("wall", &wall), [0.0; 3], &[WIDE, DOOR]),
+            placed(WIDE, ("window", &window), [1.0, 0.0, 1.0], &["vent"]),
+            placed(DOOR, ("window", &window), [3.0, 0.0, 1.0], &["vent"]),
+            placed("vent", ("vent", &vent), [0.4, 0.0, 0.4], &[]),
+        ],
+        "",
+    );
+    let no = || Err(KernelFailure::Rejected("no".into()));
+    let (_, issues) = written_by("", &input, &bundle, &mut Scripted::new([no(), no()]));
+    assert_eq!(
+        codes(&issues),
+        format!("{DOOR} kernelBoolean; {WIDE} kernelBoolean")
+    );
+
+    // Two plain nodes with an opening in each.
+    let input = with_openings(
+        &[placed("vent", ("vent", &vent), [1.0, 0.0, 1.0], &[])],
+        r#""Vent":"vent""#,
+    );
+    let both = format!(r#""Plain":"{WIDE}","Plain2":"{DOOR}""#);
+    let Value::Object(mut input) = json(&canon(&input).replace(r#""Plain":"plain""#, &both)) else {
+        panic!("an object");
+    };
+    let Some(Value::Array(all)) = input.get_mut("nodes") else {
+        panic!("nodes");
+    };
+    let plain = all.pop().expect("the plain node");
+    for path in [WIDE, DOOR] {
+        let Value::Object(mut node) = plain.clone() else {
+            panic!("an object");
+        };
+        node.insert("path".to_string(), Value::String(path.to_string()));
+        all.push(Value::Object(node));
+    }
+    let (_, issues) = written_by("", &Value::Object(input), &bundle, &mut NoKernel);
+    let named: Vec<_> = issues.iter().filter_map(|i| i.node.as_deref()).collect();
+    assert_eq!(named, [DOOR, WIDE], "{}", codes(&issues));
+}
+
+/// Once the file has stopped, an opening without a result would leave its host like one without openings. So a host
+/// that its openings cut is pending too, whatever stopped the file. One that is not cut keeps the result it has.
+#[test]
+fn a_stopped_file_leaves_no_host_uncut() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let body = solid(["5 m", "300 mm", "3 m"]);
+    let old = using("wall", &body, &[]).replace("ifcx-param/1.1", "ifcx-param/1.0");
+    let element = r#"{"id": "e", "op": "element", "class": "IfcWall",
+        "representations": [{"identifier": "Body", "ops": [BODY]}]}"#;
+    let element = element.replace("BODY", &body.replace(r#""id": "b""#, r#""id": "c""#));
+    let beside = using("wall", &format!("{body}, {element}"), &[]);
+    let hole = |path: &str, children: &[&str]| {
+        placed(path, ("window", &window), [1.0, 0.0, 1.0], children)
+    };
+    let host = |path: &str, document: &str, child: &str| {
+        placed(path, ("wall", document), [0.0; 3], &[child])
+    };
+    let nested = || {
+        vec![
+            host("wall", &wall, "window"),
+            hole("window", &["vent"]),
+            placed("vent", ("vent", &vent), [0.4, 0.0, 0.4], &[]),
+        ]
+    };
+    let bundle = Bundle::of(&[&wall, &window, &vent, &old, &beside]);
+    let results = |layer: &Layer, paths: &[&str], whole: &Value| -> usize {
+        let file = json(&layer.json);
+        let (here, there) = (nodes(&file), nodes(whole));
+        let of_path = |path: &&&str| {
+            let derived = has(here[**path], "ifcxparam::derived");
+            let mut issues = layer.issues.iter().filter(|i| i.diagnostic.pending);
+            let pending = issues.any(|i| i.node.as_deref() == Some(**path));
+            assert_ne!(derived, pending, "{path}: {}", codes(&layer.issues));
+            // A result is the one of the file that did not stop.
+            assert!(
+                !derived || canon(here[**path]) == canon(there[**path]),
+                "{path}"
+            );
+            derived
+        };
+        paths.iter().filter(of_path).count()
+    };
+    for (all, paths) in [
+        (nested(), &["wall", "window", "vent"][..]),
+        // The host comes first and its opening is never reached.
+        (
+            vec![host("a_wall", &wall, "z_window"), hole("z_window", &[])],
+            &["a_wall", "z_window"],
+        ),
+        // A host that is not cut and one with a node of its own, each with its opening known when a later occurrence stops the file.
+        (
+            vec![
+                host("b_wall", &old, "a_window"),
+                hole("a_window", &[]),
+                hole("z_window", &[]),
+            ],
+            &["b_wall", "a_window", "z_window"],
+        ),
+        (
+            vec![
+                host("b_wall", &beside, "a_window"),
+                hole("a_window", &[]),
+                hole("z_window", &[]),
+            ],
+            &["b_wall", "a_window", "z_window"],
+        ),
+    ] {
+        let input = with_openings(&all, "");
+        let run = |limits| write(&input, &bundle, limits, &mut Boxes::default());
+        let whole = run(FileLimits::default()).expect("written");
+        let file = json(&whole.json);
+        assert_eq!(results(&whole, paths, &file), paths.len());
+        let mut seen = BTreeSet::new();
+        let instances = (0..=4).map(|n| {
+            let mut limits = FileLimits::default();
+            limits.instances = n;
+            limits
+        });
+        let vertices = (0..300).map(|n| {
+            let mut limits = FileLimits::default();
+            limits.vertices = 2 * n;
+            limits
+        });
+        for limits in instances.chain(vertices) {
+            let layer = run(limits).expect("written");
+            seen.insert(results(&layer, paths, &file));
+        }
+        // None, all, and some of them.
+        assert!(seen.contains(&0) && seen.contains(&paths.len()), "{seen:?}");
+    }
+
+    // The wall of 1.0 is evaluated and then the file stops: it keeps its result, and the other wall does not. An opening that it
+    // never reached takes nothing away from the first either.
+    for (wall_of, kept) in [(&old, true), (&wall, false)] {
+        for opening in ["a_window", "z_window"] {
+            let all = [
+                host("b_wall", wall_of, opening),
+                hole("a_window", &[]),
+                hole("z_window", &[]),
+            ];
+            let mut limits = FileLimits::default();
+            limits.instances = 2;
+            let layer = write(
+                &with_openings(&all, ""),
+                &bundle,
+                limits,
+                &mut Boxes::default(),
+            );
+            let layer = layer.expect("written");
+            let file = json(&layer.json);
+            let found = codes(&layer.issues);
+            assert_eq!(
+                has(nodes(&file)["b_wall"], "ifcxparam::derived"),
+                kept,
+                "{opening}: {found}"
+            );
+            assert!(
+                !has(nodes(&file)["z_window"], "ifcxparam::derived"),
+                "{opening}: {found}"
+            );
+            assert_eq!(
+                found.contains("b_wall its definition is of 1.0"),
+                kept,
+                "{opening}: {found}"
+            );
+        }
+    }
+
+    // Nothing is left to cut in a wall whose opening failed, so a later stop does not withhold it. The stop is named.
+    let failing = unfinished("failing", ["-10 mm", "310 mm"], -8);
+    let all = [
+        host("b_wall", &wall, "a_window"),
+        placed("a_window", ("failing", &failing), [1.0, 0.0, 1.0], &[]),
+        hole("z_window", &[]),
+    ];
+    let mut limits = FileLimits::default();
+    limits.instances = 2;
+    let bundle = Bundle::of(&[&wall, &window, &vent, &failing]);
+    let input = with_openings(&all, "");
+    let layer = write(&input, &bundle, limits, &mut Deep::default()).expect("written");
+    let file = json(&layer.json);
+    assert!(has(nodes(&file)["b_wall"], "ifcxparam::derived"));
+    assert_eq!(
+        codes(&layer.issues),
+        "a_window kernelBoolean; z_window pending: evaluation stopped at the per-file limit on instances evaluated, at instance z_window"
+    );
+
+    // An opening that is not supported has no marker, so the wall that it would cut waits, here for the limit. That of 1.0 does not.
+    let (slotted, plan) = unsupported();
+    for (wall_of, kept) in [(&old, true), (&wall, false)] {
+        let opening = placed("a_window", ("slotted", &slotted), [1.0, 0.0, 1.0], &[]);
+        let all = [
+            host("b_wall", wall_of, "a_window"),
+            with_plan(&opening, &plan),
+            hole("z_window", &[]),
+        ];
+        let mut limits = FileLimits::default();
+        limits.instances = 2;
+        let bundle = Bundle::of(&[wall_of, &window, &slotted, &plan, HANDLE]);
+        let input = with_openings(&all, "");
+        let layer = write(&input, &bundle, limits, &mut NoKernel).expect("written");
+        let file = json(&layer.json);
+        let found = codes(&layer.issues);
+        let of = |path: &str| has(nodes(&file)[path], "ifcxparam::derived");
+        assert_eq!([of("a_window"), of("b_wall")], [false, kept], "{found}");
+        assert!(!has(nodes(&file)["a_window"], "ifcxparam::stale"));
+        let mut here = layer.issues.iter();
+        let here = here.find(|i| i.node.as_deref() == Some("b_wall"));
+        let message = &here.expect("an issue at the wall").diagnostic.message;
+        let want = match kept {
+            true => "its definition is of 1.0",
+            false => "pending: evaluation stopped at the per-file limit",
+        };
+        assert!(message.starts_with(want), "{message}");
+    }
+
+    // The cut of the window spends the time of the caller, so the wall is not begun.
+    let spent = Cell::new(false);
+    let watched = Watched(&bundle, &spent);
+    let input = with_openings(&nested(), "");
+    let layer = write(&input, &watched, FileLimits::default(), &mut Slow(&spent)).expect("written");
+    let file = json(&layer.json);
+    let pending = |path: &str| !has(nodes(&file)[path], "ifcxparam::derived");
+    assert!(pending("window") && pending("wall") && !pending("vent"));
+    assert!(layer.issues.iter().all(|i| i.diagnostic.pending));
+}
+
+/// The sum of the cuts is one of the limits that stop a file, so a host whose openings are not reached is pending too.
+#[test]
+fn the_work_of_the_cuts_leaves_no_host_uncut() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let ops = format!(
+        r##"{}, {{"id": "v", "op": "use", "shared": true, "ref": "#window",
+            "at": {{"origin": ["= 3 m", "= 0 m", "= 1 m"]}}}}"##,
+        solid(["5 m", "300 mm", "3 m"])
+    );
+    let other = using("wall", &ops, &[("window", &window)]);
+    let bundle = Bundle::of(&[&wall, &window, &vent, &other]);
+    // One unit less than a cut of 12 triangles with 12 takes.
+    let mut limits = FileLimits::default();
+    limits.cut_work = 5088;
+
+    // The cut of the window stops the file, so the wall it is in is not written without it.
+    let nested = with_openings(
+        &[
+            placed("wall", ("wall", &wall), [0.0; 3], &["window"]),
+            placed("window", ("window", &window), [1.0, 0.0, 1.0], &["vent"]),
+            placed("vent", ("vent", &vent), [0.4, 0.0, 0.4], &[]),
+        ],
+        "",
+    );
+    // `b_gen` draws its own opening, so it is cut before `c_window` is evaluated.
+    let between = with_openings(
+        &[
+            placed("a_wall", ("wall", &wall), [0.0; 3], &["c_window"]),
+            placed("b_gen", ("wall", &other), [0.0; 3], &[]),
+            placed("c_window", ("window", &window), [1.0, 0.0, 1.0], &[]),
+        ],
+        "",
+    );
+    for (input, whole, left) in [
+        (&nested, &["vent"][..], &["window", "wall"][..]),
+        (&between, &[], &["b_gen", "a_wall", "c_window"]),
+    ] {
+        let mut kernel = Boxes::default();
+        let layer = write(input, &bundle, limits, &mut kernel).expect("written");
+        assert!(kernel.calls.is_empty());
+        let file = json(&layer.json);
+        for path in whole {
+            assert!(has(nodes(&file)[path], "ifcxparam::derived"), "{path}");
+        }
+        for path in left {
+            assert!(!has(nodes(&file)[path], "ifcxparam::derived"), "{path}");
+            let of_path = |i: &&Issue| i.node.as_deref() == Some(*path) && i.diagnostic.pending;
+            let issue = layer.issues.iter().find(of_path).expect("pending");
+            let message = &issue.diagnostic.message;
+            assert!(message.contains("work of cuts"), "{path}: {message}");
+        }
+    }
+}
+
+/// A kernel that rejects a boolean with an operand from 8 m below on and runs out of its budget at one from 7 m below on.
+#[derive(Default)]
+struct Deep(Boxes);
+
+impl Kernel for Deep {
+    fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        let points = others.iter().flat_map(|mesh| &mesh.points);
+        let low = points.map(|p| p[2]).fold(0.0, f64::min);
+        if low <= -8.0 {
+            return Err(KernelFailure::Rejected("no".into()));
+        }
+        if low <= -7.0 {
+            return Err(KernelFailure::Pending);
+        }
+        self.0.difference(first, others)
+    }
+
+    fn union(&mut self, all: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.0.union(all)
+    }
+}
+
+/// The opening [`opening`] draws, its body a boolean that [`Deep`] does not finish: for `low` -7 pending, for -8 failed.
+fn unfinished(name: &str, [from, to]: [&str; 2], low: i32) -> String {
+    hosting(
+        name,
+        &r#""class": "IfcWindow", "inputs": {},
+        "interface": {"voids": {"hole": {"id": "h", "op": "block",
+            "x": "= [0 m, 100 mm]", "y": "= [FROM, TO]", "z": "= [0 m, 100 mm]"}}},
+        "representations": [{"identifier": "Body", "ops": [
+            {"id": "a", "op": "block", "x": "= [0 m, 1 m]", "y": "= [0 m, 50 mm]", "z": "= [0 m, 1 m]"},
+            {"id": "t", "op": "block", "x": "= [0 m, 1 m]", "y": "= [0 m, 50 mm]", "z": "= [LOW m, 500 mm]"},
+            {"id": "d", "op": "difference", "of": ["a", "t"]}]}]"#
+            .replace("FROM", from)
+            .replace("TO", to)
+            .replace("LOW", &low.to_string()),
+    )
+}
+
+/// A window with a handle, and a 1.2 handle with an Axis view, which the crate does not support yet. The window holds the
+/// other one by default, and an occurrence with [`with_plan`] this one.
+fn unsupported() -> (String, String) {
+    let source = r#"{"form": "source", "kind": "definition", "id": "example.org/test/slotted",
+        "version": "1.0.0", "language": "ifcx-param/1.1", "class": "IfcWindow",
+        "inputs": {"handle": {"scope": "instance", "type": {"slot": {"class": "IfcDiscreteAccessory", "requires": {}}},
+            "default": {"definition": "example.org/hardware/lever-handle@1.0.0", "digest": "DIGEST"}}},
+        "interface": {"voids": {"hole": {"id": "h", "op": "block",
+            "x": "= [0 m, 1 m]", "y": "= [-10 mm, 310 mm]", "z": "= [0 m, 1 m]"}}},
+        "representations": [{"identifier": "Body", "ops": [{"id": "use", "op": "use", "slot": "handle", "shared": true}]}]}"#
+        .replace("DIGEST", &digest(HANDLE.as_bytes()));
+    let handle = |_: &str, _: &str| Some(HANDLE.to_string());
+    let window = Document::load_with(&source, &handle);
+    let window = window.unwrap_or_else(|errors| panic!("{errors:?}"));
+    let handle = hosting(
+        "plan-handle",
+        &format!(
+            r#""class": "IfcDiscreteAccessory", "inputs": {{}},
+            "representations": [{{"identifier": "Body", "ops": [{}]}}]"#,
+            solid(["10 mm", "10 mm", "100 mm"])
+        ),
+    );
+    let axis = r#""representations":[{"identifier":"Axis","ops":[]},"#;
+    let handle = handle
+        .replace("ifcx-param/1.1", "ifcx-param/1.2")
+        .replace(r#""representations":["#, axis);
+    (window.canonical().to_string(), handle)
+}
+
+/// The occurrence `window` of [`unsupported`] with the 1.2 handle that has an Axis view.
+fn with_plan(window: &str, handle: &str) -> String {
+    let value = pin("plan-handle", handle);
+    window.replace(
+        r#""ref":"#,
+        &format!(r#""values": {{"handle": {value}}}, "ref":"#),
+    )
+}
+
+/// The `settle` cases of `spec/vectors/cuts.json`, written: a host with an unfinished opening is pending and names it, and one
+/// with an opening that failed is cut by the others.
+#[test]
+fn a_host_waits_for_its_pending_openings() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let deep = |name, low| unfinished(name, ["-10 mm", "310 mm"], low);
+    let (waiting, failing) = (deep("waiting", -7), deep("failing", -8));
+    let body = solid(["5 m", "300 mm", "3 m"]);
+    let old = using("wall", &body, &[]).replace("ifcx-param/1.1", "ifcx-param/1.0");
+    let (slotted, plan) = unsupported();
+    let bundle = Bundle::of(&[
+        &wall, &window, &vent, &waiting, &failing, &old, &slotted, &plan, HANDLE,
+    ]);
+    let vectors = json(include_str!("../../../spec/vectors/cuts.json"));
+    let cases = items(get(&vectors, "settle"));
+    assert!(!cases.is_empty());
+    for case in cases {
+        let name = text(member(case, &["name"]));
+        let [own, outcome] = ["own", "outcome"].map(|key| entries(get(case, key)));
+        let hosts = member(case, &["hosts"]);
+        let uncut: Vec<&str> = items(get(case, "uncut")).iter().map(text).collect();
+        let mut all = Vec::new();
+        for (path, status) in own {
+            let openings = items(get(hosts, path));
+            let openings: Vec<&str> = openings.iter().map(text).collect();
+            let document = match text(status) {
+                "pending" => ("waiting", waiting.as_str()),
+                "failed" => ("failing", failing.as_str()),
+                "unsupported" => ("slotted", slotted.as_str()),
+                _ if uncut.contains(&path.as_str()) => ("wall", old.as_str()),
+                _ if path.starts_with("wall") => ("wall", wall.as_str()),
+                _ if path == "vent" => ("vent", vent.as_str()),
+                _ => ("window", window.as_str()),
+            };
+            let x = match path.as_str() {
+                _ if path.starts_with("wall") => [0.0; 3],
+                "vent" => [0.4, 0.0, 0.4],
+                "b" => [3.0, 0.0, 1.0],
+                _ => [1.0, 0.0, 1.0],
+            };
+            let occurrence = placed(path, document, x, &openings);
+            all.push(match text(status) {
+                "unsupported" => with_plan(&occurrence, &plan),
+                _ => occurrence,
+            });
+        }
+        let input = with_openings(&all, "");
+        let (file, issues) = written_by("", &input, &bundle, &mut Deep::default());
+        for (path, outcome) in outcome {
+            let status = text(member(outcome, &["status"]));
+            let here = |issue: &&Issue| issue.node.as_deref() == Some(path.as_str());
+            let here: Vec<&Issue> = issues.iter().filter(here).collect();
+            let at = format!("{name}, {path}: {}", codes(&issues));
+            let derived = has(nodes(&file)[path.as_str()], "ifcxparam::derived");
+            assert_eq!(derived, status == "result", "{at}");
+            let whole = uncut.contains(&path.as_str());
+            assert_eq!(here.len(), usize::from(!derived || whole), "{at}");
+            for issue in here {
+                let named = issue.diagnostic.message.contains("objects are not cut");
+                assert_eq!(named, whole, "{at}");
+                assert_eq!(issue.diagnostic.pending, status == "pending", "{at}");
+                if let Some(opening) = get(outcome, "opening").map(text) {
+                    let message = format!("pending: the opening {opening} in it is not finished");
+                    assert_eq!(issue.diagnostic.message, message, "{at}");
+                }
+            }
+            if let Some(cuts) = get(outcome, "cuts") {
+                let cuts: Vec<String> =
+                    items(Some(cuts)).iter().map(text).map(Into::into).collect();
+                assert_eq!(stamped(&file, path).unwrap_or_default(), cuts, "{at}");
+            }
+        }
+    }
+}
+
+/// The same where the cut of the opening is what is not finished, where the time of the caller ends, and for hosts that
+/// are not cut.
+#[test]
+fn a_host_waits_for_the_cut_of_its_opening() {
+    let wall = wall();
+    let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let vent = opening("vent", "100 mm", ["-10 mm", "60 mm"], "20 mm");
+    let waiting = unfinished("waiting", ["-10 mm", "310 mm"], -7);
+    let body = solid(["5 m", "300 mm", "3 m"]);
+    let old = using("wall", &body, &[]).replace("ifcx-param/1.1", "ifcx-param/1.0");
+    let bundle = Bundle::of(&[&wall, &window, &vent, &waiting, &old]);
+    let nested = with_openings(
+        &[
+            placed("wall", ("wall", &wall), [0.0; 3], &["window"]),
+            placed("window", ("window", &window), [1.0, 0.0, 1.0], &["vent"]),
+            placed("vent", ("vent", &vent), [0.4, 0.0, 0.4], &[]),
+        ],
+        "",
+    );
+    let named = "pending: the opening window in it is not finished";
+    let of_wall = |issues: &[Issue]| -> Vec<String> {
+        let issues = issues.iter().filter(|i| i.node.as_deref() == Some("wall"));
+        issues.map(|i| i.diagnostic.message.clone()).collect()
+    };
+    // The budget of the kernel ends at the window. The wall is not tried, which would be a call past the script.
+    let mut kernel = Scripted::new([Err(KernelFailure::Pending)]);
+    let (_, issues) = written_by("", &nested, &bundle, &mut kernel);
+    assert_eq!(of_wall(&issues), [named]);
+    let spent = Cell::new(false);
+    let watched = Watched(&bundle, &spent);
+    let layer = write(&nested, &watched, FileLimits::default(), &mut Slow(&spent));
+    assert_eq!(of_wall(&layer.expect("written").issues), [named]);
+    // A kernel that rejects the cut of the window leaves the wall whole, with its result.
+    let mut kernel = Scripted::new([Err(KernelFailure::Rejected("no".into()))]);
+    let (file, issues) = written_by("", &nested, &bundle, &mut kernel);
+    assert_eq!(codes(&issues), "window kernelBoolean");
+    assert!(has(nodes(&file)["wall"], "ifcxparam::derived"));
+
+    let input = with_openings(
+        &[
+            placed("wall", ("wall", &old), [0.0; 3], &["window"]),
+            placed("window", ("waiting", &waiting), [1.0, 0.0, 1.0], &[]),
+        ],
+        r#""Window":"window""#,
+    );
+    let (file, issues) = written_by("", &input, &bundle, &mut Deep::default());
+    // A wall of 1.0 is not cut, so it keeps its result and is named as that.
+    assert!(has(nodes(&file)["wall"], "ifcxparam::derived"));
+    assert!(of_wall(&issues)
+        .concat()
+        .starts_with("its definition is of 1.0"));
+    // So is a wall that is no occurrence.
+    let plain = issues.iter().find(|i| i.node.as_deref() == Some("plain"));
+    let message = &plain
+        .expect("an issue at the plain wall")
+        .diagnostic
+        .message;
+    assert!(message.contains("it is no occurrence"), "{message}");
+}
+
+/// A kernel that gives its failure at the first call.
+struct FirstFails(Option<KernelFailure>, Boxes);
+
+impl Kernel for FirstFails {
+    fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        match self.0.take() {
+            Some(failure) => Err(failure),
+            None => self.1.difference(first, others),
+        }
+    }
+
+    fn union(&mut self, all: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.1.union(all)
+    }
+}
+
+/// An opening keeps its result, with what it read of its host, when the cut of that host fails or is pending. So it does in a
+/// host that is not cut and has no result for a child that it generates, and where a second host is cut.
+#[test]
+fn an_opening_keeps_what_it_read_of_a_host_without_a_result() {
+    let wall = wall();
+    let pane = hosting(
+        "pane",
+        &format!(
+            r#""class": "IfcWindow", "inputs": {{}},
+            "context": {{"host": {{"from": "parent", "provides": {{"thickness": {{"type": "length", "from": {{"output": "thickness"}}}}}}}}}},
+            "interface": {{"voids": {{"hole": {{"id": "h", "op": "block",
+                "x": "= [0 m, 1 m]", "y": "= [-10 mm, host.thickness + 10 mm]", "z": "= [0 m, 1 m]"}}}}}},
+            "representations": [{{"identifier": "Body", "ops": [{}]}}]"#,
+            solid(["1 m", "50 mm", "1 m"])
+        ),
+    );
+    // It draws only a generated wall that has an opening of its own, so it is not cut itself.
+    let vent = opening("vent", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let body = solid(["5 m", "300 mm", "3 m"]);
+    let hole = r##"{"id": "v", "op": "use", "shared": true, "ref": "#vent", "at": {"origin": ["= 3 m", "= 0 m", "= 1 m"]}}"##;
+    let core = using("core", &format!("{body}, {hole}"), &[("vent", &vent)]);
+    let shell = using_with(
+        r#""interface": {"outputs": {"thickness": {"type": "length", "expr": "= 300 mm"}}},"#,
+        "shell",
+        r##"{"id": "c", "op": "use", "shared": true, "ref": "#core"}"##,
+        &[("core", &core), ("vent", &vent)],
+    );
+    let bundle = Bundle::of(&[&wall, &pane, &vent, &core, &shell]);
+    let hosts = [("wall", &wall), ("shell", &shell)];
+    for (second, (name, host)) in [false, true]
+        .into_iter()
+        .flat_map(|s| hosts.map(|h| (s, h)))
+    {
+        for failure in [KernelFailure::Rejected("no".into()), KernelFailure::Pending] {
+            let marked = matches!(failure, KernelFailure::Rejected(_));
+            let mut all = vec![
+                placed("wall", (name, host), [0.0; 3], &["window"]),
+                placed("window", ("pane", &pane), [1.0, 0.0, 1.0], &[]),
+            ];
+            if second {
+                all.push(placed("wall2", ("wall", &wall), [0.0; 3], &["window"]));
+            }
+            let mut kernel = FirstFails(Some(failure), Boxes::default());
+            let (file, issues) = written_by("", &with_openings(&all, ""), &bundle, &mut kernel);
+            let found = codes(&issues);
+            let nodes = nodes(&file);
+            assert_eq!(issues.len(), 1, "{found}");
+            assert_eq!(issues[0].node.as_deref(), Some("wall"), "{found}");
+            assert!(!has(nodes["wall"], "ifcxparam::derived"), "{found}");
+            assert_eq!(has(nodes["wall"], "ifcxparam::stale"), marked, "{found}");
+            let record = member(nodes["window"], &["attributes", "ifcxparam::derived"]);
+            let host = member(record, &["context", "host"]);
+            assert_eq!(canon(host), r#"{"thickness":0.3}"#);
+            if second {
+                assert_eq!(stamped(&file, "wall2"), Some(vec!["window".to_string()]));
+            }
+        }
+    }
+}
+
+/// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is. A host that is not
+/// cut has the same result and the same issues when its opening is pending.
 #[test]
 fn a_host_that_is_not_cut_is_named() {
     let window = opening("window", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let waiting = unfinished("waiting", ["-10 mm", "310 mm"], -7);
     let body = solid(["5 m", "300 mm", "3 m"]);
     let flight = |ops: &str| {
         format!(
@@ -1451,19 +2234,85 @@ fn a_host_that_is_not_cut_is_named() {
         ),
         (&inside, &[], &["it is an element, which is not cut"]),
     ] {
+        let cut = std::ptr::eq(wall, &beside);
         let bundle = Bundle::of(&[wall, &window]);
         let mut all = vec![placed("wall", ("wall", wall), [0.0; 3], children)];
         if !children.is_empty() {
             all.push(placed("window", ("window", &window), [1.0, 0.0, 1.0], &[]));
         }
         let input = with_openings(&all, "");
-        let (_, issues) = written_by("", &input, &bundle, &mut Boxes::default());
+        let (file, issues) = written_by("", &input, &bundle, &mut Boxes::default());
         let found = codes(&issues);
         assert_eq!(issues.len(), want.len(), "{found}");
         assert!(issues.iter().all(|i| i.node.is_some()), "{found}");
         for message in want {
             assert!(found.contains(message), "{found}");
         }
+        if cut || children.is_empty() {
+            continue;
+        }
+        let bundle = Bundle::of(&[wall, &waiting]);
+        all[1] = placed("window", ("waiting", &waiting), [1.0, 0.0, 1.0], &[]);
+        let (late, pending) =
+            written_by("", &with_openings(&all, ""), &bundle, &mut Deep::default());
+        assert!(has(nodes(&late)["wall"], "ifcxparam::derived"));
+        assert_eq!(canon(nodes(&late)["wall"]), canon(nodes(&file)["wall"]));
+        let of_host = |issues: &[Issue]| -> Vec<(Option<String>, String)> {
+            let issues = issues
+                .iter()
+                .filter(|i| i.node.as_deref() != Some("window"));
+            issues
+                .map(|i| (i.node.clone(), i.diagnostic.message.clone()))
+                .collect()
+        };
+        assert_eq!(of_host(&pending), of_host(&issues));
+    }
+
+    // What is said of the nodes of a host goes with its result: without it they are not in the file.
+    let parts = flight(&format!("{body}, {hole}"));
+    let wall = using("wall", &format!("{body}, {parts}"), &uses);
+    let bundle = Bundle::of(&[&wall, &window]);
+    let all = [
+        placed("wall", ("wall", &wall), [0.0; 3], &["window"]),
+        placed("window", ("window", &window), [1.0, 0.0, 1.0], &[]),
+    ];
+    let input = with_openings(&all, "");
+    let (_, issues) = written_by("", &input, &bundle, &mut Boxes::default());
+    let found = codes(&issues);
+    for message in [
+        "it is an element, which is not cut",
+        "a node of its own in a host with openings",
+    ] {
+        assert!(found.contains(message), "{found}");
+    }
+    assert_eq!(issues.len(), 2, "{found}");
+    for failure in [KernelFailure::Rejected("no".into()), KernelFailure::Pending] {
+        let waits = matches!(failure, KernelFailure::Pending);
+        let mut kernel = Scripted::new([Err(failure)]);
+        let (file, issues) = written_by("", &input, &bundle, &mut kernel);
+        let [issue] = &issues[..] else {
+            panic!("{}", codes(&issues));
+        };
+        assert_eq!(issue.node.as_deref(), Some("wall"));
+        assert_eq!(issue.diagnostic.pending, waits);
+        assert!(!has(nodes(&file)["wall"], "ifcxparam::derived"));
+    }
+
+    // Nothing is stamped for a wall of 1.0, so the limit on the stamp is not for it.
+    let long = "w".repeat(4 << 20);
+    for (wall, stamped) in [(&self::wall(), true), (&old, false)] {
+        let bundle = Bundle::of(&[wall, &window]);
+        let all = [
+            placed("wall", ("wall", wall), [0.0; 3], &[&long]),
+            placed(&long, ("window", &window), [1.0, 0.0, 1.0], &[]),
+        ];
+        let (file, issues) =
+            written_by("", &with_openings(&all, ""), &bundle, &mut Boxes::default());
+        let refused = issues
+            .iter()
+            .any(|i| i.diagnostic.code == Some("limitCutBytes"));
+        assert_eq!(refused, stamped);
+        assert_eq!(has(nodes(&file)["wall"], "ifcxparam::derived"), !stamped);
     }
 
     // A node that is no occurrence.

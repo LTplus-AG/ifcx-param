@@ -13,7 +13,7 @@ use common::{canon, closed, get, text, volume, Boxes, NoKernel, Scripted};
 use ifcx_param::cut::{cut_host, cut_parts, CutError, HostVoid};
 use ifcx_param::definition::{check_record, Bake, BakedChild, Cut, Evaluation, Stamp};
 use ifcx_param::jcs::Value;
-use ifcx_param::kernel::{KernelFailure, Mesh};
+use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 
 /// A wall of a core and a plaster, and a block as an envelope beside it.
 const WALL: &str = r#"{"form": "source", "kind": "definition", "id": "example.org/test/wall", "version": "1.0.0",
@@ -148,6 +148,43 @@ fn a_host_without_openings_is_the_uncut_one() {
     assert!(host.cuts.is_empty() && host.base.len() == 2);
 }
 
+/// #180: a stamp must identify the geometry that actually entered the cut.
+#[test]
+fn a_void_cannot_carry_the_digest_of_another_mesh() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, first) = baked(&window("-0.01 m"), &["Body"]);
+    let (_, other) = baked(&window("-0.02 m"), &["Body"]);
+    let mut wrong = void("a", &first.children()["Void"], at(1.0, 1.0));
+    wrong.mesh = &other.children()["Void"].mesh;
+    let mut kernel = Boxes::default();
+    let error = cut_host(&uncut, &[wrong], &mut kernel).unwrap_err();
+    assert!(matches!(error, CutError::Input(reason) if reason.contains("digest")));
+    assert!(kernel.calls.is_empty());
+}
+
+/// #180: count the actual canonical array, including separators, escaped paths and matrix numbers.
+#[test]
+fn the_cut_stamp_fits_at_four_mib_and_not_one_byte_over() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let hole = &opening.children()["Void"];
+    let mut voids = [
+        void("a\n\"é", hole, at(10.125, 0.0)),
+        void("b", hole, at(12.0, 0.0)),
+    ];
+    let entries = voids.each_ref().map(|v| v.cut.clone());
+    let pre = ifcx_param::cut::plain_source_preimage(None, &entries).unwrap();
+    let used = canon(get(&pre, "cuts").unwrap()).len();
+    voids[0]
+        .cut
+        .child
+        .push_str(&"x".repeat(4 * 1024 * 1024 - used));
+    assert!(cut_host(&uncut, &voids, &mut NoKernel).is_ok());
+    voids[0].cut.child.push('x');
+    let err = cut_host(&uncut, &voids, &mut NoKernel).unwrap_err();
+    assert_eq!(err.code(), Some("limitCutBytes"));
+}
+
 /// What can be refused without a kernel is, before a call for any part.
 #[test]
 fn a_refused_cut_makes_no_call() {
@@ -188,6 +225,138 @@ fn a_kernel_that_fails_gives_no_host() {
         let mut kernel = Scripted::new([Err(failure)]);
         assert_eq!(cut_host(&uncut, &voids, &mut kernel), Err(want));
     }
+}
+
+/// A number that is not finite stands in no canonical byte, and hides no error that comes before it: the order is that
+/// of `spec/cuts.md`, the same for a host and for its parts.
+#[test]
+fn a_placement_that_is_not_finite_is_refused_in_order() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let hole = &opening.children()["Void"];
+    let body = &uncut.children()["Body.core"].mesh;
+    let parts = BTreeMap::from([("BodyBase.core".to_string(), body)]);
+    let placement = |child: &str| CutError::Placement {
+        child: child.into(),
+    };
+    let twice = CutError::Duplicate {
+        child: "a".into(),
+        void: "Void".into(),
+    };
+    for bad in [f64::NAN, f64::INFINITY] {
+        for (row, column) in [(3, 0), (0, 0), (0, 3)] {
+            let mut off = at(1.0, 1.0);
+            off[row][column] = bad;
+            let one = void("a", hole, off);
+            let other = void("b", hole, at(2.5, 1.0));
+            for (voids, want) in [
+                (vec![one.clone()], placement("a")),
+                (vec![other.clone(), one.clone()], placement("a")),
+                (vec![other, one.clone(), one.clone()], twice.clone()),
+            ] {
+                let host = cut_host(&uncut, &voids, &mut NoKernel);
+                assert_eq!(host.map(|_| ()), Err(want.clone()));
+                let left = cut_parts(&parts, &voids, &mut NoKernel);
+                assert_eq!(left.map(|_| ()), Err(want));
+            }
+            // The stamp is counted before either.
+            let long = void(&"x".repeat(4 * 1024 * 1024), hole, at(2.5, 1.0));
+            let voids = [one.clone(), one, long];
+            let host = cut_host(&uncut, &voids, &mut NoKernel);
+            assert_eq!(host.map(|_| ()), Err(CutError::LimitBytes));
+        }
+    }
+}
+
+/// Parts are taken by their names in UTF-16 code units, in which U+1F6AA comes before U+FF5E; in UTF-8 it comes after.
+#[test]
+fn the_first_part_is_that_of_the_specification() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let voids = [void("a", &opening.children()["Void"], at(1.0, 1.0))];
+    let names = ["BodyBase.\u{ff5e}", "BodyBase.\u{1f6aa}"];
+    let parts = BTreeMap::from([
+        (names[0].to_string(), &uncut.children()["Body.core"].mesh),
+        (names[1].to_string(), &uncut.children()["Body.plaster"].mesh),
+    ]);
+    let mut kernel = Scripted::new([Err(KernelFailure::Pending)]);
+    let pending = CutError::Pending {
+        part: names[1].to_string(),
+    };
+    assert_eq!(cut_parts(&parts, &voids, &mut kernel), Err(pending));
+}
+
+/// What has no triangle is in no pair of `limitCutPairs`, so it must cost no comparison: 9 x 10^10 of them would not end.
+#[test]
+fn what_has_no_triangle_is_not_compared() {
+    const MANY: usize = 300_000;
+    let empty = Mesh::default();
+    let holes: Vec<HostVoid<'_>> = (0..MANY)
+        .map(|n| HostVoid {
+            cut: Cut {
+                child: n.to_string(),
+                void: "Void".into(),
+                digest: common::ZEROS.into(),
+                transform: at(0.0, 0.0),
+            },
+            mesh: &empty,
+        })
+        .collect();
+    let body = dust(1, MANY);
+    let one = BTreeMap::from([("BodyBase".to_string(), &body)]);
+    let left = cut_parts(&one, &holes, &mut NoKernel).expect("cuts nothing");
+    assert_eq!(left["BodyBase"], body);
+    let names = (0..MANY).map(|n| (format!("BodyBase.{n}"), &empty));
+    let left = cut_parts(&names.collect(), &holes, &mut NoKernel);
+    assert_eq!(left, Ok(BTreeMap::new()));
+}
+
+/// `limitCutWork` is the sum over the calls of a host, and is counted before the first call and before the points of the operands.
+/// A void of 4,422 triangles and its host of 12 take 2 x 4,422^2 + 200 x 4,434 + 1 = 39,994,969 units.
+#[test]
+fn the_work_of_a_cut_is_counted_before_a_call() {
+    let (_, uncut) = baked(WALL, &["Body"]);
+    let (_, opening) = baked(&window("-0.01 m"), &["Body"]);
+    let core = &uncut.children()["Body.core"].mesh;
+    // The hole with more triangles, none of them with an area, and points in no triangle.
+    let hole = |triangles: usize, points: usize| {
+        let mut mesh = opening.children()["Void"].mesh.clone();
+        mesh.triangles.resize(triangles, [0, 0, 0]);
+        mesh.points.resize(points, [0.5, 0.1, 0.5]);
+        mesh
+    };
+    let cut = |parts: &[&Mesh], hole: &Mesh, kernel: &mut dyn Kernel| {
+        let voids = [HostVoid {
+            cut: Cut {
+                child: "a".into(),
+                void: "Void".into(),
+                digest: common::ZEROS.into(),
+                transform: at(1.0, 1.0),
+            },
+            mesh: hole,
+        }];
+        let parts = parts.iter().enumerate();
+        let parts = parts.map(|(n, mesh)| (format!("BodyBase.{n}"), *mesh));
+        cut_parts(&parts.collect(), &voids, kernel).map(|left| left.len())
+    };
+    // The script ends the one call that is made.
+    let mut called = Scripted::new([Err(KernelFailure::Pending)]);
+    let part = "BodyBase.0".to_string();
+    let pending = Err(CutError::Pending { part });
+    assert_eq!(cut(&[core], &hole(4422, 8), &mut called), pending);
+    let work = Err(CutError::LimitWork);
+    assert_eq!(cut(&[core], &hole(4423, 8), &mut NoKernel), work);
+    // Each of two calls fits, and their sum does not.
+    assert_eq!(cut(&[core, core], &hole(4422, 8), &mut NoKernel), work);
+    // 500,000 points are read once and would be an operand once more, which is over `limitOutput`.
+    let many = hole(4423, 500_000);
+    assert_eq!(cut(&[core], &many, &mut NoKernel), work);
+    let fewer = hole(12, 500_000);
+    let points = Err(CutError::LimitOutput);
+    assert_eq!(cut(&[core], &fewer, &mut NoKernel), points);
+    assert!(CutError::LimitWork
+        .to_string()
+        .starts_with("limitCutWork: "));
 }
 
 /// A mesh of `points` points and `triangles` triangles, none of them with an area, 10 m off.

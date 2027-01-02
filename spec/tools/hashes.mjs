@@ -168,6 +168,16 @@ const bendSource = {
 };
 const bend = lower(bendSource).doc;
 
+// Only the nested definition names handedness.
+const handed = lower({ ...bendSource, id: 'example.org/test/handed',
+  representations: [{ identifier: 'Body', ops: [{ id: 'side', op: 'group', when: '= handedness == "normal"', ops: [] }] }],
+}).doc;
+const handedParent = (id, target, inputs = {}) => lower({ ...bendSource, id: `example.org/test/${id}`, inputs,
+  representations: [{ identifier: 'Body', ops: [{ id: 'inner', op: 'use', ...target }] }],
+}).doc;
+const handedRoot = handedParent('handed-root', { ref: ref(handed), shared: false });
+const handedShared = handedParent('handed-shared', { ref: ref(handed), shared: true });
+
 // A holder whose slot `frame` takes a frame candidate, which has its own slot `bracket`, read only
 // in a branch its default does not take. Bracket 1.0.1 changes metadata only; 2.0.0 a default. A
 // definition's slot default holds scalar literals only, so the nested slot value is the instance's.
@@ -181,6 +191,9 @@ const bracket = lower(bracketSource('1.0.0', '20')).doc;
 const bracket101 = lower(bracketSource('1.0.1', '20', { label: { en: 'Bracket, renamed' } })).doc;
 const bracket200 = lower(bracketSource('2.0.0', '30')).doc;
 const slotType = (cls) => ({ slot: { class: cls, requires: {} } });
+const handedSlot = handedParent('handed-slot', { slot: 'part' }, {
+  part: { type: slotType(handed.class), default: { ...ref(handed), values: {} } },
+});
 // Rows that choose the bracket, in an inline table and in a catalog package.
 const bracketRows = { columns: { bracket: { role: 'input' } }, rows: { a: { bracket: ref(bracket) }, b: { bracket: { ...ref(bracket101), values: { depth: { q: '25', u: 'mm' } } } } } };
 const { keys: _keys, accessories: _accessories, ...bare } = pkgSource;
@@ -451,6 +464,10 @@ const documents = [
   docCase('handle pair, 1.0.0 and 1.1.0 at two sites', jcs(pairVersions)),
   docCase('handle pair, 1.0.0 at both sites', jcs(pairSame)),
   docCase('handle pair, 1.0.0 and 1.0.1 at two sites', jcs(pairRepin)),
+  docCase('nested definition that reads handedness', jcs(handed)),
+  docCase('root with a non-shared reference', jcs(handedRoot)),
+  docCase('root with a shared reference', jcs(handedShared)),
+  docCase('root with a slot default', jcs(handedSlot)),
   { name: 'the lever handle pretty-printed is not canonical', text: JSON.stringify(handle, null, 2), canonical: false },
 ];
 
@@ -757,6 +774,12 @@ const source = [
   sourceCase('handle pair, a slot value with its own values', pairSame, pairOpts(pairSame, { left: evalOf(handle), right: evalOf(handle), extra: evalOf(handle110) }, { ...ref(handle110), values: { projection: 0.07 } })),
   sourceCase('elbow nested at a use site, its package read there', bend, { values: {}, profile, uses: { bend: evalOf(elbow) }, packages: { 'bend/dims': dimsEval } }),
   ...BRACKETS.map(([tag, b]) => sourceCase(`holder, a slot value with a nested bracket ${tag}`, holder, holderOpts(b))),
+  sourceCase('only the target of a non-shared ref reads handedness', handedRoot,
+    { values: {}, profile, uses: { inner: evalOf(handed) }, context: { handedness: 'normal' } }),
+  sourceCase('only the target of a shared ref reads handedness', handedShared,
+    { values: {}, profile, uses: { inner: evalOf(handed) }, context: { handedness: 'normal' } }),
+  sourceCase('only the slot candidate reads handedness', handedSlot,
+    { values: {}, profile, uses: { inner: evalOf(handed) } }),
   sourceCase('holder, a braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true)),
   sourceCase('holder, a nested bracket 1.0.0 slot value with no values', holder,
     { ...holderOpts(bracket), values: { frame: { ...ref(frame), values: { bracket: ref(bracket) } } } }),
@@ -934,6 +957,10 @@ const derivedRecord = [
   recordFault('cuts in a record that states no release: the member list is that of 1.0', '/cuts', { ...without(instanceRecord, 'language'), cuts: [] }),
   recordFault('cuts without baseKnown', '/baseKnown', later({ cuts: [] })),
   recordFault('baseKnown without cuts', '/cuts', later({ baseKnown: false })),
+  recordCase('two cuts in the order of UTF-16 code units', later({ cuts: [{ ...cut, child: '\u{1F6AA}' }, { ...cut, child: '\uFF5E' }], baseKnown: true })),
+  recordFault('two cuts out of that order', '/cuts', later({ cuts: [{ ...cut, child: '\uFF5E' }, { ...cut, child: '\u{1F6AA}' }], baseKnown: true })),
+  recordFault('two voids of one opening out of order', '/cuts', later({ cuts: [{ ...cut, void: 'Void.b' }, { ...cut, void: 'Void.a' }], baseKnown: true })),
+  recordFault('one void of an opening twice', '/cuts', later({ cuts: [cut, cut], baseKnown: true })),
   recordFault('a cut without its transform', '/cuts', later({ cuts: [without(cut, 'transform')], baseKnown: false })),
   recordFault('outputs that are a list', '/outputs', later({ outputs: [] })),
   recordFault('a bakeProfileDigest that is the profile itself', '/bakeProfileDigest', recordEdit({ bakeProfileDigest: { representations: ['Body'] } })),
@@ -1573,6 +1600,14 @@ carrierCheck();
 // The reference emitter throws for what it does not read, and so writes no wrong record.
 const refusesOp = (more) => { try { emitRecords({ ...wicket, inputs: {}, representations: [{ identifier: 'Body', ops: [{ ...flap.representations[0].ops[0].cases.left, ...more }] }] }, {}, profile); return false; } catch (e) { return /does not implement a frame with rotate|frame written as an expression|a part without a material/.test(e.message); } };
 ok(!refusesOp({ at: {} }) && [{ at: { rotate: {} } }, { at: { op: 'ref', args: ['f'] } }, { part: 'p' }].every(refusesOp), 'the emitter refuses a rotated frame, a frame written as an expression and a part without a material');
+// A `repeat` in a void binds its index for what stands there and for what a `place` draws there.
+{
+  const body = { op: 'group', id: 'g', ops: [{ op: 'block', id: 'b', x: ['= 0 m', '= (i + 1) * 1 m'], y: ['= 0 m', '= 1 m'], z: ['= 0 m', '= 1 m'] },
+    { op: 'place', id: 'p', of: ['b'], at: { origin: ['= i * 2 m', '= 0 m', '= 0 m'] } }] };
+  const { doc } = lower({ language: 'ifcx-param/1.1', inputs: {}, interface: { voids: { v: { op: 'repeat', id: 'r', index: 'i', count: 2, max: 2, body } } } });
+  const got = emitRecords(doc, {}, profile).representations.Void?.map((r) => [r.block.x, r.frames[0].origin[0]]);
+  ok(isDeepStrictEqual(got, [[[0, 1], 0], [[0, 2], 2]]), 'a repeat in a void binds its index for what a place draws');
+}
 const caught = mutationCheck(hashes, records);
 for (const p of problems) console.log('FAIL ' + p);
 console.log(`${n} hash cases, ${records.examples.length} record examples, ${caught}/${MUTATIONS.length} mutations caught, ${problems.length} failures`);

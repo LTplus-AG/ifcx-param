@@ -20,20 +20,22 @@ const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export const sorted = (cuts) => [...cuts].sort((a, b) => order(a.child, b.child) || order(a.void, b.void));
 const same = (a, b) => a.digest === b.digest && a.transform.every((row, i) => row.every((x, j) => x === b.transform[i][j]));
 
-/** What differs between the `cuts` of a host and the voids of its openings as composed. */
+const after = (a, b) => order(a.child, b.child) > 0 || (a.child === b.child && order(a.void, b.void) > 0);
+
+/** What differs between the `cuts` of a host, which are in order, and the voids of its openings as composed, in any. */
 export function differences(stored, composed) {
-  const repeated = new Set();
+  const changed = new Set(stored.filter((c, i) => i > 0 && !after(c, stored[i - 1])).map(key));
   const [a, b] = [stored, composed].map((cuts) => {
     const map = new Map();
     for (const c of cuts) {
-      if (map.has(key(c))) repeated.add(key(c));
+      if (map.has(key(c))) changed.add(key(c));
       map.set(key(c), c);
     }
     return map;
   });
   return sorted([...a.values(), ...[...b.values()].filter((c) => !a.has(key(c)))]).flatMap((c) => {
     const [was, is] = [a.get(key(c)), b.get(key(c))];
-    const change = repeated.has(key(c)) ? 'changed' : !was ? 'added' : !is ? 'removed' : same(was, is) ? null : 'changed';
+    const change = changed.has(key(c)) ? 'changed' : !was ? 'added' : !is ? 'removed' : same(was, is) ? null : 'changed';
     return change ? [{ child: c.child, void: c.void, change }] : [];
   });
 }
@@ -114,6 +116,8 @@ const compare = [
   ['a repeated stamp key cannot be current', [A2, A], [A]],
   ['the same opening twice', [A], [A, A]],
   ['the same, in another order', [A, B], [B, A]],
+  ['a stamp out of order cannot be current', [B, A], [A, B]],
+  ['a stamp out of order, its void gone', [B, A], [B]],
   ['none', [], []],
   ['one added', [A], [A, B]],
   ['one removed', [A, B], [B]],
@@ -134,6 +138,8 @@ const recuts = [
   ['the last opening removed', true, [A], []],
   ['no base, nothing differs', false, [A], [A]],
   ['no base, one added', false, [A], [B, A]],
+  ['a clean recut from the base replaces a stamp out of order', true, [B, A], [A, B]],
+  ['no base, a stamp out of order', false, [B, A], [A, B]],
   ['no base, one removed', false, [A, B], [B]],
   ['no base, one moved', false, [A, B], [A3, B]],
   ['no base, one added and a later one changed', false, [B], [A, { ...B, digest: sha('wide door') }]],
@@ -223,7 +229,8 @@ function split(tet, side) {
   const [[p, q], [r, s]] = [out, back]; const [pr, ps, qr, qs] = [at(p, r), at(p, s), at(q, r), at(q, s)];
   return [wedge([p, pr, ps], [q, qr, qs]), wedge([r, pr, qr], [s, ps, qs])];
 }
-function solidsOf(mesh) {
+// The connected pieces of a mesh.
+function piecesOf(mesh) {
   const groups = [];
   for (const t of mesh.triangles) {
     const hit = groups.filter((g) => t.some((i) => g.points.has(i)));
@@ -232,23 +239,66 @@ function solidsOf(mesh) {
   }
   return groups.map((g) => ({ points: mesh.points, triangles: g.triangles, used: [...g.points].map((i) => mesh.points[i]) }));
 }
+// Six times the volume of a mesh, below 0 where its faces look inwards.
+const volume6 = (mesh) => { const all = corners(mesh); return all.reduce((s, [a, b, c]) => s + dot(minus(a, all[0][0]), cross(minus(b, all[0][0]), minus(c, all[0][0]))), 0); };
+// The solids of a part that are cut one by one: its pieces, or the whole part where one of them is not closed, each edge once in each
+// direction, or looks inwards, such as the inner shell of a hollow.
+function solidsOf(mesh) {
+  const pieces = piecesOf(mesh);
+  const closed = ({ triangles }) => {
+    const edges = new Set(triangles.flatMap(([a, b, c]) => [`${a} ${b}`, `${b} ${c}`, `${c} ${a}`]));
+    return edges.size === triangles.length * 3 && [...edges].every((e) => edges.has(e.split(' ').reverse().join(' ')));
+  };
+  return pieces.length < 2 || pieces.every((p) => closed(p) && volume6(p) > 0) ? pieces : [mesh];
+}
 export function left(mesh, voids) {
   const planes = voids.map((v) => corners(v).map(([a, b, c]) => { const n = unit(cross(minus(b, a), minus(c, a))); return (p) => dot(n, minus(p, a)); }));
-  return solidsOf(mesh).reduce((total, solid) => {
-    const middle = centre(solid.used); let tets = corners(solid).map(([a, b, c]) => [middle, a, b, c]);
+  return piecesOf(mesh).reduce((total, solid) => {
+    const sign = Math.sign(volume6(solid)); const middle = centre(solid.used); let tets = corners(solid).map(([a, b, c]) => [middle, a, b, c]);
     for (const sides of planes) tets = tets.flatMap((tet) => {
       const kept = []; let inside = [tet];
       for (const side of sides) { const halves = inside.map((t) => split(t, side)); kept.push(...halves.flatMap((h) => h[0])); inside = halves.flatMap((h) => h[1]); }
       return kept;
     });
-    for (const t of tets) { const v = Math.abs(tetVolume(t)); [1, ...centre(t)].forEach((x, k) => { total[k] += v * x; }); }
+    for (const t of tets) { const v = sign * Math.abs(tetVolume(t)); [1, ...centre(t)].forEach((x, k) => { total[k] += v * x; }); }
     return total;
   }, [0, 0, 0, 0]);
 }
-const PAIRS = Number(/`limitCutPairs` \| [^|]* \| ([\d,]+) /.exec(readFileSync(new URL('../limits.md', import.meta.url), 'utf8'))[1].replaceAll(',', ''));
+const limitOf = (code) => Number(new RegExp(`\`${code}\` \\| [^|]* \\| ([\\d,]+) `).exec(readFileSync(new URL('../limits.md', import.meta.url), 'utf8'))[1].replaceAll(',', ''));
+const [PAIRS, WORK] = ['limitCutPairs', 'limitCutWork'].map(limitOf);
 const pairsFit = (parts, voids) => BigInt(parts.reduce((s, n) => s + n, 0)) * BigInt(voids.reduce((s, n) => s + n, 0)) <= BigInt(PAIRS);
+// `limitCutWork`, in whole numbers of any size: only the sum is cut off, one past the limit. The crate cuts off every count.
+const TOGETHER = 0.0001;
+const unitsOf = (host, triangles, near) => {
+  const [h, v] = [BigInt(host), BigInt(triangles)];
+  const sum = near.reduce((s, [own, count, theirs]) => s + BigInt(own) * BigInt(theirs) * BigInt(count) ** 2n, v * v + h * h / 100n + 200n * (h + v));
+  return Number(sum > BigInt(WORK) ? BigInt(WORK) + 1n : sum);
+};
+// A loop, since a mesh can have more corners than a call takes arguments.
+const boxOf = (mesh) => {
+  const box = [0, 1, 2].map(() => [Infinity, -Infinity]);
+  for (const t of mesh.triangles) for (const k of t) box.forEach((b, i) => { const x = mesh.points[k][i]; b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x); });
+  return box;
+};
+// For each of the placed voids its triangles, the number of those near it, itself included, and their triangles.
+function nearOf(placed) {
+  const boxes = placed.map(boxOf); const n = placed.map((v) => v.triangles.length);
+  const near = (a, b) => a.every(([low, high], i) => low - TOGETHER <= b[i][1] && b[i][0] - TOGETHER <= high);
+  return boxes.map((a, i) => { const all = boxes.flatMap((b, k) => (k === i || near(a, b) ? [n[k]] : [])); return [n[i], all.length, all.reduce((s, x) => s + x, 0)]; });
+}
+// The units of a host: each solid with the voids that reach it is a call. Boxes are compared only once the terms without them fit.
+function unitsOfHost(parts, placed) {
+  const boxes = placed.map(boxOf);
+  const calls = parts.flatMap(solidsOf).flatMap((solid) => {
+    const own = boxOf(solid); const reach = placed.filter((_, k) => boxes[k].every(([low, high], i) => low < own[i][1] && own[i][0] < high));
+    return reach.length ? [{ host: solid.triangles.length, triangles: reach.reduce((s, v) => s + v.triangles.length, 0), reach }] : [];
+  });
+  const sum = (near) => Math.min(calls.reduce((s, c) => s + unitsOf(c.host, c.triangles, near(c)), 0), WORK + 1);
+  const least = sum(() => []);
+  return least > WORK ? least : sum((c) => nearOf(c.reach));
+}
 const upright = (m) => [0, 1].every((i) => m[i][2] === 0 && m[2][i] === 0 && Math.abs(Math.sqrt(m[i][0] * m[i][0] + m[i][1] * m[i][1]) - 1) <= UPRIGHT) && m[2][2] === 1
-  && m.every((row, i) => row[3] === (i === 3 ? 1 : 0)) && Math.abs(m[0][0] * m[1][0] + m[0][1] * m[1][1]) <= UPRIGHT && m[0][0] * m[1][1] - m[0][1] * m[1][0] > 0;
+  && m.every((row, i) => row[3] === (i === 3 ? 1 : 0)) && Math.abs(m[0][0] * m[1][0] + m[0][1] * m[1][1]) <= UPRIGHT && m[0][0] * m[1][1] - m[0][1] * m[1][0] > 0 && m[3].every(Number.isFinite);
 /** What cutting `parts` with `voids` gives: the volume and the first moments of each part that is left, or the error. */
 function cutParts(parts, voids) {
   const all = sorted(voids); const names = Object.keys(parts).sort();
@@ -261,6 +311,7 @@ function cutParts(parts, voids) {
   for (const [i, v] of all.entries()) for (const part of names) {
     if (corners(placed[i]).some((t) => corners(parts[part]).some((h) => fallsShort(t, h)))) return { error: 'voidOvershoot', child: v.child, void: v.void, part };
   }
+  if (unitsOfHost(names.map((n) => parts[n]), placed) > WORK) return { error: 'limitCutWork' };
   return { left: Object.fromEntries(names.map((n) => [n, left(parts[n], placed)]).filter(([, [v]]) => v > 1e-9)) };
 }
 
@@ -324,6 +375,9 @@ const cutCases = [
   ['the end of a void slopes across the face, from 0.5 mm before it to 1.5 mm past it', wall, [ends(0.2995, 0.3015)], short()],
   ['the end of a void slopes, all of it 1 mm past the face or more', wall, [ends(0.301, 0.303)], { calls: 1, worked: { BodyBase: [WALL, less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
   ['the end of a void slopes, one edge of it 0.99 mm past the face', wall, [ends(0.30099, 0.303)], short()],
+  // Rise 0.09 per metre. The host normal gives 0.996 mm at x = 1, the void normal about 1.000026 mm.
+  ['a slope of 0.09 starts 0.996 mm beyond the host along its normal', wall, [ends(0.300996, 0.390996)], short()],
+  ['a slope of 0.09 starts 1 mm beyond the host along its normal', wall, [ends(0.301, 0.391)], { calls: 1, worked: { BodyBase: [WALL, less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
   ['the end of a niche slopes, its far edge 1 mm before the other face', wall, [ends(0.289, 0.299)], { calls: 1, worked: { BodyBase: [WALL, less('1 * 0.289 * 1', 1.5, 0.1445, 1.5), less('1 * 0.01 / 2 * 1', '1 + 2 / 3', '0.289 + 0.01 / 3', 1.5)] } }],
   ['the end of a niche slopes, its far edge 0.99 mm before the other face', wall, [ends(0.289, 0.29901)], short()],
   // It crosses the face 0.5 m along: at 1 in 11 it is an end that falls short, at 1 in 8 a side of the cut.
@@ -352,6 +406,7 @@ const cutCases = [
   ['a niche in the two inner layers', layers, [opening('a', 1, 1, 1, 1, [0.25, 0.31])], { calls: 2, same: ['BodyBase.brick'], worked: { 'BodyBase.brick': [BRICK], 'BodyBase.insulation': [INSULATION, less('1 * 0.03 * 1', 1.5, 0.265, 1.5)], 'BodyBase.plaster': [PLASTER, less('1 * 0.02 * 1', 1.5, 0.29, 1.5)] } }],
   ['an opening that takes a whole layer away', layers, [opening('a', -1, -1, 6, 5, [0.27, 0.31])], { calls: 2, same: ['BodyBase.brick'], worked: { 'BodyBase.brick': [BRICK], 'BodyBase.insulation': [['4 * 0.07 * 3', [2, 0.235, 1.5]]] } }],
   ['a niche that ends where two layers meet', layers, [opening('a', 1, 1, 1, 1, [0.2, 0.31])], short('BodyBase.brick')],
+  ['two parts that fall short: the first by UTF-16 code units', { 'BodyBase.\uFF5E': layers['BodyBase.brick'], 'BodyBase.\u{1F6AA}': layers['BodyBase.plaster'] }, [opening('a', 1, 0, 1, 1)], short('BodyBase.\u{1F6AA}')],
   // Two solids in one part, a corner of walls that overlap: each is cut by itself, and one that no void reaches is not passed on.
   ['a part of two solids, one of them cut', { BodyBase: both(block([0, 4], [0, 0.3], [0, 3]), block([3.7, 4], [0.1, 2], [0, 3])) }, [opening('a', 1, 1, 1, 1)], { calls: 1, worked: { BodyBase: [WALL, ['0.3 * 1.9 * 3', [3.85, 1.05, 1.5]], less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
   ['a host without its base, cut from its Body', { Body: wall.BodyBase }, [opening('a', 1, 1, 1, 1)], { calls: 1, worked: { Body: [WALL, less('1 * 0.3 * 1', 1.5, 0.15, 1.5)] } }],
@@ -381,6 +436,103 @@ const pairCases = [
   ['no opening', [1000000], []],
 ].map(([name, parts, voids]) => ({ name, triangles: { parts, voids }, fits: pairsFit(parts, voids) }));
 
+// The units of one call, whose voids are given by [triangles, voids near it, their triangles]. Each `worked` is the sum by hand.
+const workCases = [
+  ['a wall with one window', 12, [[12, 1, 12]], '12^2 + 12 * 12 + 1 + 200 * 24'],
+  ['the square of the host over 100 is rounded down', 19, [[4, 1, 4]], '4^2 + 4 * 4 + 3 + 200 * 23'],
+  ['the square of 9 triangles over 100 is nothing', 9, [[4, 1, 4]], '4^2 + 4 * 4 + 200 * 13'],
+  ['two voids apart', 12, [[12, 1, 12], [12, 1, 12]], '24^2 + 2 * 12 * 12 + 1 + 200 * 36'],
+  ['two voids together', 12, [[12, 2, 24], [12, 2, 24]], '24^2 + 2 * 12 * 24 * 2^2 + 1 + 200 * 36'],
+  ['three in a row, of three sizes', 12, [[12, 2, 40], [28, 3, 132], [92, 2, 120]], '132^2 + 12 * 40 * 2^2 + 28 * 132 * 3^2 + 92 * 120 * 2^2 + 1 + 200 * 144'],
+  ['518 windows apart', 12, Array(518).fill([12, 1, 12]), '6216^2 + 518 * 12 * 12 + 1 + 200 * 6228'],
+  ['519 windows apart', 12, Array(519).fill([12, 1, 12]), null],
+  ['67 round holes of 24 corners apart', 12, Array(67).fill([92, 1, 92]), '6164^2 + 67 * 92 * 92 + 1 + 200 * 6176'],
+  ['68 round holes of 24 corners apart', 12, Array(68).fill([92, 1, 92]), null],
+  ['at the limit', 36000, [[3100, 1, 3100]], '3100^2 + 3100 * 3100 + 12960000 + 200 * 39100'],
+  ['one past the limit', 53990, [[120, 1, 120]], null],
+  ['a host alone at the largest that fits', 54031, [], '29193489 + 200 * 54031'],
+  ['a host alone past it', 54032, [], null],
+  ['a host whose square is past 2^53', 94906267, [[4, 1, 4]], null],
+  ['voids whose square is past 2^53', 12, [[94906267, 1, 94906267]], null],
+  ['a void whose product is past 2^53', 12, [[20000, 5000, 20000]], null],
+  ['a void whose product is past 2^64', 12, [[2 ** 20, 2 ** 20, 2 ** 20]], null],
+].map(([name, host, near, worked]) => ({ worked, vector: { name, host, triangles: near.reduce((s, [n]) => s + n, 0), near, units: unitsOf(host, near.reduce((s, [n]) => s + n, 0), near) } }));
+// Which voids are near each other: a block 1 m wide and high, and others beside it.
+const beside = (x, z = 1, name = 'b') => opening(name, x, z, 1, 1);
+const first = opening('a', 1, 1, 1, 1); const [alone, pair] = [[12, 1, 12], [12, 2, 24]];
+const nearCases = [
+  ['0.099 mm apart', [first, beside(2.000099)], [pair, pair]],
+  ['0.1 mm apart', [first, beside(2.0001)], [pair, pair]],
+  ['0.101 mm apart', [first, beside(2.000101)], [alone, alone]],
+  ['0.101 mm apart, on the other side', [first, beside(-0.000101)], [alone, alone]],
+  ['0.1 mm apart, one over the other', [first, beside(1, 2.0001)], [pair, pair]],
+  ['0.101 mm apart, one over the other', [first, beside(1, 2.000101)], [alone, alone]],
+  ['touching at a face', [first, beside(2)], [pair, pair]],
+  ['touching at an edge', [first, beside(2, 2)], [pair, pair]],
+  ['one in the other', [first, opening('b', 1.25, 1.25, 0.5, 0.5)], [pair, pair]],
+  ['a row of three: the middle one is near both', [first, beside(2), beside(3, 1, 'c')], [pair, [12, 3, 36], pair]],
+  // Turned by the angle whose cosine is 0.8, a void 1 m deep has its nearest corner at x = 2.4 - 0.6, where y is 0.8. At y = 0.31, where
+  // the first ends, it is at x = 2.4 - 0.75 * 0.31, 0.17 m from it.
+  ['boxes that meet, of voids that do not', [first, voidOf('b', block([0, 1], [0, 1], [0, 1]), turned(0.8, 0.6, 2.4, 0, 1))], [pair, pair]],
+  ['a point that no triangle has is in no box', [first, voidOf('b', { points: [...first.mesh.points, [-1, 0, 0]], triangles: first.mesh.triangles }, at(2.5, 0, 1))], [alone, alone]],
+].map(([name, voids, near]) => ({ worked: near, vector: { name, voids: voids.map(({ mesh, transform }) => ({ mesh, transform })), near: nearOf(voids.map((v) => place(v.transform, v.mesh))) } }));
+// The units of a whole host: which calls it takes, each of them by the sum above.
+const [hollow, open] = [
+  both(wall.BodyBase, { ...block([0.5, 3.5], [0.1, 0.2], [0.5, 2.5]), triangles: block([0.5, 3.5], [0.1, 0.2], [0.5, 2.5]).triangles.map(([a, b, c]) => [a, c, b]) }),
+  both(wall.BodyBase, { ...block([5, 6], [0, 0.3], [0, 3]), triangles: block([5, 6], [0, 0.3], [0, 3]).triangles.slice(1) }),
+];
+const ONE = '12^2 + 12 * 12 + 1 + 200 * 24';
+const hostCases = [
+  ['a wall with one window', wall, [first], ONE],
+  ['a wall with two windows that touch', wall, [first, beside(2)], '24^2 + 2 * 12 * 24 * 2^2 + 1 + 200 * 36'],
+  ['a wall without openings', wall, [], '0'],
+  ['a window beside its wall', wall, [opening('a', 5, 1, 1, 1)], '0'],
+  ['a wall of three layers: a call for each', layers, [first], `3 * (${ONE})`],
+  ['a part of two solids, one of them reached', { BodyBase: both(block([0, 2.5], [0, 0.3], [0, 3]), block([3, 4], [0, 0.3], [0, 3])) }, [first], ONE],
+  ['a part of two solids with a window in each', { BodyBase: both(block([0, 2], [0, 0.3], [0, 3]), block([2.001, 4], [0, 0.3], [0, 3])) }, [opening('a', 1, 1, 0.9, 1), opening('b', 2.1, 1, 1, 1)], `2 * (${ONE})`],
+  ['a part of two solids with one window through both', { BodyBase: both(block([0, 1.5], [0, 0.3], [0, 3]), block([1.6, 4], [0, 0.3], [0, 3])) }, [first], `2 * (${ONE})`],
+  ['a solid with a hollow in it is one call', { BodyBase: hollow }, [first], '12^2 + 12 * 12 + 5 + 200 * 36'],
+  ['a part with a piece that is not closed is one call', { BodyBase: open }, [first], '12^2 + 12 * 12 + 5 + 200 * 35'],
+].map(([name, parts, voids, worked]) => ({ worked, vector: { name, parts, voids: voids.map(({ mesh, transform }) => ({ mesh, transform })), units: unitsOfHost(Object.keys(parts).sort().map((n) => parts[n]), voids.map((v) => place(v.transform, v.mesh))) } }));
+// Which hosts have a result, when each occurrence by itself has the outcome of `own`. Hosts settle from the inside out: one with an
+// opening that has neither a result nor failed is pending and names the first, and one without is cut by the openings that have a result. Those of `uncut` are not
+// cut, so their result does not depend on the openings in them.
+function settle(hosts, own, uncut) {
+  const outcome = {};
+  const of = (path) => {
+    if (outcome[path]) return outcome[path];
+    if (uncut.includes(path)) return (outcome[path] = { status: own[path] });
+    const inside = [...(hosts[path] ?? [])].sort(order).map((o) => [o, of(o).status]);
+    const waits = own[path] === 'result' && inside.find(([, status]) => status !== 'result' && status !== 'failed');
+    if (waits) return (outcome[path] = { status: 'pending', opening: waits[0] });
+    return (outcome[path] = { status: own[path], ...(own[path] === 'result' && hosts[path] && { cuts: inside.filter(([, status]) => status === 'result').map(([o]) => o) }) });
+  };
+  Object.keys(own).forEach(of);
+  return outcome;
+}
+// `worked` is each host by hand: the openings that cut it, `waits` and the pending one that it names, or `whole`.
+const [ok, failed, waiting, unsupported] = ['result', 'failed', 'pending', 'unsupported'];
+const settleCases = [
+  ['every opening has a result', { wall: ['b', 'a'] }, { a: ok, b: ok }, { wall: 'a b' }],
+  ['one opening of two is pending', { wall: ['a', 'b'] }, { a: ok, b: waiting }, { wall: 'waits b' }],
+  ['every opening is pending: the first is named', { wall: ['b', 'a'] }, { a: waiting, b: waiting }, { wall: 'waits a' }],
+  ['one opening failed: the host is cut by the other', { wall: ['a', 'b'] }, { a: failed, b: ok }, { wall: 'b' }],
+  ['one opening failed and one is pending', { wall: ['a', 'b'] }, { a: failed, b: waiting }, { wall: 'waits b' }],
+  ['a pending vent in a window in a wall: each host names its own opening', { wall: ['window'], window: ['vent'] }, { window: ok, vent: waiting }, { wall: 'waits window', window: 'waits vent' }],
+  ['a failed vent in a window in a wall', { wall: ['window'], window: ['vent'] }, { window: ok, vent: failed }, { wall: 'window', window: '' }],
+  ['a window that failed is not pending for its vent', { wall: ['window'], window: ['vent'] }, { window: failed, vent: waiting }, { wall: '' }],
+  ['one pending opening in two walls, and a wall without it', { wall: ['a', 'b'], wall2: ['a'], wall3: ['c'] }, { a: waiting, b: ok, c: ok }, { wall: 'waits a', wall2: 'waits a', wall3: 'c' }],
+  ['the first of two by UTF-16 code units', { wall: ['\uFF5E', '\u{1F6AA}'] }, { '\uFF5E': waiting, '\u{1F6AA}': waiting }, { wall: 'waits \u{1F6AA}' }],
+  ['a wall that is not cut keeps its result, and one that is cut waits for the same opening', { wall: ['a', 'b'], wall2: ['a', 'b'] }, { a: waiting, b: ok }, { wall: 'whole', wall2: 'waits a' }, ['wall']],
+  ['a wall that is not cut, around a window that waits for its vent', { wall: ['window'], window: ['vent'] }, { window: ok, vent: waiting }, { wall: 'whole', window: 'waits vent' }, ['wall']],
+  ['an opening that the evaluator does not support: no result and not failed', { wall: ['a', 'b'] }, { a: ok, b: unsupported }, { wall: 'waits b' }],
+  ['the first of an unsupported and a pending opening is named', { wall: ['a', 'b'] }, { a: unsupported, b: waiting }, { wall: 'waits a' }],
+  ['a wall that is not cut keeps its result with an opening that is not supported', { wall: ['a'] }, { a: unsupported }, { wall: 'whole' }, ['wall']],
+].map(([name, hosts, openings, worked, uncut]) => {
+  const own = { ...Object.fromEntries(Object.keys(hosts).map((h) => [h, ok])), ...openings };
+  return { worked, vector: { name, hosts, ...(uncut && { uncut }), own, outcome: settle(hosts, own, uncut ?? []) } };
+});
+
 // Each `breaks` names the wrong rule of `wrong` under which its last state is shown as current and is not right.
 const host = (to, stale = []) => ({ do: 'host', base: to, stale });
 const put = (c) => ({ do: 'opening', ...c });
@@ -408,7 +560,8 @@ const protocol = [
 
 const file = {
   spec: 'spec/cuts.md',
-  compare, recut: recuts, plainSource: sources, protocol: protocol.map((p) => p.case), cut: cutCases.map((c) => c.vector), pairs: pairCases,
+  compare, recut: recuts, plainSource: sources, protocol: protocol.map((p) => p.case), cut: cutCases.map((c) => c.vector), pairs: pairCases, settle: settleCases.map((c) => c.vector),
+  work: workCases.map((c) => c.vector), near: nearCases.map((c) => c.vector), host: hostCases.map((c) => c.vector),
 };
 
 // ---- Checks ----
@@ -489,13 +642,38 @@ for (const { rough, vector: c } of cutCases) {
     check(!falls(0.001) && falls(0.00099), `a wall ${long} m long at ${angle}, turn ${i} of the seed 20270101`);
   }
 }
+// JSON holds no such number, so no vector can.
+for (const bad of [NaN, Infinity, -Infinity]) for (const cell of [0, 1, 2]) {
+  const m = at(1, 0, 1); m[3][cell] = bad;
+  check(jcs(cutParts(wall, [{ ...opening('a', 1, 1, 1, 1), transform: m }])) === jcs({ error: 'voidPlacement', child: 'a' }), `a translation of ${bad}`);
+}
+for (const { worked, vector: { name, hosts, outcome } } of settleCases) {
+  const got = Object.fromEntries(Object.keys(hosts).filter((h) => outcome[h].status !== 'failed').map((h) => [h, outcome[h].opening === undefined ? outcome[h].cuts?.join(' ') ?? 'whole' : `waits ${outcome[h].opening}`]));
+  check(jcs(got) === jcs(worked), `"${name}": ${JSON.stringify(got)}`);
+}
+{
+  // 120,000 corners are more than a call takes as arguments.
+  const long = { points: [[0, 0, 0], [1, 0, 0], [0, 2, 0], [0, 0, 3]], triangles: Array.from({ length: 40000 }, (_, i) => [0, 1, 2 + (i % 2)]) };
+  check(jcs(boxOf(long)) === jcs([[0, 1], [0, 2], [0, 3]]), 'the box of a mesh of 120,000 corners');
+}
 check(pairCases.map((c) => c.fits).join() === 'true,false,true', 'the pair cases are at the limit and one past it');
+for (const { worked, vector: { name, units } } of [...workCases, ...hostCases]) {
+  if (worked && !/^[\d+*^() ]+$/.test(worked)) throw new Error(worked);
+  check(units === (worked ? new Function(`return ${worked.replaceAll('^', '**')}`)() : WORK + 1), `"${name}": ${units} units, worked ${worked}`);
+}
+check(workCases.some((c) => c.vector.units === WORK), 'no case is at limitCutWork');
+for (const { worked, vector: { name, near } } of nearCases) check(jcs(near) === jcs(worked), `"${name}": ${JSON.stringify(near)}, worked ${JSON.stringify(worked)}`);
 
+{
+  // The window takes 1 m of the wall and of its hollow.
+  const [volume] = left(hollow, [place(first.transform, first.mesh)]);
+  check(Math.abs(volume - (4 * 0.3 * 3 - 3 * 0.1 * 2 - 1 * 0.3 * 1 + 1 * 0.1 * 1)) < 1e-9, `the volume left of a hollow wall is ${volume}`);
+}
 const path = new URL('../vectors/cuts.json', import.meta.url);
 const line = (x) => JSON.stringify(x).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const text = `{\n${Object.entries(file).map(([k, v]) => `  ${JSON.stringify(k)}: ${Array.isArray(v) ? `[\n${v.map((x) => `    ${line(x)}`).join(',\n')}\n  ]` : line(v)}`).join(',\n')}\n}\n`;
 if (process.argv.includes('--write')) writeFileSync(path, text);
 check(readFileSync(path, 'utf8') === text, 'vectors/cuts.json is not what this tool generates');
-const cases = compare.length + recuts.length + sources.length + protocol.length + cutCases.length + pairCases.length;
+const cases = compare.length + recuts.length + sources.length + protocol.length + cutCases.length + pairCases.length + workCases.length + nearCases.length + hostCases.length + settleCases.length;
 console.log(`${cases} cut cases, ${found.states} states, ${found.edges} steps, ${failures} failures`);
 process.exit(failures ? 1 : 0);

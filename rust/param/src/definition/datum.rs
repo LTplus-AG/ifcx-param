@@ -74,6 +74,7 @@ impl Loader<'_> {
         let Some(datums) = datums.and_then(|d| self.keep(obj(d, "/datums"))) else {
             return out;
         };
+        // An id is ASCII, and the report sorts what is wrong with any other, so the order here does not show.
         for (id, d) in datums {
             let path = format!("/datums/{}", token(id));
             let declared = self.scope.declare(id, NameKind::Datum);
