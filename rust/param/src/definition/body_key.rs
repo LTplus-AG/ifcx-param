@@ -21,7 +21,7 @@ use crate::hash::value_digest;
 use crate::jcs::Value;
 
 /// The representation identifiers an entry can have in v1.0. Each has a body key of its own.
-pub(super) const REPS: [&str; 2] = ["Body", "Clearance"];
+pub(super) const REPS: [&str; 4] = ["Body", "Clearance", "FootPrint", "Annotation"];
 
 /// What each of [`REPS`] counts.
 pub(super) type Slots = [Paths; REPS.len()];
@@ -454,6 +454,11 @@ fn collect_frame(frame: &Frame, out: &mut BTreeSet<String>) {
 
 fn collect_solid(solid: &Solid, out: &mut BTreeSet<String>) {
     match solid {
+        Solid::Curve { members, .. } => {
+            for (_, node) in members {
+                node.collect_reads(out);
+            }
+        }
         Solid::Block(axes) => {
             for node in axes {
                 node.collect_reads(out);

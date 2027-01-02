@@ -283,6 +283,10 @@ pub fn run_with(kind: Kind, source: &str, documents: &[&str]) -> Result<Report, 
     let mut report = Report::default();
     let mut ids = BTreeSet::new();
     for &list in layout.lists {
+        // A records file written before 1.1 has no planar cases.
+        if list == "curves" && !top.contains_key(list) {
+            continue;
+        }
         let Some(Value::Array(cases)) = top.get(list) else {
             return Err(format!("{list:?} is missing or not an array"));
         };
@@ -514,7 +518,7 @@ fn layout(kind: Kind) -> Layout {
         ),
         Kind::Hashes => (HASHES, &["spec"], hashes::run),
         Kind::Records => (
-            &["trig", "examples"],
+            &["trig", "examples", "curves"],
             &["spec", "documents", "meshes"],
             records::run,
         ),
@@ -2330,7 +2334,91 @@ mod records {
         &[],
     );
 
+    fn curve(case: &Value) -> Result<Outcome, String> {
+        use crate::definition::Failure;
+        let text = canonical_string(get(case, "document").ok_or("missing document")?)
+            .map_err(|e| e.to_string())?;
+        let loaded = crate::document::Document::load(&text);
+        if let Some(path) = string(get(case, "load")) {
+            let errors = loaded.err().ok_or("expected a load error")?;
+            return if errors
+                .iter()
+                .any(|e| e.code == Some("load") && e.path.as_deref() == Some(path))
+            {
+                Ok(Outcome::Pass)
+            } else {
+                Err(format!("expected load at {path}, got {errors:?}"))
+            };
+        }
+        let doc = loaded.map_err(|e| format!("{e:?}"))?;
+        let eval = doc
+            .definition()
+            .evaluate(&BTreeMap::new(), &["FootPrint".into(), "Annotation".into()]);
+        if let Some(want) = string(get(case, "code")) {
+            return match eval {
+                Err(Failure::Evaluation { code, path, .. })
+                    if code == want && Some(path.as_str()) == string(get(case, "path")) =>
+                {
+                    Ok(Outcome::Pass)
+                }
+                _ => Err(format!("expected {want} at the stated path")),
+            };
+        }
+        let eval = eval.map_err(|e| e.to_string())?;
+        let bake = eval.bake(&mut NoBooleans).map_err(|e| e.to_string())?;
+        let mut children = BTreeMap::new();
+        for (name, child) in bake.children() {
+            let mut written = String::new();
+            child
+                .write_attributes(&mut written)
+                .map_err(|e| e.to_string())?;
+            let attrs = child.to_attributes();
+            if written != canon(&Value::Object(attrs.clone())) {
+                return Err(format!("attribute bytes of {name}"));
+            }
+            children.insert(
+                name.clone(),
+                attrs
+                    .get("usd::usdgeom::basiscurves")
+                    .ok_or("missing curves")?
+                    .clone(),
+            );
+        }
+        if let Some(samples) = get(case, "samples") {
+            let run = children
+                .get("FootPrint@PLAN_VIEW.door-swing.projection")
+                .ok_or("missing swing")?;
+            let points = items(get(run, "points"));
+            let count = Value::Number(points.len() as f64);
+            if get(run, "curveVertexCounts") != Some(&Value::Array(vec![count.clone()]))
+                || points.is_empty()
+                || *samples
+                    != Value::Array(vec![
+                        count,
+                        points[0].clone(),
+                        points[points.len() - 1].clone(),
+                    ])
+            {
+                return Err("unexpected arc length or endpoints".into());
+            }
+            return Ok(Outcome::Pass);
+        }
+        for (key, got) in [
+            ("records", eval.records()),
+            ("partition", eval.partition().clone()),
+            ("baked", Value::Object(children)),
+        ] {
+            if get(case, key) != Some(&got) {
+                return Err(format!("unexpected {key}: {}", canon(&got)));
+            }
+        }
+        Ok(Outcome::Pass)
+    }
+
     pub(super) fn run(ctx: &Ctx, list: &str, case: &Value) -> Outcome {
+        if list == "curves" {
+            return curve(case).unwrap_or_else(Outcome::Fail);
+        }
         if let Err(why) = super::check(case, CASE, "case") {
             return Outcome::Fail(why);
         }
@@ -2557,9 +2645,9 @@ mod limits {
     //! since this crate gives other codes or none; an evaluation or validation case must still
     //! lower and type, and a `typing` case that does not lower or a type left pending fails.
     //! A load case whose own `scope` fails to declare waits too, and any other case then fails,
-    //! since it can never evaluate. A document case loads, at load only (see `document`), a
-    //! source document counted again in canonical form; one that expects an evaluation error
-    //! waits. A case's `part` says which number of the limit its `count` is, and changes no
+    //! since it can never evaluate. The curve budget cases evaluate the plan. Other document
+    //! cases load only, with source documents counted again in canonical form. A case that
+    //! expects an evaluation error there waits. A case's `part` says which number of the limit its `count` is, and changes no
     //! outcome.
 
     use super::*;
@@ -2631,6 +2719,11 @@ mod limits {
         };
         let typing = get(case, "typing") == Some(&Value::Bool(true));
         let expression = get(case, "text").or_else(|| get(case, "value"));
+        if matches!(own, "limitOutput" | "limitRecordText" | "limitListBytes")
+            && get(case, "document").is_some()
+        {
+            return curve_budget(case, want);
+        }
         let verdict = match (own, expression, &want) {
             // Every expression case expected to pass is evaluated.
             (_, Some(_), Want::Ok) => verdict(file, case, typing, true),
@@ -2717,6 +2810,43 @@ mod limits {
         /// A case that breaks the format: a type left pending, or a `typing` case whose error
         /// lowering finds.
         Broken(String),
+    }
+
+    // List expressions charge before a curve record charges its text and points in step 6.
+    // Also check the actual baked count for the successful output boundary.
+    fn curve_budget(case: &Value, want: Want<'_>) -> Outcome {
+        let text = match document_text(case) {
+            Ok(text) => text,
+            Err(failure) => return failure,
+        };
+        let doc = match crate::document::Document::load(&text) {
+            Ok(doc) => doc,
+            Err(e) => return Outcome::Fail(format!("curve budget failed at load: {e:?}")),
+        };
+        let got = doc
+            .definition()
+            .evaluate(&BTreeMap::new(), &["FootPrint".into()]);
+        match (got, want) {
+            (Ok(evaluation), Want::Ok) if string(get(case, "code")) == Some("limitOutput") => {
+                let baked = match evaluation.bake(&mut NoBooleans) {
+                    Ok(baked) => baked,
+                    Err(e) => return Outcome::Fail(format!("curve bake: {e}")),
+                };
+                let count: usize = baked.children().values().map(|c| c.mesh.points.len()).sum();
+                if get(case, "count") == Some(&Value::Number(count as f64)) {
+                    Outcome::Pass
+                } else {
+                    Outcome::Fail(format!("unexpected baked point count: {count}"))
+                }
+            }
+            (Ok(_), Want::Ok) => Outcome::Pass,
+            (
+                Err(crate::definition::Failure::Limit { code }),
+                Want::Error("evaluation", Some(expected)),
+            ) if code == expected => Outcome::Pass,
+            (Err(e), _) => Outcome::Fail(format!("unexpected curve error: {e}")),
+            _ => Outcome::Fail("expected a curve budget error".into()),
+        }
     }
 
     /// Whether a case's document is a data package.

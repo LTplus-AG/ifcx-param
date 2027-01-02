@@ -23,9 +23,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { everyEntry, firstNaming, placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
+import { checkCurvePoints, checkRepeatKey } from '../../docs/examples/tools/curves.mjs';
 import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
 import { portValueError } from '../../docs/examples/tools/ports.mjs';
-import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, revolveFault, sweepSegments, GeometryError } from './geometry.mjs';
+import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, revolveFault, sweepSegments, recordFrame, applyAll, round6, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
@@ -313,7 +314,7 @@ function given({ op, scope, split, empty, kids, at }) {
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use', 'element', 'place', 'mirror']);
-const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh', 'difference', 'union']);
+const SOLIDS = new Set(['line', 'arc', 'polyline', 'block', 'extrude', 'revolve', 'mesh', 'difference', 'union']);
 const PROFILES = new Set(['rectangle', 'rectangleHollow', 'circle', 'circleHollow']);
 // The result of `f`, a geometry error in it being the failure `code` at `path`.
 function geometryTest(ctx, code, path, f) {
@@ -323,6 +324,17 @@ function geometryTest(ctx, code, path, f) {
 function testCap(ctx, loops, path) {
   geometryTest(ctx, 'nonFinite', path, () => capExtent(loops));
   geometryTest(ctx, 'capTriangulation', path, () => capEars(loops));
+}
+const ARC_TOLERANCE = 1e-12; // radians, spec/ops.md, Curves
+const MAX_FRAMES = 64;
+const frameOf = (f) => recordFrame({
+  origin: f.origin === undefined ? [0, 0, 0] : f.origin.length === 2 ? [...f.origin, 0] : f.origin,
+  ...(f.axis !== undefined && { axis: f.axis, refDirection: f.refDirection }),
+});
+const mirrorFrame = (axis, at) => recordFrame({ mirror: { [axis]: at } });
+function pushFrame(frames, frame) {
+  if (frames.length >= MAX_FRAMES) throw new Failure({ kind: 'evaluation', code: 'limitFrames' });
+  return [frame, ...frames];
 }
 // False when the op's `when` is false; else a solid's or profile's evaluated members.
 // An op that only a `place` or `mirror` names is not evaluated where it stands, and as the `root` of
@@ -344,11 +356,16 @@ function walkOp(ctx, op, ptr) {
   }
   // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
   // or the slot, even when nothing follows (spec/evaluation.md, E4). Other ops take `at` in name order.
-  if (EXPANDS.has(op.op) && op.at !== undefined) evalFrame(ctx, op.at, `${ptr}/at`);
+  if (EXPANDS.has(op.op) && op.at !== undefined) {
+    ctx = { ...ctx, frames: pushFrame(ctx.frames, frameOf(evalFrame(ctx, op.at, `${ptr}/at`))) };
+  }
   if (op.op === 'place' || op.op === 'mirror') {
-    for (const [axis, at] of Object.entries(op.plane ?? {})) evalAt(ctx, at, `${ptr}/plane/${axis}`);
+    let frames = ctx.frames;
+    for (const [axis, at] of Object.entries(op.plane ?? {})) {
+      frames = pushFrame(frames, mirrorFrame(axis, evalAt(ctx, at, `${ptr}/plane/${axis}`)));
+    }
     for (const drawn of placing(ctx.doc).draws.get(op)) {
-      const sub = { ...ctx, mirrored: op.op === 'mirror' ? !ctx.mirrored : ctx.mirrored, root: drawn.op, scope: new Map(), repeatDepth: drawn.keys };
+      const sub = { ...ctx, frames, mirrored: op.op === 'mirror' ? !ctx.mirrored : ctx.mirrored, root: drawn.op, scope: new Map(), repeatDepth: drawn.keys };
       for (const [o, path] of drawn.with) walkOp(sub, o, path);
     }
     return;
@@ -363,11 +380,7 @@ function walkOp(ctx, op, ptr) {
       ctx.E.withIndex(op.index, i, () => {
         const sub = { ...ctx, scope: new Map() };
         if (op.key === undefined) return walkBody(sub, op.body, `${ptr}/body`);
-        const k = evalAt(sub, op.key, `${ptr}/key`);
-        if (typeof k !== 'string') loadError(ctx, `${ptr}/key`);
-        if (!/^[A-Za-z0-9_.-]{1,64}$/u.test(k)) fail(ctx, 'malformedKey', `${ptr}/key`);
-        if (keys.has(k)) fail(ctx, 'duplicateKey', `${ptr}/key`);
-        keys.add(k);
+        const k = checkRepeatKey(evalAt(sub, op.key, `${ptr}/key`), keys, (code) => (code === 'load' ? loadError(ctx, `${ptr}/key`) : fail(ctx, code, `${ptr}/key`)));
         // A placement selects a prefix. Restore the first hidden key after
         // a repeat inside the placement borrows its slot.
         const at = ctx.repeatDepth; const saved = ctx.repeatKeys[at];
@@ -398,7 +411,7 @@ function walkOp(ctx, op, ptr) {
     else if (m === 'ops') op.ops.forEach((o, k) => walkOp(ctx, o, `${p}/${k}`));
     else if (m === 'at') {
       const f = evalFrame(ctx, op.at, p);
-      if (!PROFILES.has(op.op)) continue;
+      if (!PROFILES.has(op.op)) { ctx = { ...ctx, frames: pushFrame(ctx.frames, frameOf(f)) }; continue; }
       // A profile's own frame keeps the profile plane; its outline tests read it.
       const out = leavesPlane(f);
       if (out) fail(ctx, 'profileFrame', `${p}/${out}`);
@@ -407,12 +420,23 @@ function walkOp(ctx, op, ptr) {
     else {
       v[m] = evalAt(ctx, op[m], p);
       if (op.op === 'block' && !(v[m][0] < v[m][1])) fail(ctx, 'interval', p);
-      if (op.op !== 'block' && ['x', 'y', 'radius', 'depth'].includes(m) && !(v[m] > 0)) fail(ctx, 'nonPositiveSize', p);
+      if (op.op !== 'block' && op.op !== 'arc' && ['x', 'y', 'radius', 'depth'].includes(m) && !(v[m] > 0)) fail(ctx, 'nonPositiveSize', p);
       if (m === 'digest' && !(typeof v[m] === 'string' && DIGEST.test(v[m]))) fail(ctx, 'meshDigest', p);
       // Then the pin list and the bytes, at `digest` (evaluation.md, Canonical order).
       if (m === 'digest' && !resolves(v[m])) throw new NotEvaluable({ kind: 'load', code: 'meshUnresolved', path: fp(ctx, p) });
       if (m === 'digest') ctx.meshes.add(v[m]);
     }
+  }
+  const curveKey = (p) => {
+    const q = applyAll(ctx.frames, [p[0], p[1], 0]).map(round6);
+    if (!q.every(Number.isFinite)) fail(ctx, 'nonFinite', ptr);
+    return q.join(',');
+  };
+  if (op.op === 'line' && curveKey(v.from) === curveKey(v.to)) fail(ctx, 'curvePoints', ptr + '/to');
+  if (op.op === 'polyline') checkCurvePoints(v.points, op.closed === true, curveKey, () => fail(ctx, 'curvePoints', ptr + '/points'));
+  if (op.op === 'arc') {
+    if (!(v.radius > 0)) fail(ctx, 'nonPositiveSize', ptr + '/radius');
+    if (!(v.end > v.start && v.end - v.start <= 2 * Math.PI + ARC_TOLERANCE)) fail(ctx, 'arcSweep', ptr + '/end');
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
@@ -494,7 +518,7 @@ function element(ctx, op, ptr) {
   if (ctx.placedElements.has(site)) fail(ctx, 'duplicateKey', `${ptr}/id`);
   ctx.placedElements.add(site);
   if (op.material !== undefined) materialOf(ctx, op.material, `${ptr}/material`);
-  const sub = { ...ctx, within: site.slice(ctx.site ? ctx.site.length + 1 : 0) + '/', repeatDepth: 0, repeatKeys: [], scope: new Map(), root: undefined, parts: new Map(), mixes: new Map(), baked: { children: [] }, generated: [] };
+  const sub = { ...ctx, frames: ctx.mirrored === true ? [mirrorFrame('x', 0)] : [], within: site.slice(ctx.site ? ctx.site.length + 1 : 0) + '/', repeatDepth: 0, repeatKeys: [], scope: new Map(), root: undefined, parts: new Map(), mixes: new Map(), baked: { children: [] }, generated: [] };
   ctx.baked.children.push(sub.baked);
   // Its children are named from it, and it has no keys of its own to check.
   const name = site.slice(ctx.instanceSite === undefined ? 0 : ctx.instanceSite.length + 1);
@@ -577,7 +601,7 @@ function expandUse(ctx, op, ptr) {
   // An odd number of `mirror`s from the root to here passes the other side.
   const mirrored = ctx.mirrored === true;
   const passed = Object.fromEntries((op.context ?? []).filter((n) => own(ctx.context, n) != null).map((n) => [n, ctx.context[n]]));
-  const sub = { doc: nd, mirrored, context: passed, E: evaluator(nd, vals, packagesOf(nd), { ...passed, handedness: mirrored ? 'mirrored' : 'normal' }), site, repeatDepth: 0, repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated, within: '', placedElements: ctx.placedElements };
+  const sub = { doc: nd, mirrored, frames: op.shared === true ? (mirrored ? [mirrorFrame('x', 0)] : []) : ctx.frames, context: passed, E: evaluator(nd, vals, packagesOf(nd), { ...passed, handedness: mirrored ? 'mirrored' : 'normal' }), site, repeatDepth: 0, repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated, within: '', placedElements: ctx.placedElements };
   if (op.shared === true) ctx.baked.children.push(sub.baked);
   // Its node and those of its own children (transforms-identity.md, Generated identity): the use site is the
   // one within the instance that places it.
@@ -598,7 +622,8 @@ function expandUse(ctx, op, ptr) {
 // Steps 5 and 6, the outputs and `meshDifference` of step 7 for resolved root values.
 function evaluateRoot(doc, vals, holders, result, path, context) {
   const generated = [];
-  const ctx = { path, generated, doc, context, E: evaluator(doc, vals, packagesOf(doc), context), site: '', repeatDepth: 0, repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] }, within: '', placedElements: new Set() };
+  const mirrored = context?.$mirrorX === true;
+  const ctx = { path, generated, doc, context, mirrored, frames: mirrored ? [mirrorFrame('x', 0)] : [], E: evaluator(doc, vals, packagesOf(doc), context), site: '', repeatDepth: 0, repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] }, within: '', placedElements: new Set() };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;
@@ -1025,6 +1050,42 @@ for (const { name, source, dependencies: { definition, meshes } } of listing) {
   const vals = Object.fromEntries(Object.entries(root.inputs).map(([id, inp]) => [id, own(given, id) ?? literal(inp, inp.default)]));
   const got = evaluateInstance(root, vals, [], {});
   ok(got.status === 'current' && isDeepStrictEqual(got.meshes, meshes), `hashes.json dependencies "${name}": meshes ${jcs(got.meshes ?? got)}`);
+}
+// Curve cases from records.json: sweep tolerance, placed and rounded point comparisons.
+const records = JSON.parse(readFileSync(resolve(dirname(VECTORS), 'records.json'), 'utf8'));
+PROFILE = ['FootPrint', 'Annotation'];
+for (const c of records.curves ?? []) {
+  if (c.load) continue;
+  const doc = lower(c.document).doc;
+  const got = evaluateInstance(doc, {}, [], {});
+  if (c.code) {
+    ok(got.status === 'failed' && got.diagnostic?.code === c.code && got.diagnostic?.path === c.path,
+      `records.json curve "${c.id}": expected ${c.code} at ${c.path}, got ${jcs(got)}`);
+  } else {
+    ok(got.status === 'current', `records.json curve "${c.id}": expected current, got ${jcs(got)}`);
+  }
+}
+// Frame depth boundary (64 accepted, 65 refused with limitFrames) on groups and mirror planes.
+{
+  const nestAt = (n, inner) => {
+    let op = inner;
+    for (let i = 0; i < n; i++) op = { op: 'group', at: { origin: ['= 0 m', '= 0 m'] }, ops: [op] };
+    return op;
+  };
+  const lineOp = { id: 'edge', op: 'line', style: 'frame', class: 'cut', from: ['= 0 m', '= 0 m'], to: ['= 1 m', '= 0 m'] };
+  const planDoc = (ops) => lower({
+    form: 'source', kind: 'definition', id: 'example.org/test/frames', version: '1.0.0',
+    language: 'ifcx-param/1.1', class: 'IfcDoor', inputs: {},
+    representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops }],
+  }).doc;
+  const g64 = evaluateInstance(planDoc([nestAt(64, lineOp)]), {}, [], {});
+  const g65 = evaluateInstance(planDoc([nestAt(65, lineOp)]), {}, [], {});
+  const m64 = evaluateInstance(planDoc([lineOp, nestAt(63, { op: 'mirror', plane: { x: '= 1 m' }, of: ['edge'] })]), {}, [], {});
+  const m65 = evaluateInstance(planDoc([lineOp, nestAt(64, { op: 'mirror', plane: { x: '= 1 m' }, of: ['edge'] })]), {}, [], {});
+  ok(g64.status === 'current', `64 frames accepted, got ${jcs(g64)}`);
+  ok(g65.status === 'failed' && isDeepStrictEqual(g65.diagnostic, { kind: 'evaluation', code: 'limitFrames' }), `65 frames refused, got ${jcs(g65)}`);
+  ok(m64.status === 'current', `63 groups + mirror accepted, got ${jcs(m64)}`);
+  ok(m65.status === 'failed' && isDeepStrictEqual(m65.diagnostic, { kind: 'evaluation', code: 'limitFrames' }), `64 groups + mirror refused, got ${jcs(m65)}`);
 }
 console.log(`${checks} checks, ${failures} failures, ${bundle.cases.length} cases`);
 process.exit(failures ? 1 : 0);

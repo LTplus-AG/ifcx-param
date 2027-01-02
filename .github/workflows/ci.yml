@@ -63,7 +63,7 @@ jobs:
           mkdir "$IFCX_LAYER_OUT"
           cargo test -p ifcx-param --locked --test layer
           failed=0
-          for f in catalog-products window plate hosted cut cut-generated cut-not-drawn cut-shared cut-view; do
+          for f in catalog-products window plate hosted cut cut-generated cut-not-drawn cut-shared cut-view mirrored-plan; do
             node docs/examples/tools/verify.mjs "$IFCX_LAYER_OUT/$f.ifcx" || failed=1
           done
           exit "$failed"

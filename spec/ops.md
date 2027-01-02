@@ -2,7 +2,7 @@
 
 M0 deliverable 8 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)).
 This file is normative for v1.0 in the sense the [spec sketch](../docs/spec-sketch.md) gives Part 1;
-rows for later releases name members only. Frames, reflection and generated identity are in
+the 1.1 additions are provisional. Frames, reflection and generated identity are in
 [Transforms and generated identity](transforms-identity.md); member kinds and member shapes are in
 the [wire schemas](wire-schemas.md). Points decided after the first draft are under
 [Decisions](#decisions); points still open are in [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the
@@ -241,17 +241,51 @@ and no derived record: the record of the instance covers it ([Derived record](ha
       "profile": { "op": "polygon", "points": "= [[0 m, 0 m], [run, 0 m], [run, rise]]" } }] }] }
 ```
 
+### Curves
+
+From 1.1 a `FootPrint` or `Annotation` entry requires `targetView` equal to `PLAN_VIEW`,
+`ELEVATION_VIEW` or `SECTION_VIEW`. Both identifiers are load errors in 1.0. Each entry draws in
+its own view plane. It accepts only the three curves below and `group`, `switch`, `repeat`,
+`place` and `mirror` over them. A curve anywhere else is a load error, including a void or
+a boolean operand. No curve takes a material or part. On any op here `at` takes only an
+optional `origin` of two lengths, zero by default. A mirror plane names x or y.
+
+The required `class` is `cut` or `projection`. The required `style` matches
+`[A-Za-z][A-Za-z0-9_-]{0,63}`. Both are structural strings. A point is a list of two lengths.
+Evaluate expressions in member name order. Compare line ends and polyline vertices after
+placement and rounding to six decimal places as for the baked points. Keep the unrounded
+local points in the records. The closing copy of a closed polyline is added after this check.
+
+| Op | Required expressions | Rule |
+|---|---|---|
+| `line` | `from` and `to`, points | Equal ends fail `curvePoints` at `to`. |
+| `polyline` | `points`, a list of points | Optional boolean literal `closed` defaults to false. Require at least two points, three if closed. Too few or any equal pair fails `curvePoints` at `points`. Do not supply a closing copy. |
+| `arc` | `center`, a point, `radius`, a length, and angles `start` and `end` | A radius at or below zero fails `nonPositiveSize` at `radius`. Then s = end − start in radians must satisfy 0 < s ≤ 2π + ε or fail `arcSweep` at `end`. |
+
+Each curve is one run of a linear nonperiodic `usd::usdgeom::basiscurves` value. Write
+`type: "linear"`, `wrap: "nonperiodic"`, the concatenated `points` and `curveVertexCounts`,
+one length per run. The writer extends the points-only descriptor of usd@v1 with these
+three members so disjoint runs stay separate. A reader of only `points` would draw a
+spurious segment from the last point of one jamb to the first point of the other.
+How to carry these fields with an imported usd@v1 descriptor remains open upstream.
+Use the inline descriptor for these layers. See [Partition](hashes-records.md#material-partition).
+
+Take line ends and polyline points in order. Append the first point once if closed. For an
+arc use ε = 10⁻¹² radians for both the sweep limit and segment count. This absorbs rounding
+when subtracting angles converted separately from degrees. Take
+n = 8 × max(1, ceil((s − ε) / (π / 2))) segments. At j = 0 through n use start + (s × j) / n,
+using end itself at n, or start there when |s − 2π| ≤ ε. Reduce each angle by the floating
+remainder modulo 2π, adding 2π if negative. At angle t add radius × (cos t, sin t) to
+the center, with the pinned functions. Reverse an arc's sample order for an odd number
+of reflections so the sweep stays positive. Append zero as z, apply frames innermost
+first and round once as for meshes. [Curve budgets](limits.md#curve-budgets) apply.
+
 ### Later releases
 
-Every op above without a release is 1.0. These ops are later; their rows name members only. What
-the 2D ops mean is specified in M2 (Annex C item 39); the rest is specified in
-the milestone that adds each (Annex C item 37).
+The following rows name members only (Annex C item 37).
 
 | Op | Release | Members |
 |---|---|---|
-| `line` | 1.1 | `from`, `to`, `class`, `style` |
-| `arc` | 1.1 | `center`, `radius`, `start`, `end`, `class`, `style` |
-| `polyline` | 1.1 | `points`, `closed`, `class`, `style` |
 | `sweep` | 1.2 | `profile`, `path` |
 | `sweepLayers` | 1.2 | `layers`, `path`, `height`, `offset` |
 | `polyline3` | 1.2 | `path`, `style` |

@@ -73,13 +73,19 @@
       "type": "object",
       "required": ["record", "path", "frames"],
       "properties": {
-        "record": { "enum": ["extrude", "revolve", "boolean", "mesh"] },
+        "record": { "enum": ["extrude", "revolve", "boolean", "mesh", "line", "arc", "polyline"] },
         "path": { "$ref": "#/$defs/fieldPath" },
         "frames": { "description": "Innermost first.", "type": "array", "items": { "if": { "type": "object", "required": ["mirror"] }, "then": { "$ref": "#/$defs/mirror" }, "else": { "$ref": "#/$defs/frame" } } },
         "material": { "$ref": "#/$defs/material" },
         "part": { "type": "string", "minLength": 1 }
       },
       "oneOf": [
+        { "required": ["class", "style", "from", "to"],
+          "properties": {"record": {"const": "line"}, "class": {"enum": ["cut", "projection"]}, "style": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}, "material": false, "part": false, "from": {"$ref": "#/$defs/vec2"}, "to": {"$ref": "#/$defs/vec2"}} },
+        { "required": ["class", "style", "center", "radius", "start", "end"],
+          "properties": {"record": {"const": "arc"}, "class": {"enum": ["cut", "projection"]}, "style": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}, "material": false, "part": false, "center": {"$ref": "#/$defs/vec2"}, "radius": {"$ref": "#/$defs/number"}, "start": {"$ref": "#/$defs/number"}, "end": {"$ref": "#/$defs/number"}} },
+        { "required": ["class", "style", "points", "closed"],
+          "properties": {"record": {"const": "polyline"}, "class": {"enum": ["cut", "projection"]}, "style": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}, "material": false, "part": false, "points": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/vec2"}}, "closed": {"type": "boolean"}} },
         { "description": "An extrude record in block form.", "required": ["block"],
           "properties": { "record": { "const": "extrude" },
             "block": { "type": "object", "required": ["x", "y", "z"], "additionalProperties": false,

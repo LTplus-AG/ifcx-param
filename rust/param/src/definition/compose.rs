@@ -105,6 +105,10 @@ impl Loader<'_> {
             self.report(invalid(path, "not exactly one of x, y and z"));
             return None;
         };
+        if axis == 2 && self.planar() {
+            self.report(invalid(path, "a 2D mirror needs x or y"));
+            return None;
+        }
         let at = self.expr(Some(at), &format!("{path}/{name}"), &length())?;
         Some((axis, at))
     }

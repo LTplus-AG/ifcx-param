@@ -2021,6 +2021,7 @@ impl Run<'_> {
         };
         let frames = self.at(op)?;
         let kind = match solid {
+            Solid::Curve { kind, .. } => *kind,
             Solid::Revolve { .. } => "revolve",
             Solid::Mesh(_) => "mesh",
             Solid::Boolean(_) => "boolean",
@@ -2033,6 +2034,73 @@ impl Run<'_> {
         let mut ears = None;
         // `material` is read where its name falls among the members.
         match solid {
+            Solid::Curve {
+                kind,
+                class,
+                style,
+                closed,
+                members,
+            } => {
+                r.insert("style".into(), Value::String(style.clone()));
+                r.insert("class".into(), Value::String(class.clone()));
+                for &(k, ref node) in members {
+                    let v = self.eval(node, &p(k))?;
+                    r.insert(k.into(), json(&v));
+                }
+                // Compare in the same coordinates and at the same precision as the baked run.
+                // The records themselves keep the original, unrounded coordinates.
+                let key = |point: &Value| {
+                    let Value::Array(xy) = point else {
+                        unreachable!()
+                    };
+                    let n = |i: usize| match xy[i] {
+                        Value::Number(v) => v,
+                        _ => unreachable!(),
+                    };
+                    let placed = frames
+                        .placements()
+                        .fold([n(0), n(1), 0.0], |p, f| f.apply(p));
+                    let bits = |x| {
+                        let v = super::bake::round(x)
+                            .ok_or_else(|| Self::fail(&op.path, "nonFinite"))?;
+                        Ok::<_, Failure>(if v == 0.0 { 0 } else { v.to_bits() })
+                    };
+                    Ok::<_, Failure>((bits(placed[0])?, bits(placed[1])?))
+                };
+                match *kind {
+                    "line" if key(&r["from"])? == key(&r["to"])? => {
+                        return Err(Self::fail(p("to"), "curvePoints"))
+                    }
+                    "polyline" => {
+                        let Value::Array(points) = &r["points"] else {
+                            unreachable!()
+                        };
+                        if points.len() < (if *closed { 3 } else { 2 }) {
+                            return Err(Self::fail(p("points"), "curvePoints"));
+                        }
+                        let mut seen = BTreeSet::new();
+                        for point in points {
+                            if !seen.insert(key(point)?) {
+                                return Err(Self::fail(p("points"), "curvePoints"));
+                            }
+                        }
+                        r.insert("closed".into(), Value::Bool(*closed));
+                    }
+                    "arc" => {
+                        let number = |k: &str| match &r[k] {
+                            Value::Number(n) => *n,
+                            _ => unreachable!(),
+                        };
+                        if number("radius") <= 0.0 {
+                            return Err(Self::fail(p("radius"), "nonPositiveSize"));
+                        }
+                        if super::bake::arc_segments(number("end") - number("start")).is_none() {
+                            return Err(Self::fail(p("end"), "arcSweep"));
+                        }
+                    }
+                    _ => {}
+                }
+            }
             Solid::Block(intervals) => {
                 self.material(op, material, &mut r)?;
                 let mut block = BTreeMap::new();
@@ -2502,6 +2570,12 @@ impl Run<'_> {
             Some(o) => json(&self.eval(o, &At(path, "origin"))?),
             None => Value::Array(vec![Value::Number(0.0); 3]),
         };
+        let mut origin = origin;
+        if let Value::Array(xyz) = &mut origin {
+            if xyz.len() == 2 {
+                xyz.push(Value::Number(0.0));
+            }
+        }
         f.insert("origin".to_string(), origin);
         if let (Some((a, av)), Some((_, ref_direction))) = (axis, &at.axes) {
             let (r, rv) = direction(self, ref_direction, "refDirection")?;
@@ -2531,6 +2605,31 @@ struct Swept {
 fn partition(records: &RecordSet) -> Value {
     let mut children = BTreeMap::new();
     for (key, list) in &records.representations {
+        if key.starts_with("FootPrint@") || key.starts_with("Annotation@") {
+            let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+            for (i, record) in list.iter().enumerate() {
+                let (Some(Value::String(style)), Some(Value::String(class))) =
+                    (record.get_member("style"), record.get_member("class"))
+                else {
+                    unreachable!()
+                };
+                groups
+                    .entry(format!("{key}.{style}.{class}"))
+                    .or_default()
+                    .push(Value::Number(i as f64));
+            }
+            for (name, indices) in groups {
+                children.insert(
+                    name,
+                    obj([
+                        ("representation", Value::String(key.clone())),
+                        ("records", Value::Array(indices)),
+                        ("inherits", obj([])),
+                    ]),
+                );
+            }
+            continue;
+        }
         // Each part's records and the first record's material, by part name.
         // Records without a part take the object's material: no `part`, no `material`.
         let mut parts: BTreeMap<Option<String>, (Vec<Value>, Option<Value>)> = BTreeMap::new();

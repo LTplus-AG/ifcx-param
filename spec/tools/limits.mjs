@@ -167,6 +167,44 @@ pair('limitPoints', (n) => {
   return [['points', { document: doc(`points-${n}`, body({ op: 'extrude', id: 'e', depth: '= 1 m',
     profile: { op: 'polygon', id: 'p', points: `= [${pts.map(([x, y]) => `[${x} m,${y} m]`).join(',')}]` } })) }]];
 });
+const symbol = (ops) => ({ ...V11, representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops }] });
+const drawn = { class: 'cut', style: 'edge' };
+pair('limitPoints', (n) => [['polyline', { document: doc(`polyline-${n}`, symbol([
+  { op: 'polyline', id: 'path', ...drawn, points: '= [' + list(n, (i) => '[' + i + ' m,0 m]').join(',') + ']' },
+])) }]]);
+const drawing = (ops) => ({ inputs: {}, ...symbol(ops) });
+// A full turn gives 33 samples for one two-element list. An n-point polyline
+// evaluates a list of n two-element lists. The closing copy costs no list bytes.
+const turns = (count) => ({ op: 'repeat', index: 'i', count, max: count, body: {
+  op: 'arc', ...drawn, center: '= [0 m,0 m]', radius: '= 1 m', start: '= 0 deg', end: '= 360 deg',
+} });
+const runs = (count, length, closed = false) => ({ op: 'repeat', index: 'i', count, max: count, body: {
+  op: 'polyline', ...drawn, closed, points: '= [' + list(length, (i) => '[' + i + ' m,0 m]').join(',') + ']',
+} });
+// 10,000 × 33 + 6,700 × 100 = 1,000,000 points. Both cases spend 16,240,000 list bytes.
+pair('limitOutput', (n) => [['curve-points', { document: doc('curve-points-' + n, drawing([
+  turns(10000), runs(6699, 100), runs(1, 100, n > 1000000),
+])) }]]);
+// 9,306 × 33 + 6,872 × 100 + 56 × 101 + 47 = 1,000,001 points. The last XY list
+// takes the byte count to 8 × (2 × 9,306 + 3 × 692,847), before that run can be kept.
+add('limitListBytes', 'curve-list-before-output', 16777224, {
+  document: doc('curve-list-before-output', drawing([turns(9306), runs(6872, 100), runs(56, 100, true), runs(1, 47)])),
+}, err('limitListBytes'));
+// Two repeats under 53 groups each. The path is 350 ASCII characters, so a 50-character
+// style, class cut and three pairs of quotes cost 409 bytes. Six of ten styles add one byte.
+// 8192 × (6 × 410 + 4 × 409) = 32 MiB. Lengthen one style in the last iteration for +1.
+pair('limitRecordText', (n) => [['curve-text', { document: doc('curve-text-' + n, drawing(
+  [8191, 1].map((count) => nest(53, {
+    op: 'repeat', index: 'i', count, max: count, body: list(10, (i) => ({
+      op: 'line', class: 'cut', from: '= [0 m,0 m]', to: '= [1 m,0 m]',
+      style: 's'.repeat(i < 6 || (i === 6 && count === 1 && n > 33554432) ? 51 : 50),
+    })),
+  }, (op) => ({ op: 'group', ops: [op] }))),
+)) }]]);
+// The flatten bound applies while typing, before the polyline sees a list.
+pair('limitListLength', (n) => [['curve-flatten', { document: doc('curve-flatten-' + n, drawing([
+  { op: 'polyline', ...drawn, points: '= flatten([[' + list(n, (i) => '[' + i + ' m,0 m]').join(',') + ']])' },
+])) }]]);
 pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, body: block })) }]]);
 // Weighted cost: two nested repeats over an empty group, work no record meters, and a derived value
 // of k nodes that makes up the rest. Then one case per weight of limits.md (Op weights): the op
@@ -258,6 +296,14 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['cost', { document: costing(`cost-${n}`, n, [], 0) }],
     ['cost-of', { document: named(n) }],
     ['cost-entry', { document: entry(n) }],
+    ...[
+      ['line', { from: '= [0 m, 0 m]', to: '= [1 m, 0 m]' }, 6],
+      ['arc', { center: '= [0 m, 0 m]', radius: LENGTH, start: '= 0 deg', end: '= 90 deg' }, 6],
+      ['polyline', { points: '= [[0 m,0 m],[1 m,0 m]]' }, 7],
+    ].map(([op, args, nodes]) => {
+      const d = costing('cost-' + op + '-' + n, n, [{ op, id: 'x', ...drawn, ...args }], w(op) + nodes);
+      return ['cost-' + op, { document: { ...d, ...symbol(d.representations[0].ops) } }];
+    }),
     ...one.map(([name, op, cost, members]) => [`cost-${name}`, { document: costing(`cost-${name}-${n}`, n, [op], cost, members),
       ...(op.op === 'use' && { bundle: { [key(leaf)]: leaf, ...(name === 'checked' ? { [key(checked)]: checked } : name !== 'use' && { [key(placed)]: placed }) } }) }]),
   ]);
@@ -454,11 +500,36 @@ pair('limitString', (n) => {
   pair('limitLookup', (n) => [['lookup', { scope, text: `= lookup(t, ["${probe}"], "v", "exact")${n > N ? ' + lookup(u, [0], "v", "exact")' : ''}` }]]);
 }
 
+// These cases use literal lists and full turns only. Recount both budgets in evaluation
+// order, including when regenerating. The general example evaluator does not meter list bytes.
+function curveUsage(c) {
+  const d = lower(c.document).doc;
+  const { ev } = evaluator(d, {});
+  let bytes = 0; let points = 0; let first;
+  for (const { count, body } of d.representations[0].ops) {
+    const arc = body.op === 'arc';
+    const xy = ev(arc ? body.center : body.points);
+    if (arc && ev(body.end) - ev(body.start) !== 2 * Math.PI) throw new Error('expected a full turn');
+    const charge = 8 * (xy.length + (arc ? 0 : xy.reduce((n, point) => n + point.length, 0)));
+    const samples = arc ? 33 : xy.length + Number(body.closed);
+    const repetitions = ev(count);
+    for (let i = 0; i < repetitions; i++) {
+      bytes += charge;
+      if (bytes > limitOf('limitListBytes')) first ??= 'limitListBytes';
+      points += samples;
+      if (points > limitOf('limitOutput')) first ??= 'limitOutput';
+    }
+  }
+  if (c.code === 'limitListBytes' && points !== limitOf('limitOutput') + 1) throw new Error(c.id + ': expected competing point limit');
+  if (first !== c.outcome.code) throw new Error(c.id + ': first limit is ' + (first ?? 'none'));
+  return { limitListBytes: bytes, limitOutput: points };
+}
+
 const LIMITS = {};
 for (const { code, part } of cases) LIMITS[part ? `${code}.${part}` : code] = limitOf(code, part);
 const FIELDS = {
   format: 'ifcx-param-limit-vectors/1',
-  description: 'Boundary vectors for spec/limits.md, generated by spec/tools/limits.mjs; the Vectors section of limits.md defines this format.',
+  description: 'Boundary vectors for spec/limits.md, generated by spec/tools/limits.mjs. See Vectors in limits.md. The curve point cases recount both list bytes and points. The example evaluator alone does not meter list bytes.',
   limits: LIMITS,
 };
 // One case per line, so a diff names the cases it changes.
@@ -466,6 +537,13 @@ const text = `{\n${Object.entries(FIELDS).map(([k, v]) => `  ${JSON.stringify(k)
   + `  "cases": [\n${cases.map((c) => '    ' + JSON.stringify(c)).join(',\n')}\n  ]\n}\n`;
 const FILE = new URL('../vectors/limits.json', import.meta.url);
 
+const curveCounts = new Map();
+for (const c of cases) {
+  if (c.code !== 'limitOutput' && c.code !== 'limitListBytes') continue;
+  const usage = curveUsage(c);
+  if (usage[c.code] !== c.count) throw new Error(c.id + ': wrong curve count');
+  curveCounts.set(c, usage[c.code]);
+}
 if (process.argv.includes('--write')) { writeFileSync(FILE, text); console.log(`wrote ${cases.length} cases`); process.exit(0); }
 
 let failures = 0;
@@ -505,6 +583,14 @@ const recount = {
   limitAstDepth: (c) => (c.value ? astDepth(c.value) : c.text.split('abs(').length),
   limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
+  limitRecordText: (c) => c.document.representations[0].ops.reduce((total, root, index) => {
+    let op = root; let path = '#/representations/0/ops/' + index;
+    while (op.op === 'group') { path += '/ops/0'; op = op.ops[0]; }
+    return total + op.count * op.body.reduce((sum, line, i) => sum + [path + '/body/' + i, line.style, line.class]
+      .reduce((bytes, v) => bytes + Buffer.byteLength(JSON.stringify(v)), 0), 0);
+  }, 0),
+  limitOutput: (c) => curveCounts.get(c),
+  limitListBytes: (c) => curveCounts.get(c),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
   // Every op's weight and the nodes of its lowered expressions, a repeat's body `max` times. It
   // holds for these shapes: a key only where `max` is 0 or the body is empty, one case or none that costs. A use adds what
@@ -580,12 +666,13 @@ const recount = {
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
   // Each element is a 0; those of the inner call, if there is one, count twice.
   limitListLength: (c) => {
+    if (c.id.startsWith('curve-flatten-')) return c.document.representations[0].ops[0].points.match(/\[[^[\]]*\]/g).length;
     if (c.document) return [...c.document.derived.a.expr.matchAll(/\[([^[\]]+)\]/g)].reduce((s, [, l]) => s + l.split(',').length, 0);
     return c.text.match(/0/g).length + (/flatten\(\[flatten\(\[\[([^\]]*)/.exec(c.text)?.[1].split(',').length ?? 0);
   },
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
-  limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
+  limitPoints: (c) => ((c.document.representations[0].ops[0].profile ?? c.document.representations[0].ops[0]).points.match(/\[[^[\]]*\]/g) || []).length,
   limitUseDepth: (c) => {
     let d = 0; let [op] = c.document.representations[0].ops;
     for (; ['use', 'element'].includes(op.op); d++) [op] = (op.op === 'use' ? c.bundle[op.ref.definition] : op).representations[0].ops;
@@ -598,7 +685,7 @@ const recount = {
     s + Object.keys(c.scope.tables[t].rows).length * (c.scope.tables[t].keys.length + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
 };
 // The codes the example tools enforce, and how their errors read.
-const byCode = Object.fromEntries(['limitDrawn', 'limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent', 'limitListLength']
+const byCode = Object.fromEntries(['limitDrawn', 'limitJsonDepth', 'limitAstDepth', 'limitString', 'limitDigits', 'limitName', 'limitTable', 'limitUnitNames', 'limitExponent', 'limitListLength', 'limitRepeat']
   .map((code) => [code, (e) => e.code === code]));
 const ENFORCED = { ...byCode, limitPow: (e) => /pow takes an integer literal exponent/.test(e.message) };
 const { validate } = load();
@@ -633,7 +720,7 @@ for (const c of cases) {
   check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code ?? c.code).kind, `${where}: outcome kind is not its code's`);
   // A kind-only outcome expects any error except the case's own.
   const other = ENFORCED[c.code] ? (e) => !ENFORCED[c.code](e) : () => true;
-  const expected = c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : other;
+  const expected = c.id === 'polyline-10001' ? (e) => e.code === 'limitPoints' : c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : other;
   if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
   else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}`);
 }

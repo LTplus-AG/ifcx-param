@@ -636,6 +636,10 @@ const cases = [
     `casement: unrecorded window with a generated child, ${kind}`, 'caught', (f) => failedWindow(f, kind), /generated child .* without a derived record/,
   ]),
   ['casement: unrecorded window with no generated children', 'ignored', (f) => failedWindow(f, 'empty')],
+  ['casement: a refused definition whose placements form a cycle', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => d.representations[0].ops.push(
+      { id: 'pa', op: 'place', of: ['pb'] }, { id: 'pb', op: 'place', of: ['pa'] }, { id: 'pc', op: 'place', of: ['pa'] }));
+  }, /^FAIL load rules of example\.org\/windows\/casement/],
   ['casement: unrecorded shared use with a cap', 'caught', (f) => {
     nestedFlight(f, 'valid');
     const h = node(f, windowOcc(f).children['handle:sash1']);
@@ -1669,7 +1673,9 @@ const direct = [
       ['1.1', { datums: { a: { plane: 'x', at: '= 0 m' } } }],
       ['1.1', { interface: { outputs: { t: { type: 'length', expr: '= 1 m' } } } }],
       ['1.1', { interface: { voids: { v: b } } }],
-      ['1.1', body({ op: 'line', id: 'l', from: '= [0 m, 0 m]', to: '= [1 m, 0 m]', class: 'cut' })],
+      ['1.1', { representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops: [
+        { op: 'line', id: 'l', from: '= [0 m, 0 m]', to: '= [1 m, 0 m]', class: 'cut', style: 'frame' },
+      ] }] }],
       ['1.1', { context: { host: HOST }, ...body({ op: 'use', id: 'u', slot: 's', context: ['host'] }) }],
       ['1.1', { derived: { n: { type: 'boolean', expr: { op: 'isBound', args: [ref('cut')] } } } }],
       ['1.2', { inputs: { p: { type: 'path', optional: true } } }],
@@ -1779,7 +1785,7 @@ const direct = [
     const d = (cls, node, ifc) => ({ class: cls, inputs: { w: { type: 'length', default: len('1') } }, enums: { DOOR: ['DOOR'] }, ifc: { [node]: ifc } });
     const loadsAs = (...a) => !throws(() => lowered(d(...a)));
     const kind = (value, of) => (a) => rejects(d(...a), new RegExp(`of type ${of}, not of value kind ${value} \\(load\\)`));
-    const element = (NumberOfRisers) => ({ language: 'ifcx-param/1.3', inputs: {}, representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 2, key: '= i',
+    const element = (NumberOfRisers) => ({ language: 'ifcx-param/1.3', inputs: {}, representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 2, max: 2, key: '= format(i, "0")',
       body: [{ op: 'element', id: 'e', class: 'IfcStairFlight', ifc: { NumberOfRisers }, representations: [] }] }] }] });
     return [['IfcDoor', 'occurrence', { OverallWidth: '= w', Description: '= if(w > 1 m, "a", "b")' }], ['IfcDoor', 'type', { PredefinedType: 'DOOR', ParameterTakesPrecedence: '= w > 1 m' }],
       ['IfcStairFlight', 'occurrence', { NumberOfRisers: 12 }], ['IfcReinforcingBar', 'type', { CrossSectionArea: '= w * w' }]].every((a) => loadsAs(...a))
@@ -1800,7 +1806,7 @@ const direct = [
     const a = lowered({ enums: { E: ['x', { id: 'y', label: { en: 'Y' } }] } }); const b = lowered({ enums: { E: [{ id: 'x' }, { id: 'y', label: { en: 'Y' } }] } });
     return jcs(a) === jcs(b) && jcs(a.enums.E[0]) === '{"id":"x"}' && jcs(lowered(a)) === jcs(a); }],
   ['a representation identifier loads from its release; any other identifier is in no release', () => {
-    const rep = (identifier) => ({ representations: [{ identifier, ops: [] }] });
+    const rep = (identifier) => ({ representations: [{ identifier, targetView: 'PLAN_VIEW', ops: [] }] });
     return ['Body', 'Clearance'].every((i) => loads('1.0', rep(i)))
       && ['FootPrint', 'Annotation'].every((i) => !loads('1.0', rep(i)) && loads('1.1', rep(i)))
       && !loads('1.1', rep('Axis')) && loads('1.2', rep('Axis'))

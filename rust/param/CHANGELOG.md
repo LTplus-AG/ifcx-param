@@ -57,6 +57,12 @@ evaluates to the same bytes as before.
   where it was passed.
 * A stored `cuts` that is not in the order of the stamp, or has a pair of `child` and `void` twice, is `recordShape` at `/cuts` for `check_record`, and
   `cut::differences` gives the entry out of place as changed.
+* Planar view curves in `FootPrint` and `Annotation`
+  ([curves](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/ops.md#curves)): the ops `line`, `arc` and `polyline`,
+  with the error codes `arcSweep` and `curvePoints`. Curves partition by view, `style` and `class` and bake as linear
+  nonperiodic `usd::usdgeom::basiscurves` runs in `BakedChild::to_attributes` and `write_attributes`. The layer writer's
+  bake profile accepts `FootPrint` and `Annotation` alongside `Body` and `Clearance`, and `limitPoints`, `limitRecordText`
+  and `limitOutput` bound curve points, text and baked bytes.
 
 ## 0.6.1 (2027-01-01)
 

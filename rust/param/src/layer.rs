@@ -1415,12 +1415,21 @@ impl<'i> Input<'i> {
         };
         let at = "/bakeProfile".to_string();
         let members = Members::of(profile, at, &["representations", "cutHeight"])?.members;
-        let wrong = || Issue::input("/bakeProfile/representations", "Body and Clearance only");
+        let wrong = || {
+            Issue::input(
+                "/bakeProfile/representations",
+                "expected Body, Clearance, FootPrint or Annotation",
+            )
+        };
         let Some(Value::Array(listed)) = members.get("representations") else {
             return Err(wrong());
         };
         let known = |v: &Value| match v {
-            Value::String(s) if ["Body", "Clearance"].contains(&s.as_str()) => Some(s.clone()),
+            Value::String(s)
+                if ["Body", "Clearance", "FootPrint", "Annotation"].contains(&s.as_str()) =>
+            {
+                Some(s.clone())
+            }
             _ => None,
         };
         let listed: Option<Vec<_>> = listed.iter().map(known).collect();
@@ -1903,7 +1912,12 @@ impl<'w> Writer<'w> {
             return Ok(());
         }
         self.open(&child.path)?;
-        for key in ["ifcxparam::baked", "usd::usdgeom::mesh"] {
+        let geometry = if child.curve_counts.is_empty() {
+            "usd::usdgeom::mesh"
+        } else {
+            "usd::usdgeom::basiscurves"
+        };
+        for key in ["ifcxparam::baked", geometry] {
             self.used.insert(key.to_string());
         }
         if child.envelope {
@@ -2405,7 +2419,8 @@ fn record(
 /// The descriptors of the stock keys the writer itself writes, as `ifc@v5a.ifcx`, `prop@v5a.ifcx` and
 /// `usd@v1.ifcx` of ifcx.dev have them. They state no licence (`docs/README.md`,
 /// Licence), so the package of this crate leaves the file out, and only `.cargo/config.toml` of the
-/// repository names it.
+/// repository names it. For basiscurves the 1.1 descriptor adds the run lengths, type and wrap
+/// to the points of usd@v1 (Annex C item 215).
 fn stock() -> &'static Attributes {
     static STOCK: OnceLock<Attributes> = OnceLock::new();
     STOCK.get_or_init(|| {

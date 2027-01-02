@@ -1938,8 +1938,8 @@ fn unfinished(name: &str, [from, to]: [&str; 2], low: i32) -> String {
     )
 }
 
-/// A window with a handle, and a handle with a plan view, which the crate does not support yet. The window holds the other
-/// one by default, and an occurrence with [`with_plan`] this one.
+/// A window with a handle, and a 1.2 handle with an Axis view, which the crate does not support yet. The window holds the
+/// other one by default, and an occurrence with [`with_plan`] this one.
 fn unsupported() -> (String, String) {
     let source = r#"{"form": "source", "kind": "definition", "id": "example.org/test/slotted",
         "version": "1.0.0", "language": "ifcx-param/1.1", "class": "IfcWindow",
@@ -1960,12 +1960,14 @@ fn unsupported() -> (String, String) {
             solid(["10 mm", "10 mm", "100 mm"])
         ),
     );
-    let plan = r#""representations":[{"identifier":"FootPrint","ops":[]},"#;
-    let handle = handle.replace(r#""representations":["#, plan);
+    let axis = r#""representations":[{"identifier":"Axis","ops":[]},"#;
+    let handle = handle
+        .replace("ifcx-param/1.1", "ifcx-param/1.2")
+        .replace(r#""representations":["#, axis);
     (window.canonical().to_string(), handle)
 }
 
-/// The occurrence `window` of [`unsupported`] with the handle that has a plan view.
+/// The occurrence `window` of [`unsupported`] with the 1.2 handle that has an Axis view.
 fn with_plan(window: &str, handle: &str) -> String {
     let value = pin("plan-handle", handle);
     window.replace(
@@ -2321,4 +2323,57 @@ fn a_host_that_is_not_cut_is_named() {
     let found = codes(&issues);
     assert!(found.starts_with("plain it is no occurrence"), "{found}");
     assert_eq!(issues.len(), 1);
+}
+
+/// The shared child's own mirror precedes its rigid placement in the parent.
+#[test]
+fn a_mirrored_shared_child_draws_its_arc_in_its_own_frame() {
+    let mark = hosting(
+        "mark",
+        r#""class":"IfcDiscreteAccessory","inputs":{},
+      "representations":[{"identifier":"FootPrint","targetView":"PLAN_VIEW","ops":[
+        {"op":"arc","style":"swing","class":"projection","center":"= [0 m, 0 m]",
+         "radius":"= 1 m","start":"= 0 deg","end":"= 90 deg"}]}]"#,
+    );
+    let parent = using(
+        "parent",
+        r##"{"op":"use","id":"mark","ref":"#mark","shared":true},
+        {"op":"mirror","plane":{"x":"= 1 m"},"of":["mark"]}"##,
+        &[("mark", &mark)],
+    );
+    let occurrence = format!(r#"{{"path":"window","ref":{}}}"#, pin("parent", &parent));
+    let Value::Object(mut scene) = input("", &occurrence) else {
+        unreachable!()
+    };
+    scene.insert(
+        "bakeProfile".into(),
+        json(r#"{"representations":["Body","FootPrint"]}"#),
+    );
+    let (file, issues) = written_by(
+        "mirrored-plan",
+        &Value::Object(scene),
+        &Bundle::of(&[&parent, &mark]),
+        &mut NoKernel,
+    );
+    assert_eq!(codes(&issues), "");
+    let all = nodes(&file);
+    let child = all[text(member(all["window"], &["children", "mark"]))];
+    assert_eq!(
+        get(
+            member(child, &["attributes", "ifcxparam::derived", "context"]),
+            "$mirrorX"
+        ),
+        Some(&Value::Bool(true))
+    );
+    let arc = all[text(member(
+        child,
+        &["children", "FootPrint@PLAN_VIEW.swing.projection"],
+    ))];
+    let points = items(Some(member(
+        arc,
+        &["attributes", "usd::usdgeom::basiscurves", "points"],
+    )));
+    assert_eq!(points.len(), 9);
+    assert_eq!(canon(&points[0]), "[0,1,0]");
+    assert_eq!(canon(&points[8]), "[-1,0,0]");
 }

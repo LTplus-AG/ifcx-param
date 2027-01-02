@@ -107,7 +107,7 @@ export class Counter {
     else if (top.role === FILE && list && top.key === 'data') role = DATA;
     else if (top.role === DATA && !list) role = ENTRY;
     else if (top.role === ENTRY && !list && top.key === 'attributes') role = ATTRIBUTES;
-    else if (top.role === ATTRIBUTES && !list && top.key === 'usd::usdgeom::mesh') role = MESH;
+    else if (top.role === ATTRIBUTES && !list && ['usd::usdgeom::mesh', 'usd::usdgeom::basiscurves'].includes(top.key)) role = MESH;
     else if (top.role === MESH && list && top.key === 'points') role = POINTS;
     this.top = { list, role, key: null, names: null, points: 0 };
     this.open.push(this.top);
