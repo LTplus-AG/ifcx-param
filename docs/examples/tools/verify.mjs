@@ -405,16 +405,30 @@ export function verify(file) {
     if (!memberships.has(list)) memberships.set(list, new Set(list));
     return memberships.get(list).has(value);
   };
+  // The definition of a host occurrence without a record. Such a host has no record whose check reports that the file lacks it, so that is
+  // reported here, once.
+  const hostDefinitions = new Map();
+  function hostDefinition(host) {
+    if (!hostDefinitions.has(host)) {
+      const ref = hostField(host, 'ifcxparam::ref'); const doc = docs.get(ref?.digest);
+      const named = typeof ref?.definition === 'string' && typeof ref.digest === 'string';
+      const found = ok(named, `host ${host.path} has no result and its ifcxparam::ref is malformed`)
+        && ok(doc?.kind === 'definition' && `${doc.id}@${doc.version}` === ref.definition, `host ${host.path} has no result and its definition ${ref.definition} is not in the file`);
+      hostDefinitions.set(host, found ? doc : undefined);
+    }
+    return hostDefinitions.get(host);
+  }
   // What a host occurrence without a record gave those that read it. It was evaluated before them, and only its cut did not succeed, so
   // its outputs and computed properties follow from its values. Worked out once, when a context is bound to it. `unread` is why
   // this tool cannot; a host whose evaluation `failed` gave nothing, not even an attribute that is stored on it.
   const workedOut = new Map();
-  function workOut(host, doc) {
+  function workOut(host) {
     if (!workedOut.has(host)) {
       // What a host that reads itself, through others, finds.
       let result = { failed: true }; workedOut.set(host, result);
-      try {
-        if (!doc) throw new Error(`its definition ${hostField(host, 'ifcxparam::ref').definition} is not in the file`);
+      const doc = hostDefinition(host);
+      if (!doc) result = { unread: `the definition of ${host.path} is not in the file` };
+      else try {
         const given = scalars(doc, instanceValues(host, doc));
         const { ev, run } = evaluator(doc, given, lookupTables(doc), currentContext(host, doc, { context: { handedness: 'normal' } }, true));
         if (!checkValues(doc, given) && run().geometry) {
@@ -469,7 +483,7 @@ export function verify(file) {
       if (site) {
         if (use?.context == null || !includes(use.context, name) || !own(stamp?.context, name)) continue;
       } else if (decl.class && !includes(decl.class, hostField(parent, 'bsi::ifc::class')?.code)) continue;
-      const result = without ? workOut(parent, outer) : undefined;
+      const result = without ? workOut(parent) : undefined;
       if (unrecorded && result?.unread) throw new Error(result.unread);
       if (result?.failed) {
         if (unrecorded) throw new EvaluationError(`its host ${parent.path} does not evaluate`);
@@ -490,7 +504,9 @@ export function verify(file) {
         // A value that the definition does not compute is compared all the same.
         const computed = !outer || (output && own(outer.interface?.outputs, output)) || (attribute && own(outer.properties, attribute));
         if (result?.unread && computed) {
-          if (own(recorded, field) !== undefined) fields[field] = own(recorded, field);
+          // The type of an output is declared, so it is compared without an evaluation.
+          const declared = output && own(outer?.interface?.outputs, output);
+          if (own(recorded, field) !== undefined && (!declared || same(declared.type, spec.type))) fields[field] = own(recorded, field);
           continue;
         }
         const outputs = stamp?.outputs ?? result?.outputs ?? {};
@@ -524,6 +540,7 @@ export function verify(file) {
     const uncut = Array.isArray(rec?.cuts) ? 0 : new Set(openings(n).map((c) => c.child)).size;
     // An occurrence without a record has no result that could look finished.
     if (uncut && !rec && !typeNodes.has(n.path) && hostField(n, 'ifcxparam::ref')) {
+      hostDefinition(n);
       lines.push(`warning: ${n.path} has no result, ${uncut} ${uncut === 1 ? 'opening is' : 'openings are'} not cut from it`);
     } else if (uncut) ok(false, `cut pending: ${n.path} has openings but no stamp`);
     // No entry of `cuts` shows an opening that is pending, so the host can look finished without it. An occurrence without a result
