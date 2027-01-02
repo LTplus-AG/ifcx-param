@@ -1159,13 +1159,18 @@ fn opening_when(
 
 /// A definition of 1.1 whose `Body` is `ops`, in which `#name` stands for the reference to one of `uses`.
 fn using(name: &str, ops: &str, uses: &[(&str, &String)]) -> String {
+    using_with("", name, ops, uses)
+}
+
+/// That definition with `more` members.
+fn using_with(more: &str, name: &str, ops: &str, uses: &[(&str, &String)]) -> String {
     let mut ops = ops.to_string();
     for (used, document) in uses {
         ops = ops.replace(&format!("\"#{used}\""), &pin(used, document));
     }
     let source = format!(
         r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
-        "version": "1.0.0", "language": "ifcx-param/1.1", "class": "IfcWall", "inputs": {{}},
+        "version": "1.0.0", "language": "ifcx-param/1.1", "class": "IfcWall", "inputs": {{}}, {more}
         "representations": [{{"identifier": "Body", "ops": [{ops}]}}]}}"#
     );
     let find = |_: &str, wanted: &str| {
@@ -1798,6 +1803,35 @@ fn a_stopped_file_leaves_no_host_uncut() {
         "a_window kernelBoolean; z_window pending: evaluation stopped at the per-file limit on instances evaluated, at instance z_window"
     );
 
+    // An opening that is not supported has no marker, so the wall that it would cut waits, here for the limit. That of 1.0 does not.
+    let (slotted, plan) = unsupported();
+    for (wall_of, kept) in [(&old, true), (&wall, false)] {
+        let opening = placed("a_window", ("slotted", &slotted), [1.0, 0.0, 1.0], &[]);
+        let all = [
+            host("b_wall", wall_of, "a_window"),
+            with_plan(&opening, &plan),
+            hole("z_window", &[]),
+        ];
+        let mut limits = FileLimits::default();
+        limits.instances = 2;
+        let bundle = Bundle::of(&[wall_of, &window, &slotted, &plan, HANDLE]);
+        let input = with_openings(&all, "");
+        let layer = write(&input, &bundle, limits, &mut NoKernel).expect("written");
+        let file = json(&layer.json);
+        let found = codes(&layer.issues);
+        let of = |path: &str| has(nodes(&file)[path], "ifcxparam::derived");
+        assert_eq!([of("a_window"), of("b_wall")], [false, kept], "{found}");
+        assert!(!has(nodes(&file)["a_window"], "ifcxparam::stale"));
+        let mut here = layer.issues.iter();
+        let here = here.find(|i| i.node.as_deref() == Some("b_wall"));
+        let message = &here.expect("an issue at the wall").diagnostic.message;
+        let want = match kept {
+            true => "its definition is of 1.0",
+            false => "pending: evaluation stopped at the per-file limit",
+        };
+        assert!(message.starts_with(want), "{message}");
+    }
+
     // The cut of the window spends the time of the caller, so the wall is not begun.
     let spent = Cell::new(false);
     let watched = Watched(&bundle, &spent);
@@ -1904,7 +1938,43 @@ fn unfinished(name: &str, [from, to]: [&str; 2], low: i32) -> String {
     )
 }
 
-/// The `settle` cases of `spec/vectors/cuts.json`, written: a host with a pending opening is pending and names it, and one
+/// A window with a handle, and a handle with a plan view, which the crate does not support yet. The window holds the other
+/// one by default, and an occurrence with [`with_plan`] this one.
+fn unsupported() -> (String, String) {
+    let source = r#"{"form": "source", "kind": "definition", "id": "example.org/test/slotted",
+        "version": "1.0.0", "language": "ifcx-param/1.1", "class": "IfcWindow",
+        "inputs": {"handle": {"scope": "instance", "type": {"slot": {"class": "IfcDiscreteAccessory", "requires": {}}},
+            "default": {"definition": "example.org/hardware/lever-handle@1.0.0", "digest": "DIGEST"}}},
+        "interface": {"voids": {"hole": {"id": "h", "op": "block",
+            "x": "= [0 m, 1 m]", "y": "= [-10 mm, 310 mm]", "z": "= [0 m, 1 m]"}}},
+        "representations": [{"identifier": "Body", "ops": [{"id": "use", "op": "use", "slot": "handle", "shared": true}]}]}"#
+        .replace("DIGEST", &digest(HANDLE.as_bytes()));
+    let handle = |_: &str, _: &str| Some(HANDLE.to_string());
+    let window = Document::load_with(&source, &handle);
+    let window = window.unwrap_or_else(|errors| panic!("{errors:?}"));
+    let handle = hosting(
+        "plan-handle",
+        &format!(
+            r#""class": "IfcDiscreteAccessory", "inputs": {{}},
+            "representations": [{{"identifier": "Body", "ops": [{}]}}]"#,
+            solid(["10 mm", "10 mm", "100 mm"])
+        ),
+    );
+    let plan = r#""representations":[{"identifier":"FootPrint","ops":[]},"#;
+    let handle = handle.replace(r#""representations":["#, plan);
+    (window.canonical().to_string(), handle)
+}
+
+/// The occurrence `window` of [`unsupported`] with the handle that has a plan view.
+fn with_plan(window: &str, handle: &str) -> String {
+    let value = pin("plan-handle", handle);
+    window.replace(
+        r#""ref":"#,
+        &format!(r#""values": {{"handle": {value}}}, "ref":"#),
+    )
+}
+
+/// The `settle` cases of `spec/vectors/cuts.json`, written: a host with an unfinished opening is pending and names it, and one
 /// with an opening that failed is cut by the others.
 #[test]
 fn a_host_waits_for_its_pending_openings() {
@@ -1915,7 +1985,10 @@ fn a_host_waits_for_its_pending_openings() {
     let (waiting, failing) = (deep("waiting", -7), deep("failing", -8));
     let body = solid(["5 m", "300 mm", "3 m"]);
     let old = using("wall", &body, &[]).replace("ifcx-param/1.1", "ifcx-param/1.0");
-    let bundle = Bundle::of(&[&wall, &window, &vent, &waiting, &failing, &old]);
+    let (slotted, plan) = unsupported();
+    let bundle = Bundle::of(&[
+        &wall, &window, &vent, &waiting, &failing, &old, &slotted, &plan, HANDLE,
+    ]);
     let vectors = json(include_str!("../../../spec/vectors/cuts.json"));
     let cases = items(get(&vectors, "settle"));
     assert!(!cases.is_empty());
@@ -1931,6 +2004,7 @@ fn a_host_waits_for_its_pending_openings() {
             let document = match text(status) {
                 "pending" => ("waiting", waiting.as_str()),
                 "failed" => ("failing", failing.as_str()),
+                "unsupported" => ("slotted", slotted.as_str()),
                 _ if uncut.contains(&path.as_str()) => ("wall", old.as_str()),
                 _ if path.starts_with("wall") => ("wall", wall.as_str()),
                 _ if path == "vent" => ("vent", vent.as_str()),
@@ -1942,7 +2016,11 @@ fn a_host_waits_for_its_pending_openings() {
                 "b" => [3.0, 0.0, 1.0],
                 _ => [1.0, 0.0, 1.0],
             };
-            all.push(placed(path, document, x, &openings));
+            let occurrence = placed(path, document, x, &openings);
+            all.push(match text(status) {
+                "unsupported" => with_plan(&occurrence, &plan),
+                _ => occurrence,
+            });
         }
         let input = with_openings(&all, "");
         let (file, issues) = written_by("", &input, &bundle, &mut Deep::default());
@@ -1960,7 +2038,7 @@ fn a_host_waits_for_its_pending_openings() {
                 assert_eq!(named, whole, "{at}");
                 assert_eq!(issue.diagnostic.pending, status == "pending", "{at}");
                 if let Some(opening) = get(outcome, "opening").map(text) {
-                    let message = format!("pending: the opening {opening} in it is pending");
+                    let message = format!("pending: the opening {opening} in it is not finished");
                     assert_eq!(issue.diagnostic.message, message, "{at}");
                 }
             }
@@ -1992,7 +2070,7 @@ fn a_host_waits_for_the_cut_of_its_opening() {
         ],
         "",
     );
-    let named = "pending: the opening window in it is pending";
+    let named = "pending: the opening window in it is not finished";
     let of_wall = |issues: &[Issue]| -> Vec<String> {
         let issues = issues.iter().filter(|i| i.node.as_deref() == Some("wall"));
         issues.map(|i| i.diagnostic.message.clone()).collect()
@@ -2031,6 +2109,82 @@ fn a_host_waits_for_the_cut_of_its_opening() {
         .diagnostic
         .message;
     assert!(message.contains("it is no occurrence"), "{message}");
+}
+
+/// A kernel that gives its failure at the first call.
+struct FirstFails(Option<KernelFailure>, Boxes);
+
+impl Kernel for FirstFails {
+    fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        match self.0.take() {
+            Some(failure) => Err(failure),
+            None => self.1.difference(first, others),
+        }
+    }
+
+    fn union(&mut self, all: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.1.union(all)
+    }
+}
+
+/// An opening keeps its result, with what it read of its host, when the cut of that host fails or is pending. So it does in a
+/// host that is not cut and has no result for a child that it generates, and where a second host is cut.
+#[test]
+fn an_opening_keeps_what_it_read_of_a_host_without_a_result() {
+    let wall = wall();
+    let pane = hosting(
+        "pane",
+        &format!(
+            r#""class": "IfcWindow", "inputs": {{}},
+            "context": {{"host": {{"from": "parent", "provides": {{"thickness": {{"type": "length", "from": {{"output": "thickness"}}}}}}}}}},
+            "interface": {{"voids": {{"hole": {{"id": "h", "op": "block",
+                "x": "= [0 m, 1 m]", "y": "= [-10 mm, host.thickness + 10 mm]", "z": "= [0 m, 1 m]"}}}}}},
+            "representations": [{{"identifier": "Body", "ops": [{}]}}]"#,
+            solid(["1 m", "50 mm", "1 m"])
+        ),
+    );
+    // It draws only a generated wall that has an opening of its own, so it is not cut itself.
+    let vent = opening("vent", "1 m", ["-10 mm", "310 mm"], "50 mm");
+    let body = solid(["5 m", "300 mm", "3 m"]);
+    let hole = r##"{"id": "v", "op": "use", "shared": true, "ref": "#vent", "at": {"origin": ["= 3 m", "= 0 m", "= 1 m"]}}"##;
+    let core = using("core", &format!("{body}, {hole}"), &[("vent", &vent)]);
+    let shell = using_with(
+        r#""interface": {"outputs": {"thickness": {"type": "length", "expr": "= 300 mm"}}},"#,
+        "shell",
+        r##"{"id": "c", "op": "use", "shared": true, "ref": "#core"}"##,
+        &[("core", &core), ("vent", &vent)],
+    );
+    let bundle = Bundle::of(&[&wall, &pane, &vent, &core, &shell]);
+    let hosts = [("wall", &wall), ("shell", &shell)];
+    for (second, (name, host)) in [false, true]
+        .into_iter()
+        .flat_map(|s| hosts.map(|h| (s, h)))
+    {
+        for failure in [KernelFailure::Rejected("no".into()), KernelFailure::Pending] {
+            let marked = matches!(failure, KernelFailure::Rejected(_));
+            let mut all = vec![
+                placed("wall", (name, host), [0.0; 3], &["window"]),
+                placed("window", ("pane", &pane), [1.0, 0.0, 1.0], &[]),
+            ];
+            if second {
+                all.push(placed("wall2", ("wall", &wall), [0.0; 3], &["window"]));
+            }
+            let mut kernel = FirstFails(Some(failure), Boxes::default());
+            let (file, issues) = written_by("", &with_openings(&all, ""), &bundle, &mut kernel);
+            let found = codes(&issues);
+            let nodes = nodes(&file);
+            assert_eq!(issues.len(), 1, "{found}");
+            assert_eq!(issues[0].node.as_deref(), Some("wall"), "{found}");
+            assert!(!has(nodes["wall"], "ifcxparam::derived"), "{found}");
+            assert_eq!(has(nodes["wall"], "ifcxparam::stale"), marked, "{found}");
+            let record = member(nodes["window"], &["attributes", "ifcxparam::derived"]);
+            let host = member(record, &["context", "host"]);
+            assert_eq!(canon(host), r#"{"thickness":0.3}"#);
+            if second {
+                assert_eq!(stamped(&file, "wall2"), Some(vec!["window".to_string()]));
+            }
+        }
+    }
 }
 
 /// Where an opening cuts nothing there is an issue at the node that stays whole, whichever of them it is. A host that is not

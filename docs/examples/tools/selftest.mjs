@@ -155,6 +155,25 @@ const dropHandles = (f, ...names) => {
 };
 const plainHost = (f) => f.data.find((n) => n.attributes?.[P + 'derived']?.baseKnown);
 
+// Makes `wall` an occurrence without a record, of a definition of `release` that is `width` m thick.
+function unfinishedWall(f, wall, release, width, edit) {
+  const doc = {
+    form: 'canonical', kind: 'definition', id: 'example.org/test/wall', version: '1.0.0', language: `ifcx-param/${release}`, class: 'IfcWall',
+    inputs: { w: { type: 'length', default: { q: String(width), u: 'm' }, scope: 'instance' } },
+    representations: [{ identifier: 'Body', ops: [] }],
+    ...(release === '1.0' ? { properties: { 'bsi::ifc::prop::Width': { op: 'ref', args: ['w'] } } }
+      : { interface: { outputs: { thickness: { type: 'length', expr: { op: 'ref', args: ['w'] } } } } }),
+  };
+  edit(doc); const text = jcs(doc); const digest = sha(text); const path = uuidv5(ID_NS, 'definition/' + digest);
+  f.data.push({ path, attributes: { [P + 'definition']: text } });
+  f.data.find((n) => n.attributes?.[P + 'bakeProfile']).children['definition:' + digest.slice(7)] = path;
+  const gone = [wall.children.Body, wall.children.BodyBase]; delete wall.children.Body; delete wall.children.BodyBase;
+  const kept = new Set(f.data.flatMap((n) => Object.values(n.children ?? {})));
+  f.data = f.data.filter((n) => !gone.includes(n.path) || kept.has(n.path));
+  delete wall.attributes['bsi::ifc::prop::Width']; delete wall.attributes[P + 'derived'];
+  wall.attributes[P + 'ref'] = { definition: `${doc.id}@${doc.version}`, digest };
+}
+
 // Composing a shared host reads its attributes once, regardless of how
 // many child records need checking. Only count reads of the extra fields.
 for (const size of [16, 32]) {
@@ -780,6 +799,26 @@ const direct = [
     const warned = () => verify(f).lines.filter((l) => l.startsWith('warning: plain-host may lack an opening: another')).length;
     const before = warned(); node(f, w.inherits.windowType).attributes[P + 'stale'] = { status: 'failed', reason: 'kernelBoolean' };
     return before === 1 && warned() === 1; }],
+  // The wall of the window becomes an occurrence without a record, as after a cut that failed or is pending: one of 1.0, which is
+  // never cut, gives its thickness in a property, and one of 1.1 in an output.
+  ...['1.0', '1.1'].map((release) => [`an opening keeps its result in a wall of ${release} whose cut has none, and what it read is compared`, () => {
+    const check = ({ width = 0.3, second = false, marker = false, edit = () => {} }) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.push({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, release, width, edit);
+      if (marker) wall.attributes[P + 'stale'] = { status: 'failed', reason: 'kernelBoolean' };
+      return verify(f);
+    };
+    const waits = (r) => r.lines.filter((l) => l.startsWith('warning: ') && l.endsWith(' has no result, 1 opening is not cut from it')).length === 1;
+    const stale = (r) => r.fails > 0 && r.lines.some((l) => l.startsWith('FAIL stale context of'));
+    const passes = (o) => { const r = check(o); return r.fails === 0 && waits(r); };
+    const wrong = check({ width: 0.45 }); const both = check({ width: 0.45, second: true });
+    const unread = check({ edit: (d) => { d.derived = { broken: { type: 'length', expr: { op: 'notRead', args: [] } } }; d[release === '1.0' ? 'properties' : 'interface'] = JSON.parse(JSON.stringify(d[release === '1.0' ? 'properties' : 'interface']).replace('"w"', '"broken"')); } });
+    const failed = check({ edit: (d) => { d.checks = { no: { expr: { op: 'lit', args: [false] }, severity: 'error', message: { en: 'no' } } }; } });
+    return passes({}) && passes({ marker: true }) && passes({ second: true }) && stale(wrong) && waits(wrong)
+      && both.lines.some((l) => l.startsWith('FAIL ambiguous host of')) && stale(failed)
+      && !stale(unread) && unread.lines.filter((l) => l.includes('cannot be worked out here')).length === 1;
+  }]),
   ['each opening under a node that has two heights is reported', () => {
     const f = structuredClone(casement); const w = windowOcc(f);
     f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'].cutHeight = 1;

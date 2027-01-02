@@ -79,7 +79,9 @@ When that is not of the field's type (for an output, compare the declared type b
 
 An instance that reads its host is evaluated after it. When the host is an instance and has no current result, because
 it is pending, failed or not evaluable, the instance is pending and keeps what is stored
-([No partial writes](evaluation.md#no-partial-writes)). It cannot be its own host, directly or through others.
+([No partial writes](evaluation.md#no-partial-writes)). A host that was evaluated and has no result only because its [cut](cuts.md#which-host-is-cut-and-when) failed
+or is pending does not hold up the openings in it: they read the outputs and the computed properties of that evaluation, and keep their results. A reader compares what they
+recorded with what the host's definition gives for its values. An instance cannot be its own host, directly or through others.
 It has one parent except for an [opening](cuts.md#which-host-is-cut-and-when). A shared opening waits for every host it reads.
 Each must give the same declared contexts, including which are bound, the fields they supply and the local view cut.
 A difference is `openingContext` at the opening. This also applies when the only context is a view cut, along every route to a storey.

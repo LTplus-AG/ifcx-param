@@ -46,7 +46,7 @@ use std::sync::{Arc, OnceLock};
 #[cfg(test)]
 use crate::carrier::composed;
 use crate::carrier::{Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
-use crate::cut::{first_pending, CutError, CutHost, HostVoid};
+use crate::cut::{first_unfinished, CutError, CutHost, HostVoid};
 use crate::definition::{
     input_key, utf16_cmp, utf16_order, write_geometry, Bake, BakeError, BakedChild, Catalogs, Cut,
     ElementChild, Evaluation, Failure, FileLimits, FileRun, FileStop, Given, HostNode, Instance,
@@ -396,7 +396,7 @@ pub fn write(
     for path in std::mem::take(&mut hosts.order) {
         let openings = || hosts.openings.get(path).into_iter().flatten().copied();
         if let Some(notices) = writer.opened.remove(path) {
-            if openings().any(|o| hosts.known.contains_key(o) || writer.pending.contains(o)) {
+            if openings().any(|o| hosts.known.contains_key(o) || writer.unfinished.contains(o)) {
                 writer.issues.extend(notices);
             }
             continue;
@@ -404,16 +404,18 @@ pub fn write(
         let Some((occurrence, node, evaluation, bake)) = hosts.held.remove(path) else {
             continue;
         };
-        let opening = first_pending(openings(), &writer.pending);
+        let opening = first_unfinished(openings(), &writer.unfinished);
         if let (Some(opening), None) = (opening, run.stopped()) {
             writer.waits(occurrence, &node, opening).map_err(one)?;
             continue;
         }
         // A host has nothing left to do whose openings all failed or take nothing away.
-        let cut = opening.is_some() || openings().any(|o| hosts.known.contains_key(o));
-        if let (true, Some(failure)) = (cut, halted(&run, source.exhausted())) {
-            writer.unevaluated(occurrence, &node, &failure, run.stopped())?;
-            continue;
+        if let Some(failure) = halted(&run, source.exhausted()) {
+            let known = |o: &str| hosts.known.contains_key(o);
+            if opening.is_some() || openings().any(known) || generates_voids(&bake) {
+                writer.unevaluated(occurrence, &node, &failure, run.stopped())?;
+                continue;
+            }
         }
         let composition =
             Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
@@ -439,7 +441,8 @@ pub fn write(
     let mut plain: Vec<_> = hosts.plain.iter().collect();
     plain.sort_by(|(a, _), (b, _)| utf16_cmp(a, b));
     for (host, openings) in plain {
-        if (openings.iter()).any(|o| hosts.known.contains_key(o) || writer.pending.contains(*o)) {
+        if (openings.iter()).any(|o| hosts.known.contains_key(o) || writer.unfinished.contains(*o))
+        {
             let message = "it is no occurrence, so it is not cut here: what the openings in it take away is still there";
             (writer.issues).push(Issue::plain(host, message.to_string()));
         }
@@ -752,7 +755,7 @@ struct Cuts {
     children: BTreeMap<String, Cuts>,
     /// Whether it draws something that is seen, itself or through its generated children.
     draws: bool,
-    /// What there is to say if it is not cut and an opening occurrence in it has a void or is pending.
+    /// What there is to say if it is not cut and an opening occurrence in it has a void or is not finished.
     opened: Vec<Issue>,
 }
 
@@ -1763,10 +1766,10 @@ struct Writer<'w> {
     documents: BTreeMap<String, Rc<Value>>,
     /// What [`Layer::issues`] will hold.
     issues: Vec<Issue>,
-    /// The path of every occurrence that is pending.
-    pending: BTreeSet<String>,
+    /// The path of every occurrence written with neither a result nor a `failed` marker, whatever the reason.
+    unfinished: BTreeSet<String>,
     /// What there is to say of each host that is not cut and is written before the openings in it are settled, if one of them has a
-    /// void or is pending.
+    /// void or is not finished.
     opened: BTreeMap<String, Vec<Issue>>,
     /// The path of every node of the input with a material, and of the first with each URI.
     material_nodes: BTreeSet<&'w str>,
@@ -1799,7 +1802,7 @@ impl<'w> Writer<'w> {
             pinned: BTreeSet::new(),
             documents: BTreeMap::new(),
             issues: Vec::new(),
-            pending: BTreeSet::new(),
+            unfinished: BTreeSet::new(),
             opened: BTreeMap::new(),
             material_nodes,
             materials,
@@ -1952,9 +1955,6 @@ impl<'w> Writer<'w> {
                     None if run.stopped().is_some() => halt(run.stopped()),
                     None => pending(e.to_string()),
                 };
-                if why.pending {
-                    self.pending.insert(path.to_string());
-                }
                 self.issues.push(Issue::on(path)(why));
                 let marker = |code| object([("status", text("failed")), ("reason", text(code))]);
                 let marker = e.code().map(marker);
@@ -2111,33 +2111,34 @@ impl<'w> Writer<'w> {
         if why.iter().any(Issue::refuses) {
             return Err(why);
         }
-        if why.iter().any(|issue| issue.diagnostic.pending) {
-            self.pending.insert(occurrence.path.to_string());
-        }
         self.issues.extend(why);
         self.unwritten(occurrence, node, marker).map_err(one)
     }
 
-    /// Writes a host without a result, since its opening at `opening` is pending.
+    /// Writes a host without a result, since its opening at `opening` is not finished.
     fn waits(
         &mut self,
         occurrence: &InputOccurrence<'_>,
         node: &Node,
         opening: &str,
     ) -> Result<(), Issue> {
-        let why = pending(format!("pending: the opening {opening} in it is pending"));
+        let why = pending(format!(
+            "pending: the opening {opening} in it is not finished"
+        ));
         self.issues.push(Issue::on(occurrence.path)(why));
-        self.pending.insert(occurrence.path.to_string());
         self.unwritten(occurrence, node, None)
     }
 
-    /// Writes an occurrence with no outputs.
+    /// Writes an occurrence with no outputs. One without a marker is unfinished, and so may be a host that waits for it.
     fn unwritten(
         &mut self,
         occurrence: &InputOccurrence<'_>,
         node: &Node,
         marker: Option<Value>,
     ) -> Result<(), Issue> {
+        if marker.is_none() {
+            self.unfinished.insert(occurrence.path.to_string());
+        }
         let mut attributes = node.attributes.clone();
         attributes.extend(marker.map(|m| (STALE.to_string(), m)));
         if let InputOf::Definition(pin) = occurrence.of {

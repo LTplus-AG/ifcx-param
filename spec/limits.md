@@ -393,7 +393,7 @@ opening reaches all of them.
 
 The work of the cuts is also [summed over the file](#watchdogs-and-per-file-limits), at most 80,000,000 units, in the [order in which the hosts are
 cut](cuts.md#which-host-is-cut-and-when). A host is charged once its own count is within `limitCutWork` and before its first call. One over `limitCutWork` fails
-and charges nothing, since no kernel works for it. The host that passes the sum is pending, and so is each after it. A writer says so at each and
+and charges nothing, since no kernel works for it. The host that passes the sum is pending, and so is each after it that an opening still has to cut. A writer says so at each and
 names the limit. It never writes such a host uncut as if that were its result: the host keeps what the file stored of it.
 
 In plain numbers, a file can have about 7,000 walls with three rectangular windows each. Or it has 1,000 such walls and two slabs with 60
