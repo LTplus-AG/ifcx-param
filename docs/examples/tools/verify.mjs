@@ -247,29 +247,30 @@ export function verify(file) {
       const only = placedIds(entry);
       const top = (entry.ops ?? []).map((o, j) => [o, `${basePath}/${i}/ops/${j}`]);
       const draws = placements(top);
-      const walk = (x, path, repeat, guards, placed = false) => {
-        if (Array.isArray(x)) { x.forEach((o, j) => walk(o, `${path}/${j}`, repeat, guards)); return; }
+      // `repeats` holds the keyed repeats around `x`, the outermost first; a `place` draws under those of its target.
+      const walk = (x, path, repeats, guards, placed = false) => {
+        if (Array.isArray(x)) { x.forEach((o, j) => walk(o, `${path}/${j}`, repeats, guards)); return; }
         if (!x || typeof x !== 'object' || (!placed && only.has(x.id))) return;
         if (x.op === 'element' || (x.op === 'use' && x.shared)) {
-          if (repeat === false) deep.push(x.id);
-          else { const list = ops.get(x.id) ?? []; list.push({ op: x, path, repeat, guards }); ops.set(x.id, list); }
+          if (repeats.length > 1) deep.push(x.id);
+          else { const list = ops.get(x.id) ?? []; list.push({ op: x, path, repeat: repeats[0], guards }); ops.set(x.id, list); }
           return;
         }
         const next = x.when === undefined ? guards : [...guards, (ev) => ev(x.when)];
         if (x.op === 'use') nested.push({ op: x, guards: next });
-        if (x.op === 'group') walk(x.ops, `${path}/ops`, repeat, next);
-        if (x.op === 'repeat') walk(x.body, `${path}/body`, repeat === null ? x : false, next);
+        if (x.op === 'group') walk(x.ops, `${path}/ops`, repeats, next);
+        if (x.op === 'repeat') walk(x.body, `${path}/body`, x.key === undefined ? repeats : [...repeats, x], next);
         if (x.op === 'switch') for (const [key, choice] of Object.entries(x.cases ?? {})) {
-          walk(choice, `${path}/cases/${key}`, repeat, [...next, (ev) => String(ev(x.on)) === key]);
+          walk(choice, `${path}/cases/${key}`, repeats, [...next, (ev) => String(ev(x.on)) === key]);
         }
         if (x.op === 'place' || x.op === 'mirror') {
           for (const d of draws.get(x) ?? []) for (const [o, p] of d.with ?? []) {
-            walk(o, p, d.keys ? repeat : null, next, o === d.op);
+            walk(o, p, repeats.slice(0, d.keys), next, o === d.op);
           }
         }
       };
       const entryGuards = entry.when === undefined ? [] : [(ev) => ev(entry.when)];
-      for (const [o, p] of top) walk(o, p, null, entryGuards);
+      for (const [o, p] of top) walk(o, p, [], entryGuards);
     }
     return { ops, nested, deep };
   }

@@ -799,6 +799,13 @@ const cases = [
     }
     restamp(f, { source: true });
   }, note]),
+  ...['= "x"', undefined].map((key) => [`casement: handles placed from ${key ? 'a second' : 'a keyless'} repeat, repinned and restamped`, 'ignored', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const sash = d.representations[0].ops.find((o) => o.id === 'sash'); const i = sash.body.ops.findIndex((o) => o.id === 'hardware');
+      sash.body.ops[i] = { id: 'again', op: 'repeat', index: 'z', count: { op: 'lit', args: [1] }, max: 1, ...(key && { key: { op: 'lit', args: ['x'] } }), body: sash.body.ops[i] };
+    });
+    restamp(f, { source: true });
+  }]),
   ['casement: handles from an unselected switch case, repinned and restamped', 'caught', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => {
       const sash = d.representations[0].ops.find((o) => o.id === 'sash');
@@ -1614,7 +1621,7 @@ const direct = [
     const rep = (id, body, count, key) => ({ op: 'repeat', id, index: 'j', count: n(count), max: 5, ...(key && { key: n(key) }), body });
     const names = (...ops) => { try { return [...generatedSites([{ identifier: 'Body', ops }], (l, x) => x.args[0]).keys()].join(); } catch (e) { return e.message; } };
     return names(leg, rep('r', put, 1)) === 'leg' && /twice$/.test(names(leg, rep('r', put, 2))) && names(rep('r', leg, 1, 'a')) === 'leg:a'
-      && names(leg, rep('r', rep('s', put, 1, 'a'), 1, 'b')) === 'leg' && /under a nested repeat/.test(names(rep('r', rep('s', leg, 1, 'a'), 1, 'b'))); }],
+      && names(leg, rep('r', rep('s', put, 1, 'a'), 1, 'b')) === 'leg'&& ['a', undefined].every((k) => names(rep('r', { op: 'group', id: 'g', ops: [leg, rep('s', put, 1, k)] }, 1, 'b')) === 'leg:b') && /under a nested repeat/.test(names(rep('r', rep('s', leg, 1, 'a'), 1, 'b'))); }],
   ['handedness reads as a bare name, normal by default', () => {
     const d = lowered({ derived: { m: { type: 'boolean', expr: '= handedness == "mirrored"' } } });
     return evaluator(d, {}).ev(ref('m')) === false && evaluator(d, {}, {}, { handedness: 'mirrored' }).ev(ref('m')) === true; }],
