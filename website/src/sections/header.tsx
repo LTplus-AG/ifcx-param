@@ -4,7 +4,7 @@
 
 import { useEffect, useRef } from 'react';
 
-const LINKS = [['#gallery', 'Gallery'], ['#construction', 'Construction'], ['#playground', 'Playground'], ['#data', 'Data & files'], ['#compare', 'Compare'], ['#developers', 'Developers']] as const;
+const LINKS = [['#gallery', 'Gallery'], ['#construction', 'Construction'], ['#playground', 'Playground'], ['#data', 'Data & files'], ['#compare', 'Compare'], ['#developers', 'Developers'], ['#addins', 'Add-ins']] as const;
 
 const links = (after?: () => void) => LINKS.map(([href, text]) => <a key={href} href={href} onClick={after}>{text}</a>);
 
