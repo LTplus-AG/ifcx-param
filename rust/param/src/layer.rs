@@ -228,7 +228,7 @@ pub fn write(
         if source.exhausted() {
             return Err(one(Issue::stopped()));
         }
-        if let Err(e) = Composition::new(&nodes, occurrence.path) {
+        if let Err(e) = Composition::for_layer(&nodes, occurrence.path) {
             found.push(Issue::plain(occurrence.path, e.to_string()));
         }
     }
@@ -277,8 +277,8 @@ pub fn write(
             writer.unevaluated(occurrence, node, &failure, run.stopped())?;
             continue;
         }
-        let composition =
-            Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
+        let composition = Composition::for_layer(&nodes, path)
+            .map_err(|e| one(Issue::plain(path, e.to_string())))?;
         let elevation = if !definition.reads_view_cut() || input.cut_height.is_none() {
             None
         } else if definition.declares_voids() {
@@ -417,8 +417,8 @@ pub fn write(
                 continue;
             }
         }
-        let composition =
-            Composition::new(&nodes, path).map_err(|e| one(Issue::plain(path, e.to_string())))?;
+        let composition = Composition::for_layer(&nodes, path)
+            .map_err(|e| one(Issue::plain(path, e.to_string())))?;
         let written = Written {
             occurrence,
             node: &node,

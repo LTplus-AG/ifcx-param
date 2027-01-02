@@ -335,6 +335,8 @@ pub struct Definition {
     env: TypeEnv,
     /// Each enum's member ids.
     enums: BTreeMap<String, BTreeSet<String>>,
+    /// Stored values share the enum namespace across occurrences.
+    enum_scope: std::sync::OnceLock<Scope>,
     inputs: BTreeMap<String, Input>,
     /// Its `<id>@<version>`, which step 4 tells definitions apart by.
     pin: String,
@@ -353,6 +355,8 @@ pub struct Definition {
     derived: BTreeMap<String, Node>,
     /// The derived values and datums, each after those it reads.
     derived_order: Vec<String>,
+    /// Positions in `derived_order` whose expressions are not shared literals.
+    dynamic_derived: Vec<usize>,
     /// The datums among `derived`.
     datums: BTreeMap<String, datum::Datum>,
     /// The checks in id order: id, expression, whether severity is `error`.
@@ -1508,7 +1512,7 @@ impl Loader<'_> {
             .filter(|member| ifc.is_some_and(|ifc| ifc.get_member(member).is_some()))
             .collect();
         self.ifc_properties(top);
-        let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
+        let derived: BTreeMap<_, _> = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut entries = Vec::new();
         // The `Clearance` entries, whether they load or not, for the check below.
         let mut clearance = Vec::new();
@@ -1678,7 +1682,18 @@ impl Loader<'_> {
                 });
             }
         };
-        let defaults = Defaults::new(inputs.iter().map(|(id, input)| {
+        // Keep the full order for flex. Other callers only need to run
+        // expressions, with literal values already in scope. Both pay
+        // the same static cost, computed above from all declarations.
+        let mut literals = Vec::new();
+        let mut dynamic_derived = Vec::new();
+        for (i, name) in derived_order.iter().enumerate() {
+            match &derived[name].kind {
+                NodeKind::Lit(lit) => literals.push((name.as_str(), lit)),
+                _ => dynamic_derived.push(i),
+            }
+        }
+        let input_defaults = inputs.iter().map(|(id, input)| {
             let uri = || input.default_uri.clone().map(Val::String);
             // A slot input's value is only a presence marker, which `isSet` reads.
             let slot = || {
@@ -1696,8 +1711,9 @@ impl Loader<'_> {
                     .or_else(uri)
                     .or_else(slot),
             )
-        }))
-        .with_tables(std::mem::take(&mut self.lookup_tables));
+        });
+        let defaults = Defaults::new(input_defaults, literals)
+            .with_tables(std::mem::take(&mut self.lookup_tables));
         let compared = |at: &usize| rows[*at].index.inputs().count();
         let comparing: Vec<usize> = (0..rows.len()).filter(|at| compared(at) > 0).collect();
         let columns = comparing.iter().map(compared);
@@ -1712,6 +1728,7 @@ impl Loader<'_> {
             language,
             env: self.env,
             enums: self.enums,
+            enum_scope: std::sync::OnceLock::new(),
             pin: nest::pin_of(doc).unwrap_or_default(),
             class: match doc.get_member("class") {
                 Some(Value::String(c)) => c.clone(),
@@ -1734,6 +1751,7 @@ impl Loader<'_> {
             inputs,
             derived,
             derived_order,
+            dynamic_derived,
             datums,
             checks,
             ui,

@@ -590,7 +590,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                 return;
             }
             for key in table.cells.properties() {
-                let held = t.attrs.get(key).copied();
+                let held = t.property(key);
                 compare(key, held == given.properties.get(key));
             }
         }
