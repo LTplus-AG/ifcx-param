@@ -7,10 +7,11 @@ every limit, the static recurrence that bounds a definition's work, and boundary
 from the table. v1.0 is released with the numbers as they stand here (decided 2026-12-22, Annex C item 16). They
 are chosen and not calibrated on real content. A later release can raise a limit, a per-file one included, or
 lower a price in [Cost](#the-static-recurrence), and never does the reverse, so a file within the limits stays
-within them. This does not hold for the three [watchdogs](#watchdogs-and-per-file-limits): their values are
-placeholders and can change at any time. The [op weights](#op-weights) are measured. They leave out the
-kernel's work, which the kernel-steps watchdog and `limitOutput` bound. Points decided after the first draft are
-listed under [Decisions](#decisions); this file and its vectors follow each.
+within them. This does not hold for the three [watchdogs](#watchdogs-and-per-file-limits): each program sets
+its own for memory, and the values of the other two are placeholders and can change at any time. The [op
+weights](#op-weights) are measured. They leave out the kernel's work, which the kernel-steps watchdog and
+`limitOutput` bound. Points decided after the first draft are listed under [Decisions](#decisions); this file
+and its vectors follow each.
 
 ## Contents
 
@@ -147,15 +148,19 @@ Annex C items 161 to 164.
 
 ## Watchdogs and per-file limits
 
-These have no code and are not errors. A watchdog on memory may also stop a load: the document is
+**Memory.** The format prescribes no memory limit. Each program that loads, evaluates or bakes files sets its own, to
+suit the machines it runs on. It should set one, since the other limits of this file do not take its place
+(decided by the maintainer on 1 January 2027).
+
+These limits have no code and are not errors. A watchdog on memory may also stop a load: the document is
 then pending, neither loaded nor refused, and its report holds no error. The limits alone do not
 bound memory: names of 256 characters still allow about 11 GB of op paths (150,000 ops under 285
 nested ones), and literals and URIs, which are no names, can be copied as often. The npm package measures
 the live data a call adds, at most 384 MiB, so a call gives one answer whatever ran before it. What
 the caller holds open counts only once all live data passes 3 GiB of the 4 GiB a wasm module can
 address, which a call that starts at 2.6 GiB can reach. A watchdog is an implementation limit and is not
-conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values below are placeholders, which
-the numbers per file are not. A `polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
+conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its two numbers below are placeholders,
+which the numbers per file are not. A `polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
 self-intersection test of an outline its profile's own `at` has placed ([Cap triangulation](ops.md#cap-triangulation)), run in step 6
 and are charged to the kernel-steps watchdog, since `limitPoints` bounds their count but not their
 work, which grows faster than the points (ruled 2026-12-11). A polygon near `limitPoints` can
@@ -227,7 +232,7 @@ Four more points ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64),
 
 | Kind | Limit | Number | On exceed |
 |---|---|---|---|
-| Watchdog | Peak memory of the geometry job, cancellable | 1 GiB | the instance is pending |
+| Watchdog | Peak memory of the geometry job, cancellable | set by each program | the instance is pending |
 | Watchdog | Kernel steps, cancellable | 10,000,000 steps per instance | the instance is pending |
 | Watchdog | Wall time per file | 120 s | evaluation stops (above) |
 | Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
