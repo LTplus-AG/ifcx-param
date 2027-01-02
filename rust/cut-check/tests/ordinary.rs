@@ -227,6 +227,24 @@ fn wall(k: usize, own_gaps: bool, drawn: usize, scene: u64) -> Result<bool, Stri
     }
 }
 
+/// The wall in param/tests/layer/openings.rs. Both openings go through the wall.
+/// The door opening extends 10 mm below the wall. The window sill is 900 mm up.
+#[test]
+fn door_and_casement_in_one_wall() {
+    let wall = Solid::block([0.0; 3], [5.0, 0.3, 3.0]);
+    let door = Solid::block([0.0, -0.01, -0.01], [0.985, 0.31, 2.11]);
+    let window = Solid::block([0.0, -0.01, 0.0], [0.9, 0.31, 1.2]);
+    let placed = |at| Placed { at, ..Placed::HERE };
+    let voids = [
+        (door, placed([1.0, 0.0, 0.0])),
+        (window, placed([3.0, 0.0, 0.9])),
+    ];
+    assert!(
+        cut(&wall, &voids, &mut Random::new(1, 0)).unwrap(),
+        "the kernel refused two separate openings"
+    );
+}
+
 #[test]
 fn ordinary_walls() {
     let all = KINDS.len() * DRAWN.len() * 2 * 100;

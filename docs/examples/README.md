@@ -19,7 +19,7 @@ as `-0.45999999999999996`, the double that `-(0.16 + 0.3)` gives.
 | [expected/](expected) | v1.0 | | The IFC4 and IFC4X3_ADD2 files that the [reference exporter](tools/export-ifc.mjs) writes from `catalog-products.ifcx`, and the [IDS](../export-acceptance.md#the-ids-and-the-script) for them. |
 | [casement-window.json](casement-window.json) | v1.1 preview | source | Hosted window: datums, slot, keyed handles, `Void`, plan symbols. |
 | [casement-in-wall.ifcx](casement-in-wall.ifcx) | v1.1 preview | | Window in a plain wall: `BodyBase`, cut `Body`, `Void`, generated handles, embedded window and handle definitions. No imports. |
-| [interior-door.json](interior-door.json) | v1.1 preview | source | Hosted door with handing, swing, two shared handles and a catalog package. |
+| [interior-door.json](interior-door.json) | v1.1 preview | source | Hosted door with handing, two shared handles, plan symbols and a catalog package. |
 | [interior-door-catalog.json](interior-door-catalog.json) | v1.0 (used by the v1.1 preview) | canonical | Catalog package with `input` and `article` columns. |
 | [wall.json](wall.json) | v1.2 draft | source | Path input, layer set, levels, join clips, interface output. |
 | [railing.json](railing.json) | v1.3 draft | source | Path functions, nested `repeat` over `element`. |
@@ -52,6 +52,24 @@ still says `Apache-2.0` in `licence`, CC0 applies all the same. The scripts in `
 ETIM codes in the basin, the elbow and the files made from them, and the stock schema entries in the two IFCX files
 ([details](../README.md#licence)).
 
+## Plan symbols
+
+The [door](plans/door.svg) and [window](plans/window.svg) show the baked line strips,
+including the eight straight segments of each quarter turn. The wall is shaded for context.
+Run `node tools/check-plans.mjs` here to compare the two JavaScript evaluators and check
+the drawings. Add `--write` to refresh both SVGs. CI gives the same checker the layers
+written by the [Rust acceptance cases](../../rust/param/tests/layer/openings.rs).
+
+The door uses row `T0921` and the window uses `W09H12`. Both stand in one 5 m by 3 m
+wall, 300 mm thick. The openings leave 4.5 − 0.3 × (0.985 × 2.11 + 0.9 × 1.2) = 3.552495 m³.
+The extra 10 mm of each cutter beyond the wall faces removes nothing. The door opens along its
+local +Y; opening to the other side of the wall places the same product turned 180° about Z.
+Door cuts at 4, 1400, 2080 and 2200 mm pass through the undercut below the leaf (jambs only),
+through the leaf, through the solid head (full frame depth across the opening) and above the head.
+The window starts 900 mm above the floor. Cuts at 800, 930, 1300 and 2200 mm pass below the sill,
+through the sill, through the glazing and above the head. At 930 mm the cut crosses only the sill,
+but the swing still shows the sash projected from above. Changing the cut leaves the body key alone.
+
 ## What was run
 
 Steps 2 to 5 ran again on 2026-12-22 on the current files, and the results below are from that run.
@@ -62,8 +80,8 @@ following [tools/README.md](tools/README.md). Every step ran offline after the s
 inline and the files carry no imports.
 
 1. **Generation.** `node tools/build.mjs . "$EXT/schemas" "$EXT/build.log"`. All 7 source
-   definitions lower without error (wall 22, railing 33, stair 47, window 158, door 87, basin
-   29, elbow 25 expressions). The 18 flex cases of the basin, elbow, window and door pass
+   definitions lower without error (wall 22, railing 33, stair 47, window 160, door 98, basin
+   29, elbow 25 expressions). The 22 flex cases of the basin, elbow, window and door pass
    bit-exact with the example evaluator, the window's and door's with the host
    context each case states. The self-test runs those of the stair and the silencer. The tools do
    not run the flex cases of the wall and the railing, which use functions they lack.
@@ -125,7 +143,7 @@ inline and the files carry no imports.
 Mesh checks against the hand numbers, from the `mesh … volume` lines that step 1 writes to
 `$EXT/build.log` (signed volume of the baked triangles): basin `B600` 0.043440 m³
 (analytic 0.043441, the tail is a 32-gon); elbow 6.580e-6 m³ (Pappus 6.666e-6, 8 × 32 segments);
-window frame 0.04402 m³ and glass 0.025872 m³, both exact; wall 4.5 m³ uncut, 3.96 m³ cut.
+window frame 0.04704 m³ and glass 0.0244224 m³, both exact; wall 4.5 m³ uncut, 3.96 m³ cut.
 
 ## Open points
 
@@ -159,9 +177,14 @@ has a date.
    with example data; it shows the carrier, not MC conformance.
 7. **URIs.** `example.org/*` URIs resolve nowhere. The material class URIs for CERAMIC and
    COPPER are unchecked. GTIN and GLN values use the GS1 demonstration prefix 952.
-8. **Hand conventions.** The mapping of `hinge` to `IfcDoorTypeOperationEnum`
-   `SINGLE_SWING_LEFT`/`RIGHT`, and the window's own hinge convention, are not checked
-   against IFC handing or EN 12519. Window panel operation is not mapped.
+8. **Hand conventions.** The door opens along its local +Y and maps `hinge` (looking in the
+   opening direction) to `IfcDoorTypeOperationEnum` `SINGLE_SWING_LEFT`/`RIGHT`, matching IFC's
+   local-axis convention; an opposite swing is placed turned 180° about Z in the wall. The window
+   also opens along its local +Y with `opening` naming the hinge side looking in the opening
+   direction (from the exterior), but window panel operation (`IfcWindowPanelProperties` /
+   `IfcWindowPanelOperationEnum`) is not mapped because IFC stores it per panel rather than on
+   `IfcWindowType`. Regional handing standards such as EN 12519 (viewed from the pull side) are
+   not mapped.
 9. **v1.2 and v1.3 drafts.** Findings against `wall.json`, `railing.json` and `stair.json`
    wait until those releases are planned: the wall needs the join seam to supply `joins`
    and an op that outlines a layer band in plan; the stair's tread class and stringer are

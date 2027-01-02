@@ -323,7 +323,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
     const gx = fw + i * (sashW + mw), gy = front, gz = fw;
     frameParts.push(...hollow(gx, gz, sashW, sashH, sb, gy + 0.01, gy + 0.01 + sd));
     glassParts.push(box(gx + sb, gx + sashW - sb, gy + glassMid - gt / 2, gy + glassMid + gt / 2, gz + sb, gz + sashH - sb));
-    handleOrigins.push([gx + sashW - 0.04, gy + 0.01 + sd, gz + sashH / 2]);
+    handleOrigins.push([gx + sashW - sb / 2, gy + 0.01 + sd, gz + sashH / 2]);
   }
   const frameMesh = usdMesh(merge(...frameParts)); const glassMesh = usdMesh(merge(...glassParts));
   meshReport('window Body.frameMaterial', frameMesh); meshReport('window Body.glazingMaterial', glassMesh);

@@ -11,7 +11,8 @@ that release is in the lock file too, and `src/lib.rs` hands the meshes over.
 mitred ends. Each has one to four openings of 3 to 12 corners, tapered, with sloping ends, as niches or through the wall, apart, overlapping,
 touching or one in the other. Every third wall has an opening that falls short by construction and must be refused.
 `tests/layer.rs` writes files of hosts in hosts, three deep, in which some openings fall short, and looks at every node of the file.
-`tests/ordinary.rs` cuts upright walls with one to five rectangular openings in ten layouts, and every pair of rectangles on a coarse grid.
+`tests/ordinary.rs` cuts upright walls with one to five rectangular openings in ten layouts, every pair of rectangles on a coarse grid,
+and the wall with separate door and window openings from [the plan examples](../param/tests/layer/openings.rs).
 
 The answer comes from `src/solid.rs`. A host and its openings are convex solids, given by planes, and a point is in the result when it is in a solid of the host
 and in no opening. Compared are:

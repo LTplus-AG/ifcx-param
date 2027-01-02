@@ -448,6 +448,51 @@ export function slotDefaultErrors(doc, id, candidate, value) {
   const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return [...whole, ...members.flatMap(([k, v]) => (bound.has(k) ? [{ code: 'slotBound', pointer: `/values/${k}` }] : slotValueErrors(candidate, { [k]: v })))];
 }
+const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
+// The forms of a pin and a digest (common-1.schema.json).
+const PIN = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?:\/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
+const DIGEST = /^sha256-[0-9a-f]{64}$/;
+// Whether `v` has the stored form of a slot value.
+export const isStoredSlot = (v) => isPlainObject(v) && typeof v.definition === 'string' && PIN.test(v.definition)
+  && typeof v.digest === 'string' && DIGEST.test(v.digest)
+  && Object.keys(v).every((k) => ['definition', 'digest', 'values'].includes(k))
+  && (v.values === undefined || isPlainObject(v.values));
+// Why a stored slot value's member `v` is no stored value of input type `t` on `candidate`
+// (value-resolution.md, Slots and nested values): `valueType`, `enumMember`, `notNfc` or null.
+const storedValueError = (candidate, t, v) => {
+  if (isPlainObject(t) && 'enum' in t) {
+    if (typeof v !== 'string') return 'valueType';
+    return candidate.enums[t.enum].some((m) => m.id === v) ? null : 'enumMember';
+  }
+  if (own(VALUE_TYPES, t)?.dim) return typeof v === 'number' && Number.isFinite(v) ? null : 'valueType';
+  if (t === 'integer') return Number.isSafeInteger(v) ? null : 'valueType';
+  if (t === 'boolean') return typeof v === 'boolean' ? null : 'valueType';
+  if (t === 'string') return typeof v !== 'string' ? 'valueType' : v.normalize('NFC') === v ? null : 'notNfc';
+  if (t === 'material') return isPlainObject(v) && Object.keys(v).length === 1 && typeof v.ref === 'string' ? null : 'valueType';
+  if (isPlainObject(t) && 'slot' in t) return isStoredSlot(v) ? null : 'valueType';
+  return 'valueType';
+};
+// The carrier checks of a stored slot key `value` on a node against its embedded `candidate`
+// (value-resolution.md, Slots and nested values): at most one of `slotClass` and `slotRequires`,
+// then at most one code per member of `values` in name order (`slotBound` before value checks). A
+// nested slot value is checked the same way against its own candidate, which `documents` gives by digest.
+export function storedSlotErrors(doc, id, candidate, value, documents) {
+  const code = slotCandidateError(doc, id, candidate);
+  const whole = code ? [{ code }] : [];
+  const bound = new Set(slotBindings(doc, id).map(([k]) => k));
+  const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+  return [...whole, ...members.flatMap(([k, v]) => {
+    const pointer = `/values/${token(k)}`;
+    if (bound.has(k)) return [{ code: 'slotBound', pointer }];
+    const t = own(candidate.inputs, k)?.type;
+    const err = t === undefined ? 'undeclaredKey' : storedValueError(candidate, t, v);
+    if (err) return [{ code: err, pointer }];
+    if (!t.slot) return [];
+    const inner = documents(v.digest);
+    if (inner?.kind !== 'definition' || `${inner.id}@${inner.version}` !== v.definition) return [{ code: 'is not embedded', pointer }];
+    return storedSlotErrors(candidate, k, inner, v, documents).map((e) => ({ ...e, pointer: pointer + (e.pointer ?? '') }));
+  })];
+}
 // The type a literal has by its form, as `typeOf` writes it: a JSON number is an integer, never a
 // quantity, and a quantity may have a compound unit. Undefined for what is no literal.
 const literalType = (lit) => {

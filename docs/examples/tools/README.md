@@ -234,10 +234,11 @@ recomputes, with the preimages in [Hashes and records](../../../spec/hashes-reco
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded
-definition, with the context each case states, and its slot defaults against a candidate the file
-embeds: its class, the inputs and ports the slot requires, the enum members its uses pass, and the `values` (names, types, units, and
+definition, with the context each case states, and its slot defaults and stored slot keys (on
+type nodes and occurrences, overridden selections included) against a candidate the file
+embeds: its class, the inputs and ports the slot requires, the enum members its uses pass, and the `values` (names, types, units or stored form, and
 no input that a `use` of the slot binds), with the [codes](../../../spec/value-resolution.md#slots-and-nested-values)
-`slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType` and `enumMember`; every baked node's `outputDigest`, content path and
+`slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType`, `enumMember` and `notNfc`; every baked node's `outputDigest`, content path and
 non-empty mesh; each entry of the bake profile with a solid op, its own or in a group, baked
 on every evaluated occurrence (what only a repeat, a switch, a boolean or a `use` draws is not followed); baked child edges against each record's `outputDigest` map, in both directions;
 baked child names within the effective bake profile (`Void` allowed), and a child that takes the name of a
@@ -261,8 +262,9 @@ other catalog field; `TypeName` equal to the row id; `ifcxparam::ifc` equal to t
 declares none; no `ifcxparam::` key outside the core keys and the value, slot and bind
 prefixes; value and slot keys naming declared inputs of the pinned definition, and no bind key, which is 1.2; `property`
 targets; row input values only under `mustMatchRow`; baked meshes with finite 3D points and
-triangle indices within the points; no `usd::` attribute on a node a baked node inherits; generated
-children: exactly the names the definition's `use` and `element` ops produce (a repeat's keys
+triangle indices within the points, and no `usd::` attribute on a node a baked node inherits.
+It follows the selected `switch` cases and their `place` and `mirror` references to check
+the names the definition's `use` and `element` ops produce (a repeat's keys
 evaluated), keys in the key grammar, each pinning its `use`'s `ref` or slot value, their paths, and
 each generated child path used once; the stored values of each generated child against those its use site
 gives (`childValue`), from which its `sourceHash` is recomputed; and the `material` edge of each
@@ -304,14 +306,15 @@ A malformed file gives failed checks and exit 1, not a crash.
 - That an instance whose first evaluation failed carries the `failed` marker.
 - Strings: encoding for export or display, lone surrogates outside embedded documents, bidi
   controls. Two project nodes, two documents with one `id@version`, and the content of
-  `ifcxparam::stale` and of stored slot `values`.
+  `ifcxparam::stale`.
 - Nested use sites: it does not expand a non-shared `use`. A child named through one (`~` after
   the id of an op) fails with "cannot resolve nested child name", and a non-shared `use` whose
   definition is not embedded or generates children fails with "cannot check generated
   children". No example has one.
-- Generated children under a second `repeat`, or under an ancestor op with its own `when` or
-  `cases`: such a shared `use` or `element` fails with "cannot check generated children of ...
-  under a nested repeat or a conditional ancestor". No carrier has one.
+- Generated children under a second `repeat` (and on a type node, a generated child edge under a
+  conditional ancestor): such a shared `use` or `element` fails with "cannot check generated
+  children of ... under a nested repeat or a conditional ancestor". On an instance, conditional
+  ancestors (`when` and `switch`) are evaluated by `generatedSites`. No carrier has a nested repeat.
 - The value of the record stamp field `evaluator` beyond its form, which the record schema
   checks, and that the `*Type` edge name matches the class.
 - `Clearance` visibility.

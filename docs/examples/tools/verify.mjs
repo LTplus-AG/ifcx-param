@@ -6,13 +6,14 @@
 // preimages in ../../spec-sketch.md, and re-evaluates the scalar parts it can (flex cases, ports,
 // properties, envelopes) with the small evaluator in evaluate.mjs. Scope: one layer, composition over
 // one `*Type` edge. Usage: node verify.mjs <file.ifcx>; exits 1 on any failure.
+import { generatedSites } from './booleans.mjs';
 import { curveBudget, drawCurves } from './curves.mjs';
 import { isUtf8 } from 'node:buffer';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
+  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, storedSlotErrors, isStoredSlot, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
   lower, consumedIds, placedIds, placements, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials, EvaluationError,
 } from './lib.mjs';
 
@@ -147,6 +148,28 @@ export function verify(file) {
       });
     }
   }
+  // Value and slot keys name declared inputs of the pinned definition, a slot key a slot input.
+  function checkInputKeys(doc, attrs, where) {
+    for (const k of Object.keys(attrs || {}).filter(isInputKey)) {
+      const { kind, id, named } = inputKey(k, doc);
+      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${where}`);
+    }
+  }
+  // Carrier checks on every stored slot key of a node (type node or occurrence, overridden or not).
+  function checkSlotKeys(doc, attrs, where) {
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (!isInputKey(k)) continue;
+      const { kind, id, named } = inputKey(k, doc);
+      if (!named || kind !== 'slot' || !doc.inputs[id].type?.slot) continue;
+      if (!ok(isStoredSlot(v), `slot key ${k} on ${where} holds a stored slot value`)) continue;
+      const candidate = docs.get(v.digest);
+      if (!ok(candidate?.kind === 'definition' && `${candidate.id}@${candidate.version}` === v.definition, `slot key ${k} on ${where} pins an embedded definition matching its pin`)) continue;
+      attempt(`slot key ${k} on ${where}`, () => {
+        const wrong = storedSlotErrors(doc, id, candidate, v, (d) => docs.get(d)).map(({ code, pointer }) => (pointer ? `${pointer} ${code}` : code));
+        ok(!wrong.length, `slot key ${k} on ${where} fits its slot and ${candidate.id}: ${wrong.join(', ')}`);
+      });
+    }
+  }
 
   // ifcx-param keys: only the core keys and the input prefixes; catalog fields a closed list.
   for (const n of data) {
@@ -165,6 +188,10 @@ export function verify(file) {
     const mesh = attributes['usd::usdgeom::mesh']; const P = mesh?.points; const F = mesh?.faceVertexIndices;
     const curves = attributes['usd::usdgeom::basiscurves'];
     if (curves) {
+      const fields = file.schemas?.['usd::usdgeom::basiscurves']?.value?.objectRestrictions?.values;
+      ok(fields?.points?.arrayRestrictions?.value?.arrayRestrictions?.value?.dataType === 'Real'
+        && fields.curveVertexCounts?.arrayRestrictions?.value?.dataType === 'Integer'
+        && fields.type?.dataType === 'String' && fields.wrap?.dataType === 'String', 'inline curve descriptor');
       const { points, curveVertexCounts: counts } = curves;
       ok(!mesh && !Object.keys(n.inherits ?? {}).length && curves.type === 'linear' && curves.wrap === 'nonperiodic'
         && Array.isArray(points) && points.length <= 1000000 && points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
@@ -220,31 +247,30 @@ export function verify(file) {
       const only = placedIds(entry);
       const top = (entry.ops ?? []).map((o, j) => [o, `${basePath}/${i}/ops/${j}`]);
       const draws = placements(top);
-      const walk = (x, path, repeat, guards, mirrored = false, placed = false, frames = 0) => {
-        if (Array.isArray(x)) { x.forEach((o, j) => walk(o, `${path}/${j}`, repeat, guards, mirrored, false, frames)); return; }
+      // `repeats` holds the keyed repeats around `x`, the outermost first; a `place` draws under those of its target.
+      const walk = (x, path, repeats, guards, placed = false) => {
+        if (Array.isArray(x)) { x.forEach((o, j) => walk(o, `${path}/${j}`, repeats, guards)); return; }
         if (!x || typeof x !== 'object' || (!placed && only.has(x.id))) return;
-        const ownFrames = frames + Number(x.at !== undefined);
         if (x.op === 'element' || (x.op === 'use' && x.shared)) {
-          if (repeat === false) deep.push(x.id);
-          else { const list = ops.get(x.id) ?? []; list.push({ op: x, path, repeat, guards, mirrored, frames: ownFrames }); ops.set(x.id, list); }
+          if (repeats.length > 1) deep.push(x.id);
+          else { const list = ops.get(x.id) ?? []; list.push({ op: x, path, repeat: repeats[0], guards }); ops.set(x.id, list); }
           return;
         }
         const next = x.when === undefined ? guards : [...guards, (ev) => ev(x.when)];
         if (x.op === 'use') nested.push({ op: x, guards: next });
-        if (x.op === 'group') walk(x.ops, `${path}/ops`, repeat, next, mirrored, false, ownFrames);
-        if (x.op === 'repeat') walk(x.body, `${path}/body`, repeat === null ? x : false, next, mirrored, false, ownFrames);
+        if (x.op === 'group') walk(x.ops, `${path}/ops`, repeats, next);
+        if (x.op === 'repeat') walk(x.body, `${path}/body`, x.key === undefined ? repeats : [...repeats, x], next);
         if (x.op === 'switch') for (const [key, choice] of Object.entries(x.cases ?? {})) {
-          walk(choice, `${path}/cases/${key}`, repeat, [...next, (ev) => String(ev(x.on)) === key], mirrored, false, ownFrames);
+          walk(choice, `${path}/cases/${key}`, repeats, [...next, (ev) => String(ev(x.on)) === key]);
         }
         if (x.op === 'place' || x.op === 'mirror') {
-          const m = x.op === 'mirror';
           for (const d of draws.get(x) ?? []) for (const [o, p] of d.with ?? []) {
-            walk(o, p, d.keys ? repeat : null, next, m ? !mirrored : mirrored, o === d.op, ownFrames + Number(m));
+            walk(o, p, repeats.slice(0, d.keys), next, o === d.op);
           }
         }
       };
       const entryGuards = entry.when === undefined ? [] : [(ev) => ev(entry.when)];
-      for (const [o, p] of top) walk(o, p, null, entryGuards);
+      for (const [o, p] of top) walk(o, p, [], entryGuards);
     }
     return { ops, nested, deep };
   }
@@ -544,6 +570,24 @@ export function verify(file) {
     return readContext(doc, bound);
   }
 
+  // One per-instance budget shared across a top-level instance and all its generated descendants,
+  // independent of the order nodes appear in `file.data`.
+  const topInstance = (path) => {
+    let cur = path; const seen = new Set();
+    while (generatedUses.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      cur = generatedUses.get(cur).root.path;
+    }
+    return cur;
+  };
+  const instanceBudgets = new Map();
+  const instanceBudget = (path) => {
+    const root = topInstance(path);
+    let b = instanceBudgets.get(root);
+    if (!b) { b = curveBudget(); instanceBudgets.set(root, b); }
+    return b;
+  };
+
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
   // Whether the occurrence at a path can be an opening that is not finished, worked out once however many hosts it has. Its own `failed` counts
@@ -579,6 +623,9 @@ export function verify(file) {
     // A failed first evaluation stores neither generated edges (checked above)
     // nor baked children. A type node itself needs no occurrence record.
     if (typeNodes.has(n.path) || !composed(n)['ifcxparam::ref']) continue;
+    // Its own slot keys are checked as any occurrence's: a record does not decide that.
+    const doc = pinned(composed(n));
+    if (doc?.kind === 'definition') { checkInputKeys(doc, composed(n), n.path); checkSlotKeys(doc, n.attributes, n.path); }
     const bakedChildren = Object.values(n.children || {}).filter((p) => baked.has(p));
     if (ok(!bakedChildren.length, `pinned node ${n.path} has baked children but no derived record`)) {
       lines.push(`  ${n.path}: pinned, no record and no baked children (a failed first evaluation)`);
@@ -651,10 +698,8 @@ export function verify(file) {
     const key = definitionKey(doc.id);
     // Value and slot keys name the pinned definition's declared inputs only, a slot key a slot input and a
     // value key any other, and there is no bind key.
-    for (const k of Object.keys(A).filter(isInputKey)) {
-      const { kind, id, named } = inputKey(k, doc);
-      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${n.path}`);
-    }
+    checkInputKeys(doc, A, n.path);
+    checkSlotKeys(doc, n.attributes, n.path);
     const values = instanceValues(n, doc); const given = scalars(doc, values);
     if (generatedUses.has(n.path)) checkChildValues(n, doc, values);
     // Use sites: generated children that carry their own pin.
@@ -711,8 +756,10 @@ export function verify(file) {
       const consumed = consumedIds(doc.representations);
       const draws = (op) => op.emit !== false && !consumed.has(op.id) && (op.when === undefined || ev(op.when))
         && ((!op.profile || op.profile.when === undefined || ev(op.profile.when)) && ['block', 'extrude', 'revolve', 'mesh'].includes(op.op) || (op.op === 'group' && op.ops.some(draws)));
-      const mirrorParity = new Map([[n.path, rec.context?.$mirrorX === true]]);
-      const budget = curveBudget();
+      const rootMirrored = rec.context?.$mirrorX === true;
+      const parentHandedness = rec.context?.handedness ?? 'normal';
+      const mirrorParity = new Map([[n.path, rootMirrored]]);
+      const budget = instanceBudget(n.path);
       for (const { n, holder, basePath, outputs, ops, nested, deep, have } of groups) {
         const mirrored = mirrorParity.get(n.path) ?? false;
         for (const r of holder.representations ?? []) {
@@ -721,6 +768,14 @@ export function verify(file) {
           ok([...outputs.keys()].some((c) => c === key || c.startsWith(`${key}.`)), `representation ${key} of ${n.path} is baked`);
         }
         checkBakedMaterials(n, outputs, holder, values, consumed, ev);
+        for (const [k, p] of outputs) {
+          // The cut of a host has its own budget; the meshes of its elements do not.
+          if (cutHost && holder === doc && /^Body(?:[.@]|$)/.test(k)) continue;
+          const mesh = nodes.get(p)?.attributes?.['usd::usdgeom::mesh'];
+          if (!mesh) continue;
+          if ((budget.points += mesh.points.length) > budget.limit) ok(false, `limitOutput vertices on ${p}`);
+          if ((budget.bytes += Buffer.byteLength(jcs(mesh))) > budget.maxBytes) ok(false, `limitOutput bytes on ${p}`);
+        }
         const curves = drawCurves(holder.representations ?? [], { evWith, mirrorX: mirrored, budget, allow: eff.representations, basePath });
         const storedCurves = Object.fromEntries([...outputs].filter(([k]) => /^(FootPrint|Annotation)@/.test(k))
           .map(([k, p]) => [k, nodes.get(p)?.attributes?.['usd::usdgeom::basiscurves']]));
@@ -734,39 +789,21 @@ export function verify(file) {
           ok(g && !g.ops.size && !g.nested.length && !g.deep.length, `cannot check generated children under the non-shared use ${u.id} of ${doc.id}`);
         }
         for (const id of deep) ok(false, `cannot check generated children of ${id} under a nested repeat or a conditional ancestor in ${doc.id}`);
+        const entries = (holder.representations ?? []).filter((r) => eff.representations.includes(r.identifier));
         const want = new Map();
-        for (const [id, sites] of ops) for (const { op, repeat, guards, mirrored: flip, frames } of sites) {
-          if (!repeat && !guards.every((test) => test(ev))) continue;
-          const pin = usePin(doc, values, op);
-          const childMirrored = mirrored !== flip;
-          const childFrames = frames + Number(mirrored);
-          if (!repeat) {
-            if (op.when === undefined || ev(op.when)) {
-              ok(!want.has(id), `${id} emits the generated child name ${id} twice in ${doc.id}`);
-              want.set(id, { pin, mirrored: childMirrored, frames: childFrames });
-            }
-            continue;
-          }
-          // A repeat whose own `when` is false emits nothing.
-          const count = repeat.when === undefined || ev(repeat.when) ? ev(repeat.count) : 0;
-          for (let i = 0; i < count; i++) {
-            const b = { [repeat.index]: i };
-            if (!guards.every((test) => test((expr) => evWith(b, expr)))) continue;
-            if (op.when !== undefined && !evWith(b, op.when)) continue;
-            const name = `${id}:${evWith(b, repeat.key)}`;
-            ok(!want.has(name), `${id} emits the generated child name ${name} twice in ${doc.id}`);
-            want.set(name, { pin, mirrored: childMirrored, frames: childFrames });
-          }
+        if (ops.size) for (const [name, site] of generatedSites(entries, evWith, { mirrorX: mirrored })) {
+          want.set(name, { ...site, pin: usePin(doc, values, site.op) });
         }
         const isUse = (name) => ops.get(name.split(':')[0])[0].op.op === 'use';
         ok(same(have.map(([, name]) => name).sort(), [...want.keys()].sort()), `generated children of ${n.path} are the ones the definition produces`);
-        for (const [, name, p] of have) ok(nodes.has(p), `generated child ${name} of ${n.path} resolves to a node`);
+        for (const [, name, p] of have) {
+          ok(nodes.has(p), `generated child ${name} of ${n.path} resolves to a node`);
+          const site = want.get(name);
+          if (site && (site.frames > 64 || (budget.frames += site.frames) > 250000)) ok(false, `limitFrames on ${p}`);
+        }
         for (const [, name, p] of have.filter(([, name]) => !isUse(name))) {
-          const placed = want.get(name);
-          if (placed) {
-            mirrorParity.set(p, placed.mirrored);
-            if (placed.frames > 64 || (budget.frames += placed.frames) > 250000) ok(false, `limitFrames on ${p}`);
-          }
+          const site = want.get(name);
+          if (site) mirrorParity.set(p, site.mirrored);
           const { op } = ops.get(name.split(':')[0])[0];
           const child = nodes.get(p);
           if (!child) continue;
@@ -775,10 +812,21 @@ export function verify(file) {
           checkProps({ ...doc, properties: op.properties }, attrs, ev, child.path, attrs);
           const spec = { class: op.class, ifc: op.ifc && { occurrence: op.ifc } };
           ok(same(nodes.get(p)?.attributes?.['ifcxparam::ifc'], evalIfc(spec, 'occurrence', ev)), `ifc attributes of element ${name} of ${n.path}`);
+          if (site) ok(same(attrs['usd::xformop'], { transform: site.transform }), `element ${name} of ${n.path} placement matches its op`);
         }
         for (const [, name, p] of have.filter(([, name]) => isUse(name))) {
-          const cref = nodes.get(p)?.attributes?.['ifcxparam::ref']; const pin = want.get(name)?.pin;
+          const child = nodes.get(p);
+          const cref = child?.attributes?.['ifcxparam::ref'];
+          const site = want.get(name); const pin = site?.pin;
           ok(pin && cref?.digest === pin.digest && cref?.definition === pin.definition, `generated child ${name} pins its use's definition`);
+          if (site && child) {
+            ok(same(child.attributes?.['usd::xformop'], { transform: site.transform }), `generated child ${name} placement matches its use site`);
+            const childCtx = child.attributes?.['ifcxparam::derived']?.context;
+            const flipped = site.mirrored !== rootMirrored;
+            const wantHanded = flipped ? (parentHandedness === 'normal' ? 'mirrored' : 'normal') : parentHandedness;
+            ok(childCtx?.handedness === wantHanded, `generated child ${name} handedness matches its use site`);
+            ok(Boolean(childCtx?.$mirrorX) === site.mirrored, `generated child ${name} reflection matches its use site`);
+          }
         }
       }
       // Presence is checked above; a stored null is never the empty map.
@@ -819,7 +867,8 @@ export function verify(file) {
     ok(`${doc.id}@${doc.version}` === A['ifcxparam::ref'].definition, `pinned id and version match the document of type node ${p}`);
     const key = definitionKey(doc.id);
     if (A['ifcxparam::row'] !== undefined) ok(A['bsi::ifc::prop::TypeName'] === A['ifcxparam::row'], `TypeName is the row id ${p}`);
-    for (const k of Object.keys(A).filter(isInputKey)) ok(inputKey(k, doc).named, `${k} names a declared input of ${doc.id} on ${p}`);
+    checkInputKeys(doc, A, p);
+    checkSlotKeys(doc, A, p);
     attempt(`ifc attributes of type node ${p}`, () => {
       const { ev } = evaluator(doc, nodeValues(doc, A).given, resolvePackages(doc, ` for ${p}`).packages);
       ok(same(A['ifcxparam::ifc'], evalIfc(doc, 'type', ev)), `ifc attributes ${p} are the evaluated ifc.type`);
