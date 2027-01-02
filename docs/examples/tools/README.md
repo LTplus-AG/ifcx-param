@@ -310,8 +310,10 @@ A malformed file gives failed checks and exit 1, not a crash.
   the id of an op) fails with "cannot resolve nested child name", and a non-shared `use` whose
   definition is not embedded or generates children fails with "cannot check generated
   children". No example has one.
-- Generated children under a second `repeat`, or under an ancestor op with its own `when`: such a shared `use` or `element` fails with "cannot check generated children of ...
-  under a nested repeat or a conditional ancestor". No carrier has one.
+- Generated children under a second `repeat` (and on a type node, a generated child edge under a
+  conditional ancestor): such a shared `use` or `element` fails with "cannot check generated
+  children of ... under a nested repeat or a conditional ancestor". On an instance, conditional
+  ancestors (`when` and `switch`) are evaluated by `generatedSites`. No carrier has a nested repeat.
 - The value of the record stamp field `evaluator` beyond its form, which the record schema
   checks, and that the `*Type` edge name matches the class.
 - `Clearance` visibility.

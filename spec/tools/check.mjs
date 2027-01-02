@@ -247,7 +247,7 @@ const cases = [
   ['a ref field that is a literal', basin, (d) => { d.derived.wasteY.expr = { op: 'ref', args: ['depth', 'false'] }; }],
   ['a get field that is a literal', basin, (d) => { d.derived.wasteY.expr = { op: 'get', args: [{ op: 'ref', args: ['depth'] }, 'true'] }; }],
   ['a lambda variable that is a literal', basin, (d) => { d.derived.wasteY.expr = { op: 'map', args: [{ op: 'list', args: [{ op: 'ref', args: ['depth'] }] }, { op: 'lambda', args: ['true', { op: 'ref', args: ['depth'] }] }] }; }],
-  ['an enum member that is a literal', door, (d) => { d.enums.Swing = ['true', 'outward']; }],
+  ['an enum member that is a literal', door, (d) => { d.enums.Hinge = ['true', 'right']; }],
   ['an extrude whose profile is a block', basin, (d) => { d.representations[0].ops[1].profile = { op: 'block', x: [0, 1], y: [0, 1], z: [0, 1] }; }],
   ['clips on a mesh op', basin, (d) => { d.representations[0].ops[1] = { id: 'm', op: 'mesh', digest: 'sha256-' + '0'.repeat(64), clips: '= x' }; }],
   ['a use with both ref and slot', basin, (d) => { d.representations[0].ops.push({ id: 'u', op: 'use', slot: 'handle', ref: { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64) } }); }],

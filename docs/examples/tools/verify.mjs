@@ -724,8 +724,10 @@ export function verify(file) {
         }
         for (const id of deep) ok(false, `cannot check generated children of ${id} under a nested repeat or a conditional ancestor in ${doc.id}`);
         const want = new Map();
-        if (ops.size) for (const [name, op] of generatedSites(entries, evWith)) {
-          want.set(name, usePin(doc, values, op));
+        const mirrorX = rec.context?.$mirrorX === true;
+        const parentHandedness = rec.context?.handedness ?? 'normal';
+        if (ops.size) for (const [name, site] of generatedSites(entries, evWith, { mirrorX })) {
+          want.set(name, { ...site, pin: usePin(doc, values, site.op) });
         }
         const isUse = (name) => ops.get(name.split(':')[0]).op.op === 'use';
         ok(same(have.map(([, name]) => name).sort(), [...want.keys()].sort()), `generated children of ${n.path} are the ones the definition produces`);
@@ -739,10 +741,25 @@ export function verify(file) {
           checkProps({ ...doc, properties: op.properties }, attrs, ev, child.path, attrs);
           const spec = { class: op.class, ifc: op.ifc && { occurrence: op.ifc } };
           ok(same(nodes.get(p)?.attributes?.['ifcxparam::ifc'], evalIfc(spec, 'occurrence', ev)), `ifc attributes of element ${name} of ${n.path}`);
+          const site = want.get(name);
+          if (site && attrs['usd::xformop'] !== undefined) {
+            ok(same(attrs['usd::xformop'], { transform: site.transform }), `element ${name} of ${n.path} placement matches its op`);
+          }
         }
         for (const [, name, p] of have.filter(([, name]) => isUse(name))) {
-          const cref = nodes.get(p)?.attributes?.['ifcxparam::ref']; const pin = want.get(name);
+          const child = nodes.get(p);
+          const cref = child?.attributes?.['ifcxparam::ref'];
+          const site = want.get(name); const pin = site?.pin;
           ok(pin && cref?.digest === pin.digest && cref?.definition === pin.definition, `generated child ${name} pins its use's definition`);
+          if (site && child) {
+            ok(same(child.attributes?.['usd::xformop'], { transform: site.transform }), `generated child ${name} placement matches its use site`);
+            const childCtx = child.attributes?.['ifcxparam::derived']?.context;
+            if (childCtx?.handedness !== undefined) {
+              const wantHanded = site.flipped ? (parentHandedness === 'normal' ? 'mirrored' : 'normal') : parentHandedness;
+              ok(childCtx.handedness === wantHanded, `generated child ${name} handedness matches its use site`);
+            }
+            ok(Boolean(childCtx?.$mirrorX) === site.mirrored, `generated child ${name} reflection matches its use site`);
+          }
         }
       }
       // Presence is checked above; a stored null is never the empty map.

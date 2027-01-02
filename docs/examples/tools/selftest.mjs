@@ -355,6 +355,7 @@ function nestedFlight(f, fault) {
   stamp.outputDigest['flight/tread/Body'] = stamp.outputDigest[['digest', 'material'].includes(fault) ? 'Body.glazingMaterial' : 'Body.frameMaterial'];
   const bracket = child(tread, 'bracket', 'IfcDiscreteAccessory');
   bracket.attributes = structuredClone(handle.attributes);
+  bracket.attributes['usd::xformop'] = { transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] };
   bracket.children.Body = handle.children.Body;
   child(bracket, 'cap', 'IfcMember').attributes[P + 'ifc'] = { occurrence: { Tag: 'C' } };
   stamp.dependencies.uses[fault === 'site' ? 'bracket' : 'flight/tread/bracket'] = pin.digest;
@@ -656,7 +657,22 @@ const cases = [
   }, /generated children of .* are the ones the definition produces/],
   ['casement: a repeat whose key repeats, with one stored child, repinned and restamped', 'caught', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.find((o) => o.id === 'sash').key = { op: 'lit', args: ['sash1'] }; });
-    dropHandles(f, 'handle:sash2'); restamp(f, { source: true }); }, /emits the generated child name .* twice/],
+    dropHandles(f, 'handle:sash2'); restamp(f, { source: true }); }, /duplicateKey: repeat key sash1/],
+  ['casement: a repeat whose key repeats without clashing children, repinned and restamped', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const sash = d.representations[0].ops.find((o) => o.id === 'sash');
+      sash.key = { op: 'lit', args: ['sash1'] };
+      sash.body.ops.find((o) => o.id === 'hardware').when = { op: '<', args: [{ op: 'ref', args: ['i'] }, { op: 'lit', args: [1] }] };
+    });
+    dropHandles(f, 'handle:sash2'); restamp(f, { source: true }); }, /duplicateKey: repeat key sash1/],
+  ['casement: left hardware placement replaced by its right-hand mirror, repinned and restamped', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const hardware = d.representations[0].ops.find((o) => o.id === 'sash').body.ops.find((o) => o.id === 'hardware');
+      hardware.cases.left = structuredClone(hardware.cases.right);
+    });
+    restamp(f, { source: true }); }, /placement matches its use site/],
+  ['casement: first stored handle moved by 1 m', 'caught', (f) => {
+    node(f, windowOcc(f).children['handle:sash1']).attributes['usd::xformop'].transform[3][0] += 1; }, /placement matches its use site/],
   ['casement: a repeat whose when is false has no children, repinned and restamped', 'ignored', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.find((o) => o.id === 'sash').when = { op: 'lit', args: [false] }; });
     dropHandles(f, 'handle:sash1', 'handle:sash2'); restamp(f, { source: true }); }],

@@ -6,6 +6,8 @@
 // Supplied meshes, Union only), and on that of a `place` or `mirror` (ops.md, Placed ops), each read straight off the document by recursion. The loader of the
 // crate resolves graph slots iteratively instead; neither was written from the other's output.
 
+import { frame, mirrorPlane, reflects, compose, xformop } from './frames.mjs';
+
 const isBoolean = (op) => op?.op === 'difference' || op?.op === 'union';
 const isPlacing = (op) => op?.op === 'place' || op?.op === 'mirror';
 const listed = (x) => (Array.isArray(x) ? x : []);
@@ -366,11 +368,19 @@ export function consumedIds(x, out = new Set()) {
   return out;
 }
 
+const REPEAT_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+const evalAt = (at, read) => frame({
+  ...(at.origin !== undefined && { origin: read(at.origin) }),
+  ...(at.axis !== undefined && { axis: read(at.axis) }),
+  ...(at.refDirection !== undefined && { refDirection: read(at.refDirection) }),
+});
+
 // The sites actually drawn, following a placed group through the selected switch cases.
 // A use named in a placement is absent where it stands, even when no case places it.
-export function generatedSites(entries, evWith) {
+export function generatedSites(entries, evWith, { mirrorX = false } = {}) {
   const sites = new Map();
   const childrenOf = (x) => (Array.isArray(x) ? x : x === undefined ? [] : [x]);
+  const initial = mirrorX ? [mirrorPlane('x', 0)] : [];
   for (const entry of entries) {
     if (entry.when !== undefined && !evWith({}, entry.when)) continue;
     const top = opsAt({ entry, path: '' });
@@ -378,33 +388,45 @@ export function generatedSites(entries, evWith) {
     const only = placedIds(entry);
     const leads = reaching(top.map(([op]) => op), isChild, refs, keyOf(entry), () => undefined);
     const active = new Set();
-    function visit(op, locals, key, placed = false) {
+    function visit(op, locals, key, placed = false, frames = initial) {
       if (!placed && (op.emit === false || only.has(op.id))) return;
       if (!leads.has(op)) return;
       if (active.has(op)) throw new Error('cycle in generated child placement');
       const read = (expr) => evWith(locals, expr);
       if (op.when !== undefined && !read(op.when)) return;
+      let next = frames;
+      if (op.at !== undefined) next = [evalAt(op.at, read), ...next];
+      if (op.plane !== undefined) {
+        const [axis, expr] = Object.entries(op.plane)[0];
+        next = [mirrorPlane(axis, read(expr)), ...next];
+      }
       active.add(op);
       if (isChild(op)) {
         const name = key === undefined ? op.id : op.id + ':' + key;
         if (sites.has(name)) throw new Error(op.id + ' emits the generated child name ' + name + ' twice');
-        sites.set(name, op);
+        const mirrored = reflects(next);
+        sites.set(name, { op, transform: xformop(compose(next)), mirrored, flipped: mirrored !== mirrorX });
       } else if (refs.has(op)) {
-        for (const target of refs.get(op)) visit(target, locals, key, true);
+        for (const target of refs.get(op)) visit(target, locals, key, true, next);
       } else if (op.op === 'repeat') {
         if (key !== undefined) throw new Error('generated child under a nested repeat');
         const count = read(op.count);
         if (!Number.isInteger(count) || count < 0 || count > op.max || count > 10000) throw new Error('repeatCount');
+        // Validate repeat key grammar and uniqueness before visiting the body, even if children do not clash.
+        const seen = new Set();
         for (let i = 0; i < count; i++) {
           const bound = { ...locals, [op.index]: i };
-          const next = evWith(bound, op.key);
-          for (const child of childrenOf(op.body)) visit(child, bound, next);
+          const nextKey = evWith(bound, op.key);
+          if (typeof nextKey !== 'string' || !REPEAT_KEY.test(nextKey)) throw new Error(`malformedKey: repeat key ${JSON.stringify(nextKey)}`);
+          if (seen.has(nextKey)) throw new Error(`duplicateKey: repeat key ${nextKey} repeats`);
+          seen.add(nextKey);
+          for (const child of childrenOf(op.body)) visit(child, bound, nextKey, false, next);
         }
       } else if (op.op === 'switch') {
         const value = read(op.on);
-        if (Object.hasOwn(op.cases, value)) for (const child of childrenOf(op.cases[value])) visit(child, locals, key);
+        if (Object.hasOwn(op.cases, value)) for (const child of childrenOf(op.cases[value])) visit(child, locals, key, false, next);
       } else if (op.op === 'group') {
-        for (const child of listed(op.ops)) visit(child, locals, key);
+        for (const child of listed(op.ops)) visit(child, locals, key, false, next);
       }
       active.delete(op);
     }

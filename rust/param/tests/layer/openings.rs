@@ -9,7 +9,7 @@ const DOOR: &str = include_str!("../../../../docs/examples/interior-door.json");
 const WINDOW: &str = include_str!("../../../../docs/examples/casement-window.json");
 const CATALOG: &str = include_str!("../../../../docs/examples/interior-door-catalog.json");
 
-fn products(hand: &str, swing: &str, cut: f64) -> Value {
+fn products(hand: &str, place: &str, cut: f64) -> Value {
     let product = |source| {
         Document::load_with(source, &Bundle::of(&[HANDLE]))
             .unwrap_or_else(|e| panic!("{e:?}"))
@@ -29,10 +29,15 @@ fn products(hand: &str, swing: &str, cut: f64) -> Value {
         digest(CATALOG.as_bytes()),
         digest(window.as_bytes())
     );
+    let door_xform = match place {
+        "normal" => "[[1,0,0,0],[0,1,0,0],[0,0,1,0],[1,0,0,1]]",
+        "turned" => "[[-1,0,0,0],[0,-1,0,0],[0,0,1,0],[1.985,0.3,0,1]]",
+        other => panic!("unexpected placement {other}"),
+    };
     let occurrences = format!(
         r#"
-      {{"path":"door","type":"door-type","values":{{"swing":"{swing}"}},
-       "attributes":{{"usd::xformop":{{"transform":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[1,0,0,1]]}}}}}},
+      {{"path":"door","type":"door-type",
+       "attributes":{{"usd::xformop":{{"transform":{door_xform}}}}}}},
       {{"path":"window","type":"window-type",
        "attributes":{{"usd::xformop":{{"transform":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[3,0,0.9,1]]}}}}}},
       {{"path":"wall","ref":{},"children":{{"Door":"door","Window":"window"}}}}"#,
@@ -69,7 +74,7 @@ fn products(hand: &str, swing: &str, cut: f64) -> Value {
         json(r#"{"value":{"dataType":"Real","quantityKind":"Length"}}"#),
     );
     let mut kernel = Boxes::default();
-    let name = format!("openings-{hand}-{swing}-{cut}");
+    let name = format!("openings-{hand}-{place}-{cut}");
     let (file, issues) = written_by(&name, &Value::Object(scene), &bundle, &mut kernel);
     // Three handle uses keep the default steel URI.
     assert_eq!(issues.len(), 3, "{}", codes(&issues));
@@ -108,29 +113,120 @@ fn points(curve: &Value) -> Vec<[f64; 2]> {
         .collect()
 }
 
+fn matrix(node: &Value) -> [[f64; 4]; 4] {
+    let rows = items(Some(member(node, &["attributes", "usd::xformop", "transform"])));
+    std::array::from_fn(|r| {
+        let cols = items(Some(&rows[r]));
+        std::array::from_fn(|c| common::number(&cols[c]))
+    })
+}
+
+fn apply(m: [[f64; 4]; 4], p: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|k| m[3][k] + p[0] * m[0][k] + p[1] * m[1][k] + p[2] * m[2][k])
+}
+
+fn assert_near<const N: usize>(actual: [f64; N], expected: [f64; N], tol: f64, label: &str) {
+    for i in 0..N {
+        assert!(
+            (actual[i] - expected[i]).abs() <= tol,
+            "{label}[{i}]: expected {}, got {}",
+            expected[i],
+            actual[i]
+        );
+    }
+}
+
 #[test]
-fn both_hands_and_both_swings() {
-    for (hand, x, other) in [("left", 0.05, 0.935), ("right", 0.935, 0.05)] {
-        for (swing, y, tip) in [("inward", 0.3, 1.185), ("outward", 0.0, -0.885)] {
-            let file = products(hand, swing, 1.4);
+fn both_hands_and_both_placements() {
+    for hand in ["left", "right"] {
+        for place in ["normal", "turned"] {
+            let file = products(hand, place, 1.4);
+            let all = nodes(&file);
+            let op_type = text(member(
+                all["door-type"],
+                &["attributes", "ifcxparam::ifc", "type", "OperationType"],
+            ));
+            let expected_op = if hand == "left" {
+                "SINGLE_SWING_LEFT"
+            } else {
+                "SINGLE_SWING_RIGHT"
+            };
+            assert_eq!(op_type, expected_op);
+
+            let door_m = matrix(all["door"]);
             let jambs = curves(&file, "door", "frame.cut");
             assert_eq!(canon(member(&jambs, &["curveVertexCounts"])), "[5,5]");
             assert_eq!(points(&jambs)[5][0], 0.985);
-            let leaf = curves(&file, "door", "door-leaf.projection");
-            assert_eq!(points(&leaf), [[x, y], [x, tip]]);
-            let arc = points(&curves(&file, "door", "door-swing.projection"));
-            let endpoints = if (hand == "right") ^ (swing == "outward") {
-                [[x, tip], [other, y]]
+
+            // Independently calculated world coordinates for hinge, free jamb, leaf tip and handles.
+            let (hinge_w, free_w, tip_w, handle_int_w, handle_ext_w) = match (place, hand) {
+                ("normal", "left") => (
+                    [1.05, 0.3],
+                    [1.935, 0.3],
+                    [1.05, 1.185],
+                    [1.865, 0.3, 1.05],
+                    [1.865, 0.26, 1.05],
+                ),
+                ("normal", "right") => (
+                    [1.935, 0.3],
+                    [1.05, 0.3],
+                    [1.935, 1.185],
+                    [1.12, 0.3, 1.05],
+                    [1.12, 0.26, 1.05],
+                ),
+                ("turned", "left") => (
+                    [1.935, 0.0],
+                    [1.05, 0.0],
+                    [1.935, -0.885],
+                    [1.12, 0.0, 1.05],
+                    [1.12, 0.04, 1.05],
+                ),
+                ("turned", "right") => (
+                    [1.05, 0.0],
+                    [1.935, 0.0],
+                    [1.05, -0.885],
+                    [1.865, 0.0, 1.05],
+                    [1.865, 0.04, 1.05],
+                ),
+                _ => unreachable!(),
+            };
+            let to_world_2d = |p: [f64; 2]| {
+                let w = apply(door_m, [p[0], p[1], 0.0]);
+                [w[0], w[1]]
+            };
+            let leaf: Vec<_> = points(&curves(&file, "door", "door-leaf.projection"))
+                .into_iter()
+                .map(to_world_2d)
+                .collect();
+            assert_eq!(leaf.len(), 2);
+            assert_near(leaf[0], hinge_w, 1e-6, "door hinge");
+            assert_near(leaf[1], tip_w, 1e-6, "door leaf tip");
+
+            let arc: Vec<_> = points(&curves(&file, "door", "door-swing.projection"))
+                .into_iter()
+                .map(to_world_2d)
+                .collect();
+            let endpoints = if hand == "left" {
+                [free_w, tip_w]
             } else {
-                [[other, y], [x, tip]]
+                [tip_w, free_w]
             };
             assert_eq!(arc.len(), 9);
-            assert_eq!([arc[0], arc[8]], endpoints);
+            assert_near(arc[0], endpoints[0], 1e-6, "door arc start");
+            assert_near(arc[8], endpoints[1], 1e-6, "door arc end");
+
+            for (child_name, want_w) in [("handleInt", handle_int_w), ("handleExt", handle_ext_w)] {
+                let child_path = text(member(all["door"], &["children", child_name]));
+                let child_m = matrix(all[child_path]);
+                let got_w = apply(door_m, [child_m[3][0], child_m[3][1], child_m[3][2]]);
+                assert_near(got_w, want_w, 1e-9, child_name);
+            }
+
             let frame = curves(&file, "window", "frame.cut");
             assert_eq!(canon(member(&frame, &["curveVertexCounts"])), "[5,5,5,5]");
             assert_eq!(
                 points(&curves(&file, "window", "glazing.cut")),
-                [[0.11, 0.15], [0.79, 0.15]]
+                [[0.12, 0.15], [0.78, 0.15]]
             );
             let sash = curves(&file, "window", "window-swing.projection");
             assert_eq!(canon(member(&sash, &["curveVertexCounts"])), "[2,9]");
@@ -147,6 +243,17 @@ fn both_hands_and_both_swings() {
                 [p[1], [free, 0.185]]
             };
             assert_eq!([p[2], p[10]], ends);
+
+            let win_m = matrix(all["window"]);
+            let wh_path = text(member(all["window"], &["children", "handle:sash1"]));
+            let wh_m = matrix(all[wh_path]);
+            let wh_w = apply(win_m, [wh_m[3][0], wh_m[3][1], wh_m[3][2]]);
+            let want_wh = if hand == "left" {
+                [3.81, 0.175, 1.5]
+            } else {
+                [3.09, 0.175, 1.5]
+            };
+            assert_near(wh_w, want_wh, 1e-9, "window handle:sash1");
         }
     }
 }
@@ -155,12 +262,14 @@ fn both_hands_and_both_swings() {
 fn the_view_cut_changes_the_plan_only() {
     let mut body = None;
     for (cut, role) in [
+        (0.004, "overhead.projection"),
         (0.8, "overhead.projection"),
         (0.93, "frame.cut"),
         (1.3, "glazing.cut"),
+        (2.08, "frame.cut"),
         (2.2, "projection.projection"),
     ] {
-        let file = products("left", "inward", cut);
+        let file = products("left", "normal", cut);
         let all = nodes(&file);
         let children = member(all["window"], &["children"]);
         let stored: BTreeMap<_, _> = entries(Some(children))
@@ -179,12 +288,29 @@ fn the_view_cut_changes_the_plan_only() {
             get(children, "FootPrint@PLAN_VIEW.glazing.cut").is_some(),
             role == "glazing.cut"
         );
-        if cut == 2.2 {
-            assert!(get(
-                member(all["door"], &["children"]),
-                "FootPrint@PLAN_VIEW.frame.cut"
-            )
-            .is_none());
+
+        let door_children = member(all["door"], &["children"]);
+        if cut == 0.004 {
+            // Undercut region: jambs cut, leaf starts above the plane.
+            let jambs = curves(&file, "door", "frame.cut");
+            assert_eq!(canon(member(&jambs, &["curveVertexCounts"])), "[5,5]");
+            assert!(get(door_children, "FootPrint@PLAN_VIEW.door-leaf.projection").is_none());
+            assert!(get(door_children, "FootPrint@PLAN_VIEW.door-swing.projection").is_none());
+        } else if cut == 2.08 {
+            // Solid head: one closed rectangle across the opening, no jambs or leaf.
+            let head = curves(&file, "door", "frame.cut");
+            assert_eq!(canon(member(&head, &["curveVertexCounts"])), "[5]");
+            assert_eq!(
+                points(&head),
+                [[0.0, 0.0], [0.985, 0.0], [0.985, 0.3], [0.0, 0.3], [0.0, 0.0]]
+            );
+            assert!(get(door_children, "FootPrint@PLAN_VIEW.door-leaf.projection").is_none());
+            assert!(get(door_children, "FootPrint@PLAN_VIEW.door-swing.projection").is_none());
+        } else if cut == 2.2 {
+            assert!(get(door_children, "FootPrint@PLAN_VIEW.frame.cut").is_none());
+        } else {
+            assert!(get(door_children, "FootPrint@PLAN_VIEW.door-leaf.projection").is_some());
+            assert!(get(door_children, "FootPrint@PLAN_VIEW.door-swing.projection").is_some());
         }
     }
 }
@@ -223,4 +349,66 @@ fn cut_height_enters_the_window_plan_key_only() {
     let [other, glass] = keys(1.4);
     assert_eq!(body, other);
     assert_ne!(plan, glass);
+}
+
+#[test]
+fn instance_scoped_enum_and_mirror_in_y() {
+    let source = r#"{
+      "form": "source", "kind": "definition",
+      "id": "example.org/test/mirror-y", "version": "1.0.0",
+      "language": "ifcx-param/1.1", "class": "IfcBuildingElementProxy",
+      "enums": { "Face": ["front", "back"] },
+      "inputs": {
+        "face": { "type": { "enum": "Face" }, "default": { "enum": "Face", "member": "front" }, "scope": "instance" }
+      },
+      "representations": [
+        { "identifier": "Body", "ops": [
+          { "id": "slab", "op": "block", "emit": false,
+            "x": ["= 0 m", "= 0.2 m"], "y": ["= 0.2 m", "= 0.3 m"], "z": ["= 0 m", "= 1 m"] },
+          { "id": "placed", "op": "switch", "on": "= face", "cases": {
+            "front": { "op": "place", "of": ["slab"] },
+            "back": { "op": "mirror", "plane": { "y": "= 0.15 m" }, "of": ["slab"] }
+          } }
+        ] },
+        { "identifier": "FootPrint", "targetView": "PLAN_VIEW", "ops": [
+          { "id": "mark", "op": "group", "emit": false, "ops": [
+            { "id": "seg", "op": "line", "class": "projection", "style": "swing",
+              "from": ["= 0 m", "= 0.3 m"], "to": ["= 0 m", "= 1.3 m"] },
+            { "id": "turn", "op": "arc", "class": "projection", "style": "swing",
+              "center": ["= 0 m", "= 0.3 m"], "radius": "= 1 m",
+              "start": "= 0 deg", "end": "= 90 deg" }
+          ] },
+          { "id": "planPlaced", "op": "switch", "on": "= face", "cases": {
+            "front": { "op": "place", "of": ["mark"] },
+            "back": { "op": "mirror", "plane": { "y": "= 0.15 m" }, "of": ["mark"] }
+          } }
+        ] }
+      ]
+    }"#;
+    let canonical = Document::load(source).unwrap().canonical().to_string();
+    let bundle = Bundle::of(&[&canonical]);
+    let def_digest = digest(canonical.as_bytes());
+    let types = format!(
+        r#"{{"path":"item-type","ref":{{"definition":"example.org/test/mirror-y@1.0.0","digest":"{def_digest}"}}}}"#
+    );
+    let occurrences = r#"
+      {"path":"front","type":"item-type","values":{"face":"front"}},
+      {"path":"back","type":"item-type","values":{"face":"back"}}"#;
+    let mut scene = input(&types, occurrences);
+    let Value::Object(ref mut map) = scene else {
+        unreachable!()
+    };
+    map.insert(
+        "bakeProfile".into(),
+        object([("representations", json(r#"["Body","FootPrint"]"#))]),
+    );
+    let mut kernel = Boxes::default();
+    let (file, issues) = write_layer(&scene, &bundle, &mut kernel).unwrap();
+    assert!(issues.is_empty(), "{}", codes(&issues));
+    let front_pts = points(&curves(&file, "front", "swing.projection"));
+    assert_eq!(front_pts[..2], [[0.0, 0.3], [0.0, 1.3]]);
+    assert_eq!([front_pts[2], front_pts[10]], [[1.0, 0.3], [0.0, 1.3]]);
+    let back_pts = points(&curves(&file, "back", "swing.projection"));
+    assert_eq!(back_pts[..2], [[0.0, 0.0], [0.0, -1.0]]);
+    assert_eq!([back_pts[2], back_pts[10]], [[0.0, -1.0], [1.0, 0.0]]);
 }
