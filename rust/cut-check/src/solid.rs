@@ -76,6 +76,106 @@ fn twice_area(ring: &[Point]) -> Point {
     sum
 }
 
+/// How far `p` is from a convex ring in `plane`.
+fn to_ring(ring: &[Point], plane: &Plane, p: Point) -> f64 {
+    let edges = || (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()]));
+    if edges().all(|(a, b)| dot(cross(sub(b, a), sub(p, a)), plane.n) >= 0.0) {
+        return plane.height(p).abs();
+    }
+    let to_edge = |(a, b): (Point, Point)| {
+        let (way, from) = (sub(b, a), sub(p, a));
+        let t = (dot(from, way) / dot(way, way)).clamp(0.0, 1.0);
+        length(sub(p, along(a, way, if t.is_nan() { 0.0 } else { t })))
+    };
+    edges().map(to_edge).fold(f64::INFINITY, f64::min)
+}
+
+/// Solids with their planes, worked out once.
+pub struct Bodies(Vec<(Solid, Vec<Plane>)>);
+
+impl Bodies {
+    pub fn new(solids: impl Iterator<Item = Solid>) -> Self {
+        let with = |solid: Solid| {
+            let planes = solid.planes();
+            (solid, planes)
+        };
+        Self(solids.map(with).collect())
+    }
+
+    /// How far `p` is from the nearest, 0 in one.
+    pub fn distance(&self, p: Point) -> f64 {
+        let mut least = f64::INFINITY;
+        for (solid, planes) in &self.0 {
+            let heights = planes.iter().map(|plane| plane.height(p));
+            let past = heights.fold(f64::NEG_INFINITY, f64::max);
+            if past <= 0.0 {
+                return 0.0;
+            }
+            // No point of it is nearer than its farthest plane.
+            if past < least {
+                let faces = solid.faces.iter().zip(planes);
+                let faces = faces.map(|(ring, plane)| to_ring(ring, plane, p));
+                least = faces.fold(least, f64::min);
+            }
+        }
+        least
+    }
+}
+
+/// A convex polygon cut along `plane`: what is behind it and what is before it. What is `near` to the plane is on it.
+fn split(ring: Vec<Point>, plane: &Plane, near: f64) -> [Option<Vec<Point>>; 2] {
+    let side = |p: Point| match plane.height(p) {
+        h if h.abs() <= near => 0.0,
+        h => h,
+    };
+    if ring.iter().all(|p| side(*p) <= 0.0) {
+        return [Some(ring), None];
+    }
+    if ring.iter().all(|p| side(*p) >= 0.0) {
+        return [None, Some(ring)];
+    }
+    let mut out = [Vec::new(), Vec::new()];
+    for (i, &p) in ring.iter().enumerate() {
+        let q = ring[(i + 1) % ring.len()];
+        let (a, b) = (side(p), side(q));
+        if a <= 0.0 {
+            out[0].push(p);
+        }
+        if a >= 0.0 {
+            out[1].push(p);
+        }
+        if a * b < 0.0 {
+            let (a, b) = (plane.height(p), plane.height(q));
+            let cut = along(p, sub(q, p), a / (a - b));
+            out.iter_mut().for_each(|ring| ring.push(cut));
+        }
+    }
+    out.map(Some)
+}
+
+/// `ring` taken apart so that each polygon is in, outside or on each of `solids` as a whole, to `near`.
+pub fn apart(ring: &[Point], solids: &[Vec<Plane>], near: f64) -> Vec<Vec<Point>> {
+    let mut all = vec![ring.to_vec()];
+    for planes in solids {
+        let mut next = Vec::new();
+        for ring in all {
+            let (mut inside, mut outside) = (Some(ring.clone()), Vec::new());
+            for plane in planes {
+                let Some(rest) = inside else { break };
+                let [behind, before] = split(rest, plane, near);
+                outside.extend(before);
+                inside = behind;
+            }
+            match inside {
+                Some(inside) => next.extend(outside.into_iter().chain([inside])),
+                None => next.push(ring),
+            }
+        }
+        all = next;
+    }
+    all
+}
+
 impl Solid {
     /// The solid between the rings `low` and `high`, whose corners belong to each other, in either direction.
     pub fn between(low: &[Point], high: &[Point]) -> Self {
@@ -251,6 +351,27 @@ mod tests {
         assert!((rest(&[&a, &inner]) - 4.2).abs() < 1e-12);
         let all = Solid::block([-1.0; 3], [6.0; 3]);
         assert!(wall.without(&[&all]).is_empty());
+    }
+
+    #[test]
+    fn distances_and_parts_of_a_polygon() {
+        let cube = Solid::block([0.0; 3], [1.0; 3]);
+        let cubes = Bodies::new([cube.clone()].into_iter());
+        for (p, want) in [
+            ([0.5, 0.5, 0.5], 0.0),
+            ([0.5, 0.5, 3.0], 2.0),
+            ([4.0, 0.5, 5.0], 5.0),
+            ([3.0, 3.0, 2.0], 3.0),
+        ] {
+            assert!((cubes.distance(p) - want).abs() < 1e-12, "{p:?}");
+        }
+        let long = [[-1.0, 0.2, 0.5], [2.0, 0.2, 0.5], [2.0, 0.4, 0.5]];
+        let parts = apart(&long, &[cube.planes()], 1e-9);
+        let size = |ring: &Vec<Point>| length(twice_area(ring)) / 2.0;
+        assert_eq!(parts.len(), 3);
+        assert!((parts.iter().map(size).sum::<f64>() - 0.3).abs() < 1e-12);
+        let beside = long.map(|[x, y, z]| [x, y, z + 1.0]);
+        assert_eq!(apart(&beside, &[cube.planes()], 1e-9).len(), 1);
     }
 
     /// A tetrahedron off one corner, and a mirrored solid.

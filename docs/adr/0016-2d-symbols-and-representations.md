@@ -63,7 +63,7 @@ Chosen option: "authored 2D with a lint".
 
 The `viewCut` context is in the [spec sketch](../spec-sketch.md#view-cut-and-authored-2d).
 
-### Amendment, 2027-01-01 (provisional, Annex C items 212 to 217)
+### Amendment, 2027-01-01 (provisional, Annex C items 213 to 218)
 
 [Curves](../../spec/ops.md#curves) fixes the three ops, their errors and the sampling rule.
 The child name includes both style and class. Run counts separate curves in the same child.

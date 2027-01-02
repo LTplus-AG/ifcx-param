@@ -7,13 +7,17 @@ evaluates to the same bytes as before.
 
 * The builtins `switch`, `len`, `at`, `sum` and `flatten`
   ([builtin catalogue](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/builtins.md)), with the error codes
-  `switchMiss` and `listIndex`, and `limitListLength` at load. Cost counts each element that a `flatten` gives. In a definition of 1.2, whose builtins the crate does not type yet, an
-  anchor, an `ifc.type` attribute or a `ui` flag that calls one of them and `flatten` is `unsupported`. New in the API: `ErrorCode::ListLengthLimit`,
+  `switchMiss` and `listIndex`, and `limitListLength` at load. Cost counts each element that a `flatten` gives.
+  A call to `flatten` in an expression the crate cannot type is `unsupported`, including in an anchor, an
+  `ifc.type` attribute or a `ui` flag. New in the API: `ErrorCode::ListLengthLimit`,
   `EvalErrorCode::SwitchMiss` and `EvalErrorCode::ListIndex`.
 * The ops `place` and `mirror`
   ([placed ops](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/ops.md#placed-ops),
   [mirror planes](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/transforms-identity.md#mirror-planes)), and a shared `use`
-  in the body of a keyed `repeat`, which gives a generated child for each key. A record's `frames` can hold a plane,
+  in the body of a keyed `repeat`, which gives a generated child for each key.
+  The new load limit [`limitDrawn`](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-placed-ops)
+  allows 1,000,000 visits to ops and boolean operand names per definition across distinct placement targets.
+  A record's `frames` can hold a plane,
   `{"mirror": {"x": ...}}`: a reader of records that takes every entry for a frame with an `origin` has to handle it.
 * `datums` ([datums](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/datums.md)): named planes that ops are placed
   between. New in the API: `Flex::datums`, `datums` in the JSON of a flex and of `Document::describe`, both only for a definition
@@ -42,9 +46,30 @@ evaluates to the same bytes as before.
   void are one kernel `union`. A `cutOut` envelope beside a void is a load error.
 * The cut of a host by its openings ([the cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#the-cut)). New in the API:
   `cut::cut_host`, `cut::cut_parts`, `cut::HostVoid`, `cut::CutHost`, `cut::CutError` and `Evaluation::derived_cut`, with the error codes `voidOvershoot` and
-  `voidPlacement` and the limit `limitCutPairs`. `Definition::declares_voids` tells an opening. The layer writer cuts an occurrence by the voids of its children,
+  `voidPlacement` and the limits `limitCutPairs`, `limitCutWork` and `limitCutBytes`. `limitCutWork` bounds the work given to the kernel: it is counted before the first call
+  ([counting the work of a cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-the-work-of-a-cut)), and its number is provisional.
+  **Breaking:** `FileLimits` has the field `cut_work`, 80,000,000 units over the hosts of a file, and is `#[non_exhaustive]`, so a later limit breaks nothing.
+  Replace a literal by `let mut limits = FileLimits::default();` and set the fields that differ. `FileLimit` has the variant `CutWork`. `Definition::declares_voids` tells an opening. The layer writer cuts an occurrence by the voids of its children,
   those that are occurrences and those it generates, a host after the openings in it. What a cut reads and makes counts towards the vertices of the file. A
-  host that is not cut although it has an opening is an issue.
+  host that is not cut although it has an opening is an issue. A host that is cut is pending while an opening in it has neither a
+  result nor a `failed` marker, with an issue that names the opening; one with an opening that failed is cut by the others. One that is never cut, or in which no
+  opening is left to cut it, keeps its result, also when a limit stops the file later. The message at what a limit of the file leaves pending names the limit and
+  where it was passed.
+* A stored `cuts` that is not in the order of the stamp, or has a pair of `child` and `void` twice, is `recordShape` at `/cuts` for `check_record`, and
+  `cut::differences` gives the entry out of place as changed.
+* Planar view curves in `FootPrint` and `Annotation`
+  ([curves](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/ops.md#curves)): the ops `line`, `arc` and `polyline`,
+  with the error codes `arcSweep` and `curvePoints`. Curves partition by view, `style` and `class` and bake as linear
+  nonperiodic `usd::usdgeom::basiscurves` runs in `BakedChild::to_attributes` and `write_attributes`. The layer writer's
+  bake profile accepts `FootPrint` and `Annotation` alongside `Body` and `Clearance`, and `limitPoints`, `limitRecordText`
+  and `limitOutput` bound curve points, text and baked bytes.
+
+## 0.6.1 (2027-01-01)
+
+A patch release without a breaking change. Nothing has to be written anew, and the API is that of 0.6.0.
+
+- Composing an occurrence takes less time and memory where many nodes inherit the same attributes: they share them.
+  Results, errors and limits are the same.
 
 ## 0.6.0 (2026-12-23)
 

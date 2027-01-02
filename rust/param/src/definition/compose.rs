@@ -43,7 +43,7 @@ impl Loader<'_> {
         };
         let (when, at) = self.common(m, path, members, false)?;
         Some(Op {
-            path: format!("#{path}"),
+            path: super::OpPath::default(),
             when,
             at,
             fate: Fate::of(m.get("emit")),
@@ -76,7 +76,7 @@ impl Loader<'_> {
     /// `plane` of a `mirror`, an object with one of `x`, `y` and `z`, a length. No expression of a
     /// release this crate knows gives a plane.
     fn placing(&mut self, m: &BTreeMap<String, Value>, path: &str, mirror: bool) -> Option<OpKind> {
-        let named = self.op_ids(m.get("of"), &format!("{path}/of"));
+        let named = self.op_ids(m.get("of"), path);
         let plane = match mirror {
             true => Some(self.plane(m.get("plane"), &format!("{path}/plane"))),
             false => None,
@@ -411,7 +411,7 @@ impl Loader<'_> {
         };
         match (common, target, values, id) {
             (Some((when, at)), Some(target), Some((values, context)), Some(id)) => Some(Op {
-                path: format!("#{path}"),
+                path: super::OpPath::default(),
                 when,
                 at,
                 fate: Fate::of(m.get("emit")),

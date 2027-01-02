@@ -596,3 +596,68 @@ fn a_generated_side_is_independent_of_the_local_reflection() {
         assert_eq!(width(&mesh(&replay)), width(&mesh(child)));
     }
 }
+
+/// #170: a placed repeat can reuse a key slot and index without changing
+/// the address or index read by the next name in the same placement.
+#[test]
+fn a_placed_repeat_leaves_the_next_siblings_keys_and_index_intact() {
+    let a = shared("a", "");
+    let b = shared("b", r#", "at": {"origin": "= [i * 1 m, 0 m, 0 m]"}"#);
+    let place = place("p", r#""s","b""#, "");
+    let ops = format!(
+        r#"[
+        {{"op":"repeat","id":"s","index":"i","max":2,"count":2,"key":"= format(i + 7, \"0\")","body":{a}}},
+        {{"op":"repeat","id":"r","index":"i","max":1,"count":1,"key":"= \"outer\"",
+          "body":{{"op":"group","id":"g","ops":[{b},{place}]}}}}]"#
+    );
+    let eval = evaluate(&ops);
+    let children = eval.generated_children("0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70");
+    let sites: Vec<_> = children.keys().collect();
+    assert_eq!(sites, ["a:7", "a:8", "b:outer"]);
+    assert_eq!(
+        placement(&eval, "b:outer"),
+        "[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]"
+    );
+}
+
+/// #173: the inner repeat belongs to the element, outside the repeat
+/// that places it. Only the second outer iteration draws it.
+#[test]
+fn an_element_restores_a_shadowed_placement_index() {
+    let ops = format!(
+        r#"[{{"op":"element","id":"flight","class":"IfcStairFlight",
+            "representations":[{{"identifier":"Body","ops":[
+            {{"op":"repeat","index":"i","max":3,"count":3,"body":{}}}]}}]}},
+            {{"op":"repeat","index":"i","max":2,"count":2,"key":"= format(i, \"0\")",
+            "body":{{"op":"group","when":"= i == 1","ops":[{},{}]}}}}]"#,
+        block("tread", &at("i * 1 m")),
+        place("draw", r#""flight""#, ""),
+        block("after", &at("i * 1 m"))
+    );
+    let result = evaluate(&ops);
+    let child = &result.shared_children()["flight"].1;
+    assert_eq!(records(child).len(), 3);
+    let outer = records(&result);
+    assert_eq!(outer.len(), 1);
+    assert!(outer[0].contains(r#""origin":[1,0,0]"#), "{outer:?}");
+}
+
+/// #173: a failure aborts the walk. The next target of the same place
+/// must not replace the error of an element being drawn.
+#[test]
+fn a_placed_element_fails_in_draw_order() {
+    let ops = format!(
+        r#"[{{"op":"element","id":"flight","class":"IfcStairFlight",
+            "representations":[{{"identifier":"Body","ops":[{},{}]}}]}},
+            {},{},{}]"#,
+        block("tread", ""),
+        block("bad", r#", "when":"= w / (n - 2) > w""#),
+        block("before", ""),
+        block("later", r#", "when":"= w / (n - 2) < w""#),
+        place("draw", r#""before","flight","later""#, "")
+    );
+    assert_eq!(fails(&ops), "divisionByZero 0/representations/0/ops/1/when");
+    let next = try_values(&ops, r#"{"n":3}"#).expect("a fresh walk");
+    assert_eq!(records(&next).len(), 1);
+    assert_eq!(records(&next.shared_children()["flight"].1).len(), 1);
+}

@@ -43,7 +43,7 @@ export function Footer() {
         <b>ifcx-param</b> is a working title. It is an open draft format by IFClite and no standard of buildingSMART.
       </p>
       <p>
-        Specification text CC BY 4.0, code MPL-2.0, the coat rail Apache-2.0, the five gallery definitions CC0. The example products are invented and are no manufacturer’s.
+        Specification text CC BY 4.0, code MPL-2.0, the coat rail and the five gallery definitions CC0 1.0. The example products are invented and are no manufacturer’s.
         Class codes contain information from the ETIM classification model, under the ODC Attribution License.
         Material classes are from the Midas Heritage Dictionary of the Forum on Information Standards in Heritage, CC BY 3.0.
       </p>

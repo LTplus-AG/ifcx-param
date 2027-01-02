@@ -8,14 +8,58 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::sorted;
 use crate::definition::{
-    append, baked, checked_mesh, stored_bytes, utf16_cmp, Bake, BakeError, BakedChild, Budget, Cut,
+    append, baked, checked_mesh, mesh_digest, stored_bytes, utf16_cmp, utf16_order, Bake,
+    BakeError, BakedChild, Budget, Cut,
 };
+use crate::jcs::{write_number, write_string, Length};
 use crate::kernel::{Kernel, KernelFailure, Mesh};
+
+/// Canonical bytes of the `cuts` array. Count through the JCS writers without
+/// building a JSON tree or copying a path for every void that uses it.
+#[derive(Default)]
+pub(crate) struct StampSize(u64);
+
+impl StampSize {
+    pub(crate) fn add(
+        &mut self,
+        child: &str,
+        name: &str,
+        digest: &str,
+        transform: &[[f64; 4]; 4],
+    ) -> Result<(), CutError> {
+        const MAX: u64 = 4 * 1024 * 1024;
+        // First entry pays for both brackets. Later entries pay for a comma.
+        let mut bytes = Length(self.0 + if self.0 == 0 { 2 } else { 1 });
+        bytes.0 += r#"{"child":,"digest":,"transform":,"void":}"#.len() as u64;
+        for value in [child, name, digest] {
+            if value.len() as u64 > MAX.saturating_sub(bytes.0) {
+                return Err(CutError::LimitBytes);
+            }
+            write_string(&mut bytes, value);
+        }
+        // Matrix and four rows, each with two brackets and three commas.
+        bytes.0 += 5 * 5;
+        // A cell that is not finite has no canonical bytes. It is refused after this, as `voidPlacement`.
+        for &cell in transform.iter().flatten().filter(|cell| cell.is_finite()) {
+            write_number(&mut bytes, cell).map_err(|_| CutError::NonFinite)?;
+        }
+        if bytes.0 > MAX {
+            return Err(CutError::LimitBytes);
+        }
+        self.0 = bytes.0;
+        Ok(())
+    }
+}
 
 /// `limitCutPairs` (`spec/limits.md`): a triangle of a part with one of a void, over all parts and voids of a host.
 const MAX_PAIRS: u64 = 20_000_000;
+/// `limitCutWork` (`spec/limits.md`): the work of the kernel calls of a host, counted before the first.
+const MAX_WORK: u64 = 40_000_000;
+/// The units of each triangle of a solid and its voids, which are most of a small cut.
+const PER_TRIANGLE: u64 = 200;
+/// Boxes of two voids this far apart or less, in metres, count as near in `limitCutWork`.
+const TOGETHER: f64 = 0.0001;
 /// How near a face of a void may come to a face of the host, in metres: 1 mm, less what rounding can take from it. A stored
 /// coordinate is off by 0.5 x 10^-6 at most, so a point by 0.87 x 10^-6 in any direction, and there are two surfaces.
 const NEAR: f64 = 0.001 - 0.000_002;
@@ -38,6 +82,8 @@ pub struct HostVoid<'a> {
 
 /// A connected solid of a part, and the places of the voids whose boxes reach it.
 type Reached = (Mesh, Vec<usize>);
+/// A part by its name, with its solids.
+type Planned<'a> = (&'a String, &'a Mesh, Vec<Reached>);
 
 /// A host that is cut ([`cut_host`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -77,8 +123,12 @@ pub enum CutError {
         /// The part of the host, as the cut was given it.
         part: String,
     },
+    /// `limitCutBytes`: a canonical cut stamp over 4 MiB.
+    LimitBytes,
     /// `limitCutPairs`: more than 20,000,000 pairs of triangles.
     LimitPairs,
+    /// `limitCutWork`: the kernel calls of the host are more than 40,000,000 units of work.
+    LimitWork,
     /// `limitOutput`, over the points the cut reads and makes and the bytes it stores.
     LimitOutput,
     /// `nonFinite`: a point of the void or of the cut part is not finite once it is placed or rounded.
@@ -96,18 +146,20 @@ pub enum CutError {
         /// The part of the host, `#` for a limit of the file.
         part: String,
     },
-    /// A mesh given is none: an index past its points, or a point that is not finite.
+    /// An invalid mesh, or a digest that does not identify the supplied void.
     Input(String),
 }
 
 impl CutError {
-    /// The registry code (`spec/error-codes.md`); none for a host that is pending or a mesh that is none.
+    /// The registry code (`spec/error-codes.md`); none for a pending host or invalid input.
     pub fn code(&self) -> Option<&'static str> {
         Some(match self {
             Self::Duplicate { .. } => "duplicateCut",
             Self::Placement { .. } => "voidPlacement",
             Self::Overshoot { .. } => "voidOvershoot",
+            Self::LimitBytes => "limitCutBytes",
             Self::LimitPairs => "limitCutPairs",
+            Self::LimitWork => "limitCutWork",
             Self::LimitOutput => "limitOutput",
             Self::NonFinite => "nonFinite",
             Self::Rejected { .. } => "kernelBoolean",
@@ -132,9 +184,13 @@ impl fmt::Display for CutError {
                 f,
                 "voidOvershoot: {void} of {child} has a face less than 1 mm from one of {part}"
             ),
+            Self::LimitWork => f.write_str(
+                "limitCutWork: the openings are more than 40,000,000 units of work for one host; give them fewer \
+                 corners, or make the host of several solids side by side, each with some of the openings",
+            ),
             Self::Rejected { part, reason } => write!(f, "kernelBoolean at {part}: {reason}"),
             Self::Pending { part } => write!(f, "pending at {part}"),
-            Self::Input(what) => write!(f, "a mesh that is none: {what}"),
+            Self::Input(what) => write!(f, "invalid cut input: {what}"),
             _ => f.write_str(self.code().unwrap_or_default()),
         }
     }
@@ -159,7 +215,8 @@ impl From<BakeError> for CutError {
 ///
 /// # Errors
 ///
-/// As [`cut_parts`]; a part is named as its `BodyBase` child.
+/// [`CutError::LimitBytes`], then those of [`cut_parts`] in its order, with a part named as its `BodyBase` child. A
+/// digest that does not identify its stored void mesh is [`CutError::Input`], after the limits and before a void that falls short.
 pub fn cut_host(
     bake: &Bake,
     voids: &[HostVoid<'_>],
@@ -175,6 +232,11 @@ pub(crate) fn cut_host_in(
     kernel: &mut dyn Kernel,
     budget: &mut Budget<'_>,
 ) -> Result<CutHost, CutError> {
+    let mut size = StampSize::default();
+    for v in voids {
+        let cut = &v.cut;
+        size.add(&cut.child, &cut.void, &cut.digest, &cut.transform)?;
+    }
     let base_of = |name: &str| {
         let suffix = name.strip_prefix("Body")?;
         (suffix.is_empty() || suffix.starts_with(['.', '@'])).then(|| format!("BodyBase{suffix}"))
@@ -185,7 +247,7 @@ pub(crate) fn cut_host_in(
         .collect();
     let parts = bodies.iter();
     let parts = parts.map(|(base, (_, child))| (base.clone(), &child.mesh));
-    let mut left = cut_parts_in(&parts.collect(), voids, kernel, budget)?;
+    let mut left = cut_parts_in(&parts.collect(), voids, kernel, budget, true)?;
     let mut children = bake.children().clone();
     let mut base = BTreeMap::new();
     for (name, (body, child)) in bodies {
@@ -198,17 +260,19 @@ pub(crate) fn cut_host_in(
         base.insert(name.clone(), uncut.output_digest.clone());
         children.insert(name, uncut);
     }
-    let cuts: Vec<Cut> = voids.iter().map(|v| v.cut.clone()).collect();
+    let mut cuts: Vec<Cut> = voids.iter().map(|v| v.cut.clone()).collect();
+    cuts.sort_by(|a, b| utf16_cmp(&a.child, &b.child).then_with(|| utf16_cmp(&a.void, &b.void)));
     Ok(CutHost {
         children,
         base,
-        cuts: sorted(&cuts),
+        cuts,
     })
 }
 
 /// Each of `parts`, the stored meshes of a host by name, minus every one of `voids`. A part without a triangle left is
 /// not in the result, and one that no void reaches is as it was. `kernel` gets one `difference` for each connected
-/// solid of a part that a void reaches, with the voids that reach it in the order of `cuts`.
+/// solid of a part that a void reaches, with the voids that reach it in the order of `cuts`. The parts are taken in the order of
+/// their names by UTF-16 code units.
 ///
 /// # Errors
 ///
@@ -219,7 +283,7 @@ pub fn cut_parts(
     voids: &[HostVoid<'_>],
     kernel: &mut dyn Kernel,
 ) -> Result<BTreeMap<String, Mesh>, CutError> {
-    cut_parts_in(parts, voids, kernel, &mut Budget::default())
+    cut_parts_in(parts, voids, kernel, &mut Budget::default(), false)
 }
 
 fn cut_parts_in(
@@ -227,6 +291,7 @@ fn cut_parts_in(
     voids: &[HostVoid<'_>],
     kernel: &mut dyn Kernel,
     budget: &mut Budget<'_>,
+    stamping: bool,
 ) -> Result<BTreeMap<String, Mesh>, CutError> {
     let mut order: Vec<&HostVoid<'_>> = voids.iter().collect();
     order.sort_by(|a, b| {
@@ -243,40 +308,52 @@ fn cut_parts_in(
         let child = v.cut.child.clone();
         return Err(CutError::Placement { child });
     }
-    let triangles = |mesh: &Mesh| mesh.triangles.len() as u64;
-    let of_parts = parts.values().map(|mesh| triangles(mesh));
+    let parts = utf16_order(parts);
+    let of_parts = parts.iter().map(|(_, mesh)| triangles(mesh));
     if !pairs_fit(of_parts, order.iter().map(|v| triangles(v.mesh))) {
         return Err(CutError::LimitPairs);
     }
     // What is read, once; the operands of the calls follow.
-    let given = parts.values().copied().chain(order.iter().map(|v| v.mesh));
+    let given = (parts.iter().map(|(_, mesh)| **mesh)).chain(order.iter().map(|v| v.mesh));
     for mesh in given {
         budget.vertices(mesh.points.len(), "")?;
         sound(mesh)?;
     }
+    // Only cut_host writes a stamp. Hash the stored, unplaced mesh with
+    // the same invisibility and empty inheritance as a baked void.
+    if stamping {
+        for v in &order {
+            if mesh_digest(v.mesh, true, &BTreeMap::new(), &v.cut.void)? != v.cut.digest {
+                return Err(CutError::Input(format!(
+                    "digest of {} of {} does not match its mesh",
+                    v.cut.void, v.cut.child
+                )));
+            }
+        }
+    }
+    // A void without a triangle cuts nothing and nothing is left of such a part. Neither is in the pairs counted above, so
+    // neither may cost a comparison below.
+    order.retain(|v| !v.mesh.triangles.is_empty());
+    let parts = parts.into_iter().map(|(name, mesh)| (name, *mesh));
+    let parts: Vec<(&String, &Mesh)> = parts.filter(|(_, m)| !m.triangles.is_empty()).collect();
     let placed = order.iter().map(|v| place(v.mesh, &v.cut.transform));
     let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;
     for (v, mesh) in order.iter().zip(&placed) {
-        for (part, host) in parts {
+        for (part, host) in &parts {
             if falls_short(mesh, host) {
                 let Cut { child, void, .. } = v.cut.clone();
-                let part = part.clone();
+                let part = (*part).clone();
                 return Err(CutError::Overshoot { child, void, part });
             }
         }
     }
     let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
-    // For each part its solids, each with the voids that reach it.
-    let mut plan: Vec<(&String, &Mesh, Vec<Reached>)> = Vec::new();
-    for (name, mesh) in parts {
-        let solids = solids(mesh).into_iter().map(|solid| {
-            let own = Box3::of(&solid);
-            let reach = (0..boxes.len()).filter(|&i| own.meets(&boxes[i]));
-            let reach: Vec<usize> = reach.collect();
-            (solid, reach)
-        });
-        plan.push((name, *mesh, solids.collect()));
+    let plan = planned(parts, &boxes);
+    let units = work_of_plan(&plan, &placed, &boxes);
+    if units > MAX_WORK {
+        return Err(CutError::LimitWork);
     }
+    budget.cut_work(units)?;
     for (solid, reach) in plan.iter().flat_map(|(_, _, solids)| solids) {
         if !reach.is_empty() {
             let voids = reach.iter().map(|&i| placed[i].points.len());
@@ -286,10 +363,8 @@ fn cut_parts_in(
     let mut out = BTreeMap::new();
     for (name, mesh, solids) in plan {
         if solids.iter().all(|(_, reach)| reach.is_empty()) {
-            if !mesh.triangles.is_empty() {
-                budget.bytes(stored_bytes(mesh)?)?;
-                out.insert(name.clone(), mesh.clone());
-            }
+            budget.bytes(stored_bytes(mesh)?)?;
+            out.insert(name.clone(), mesh.clone());
             continue;
         }
         let mut left = Mesh::default();
@@ -321,6 +396,37 @@ fn cut_parts_in(
     Ok(out)
 }
 
+fn triangles(mesh: &Mesh) -> u64 {
+    mesh.triangles.len() as u64
+}
+
+/// For each part its solids, each with the voids that reach it.
+fn planned<'a>(parts: Vec<(&'a String, &'a Mesh)>, voids: &[Box3]) -> Vec<Planned<'a>> {
+    let reached = |solid: Mesh| {
+        let own = Box3::of(&solid);
+        let reach = (0..voids.len()).filter(|&i| own.meets(&voids[i]));
+        let reach: Vec<usize> = reach.collect();
+        (solid, reach)
+    };
+    let parts = parts.into_iter();
+    let parts = parts.map(|(name, mesh)| {
+        let solids = solids(mesh).into_iter().map(reached);
+        (name, mesh, solids.collect())
+    });
+    parts.collect()
+}
+
+/// The [`work`] of the calls of a plan, one for each solid that a void reaches.
+fn work_of_plan(plan: &[Planned<'_>], placed: &[Mesh], boxes: &[Box3]) -> u64 {
+    let calls = plan.iter().flat_map(|(_, _, solids)| solids);
+    let calls = calls.filter(|(_, reach)| !reach.is_empty());
+    let calls = calls.map(|(solid, reach)| {
+        let voids = reach.iter().map(|&i| (triangles(&placed[i]), &boxes[i]));
+        (triangles(solid), voids.collect())
+    });
+    work(&calls.collect::<Vec<_>>())
+}
+
 /// Whether the triangles of the parts, each with each of the voids, are within `limitCutPairs`.
 pub(crate) fn pairs_fit(
     parts: impl Iterator<Item = u64>,
@@ -328,6 +434,85 @@ pub(crate) fn pairs_fit(
 ) -> bool {
     let sum = |n: u64, more: u64| n.saturating_add(more);
     parts.fold(0, sum).saturating_mul(voids.fold(0, sum)) <= MAX_PAIRS
+}
+
+/// A count of `limitCutWork`, where all above the limit are one number. Two of them multiply to less than 2^53, so the
+/// arithmetic is exact in every reader.
+fn capped(n: u64) -> u64 {
+    n.min(MAX_WORK + 1)
+}
+
+fn times(a: u64, b: u64) -> u64 {
+    capped(capped(a) * capped(b))
+}
+
+/// What a call takes by its triangles: those of the voids squared, those of the host squared over 100, rounded down, and 200 for
+/// each of both.
+pub(crate) fn work_of_call(host: u64, voids: u64) -> u64 {
+    let host = capped(host);
+    let triangles = times(PER_TRIANGLE, host + capped(voids));
+    capped(times(voids, voids) + capped(host * host / 100) + triangles)
+}
+
+/// What a void of `own` triangles adds to its call, with the number of voids near it and their triangles, its own included.
+pub(crate) fn work_of_void(own: u64, near: u64, triangles: u64) -> u64 {
+    times(times(own, triangles), times(near, near))
+}
+
+/// The work of the calls of a host (`limitCutWork`), each its triangles and the triangles and box of every void. The boxes are
+/// compared only once the voids alone fit, so at most half as many pairs of them as the limit has units.
+fn work(calls: &[(u64, Vec<(u64, &Box3)>)]) -> u64 {
+    let sum = |n: u64, more: u64| capped(n + more);
+    let of_call = |(host, voids): &(u64, Vec<(u64, &Box3)>)| {
+        work_of_call(*host, voids.iter().map(|(n, _)| *n).fold(0, sum))
+    };
+    let mut all = calls.iter().map(of_call).fold(0, sum);
+    if all > MAX_WORK {
+        return all;
+    }
+    for (_, voids) in calls {
+        let own = voids.iter().map(|(n, _)| *n).zip(near_boxes(voids));
+        let own = own.map(|(n, (count, triangles))| work_of_void(n, count, triangles));
+        all = own.fold(all, sum);
+    }
+    all
+}
+
+/// For each void, by its triangles and its box, the number of those near it and their triangles, its own included.
+fn near_boxes(voids: &[(u64, &Box3)]) -> Vec<(u64, u64)> {
+    let mut near: Vec<(u64, u64)> = voids.iter().map(|(n, _)| (1, *n)).collect();
+    for (i, (own, around)) in voids.iter().enumerate() {
+        for (k, (other, more)) in voids[..i].iter().enumerate() {
+            if around.within(more, TOGETHER) {
+                near[i] = (near[i].0 + 1, near[i].1 + other);
+                near[k] = (near[k].0 + 1, near[k].1 + own);
+            }
+        }
+    }
+    near
+}
+
+/// [`near_boxes`] of voids that are placed by these matrices.
+#[cfg(feature = "conformance")]
+pub(crate) fn voids_near(voids: &[(Mesh, [[f64; 4]; 4])]) -> Result<Vec<(u64, u64)>, CutError> {
+    let placed = voids.iter().map(|(mesh, transform)| place(mesh, transform));
+    let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;
+    let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
+    let count = placed.iter().map(triangles);
+    Ok(near_boxes(&count.zip(&boxes).collect::<Vec<_>>()))
+}
+
+/// The units of the host `parts`, cut with voids that are placed by these matrices.
+#[cfg(feature = "conformance")]
+pub(crate) fn work_of_host(
+    parts: &BTreeMap<String, Mesh>,
+    voids: &[(Mesh, [[f64; 4]; 4])],
+) -> Result<u64, CutError> {
+    let placed = voids.iter().map(|(mesh, transform)| place(mesh, transform));
+    let placed = placed.collect::<Result<Vec<Mesh>, _>>()?;
+    let boxes: Vec<Box3> = placed.iter().map(Box3::of).collect();
+    let plan = planned(parts.iter().collect(), &boxes);
+    Ok(work_of_plan(&plan, &placed, &boxes))
 }
 
 /// Whether the matrix, its rows the axes and the origin of the opening, turns about z and moves, and nothing else.

@@ -52,6 +52,8 @@ The stamp of a host says what its stored `Body` was cut from:
 * **`cuts`**, in the record and in the preimage: one entry `{child, void, digest, transform}` for each void, sorted by `child` and then
   `void`, by UTF-16 code units. `child` is the node path of the opening, `void` the name of its void child, `digest` the `outputDigest` of that
   child, and `transform` the matrix that places the opening in its host, its own `usd::xformop`, or the identity when it has none.
+  A stored list in which an entry does not come after the one before it is no stamp: it is [`recordShape`](hashes-records.md#record-shape) at `/cuts`
+  in the record of an instance, and in every record it makes the host [cut pending](#is-the-cut-current).
 
 A host with parts has a `BodyBase` child for each `Body` child, with the same [suffix](hashes-records.md): `BodyBase.brick`
 beside `Body.brick`. Each part is cut by every void. A part that a cut takes away whole has its `BodyBase` child and no `Body` child.
@@ -67,6 +69,8 @@ A reader compares `cuts` with the openings as composed, and evaluates nothing. T
   is **changed**. Numbers of a `transform` are compared as doubles, so `-0` equals `0`, and there is no tolerance.
 * Each pair of `child` and `void` occurs once. A repeated pair on either side counts as **changed** once,
   even when the entries agree. No entry can hide an earlier one.
+* An entry of `cuts` that does not come after the entry before it, by `child` and then `void`, counts as **changed**. The composed openings may
+  be read in any order.
 * A host with any of these is **cut pending**.
 
 Comparing paths alone is not enough: an opening that got wider or moved keeps its path.
@@ -81,6 +85,10 @@ The third is needed because a party may write the host and not the opening. When
 the thin wall. Then every entry of `cuts` matches, and the void does not reach through the wall. The host is right by its own record,
 and the opening is the one that is out of date. A reader that cannot tell whether an opening is stale, because it does not have its definition,
 says so and does not call the host current.
+
+An opening can have neither a result nor a `failed` marker. It is then not finished, and the file does not say why. Its void is missing, and no entry of
+`cuts` shows that, so a reader warns at the host that an opening may be missing in it.
+An occurrence without a result of its own may hold openings that have one. It has no result, and a reader says that they are not cut from it.
 
 A host that is not current keeps its stored `Body` in display, clash and quantities, marked as out of date. An exporter refuses it
 ([ADR 0012](../docs/adr/0012-ifc4-export.md)).
@@ -112,21 +120,35 @@ opening. Moving or removing an opening of a host with `baseKnown` false is refus
 
 The cut takes the **stored** meshes: the `BodyBase` of each part, or its `Body` while `baseKnown` is false, and the void of each opening. Nothing is
 evaluated again, so a writer that has only the file cuts as the one that made the host does. With no opening, `Body` is the mesh of `BodyBase` byte
-for byte, and no kernel is needed. A pair of `child` and `void` given twice is refused with `duplicateCut` before anything else, as in a [recut](#recutting).
+for byte, and no kernel is needed.
 
-The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
+Before building a stamp, the writer counts the canonical bytes of its `cuts` array, with each path counted for every void.
+Over 4,194,304 bytes the host fails with [`limitCutBytes`](limits.md#the-table). A number that is not finite has no canonical bytes and counts none; its
+opening is refused below with `voidPlacement`. For scale, 10,000 openings with one void each
+and 400 bytes per entry, including its separator, use at most 4,000,002 bytes including brackets. A typical UUID, a short void name,
+a SHA-256 digest and an upright placement fit in 400 bytes. The limit applies to one host, not the building.
+A pair of `child` and `void` given twice is then refused with `duplicateCut`, as in a [recut](#recutting).
+
+Before a writer makes a cut that it stamps, it checks each `digest` against the output digest of the void mesh as it is stored,
+invisible and without inherited material. It does so between steps 2 and 3, so the limits bound what it hashes. A mismatch refuses the cut.
+
+Parts are taken by name, by UTF-16 code units, in every step. The steps are in this order. Everything in 1 to 4 is done before the first kernel call, so a cut that is refused there costs no kernel work.
 
 1. **Placement.** The opening stands upright in its host. Its `transform` turns about z and moves, and nothing else: the third row is
-   `[0, 0, 1, 0]`, the third column is 0 elsewhere, the fourth column is `0, 0, 0, 1`, all exactly. With the first two rows `[a, b, 0, 0]` and
+   `[0, 0, 1, 0]`, the third column is 0 elsewhere, the fourth column is `0, 0, 0, 1`, all exactly, and the three
+   numbers of its translation, the first three of the fourth row, are finite. With the first two rows `[a, b, 0, 0]` and
    `[c, d, 0, 0]`, each of `|sqrt(a*a + b*b) - 1|`, `|sqrt(c*c + d*d) - 1|` and `|a*c + b*d|` is at most 10^-6, and `a*d - b*c` is above 0. Any other is `voidPlacement`, at the first such opening in the order of `cuts`. A mirrored opening needs no reflection here:
    its stored void is mirrored already.
 2. **Limits.** The pairs of triangles, those of the parts times those of the voids, are at most 20,000,000, else `limitCutPairs`. The points of every part
-   and void count once towards the vertices of `limitOutput` ([Limits](limits.md#the-table)).
+   and void count once towards the vertices of `limitOutput` ([Limits](limits.md#the-table)). A part or a void without a triangle is in no pair and is left
+   out of the steps after this.
 3. **Overshoot.** Every void is placed, with the [point formula of a frame](transforms-identity.md#frames) and no rounding, and tested as below.
 4. **Operands.** Each part is taken apart into its connected solids, since the records of a part are stored side by side: triangles that share a point of
    the list are connected. When each has every edge once in each direction and a positive volume, each is cut by itself, in the order of their first
    triangles. Otherwise the part is one operand as a whole. A void reaches a solid when their axis-parallel boxes share more than a face. The points
-   of every operand of every call then count towards `limitOutput`, a void as often as it is an operand.
+   of every operand of every call then count towards `limitOutput`, a void as often as it is an operand. Before they do, the
+   [work of all calls](limits.md#counting-the-work-of-a-cut) is counted, and over 40,000,000 units the host fails with `limitCutWork`. It then
+   counts towards the work of the file.
 5. **Calls.** A solid that a void reaches is the first operand of one `difference`, and the voids that reach it are the others, in the order of `cuts`. A solid that none
    reaches stays as it is. What the kernel gives is checked and counted as the [result of a boolean](limits.md#counting-a-mesh) and then rounded. The solids of a part are
    joined in their order. A part that no void reaches keeps its mesh byte for byte.
@@ -135,24 +157,41 @@ A kernel that rejects a call is `kernelBoolean` at the host. One whose work budg
 of the host is written but the failure, as for any instance that fails.
 
 What a cut reads and makes also counts towards the vertices of the [file](limits.md#watchdogs-and-per-file-limits), each number before its points are
-made. When that limit ends the cut, the host is pending and so is each host after it.
+made. When that limit or the one on the work of cuts ends the cut, the host is pending and so is each host after it that an opening still has to cut.
 
 ### Which host is cut, and when
 
 An opening is a child occurrence of its host, or a child that the host itself generates, as a shared `use` does. Both cut it alike, in one stamp: `child` is the node
 path of either, and the `transform` of a generated one is that of its node.
+Several hosts may share an opening occurrence only when they give it the [same context](context.md#host).
+Different local view cuts or different declared host bindings are `openingContext` at the opening, in either file order.
+
+Only its generating product may host a generated opening. When a supplied `children` edge of an occurrence or plain node
+names such an opening, even one generated several levels down, the writer refuses the file with `generatedOpening` at that host, the first by path in
+UTF-16 code units where there are several. A generated child whose void draws nothing has no stored `Void`, so it is no opening and this does not apply to it.
 
 A writer of a file settles its hosts **from the inside out**. A host can be an opening itself, as a window with a vent in it is, and only when it is cut is it known
 whether the file holds its void:
 
 1. It evaluates every occurrence first. Then it cuts each host after the openings in it, and a generated host before the one that generates it.
-2. An opening that has no result, because it does not evaluate or cannot itself be cut, has no void in the file. It cuts nothing and is in no stamp. Its host is cut by
-   the others.
+   An occurrence that is a host only by the openings it generates is cut when it is evaluated. The others follow in the
+   [order of evaluation](limits.md#watchdogs-and-per-file-limits), each after those of its openings that are hosts too, which are taken by path. This order
+   decides which hosts are left when a limit of the file ends the cuts.
+2. What becomes of the host of an opening without a result depends on why it has none:
+   * The opening is **not finished**: it has neither a result nor a `failed` marker, whatever the reason. It can be pending, since a limit of the file, a watchdog or the work
+     budget of a kernel ended its evaluation or its own cut, or since it waits for something else. Or the evaluator does not support something in it, as in a slot candidate.
+     It may still take something away from a host that is cut, so that host is pending too. This comes before anything of its cut is looked at.
+     A writer says so at the host, once, and names the first such opening by path, in UTF-16 code units. Where a limit of the file has stopped the evaluation, it names [that limit](limits.md#watchdogs-and-per-file-limits) instead. Other hosts are not affected.
+   * The opening **failed** and has the marker: its evaluation or its own cut was refused, and doing it again changes nothing. It has no void in the file, cuts nothing and is in
+     no stamp. Its host is cut by the others. The message is at the opening.
+
+   A host that is not cut, as listed below, has the same result whatever its openings have. It keeps it when an opening in it is not finished, and when a limit
+   of the file or a watchdog ends the evaluation after its own. So does a host in which no opening is left to cut it, since all failed or take nothing away.
 3. A host that cannot be cut has no result. The openings in it keep theirs. When a generated host cannot be cut, the instance that generates it has no
    result.
 4. Openings that are in each other are refused, at one of them, before anything is evaluated.
 
-These hosts are **not cut**. A writer that leaves one whole although it has an opening with a void says so at its node, every time:
+These hosts are **not cut**. A writer that leaves one whole although it has an opening with a void, or one that is not finished, says so at its node, every time:
 
 * a node that is no occurrence, a plain host, unless the writer has authority over it and recuts it as [above](#recutting);
 * an occurrence of a 1.0 definition, whose record has no `cuts`;
@@ -166,10 +205,10 @@ that draws something, whether or not an opening reaches it. A host that is not c
 
 A void has to reach past the host at a face it opens. A face of the void that lies on a face of the host leaves it to rounding whether a skin of the host
 stays, and a kernel need not take such operands. So where a face of a void lies along and over a face of the host, it is at least 1 mm from it at every
-point, on either side. Otherwise the cut is refused with `voidOvershoot`, at the first void in the order of `cuts` and then the first part by name.
+point, on either side. Otherwise the cut is refused with `voidOvershoot`, at the first void in the order of `cuts` and then the first part by name, by UTF-16 code units.
 
-The test is made for each triangle `v` of a placed void and each triangle `h` of a part, those without an area left out. With `n` and `m` their unit
-normals, `v` falls short at `h` when all of these hold:
+The test is made for each triangle `v` of a placed void and each triangle `h` of a part, those without an area left out. With `n` the unit normal of the host triangle `h`
+and `m` the unit normal of the void triangle `v`, `v` falls short at `h` when all of these hold:
 
 1. **Along.** `v` rises over `h` by at most 1 in 10: `|n x m| <= 0.1 * |n . m|`.
 2. **Over.** Seen along `n`, the two share a convex polygon in the plane of `h` that is wider than 0.00002 m. Its width is the least distance between two
@@ -191,14 +230,16 @@ Where the numbers come from:
 It holds at every face: at the foot of a wall for a door, and where two parts of a host meet for a niche that ends there. It says nothing of a void that
 ends well inside its host. That is a niche, or a hole made for a thinner wall, and the opening is then stale.
 
-An authoring tool has no host to measure. It evaluates the definition of the opening in its flex cases and at its defaults, and looks at each void along the axes on which
+An authoring tool has no host to measure. It checks the opening at its defaults and in its flex cases that supply the host.
+A tool that samples cases MUST report the range it checked and how many cases there are. The reference tool checks the first eight cases
+and the defaults. It looks at each void along the axes on which
 it grows with a length that the definition reads of its host, as `host.thickness`. It warns of one that is less than 2 mm deeper than that length, which
 cannot be 1 mm past both faces, and of one that ends less than 1 mm from 0 or from that length, where a host that starts at the origin has its faces. It is a
 warning and no error, since where the host stands is known only to the file.
 
 ## Decisions
 
-Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 211:
+Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 212:
 
 * **C1.** `base` maps names to digests. One digest cannot say what was cut when a host has parts, as a wall of brick and plaster has already in 1.1, and
   layers add more in 1.2. A single digest now would change every stored hash then.
@@ -216,6 +257,14 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
   triangle: the end of a void that slopes across a face has corners far from it and leaves a wedge between them.
   A bound of 1 in 10 on the angle stands for what is an end and what a side. Any bound cuts somewhere: under it a wedge is refused, over it an edge stays.
 * **C9.** The comparison of triangles is bounded by `limitCutPairs`, of its own, since two meshes within `limitOutput` can have 10^12 pairs.
+  The work of the kernel is bounded by `limitCutWork`, counted before the first call. The points and triangles alone do not tell it: openings over each other
+  take far longer than as many apart.
 * **C10.** Each connected solid of a part is cut by itself. Side by side they are no operand, and uniting them first would change the mesh of a wall
   without an opening.
 * **C11.** A reflection in the placement of an opening is refused. A mirrored instance has its handedness in its mesh.
+* **C12.** A stored `cuts` out of its order is not current, and is not sorted by the reader. The order is part of what the stamp is hashed
+  from, so a list in another order was not written by the rule, and one reader that sorted it would call current what another refuses.
+* **C13.** A host that is cut is pending while an opening in it is not finished, and one with a failed opening is not. A host that is never cut keeps its result, since
+  no opening changes it. An opening that is not finished gets its void when the evaluation is taken up again with more
+  budget, or by an evaluator that supports it, so a wall cut without it would pass as finished with a hole missing. A failed one stays as it is until someone changes it, and it
+  must not keep a whole wall out of the file.

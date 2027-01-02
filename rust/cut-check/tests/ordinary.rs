@@ -11,12 +11,13 @@ use ifcx_param::cut::{cut_parts, CutError, HostVoid};
 use ifcx_param::definition::Cut;
 use ifcx_param::kernel::Mesh;
 use ifcx_param_cut_check::solid::Solid;
-use ifcx_param_cut_check::{compare, mesh, on_all_cores, turn, IfcLite, Random, NOT_CLOSED};
+use ifcx_param_cut_check::{compare, meet, mesh, on_all_cores, turn, IfcLite, Random, NOT_CLOSED};
 
 /// Left, right, foot, head.
 type Rect = [f64; 4];
 
-/// Cuts `voids`, each in a frame of its own, from `host`: whether the kernel made the cut. Fails for a wrong result and for any other refusal.
+/// Cuts `voids`, each in a frame of its own, from `host`: whether the kernel made the cut. Fails for a wrong result, for any other refusal
+/// and for one where no two voids meet.
 fn cut(host: &Solid, voids: &[(Solid, Placed)], random: &mut Random) -> Result<bool, String> {
     let first = mesh(std::slice::from_ref(host));
     let stored = voids.iter().map(|(own, _)| mesh(std::slice::from_ref(own)));
@@ -32,13 +33,15 @@ fn cut(host: &Solid, voids: &[(Solid, Placed)], random: &mut Random) -> Result<b
         given.push(HostVoid { cut, mesh });
     }
     let parts = BTreeMap::from([("BodyBase".to_string(), &first)]);
-    let left = match cut_parts(&parts, &given, &mut IfcLite::default()) {
-        Ok(mut parts) => parts.remove("BodyBase").unwrap_or_default(),
-        Err(CutError::Rejected { reason, .. }) if reason == NOT_CLOSED => return Ok(false),
-        Err(why) => return Err(why.to_string()),
-    };
     let voids = voids.iter().map(|(own, at)| own.map(|p| at.of(p)));
     let voids: Vec<Solid> = voids.collect();
+    let left = match cut_parts(&parts, &given, &mut IfcLite::default()) {
+        Ok(mut parts) => parts.remove("BodyBase").unwrap_or_default(),
+        Err(CutError::Rejected { reason, .. }) if reason == NOT_CLOSED && meet(&voids) => {
+            return Ok(false)
+        }
+        Err(why) => return Err(format!("{why}, {} voids", voids.len())),
+    };
     compare(&left, std::slice::from_ref(host), &voids, random)?;
     Ok(true)
 }
@@ -160,11 +163,23 @@ const KINDS: [(&str, usize); 10] = [
     ("overlapping in two axes", 273),
     ("one in the other", 236),
 ];
-/// Of 800 walls with openings side by side, those refused when each opening is drawn in a frame that stands anyhow: what was one
+/// Of 600 walls with openings side by side, those refused when each opening is drawn in a frame that stands anyhow: what was one
 /// line is then rounded in two frames.
 const ANY: usize = 14;
 
-/// Wall `scene` of layout `k`, its openings the same or not in how far they reach past it.
+/// Whether two of `rects` share more than a line.
+fn overlap(rects: &[Rect]) -> bool {
+    let over = |a: &Rect, b: &Rect| {
+        [0, 2]
+            .iter()
+            .all(|&i| a[i].max(b[i]) + 1e-6 < a[i + 1].min(b[i + 1]))
+    };
+    let mut pairs = rects.iter().enumerate();
+    pairs.any(|(i, a)| rects[..i].iter().any(|b| over(a, b)))
+}
+
+/// Wall `scene` of layout `k`, its openings the same or not in how far they reach past it. Fails when the kernel refuses it although no
+/// two openings overlap, but for those that share a line and are drawn in any frame.
 fn wall(k: usize, own_gaps: bool, drawn: usize, scene: u64) -> Result<bool, String> {
     let random = &mut Random::new(20_270_101 + k as u64, scene);
     let (long, high) = (mm(random.within(2.5, 10.0)), mm(random.within(2.4, 4.0)));
@@ -180,6 +195,7 @@ fn wall(k: usize, own_gaps: bool, drawn: usize, scene: u64) -> Result<bool, Stri
         ..Placed::HERE
     };
     let host = Solid::block([0.0; 3], [long, deep, high]).map(|p| wall.of(p));
+    let known = overlap(&rects) || (drawn == 4 && KINDS[k].0.starts_with("side by side"));
     let mut voids = Vec::new();
     for (i, [x0, x1, z0, z1]) in rects.into_iter().enumerate() {
         let gap = if own_gaps {
@@ -205,7 +221,10 @@ fn wall(k: usize, own_gaps: bool, drawn: usize, scene: u64) -> Result<bool, Stri
         let own = Solid::block([x0, -gap, z0], [x1, deep + gap, z1]);
         voids.push((own.map(|p| at.back(wall.of(p))), at));
     }
-    cut(&host, &voids, random)
+    match cut(&host, &voids, random)? {
+        false if !known => Err(format!("refused, and no two of {n} openings overlap")),
+        made => Ok(made),
+    }
 }
 
 #[test]
@@ -234,7 +253,7 @@ fn ordinary_walls() {
             "{kind}: {refused:?}"
         );
     }
-    println!("  side by side, openings in any frame: {any} of 800");
+    println!("  side by side, openings in any frame: {any} of 600");
     assert!(any <= ANY, "{any} walls with openings side by side");
 }
 

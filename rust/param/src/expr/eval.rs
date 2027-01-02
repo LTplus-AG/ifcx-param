@@ -24,6 +24,13 @@ use crate::math;
 /// The string cap of the spec sketch's Resource limits, in code points.
 const MAX_STRING: usize = 4096;
 
+// Count work rather than wall time. Parallel unit tests each have their own counter.
+#[cfg(test)]
+std::thread_local! {
+    static INTEGER_WRITES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static RETYPED_ELEMENTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// A value of an expression. Its type is the [`Typed`] node's: a quantity is its SI double and
 /// carries no dimension.
 #[derive(Debug, Clone, PartialEq)]
@@ -131,14 +138,25 @@ impl Val {
     /// list (`spec/types-numerics.md`, Promotion and unification). A value of another kind than
     /// its type, or a list of another length, is a mismatch. A material or slot input's value is
     /// only a presence marker, which `isSet` reads, so any value passes at those types.
-    fn at_type(self, ty: &Type) -> Result<Val, EvalError> {
+    /// `from` is the type already checked by evaluating a child. External values
+    /// have no such guarantee, so they enter with `None`.
+    fn at_type(self, ty: &Type, from: Option<&Type>) -> Result<Val, EvalError> {
         Ok(match (self, ty) {
             (Val::Integer(n), Type::Quantity(_)) => Val::Number(n as f64),
             (Val::List(items), Type::List(tys)) if items.len() == tys.len() => {
+                // Unification keeps unchanged lists shared, including inside a
+                // changed list. Do not compare their contents or walk them again.
+                let source = match from {
+                    Some(Type::List(src)) if Arc::ptr_eq(src, tys) => return Ok(Val::List(items)),
+                    Some(Type::List(src)) => Some(src),
+                    _ => None,
+                };
                 // A plain loop, as in `evaluate_all`: nested lists recurse through here.
+                #[cfg(test)]
+                RETYPED_ELEMENTS.with(|n| n.set(n.get() + items.len()));
                 let mut out = Vec::with_capacity(items.len());
-                for (v, t) in items.into_iter().zip(tys.iter()) {
-                    match v.at_type(t) {
+                for (i, (v, t)) in items.into_iter().zip(tys.iter()).enumerate() {
+                    match v.at_type(t, source.and_then(|src| src.get(i))) {
                         Ok(v) => out.push(v),
                         Err(e) => return Err(e),
                     }
@@ -293,9 +311,26 @@ impl Values {
             .insert(name.to_string(), Slot::Input(value.map(Val::normalised)));
     }
 
+    #[cfg(test)]
+    pub(crate) fn take_integer_writes() -> usize {
+        INTEGER_WRITES.with(|n| n.replace(0))
+    }
+
+    /// The integer binding to restore after a placed repeat shadows it.
+    pub(crate) fn repeat_index(&self, name: &str) -> Option<i64> {
+        match self.names.get(name) {
+            Some(Slot::Computed(Val::Integer(index))) => Some(*index),
+            _ => None,
+        }
+    }
+
     /// The value of a name that is not an input: a derived value, `handedness`, a repeat index.
     /// Reading it does not apply `limitString`.
     pub fn value(&mut self, name: &str, value: Val) {
+        #[cfg(test)]
+        if matches!(value, Val::Integer(_)) {
+            INTEGER_WRITES.with(|n| n.set(n.get() + 1));
+        }
         let slot = Slot::Computed(value.normalised());
         // A repeat index is set once per iteration: overwrite rather than allocate its name.
         match self.names.get_mut(name) {
@@ -635,6 +670,7 @@ fn eval(expr: &Typed<'_>, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
         NodeKind::Call { op, args } => call(expr, op.name, args, cx),
         NodeKind::List(items) => {
             (cx.charge)(Charge::List(items.len() * 8))?;
+            // Its type is precisely the types of its already checked elements.
             evaluate_all(expr, cx).map(Val::List)
         }
         NodeKind::Ref(path) if path.len() == 1 => {
@@ -643,10 +679,7 @@ fn eval(expr: &Typed<'_>, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
         }
         _ => leaf(expr, cx.values),
     };
-    // An integer where the node's type is a quantity is promoted: the taken branch of an `if`
-    // whose branches unify to `Q({})`, a lookup cell, a value given for a quantity input.
-    v.and_then(|v| v.at_type(&expr.ty))
-        .map_err(|e| e.within(expr.node.span))
+    v.map_err(|e| e.within(expr.node.span))
 }
 
 /// A node with no typed arguments to evaluate.
@@ -661,6 +694,7 @@ fn leaf(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
         }
         NodeKind::Call { .. } | NodeKind::List(_) => Err(unsupported("a node with arguments")),
     }
+    .and_then(|v| v.at_type(&expr.ty, None))
 }
 
 /// The typed arguments' values, left to right; the first error is the result.
@@ -688,10 +722,12 @@ fn arg<'t, 'n>(expr: &'t Typed<'n>, i: usize) -> Result<&'t Typed<'n>, EvalError
 /// [`second`], [`special`], [`lookup`], [`list_op`] and [`apply`], so that each level of the recursion costs
 /// little stack in a debug build; the depth-limit test in `tests/eval.rs` guards that.
 fn call(expr: &Typed<'_>, op: &str, args: &[Node], cx: &mut Cx<'_>) -> Result<Val, EvalError> {
-    match op {
-        "&&" | "||" | "if" | "switch" => lazy_call(expr, op, cx),
+    // Lazy calls and list ops return a value at the result type. They know
+    // which branch or element was selected and can reuse its checked type.
+    let v = match op {
+        "&&" | "||" | "if" | "switch" => return lazy_call(expr, op, cx),
         "len" | "at" | "sum" | "flatten" => {
-            evaluate_all(expr, cx).and_then(|vals| list_op(expr, op, vals, cx))
+            return evaluate_all(expr, cx).and_then(|vals| list_op(expr, op, vals, cx));
         }
         "isSet" | "isBound" => special(op, args, cx.values),
         "lookup" => {
@@ -700,7 +736,8 @@ fn call(expr: &Typed<'_>, op: &str, args: &[Node], cx: &mut Cx<'_>) -> Result<Va
             evaluate_all(expr, cx).and_then(|keys| lookup(args, &keys, cx))
         }
         _ => evaluate_all(expr, cx).and_then(|vals| apply(expr, op, args, &vals, cx)),
-    }
+    };
+    v.and_then(|v| v.at_type(&expr.ty, None))
 }
 
 /// `&&`, `||`, `if` and `switch`, which evaluate only the arguments they select.
@@ -711,7 +748,7 @@ fn lazy_call(expr: &Typed<'_>, op: &str, cx: &mut Cx<'_>) -> Result<Val, EvalErr
         Err(e) => Err(e),
     };
     match first.and_then(|first| lazy(expr, op, &first)) {
-        Ok(Some(next)) => eval(next, cx).and_then(|v| second(op, v)),
+        Ok(Some(next)) => eval(next, cx).and_then(|v| second(op, v, &next.ty, &expr.ty)),
         // `false &&` and `true ||`.
         Ok(None) => Ok(Val::Boolean(op == "||")),
         Err(e) => Err(e),
@@ -762,11 +799,11 @@ fn selected<'t, 'n>(expr: &'t Typed<'n>, on: &Val) -> Result<&'t Typed<'n>, Eval
 
 /// The selected argument's value as the result: of `&&` and `||` it must be a boolean.
 #[inline(never)]
-fn second(op: &str, v: Val) -> Result<Val, EvalError> {
+fn second(op: &str, v: Val, from: &Type, to: &Type) -> Result<Val, EvalError> {
     if matches!(op, "&&" | "||") {
         v.boolean()?;
     }
-    Ok(v)
+    v.at_type(to, Some(from))
 }
 
 /// The ops whose argument is a name rather than a value.
@@ -831,15 +868,18 @@ fn list_op(expr: &Typed<'_>, op: &str, vals: Vec<Val>, cx: &mut Cx<'_>) -> Resul
         ("len", None) => integer(items.len() as i128),
         ("at", Some(index)) => {
             let (i, n) = (index.int()?, items.len());
-            usize::try_from(i)
-                .ok()
-                .and_then(|i| items.into_iter().nth(i))
-                .ok_or_else(|| {
-                    EvalError::new(
-                        EvalErrorCode::ListIndex,
-                        format!("index {i} in a list of {n}, whose first index is 0"),
-                    )
-                })
+            let Some(index) = usize::try_from(i).ok().filter(|&i| i < n) else {
+                return Err(EvalError::new(
+                    EvalErrorCode::ListIndex,
+                    format!("index {i} in a list of {n}, whose first index is 0"),
+                ));
+            };
+            let from = match &arg(expr, 0)?.ty {
+                Type::List(types) => types.get(index),
+                _ => None,
+            };
+            let mut items = items;
+            items.swap_remove(index).at_type(&expr.ty, from)
         }
         ("sum", None) if expr.ty == Type::Integer => {
             let mut sum = 0;
@@ -864,6 +904,7 @@ fn list_op(expr: &Typed<'_>, op: &str, vals: Vec<Val>, cx: &mut Cx<'_>) -> Resul
                 }
             }
             (cx.charge)(Charge::List(lists.iter().map(Vec::len).sum::<usize>() * 8))?;
+            // Typing concatenates these same element types without unifying them.
             Ok(Val::List(lists.into_iter().flatten().collect()))
         }
         _ => Err(unsupported(format!("{op} with other arguments"))),
@@ -1294,6 +1335,95 @@ fn increment(digits: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // #167: count the elements visited for promotion independently of the list byte charges.
+    fn list_result(text: &str) -> (Type, Val, usize, usize) {
+        use crate::expr::{lower, typecheck, Scope, TypeEnv};
+        let node = lower(
+            &crate::jcs::Value::String(format!("= {text}")),
+            &Scope::new(),
+        )
+        .unwrap();
+        let typed = typecheck(&node, &TypeEnv::new()).unwrap().unwrap();
+        let mut bytes = 0;
+        RETYPED_ELEMENTS.with(|n| n.set(0));
+        let value = evaluate_tracking(&typed, &Values::new(), &mut |charge| {
+            if let Charge::List(size) = charge {
+                bytes += size;
+            }
+            Ok(())
+        })
+        .unwrap();
+        (
+            typed.ty,
+            value,
+            RETYPED_ELEMENTS.with(std::cell::Cell::get),
+            bytes,
+        )
+    }
+
+    #[test]
+    fn forwarding_a_list_does_not_revisit_its_elements() {
+        let row_text = "[1, 2, 3, 4]";
+        let rows = vec![row_text; 32].join(", ");
+        let mut text = format!("flatten([[[{rows}]]])");
+        // Three list levels above the rows. Flatten removes just one of them.
+        let mut elements = 1 + 1 + 32 + 32 * 4 + 1;
+        for _ in 0..40 {
+            text = format!("at([switch(1, 1, {text})], 0)");
+            elements += 1;
+        }
+        let (_, value, visited, bytes) = list_result(&text);
+        let row = Val::List((1..=4).map(Val::Integer).collect());
+        assert_eq!(value, Val::List(vec![Val::List(vec![row; 32])]));
+        assert_eq!(bytes, elements * 8);
+        assert_eq!(visited, 0);
+
+        // Each unchosen branch contributes its own nodes to Cost but no value
+        // or list bytes. The selected type is the one unification kept.
+        let mut text = row_text.to_owned();
+        for _ in 0..32 {
+            text = format!("if(true, {text}, {row_text})");
+        }
+        let (_, _, visited, bytes) = list_result(&text);
+        assert_eq!((visited, bytes), (0, 4 * 8));
+    }
+
+    #[test]
+    fn promotions_reach_only_the_changed_lists() {
+        let pair = |first| Type::List(vec![first, Type::Integer].into());
+        let ty = Type::List(vec![pair(Type::dimensionless()), pair(Type::Integer)].into());
+        let want = Val::List(vec![
+            Val::List(vec![Val::Number(1.0), Val::Integer(2)]),
+            Val::List(vec![Val::Integer(3), Val::Integer(4)]),
+        ]);
+        let a = "[[1, 2], [3, 4]]";
+        let b = "[[1.5, 2], [3, 4]]";
+        for text in [
+            format!("if(true, {a}, {b})"),
+            format!("switch(1, 1, {a}, {b})"),
+            format!("at([{a}, {b}], 0)"),
+        ] {
+            let (got, value, visited, _) = list_result(&text);
+            assert_eq!(got, ty, "{text}");
+            assert_eq!(value, want, "{text}");
+            // The outer pair and the first row. The second row kept its allocation.
+            assert_eq!(visited, 4, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_nonfirst_choice_uses_its_own_type_for_promotion() {
+        for text in [
+            "if(false, [0.5], [2])",
+            "switch(0, 1, [0.5], [2])",
+            "at([[0.5], [2]], 1)",
+        ] {
+            let (ty, value, _, _) = list_result(text);
+            assert_eq!(ty, Type::List(vec![Type::dimensionless()].into()), "{text}");
+            assert_eq!(value, Val::List(vec![Val::Number(2.0)]), "{text}");
+        }
+    }
 
     fn fmt(x: Val, pattern: &str) -> String {
         match format(&x, pattern) {

@@ -191,7 +191,7 @@ impl Loader<'_> {
             return None;
         }
         Some(Op {
-            path: format!("#{path}"),
+            path: super::OpPath::default(),
             when,
             at,
             fate: Fate::of(m.get("emit")),
@@ -266,7 +266,7 @@ impl<'d> Run<'d> {
         if fate != Fate::Drawn {
             return Err(self.shared_undrawn(fate, decides));
         }
-        let site = step_site(&element.id, &self.keys);
+        let site = step_site(&element.id, self.keys.current());
         if self.children.contains_key(&site) {
             return Err(Self::fail(At(&op.path, "id"), "duplicateKey"));
         }
@@ -276,7 +276,7 @@ impl<'d> Run<'d> {
         })?;
         if !self.meter.child() {
             return Err(Failure::Pending {
-                path: op.path.clone(),
+                path: op.path.to_string(),
             });
         }
         let material = match &element.material {
@@ -292,6 +292,7 @@ impl<'d> Run<'d> {
             frames: std::mem::replace(&mut self.frames, own),
             within: std::mem::replace(&mut self.within, format!("{within}/")),
             keys: std::mem::take(&mut self.keys),
+            placing: self.placing,
             key: std::mem::take(&mut self.key),
             parts: std::mem::take(&mut self.parts),
             meshes: std::mem::take(&mut self.meshes),
@@ -299,6 +300,41 @@ impl<'d> Run<'d> {
             child_order: std::mem::take(&mut self.child_order),
             children: std::mem::take(&mut self.children),
         };
+        let of = ElementChild {
+            class: element.class.clone(),
+            material,
+            site: within,
+        };
+        let result = self.draw_element(element, of);
+        // Restore the enclosing node before propagating a failure. An
+        // unfinished placement inside the element can have hidden keys.
+        self.frames = around.frames;
+        self.within = around.within;
+        self.keys = around.keys;
+        self.placing = around.placing;
+        self.key = around.key;
+        self.parts = around.parts;
+        let order = std::mem::replace(&mut self.child_order, around.child_order);
+        let children = std::mem::replace(&mut self.children, around.children);
+        let composed = std::mem::replace(&mut self.composed, around.composed);
+        let meshes = std::mem::replace(&mut self.meshes, around.meshes);
+        let mut child = result?;
+        child.child_order = order;
+        child.children = children;
+        child.composed = composed;
+        child.meshes = meshes;
+        let meshes = child.meshes.iter();
+        self.meshes
+            .extend(meshes.map(|(digest, mesh)| (digest.clone(), Arc::clone(mesh))));
+        self.child_order.push(site.clone());
+        self.children.insert(site, (frames, child));
+        Ok(())
+    }
+    fn draw_element(
+        &mut self,
+        element: &'d Element,
+        of: ElementChild,
+    ) -> Result<Evaluation, Failure> {
         let (representations, entries) = self.drawn(&element.entries)?;
         let (mut properties, mut ifc) = (BTreeMap::new(), BTreeMap::new());
         for out in &element.outputs {
@@ -313,27 +349,9 @@ impl<'d> Run<'d> {
             representations,
             envelopes: BTreeMap::new(),
         };
-        let of = ElementChild {
-            class: element.class.clone(),
-            material,
-            site: within,
-        };
-        let mut child = Evaluation::of_element(of, records, entries, properties, ifc);
-        child.child_order = std::mem::replace(&mut self.child_order, around.child_order);
-        child.children = std::mem::replace(&mut self.children, around.children);
-        child.composed = std::mem::replace(&mut self.composed, around.composed);
-        child.meshes = std::mem::replace(&mut self.meshes, around.meshes);
-        let meshes = child.meshes.iter();
-        self.meshes
-            .extend(meshes.map(|(digest, mesh)| (digest.clone(), Arc::clone(mesh))));
-        self.frames = around.frames;
-        self.within = around.within;
-        self.keys = around.keys;
-        self.key = around.key;
-        self.parts = around.parts;
-        self.child_order.push(site.clone());
-        self.children.insert(site, (frames, child));
-        Ok(())
+        Ok(Evaluation::of_element(
+            of, records, entries, properties, ifc,
+        ))
     }
 }
 
@@ -341,7 +359,8 @@ impl<'d> Run<'d> {
 struct Outside {
     frames: Frames,
     within: String,
-    keys: Vec<String>,
+    keys: super::expand::Keys,
+    placing: usize,
     key: String,
     parts: BTreeMap<(String, String), Value>,
     meshes: BTreeMap<String, Arc<Mesh>>,

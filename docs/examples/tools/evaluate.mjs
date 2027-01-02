@@ -78,12 +78,12 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const derived = {}; const datums = {};
   const has = Object.hasOwn;
   // Names bound by an enclosing op, such as a repeat index.
-  const locals = new Map();
+  let locals = new Map();
   // A derived value or datum is evaluated once, at definition scope: a repeat index read there is
   // an unbound name, never a value that would then be cached for every iteration.
   const outside = (fn) => {
-    const saved = new Map(locals); locals.clear();
-    try { return fn(); } finally { for (const [k, v] of saved) locals.set(k, v); }
+    const saved = locals; locals = new Map();
+    try { return fn(); } finally { locals = saved; }
   };
   const get = (name) => {
     if (locals.has(name)) return locals.get(name);
@@ -336,7 +336,16 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     for (const [k, v] of Object.entries(bindings)) locals.set(k, v);
     try { return ev(n); } finally { locals.clear(); for (const [k, v] of saved) locals.set(k, v); }
   };
-  return { ev, evWith, run };
+  // Bind once for the key and the whole body, including placed ops.
+  const withIndex = (name, index, body) => {
+    const had = locals.has(name); const previous = locals.get(name);
+    locals.set(name, index);
+    try { return body(); } finally {
+      if (had) locals.set(name, previous);
+      else locals.delete(name);
+    }
+  };
+  return { ev, evWith, withIndex, run };
 }
 // What a run reads of `context`: each binding with the fields that are declared and hold a value of their type
 // (spec/context.md, Binding).

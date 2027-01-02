@@ -19,7 +19,8 @@ ifcx-param = { path = "../param", features = ["layer"] }
 # The kernel, and the release of this crate whose `Kernel` it implements.
 ifc-lite-ifcx-kernel = "=41.0.0"
 released = { package = "ifcx-param", version = "=0.6.0" }
-serde_json = "1"
+# Without the feature it reads some numbers one step off, and a transform of a stamp is compared exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [profile.dev]
 opt-level = 3

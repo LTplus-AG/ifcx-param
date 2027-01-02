@@ -2,10 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The cuts of `refused.json`, which the kernel refuses (README.md, What the kernel refuses).
+//! The cuts of `refused.json`, which the kernel refuses, and one that it may refuse or cut (README.md, What the kernel refuses).
 
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
-use ifcx_param_cut_check::{IfcLite, NOT_CLOSED};
+use ifcx_param_cut_check::solid::Solid;
+use ifcx_param_cut_check::{compare, IfcLite, Random, NOT_CLOSED};
 use serde_json::Value;
 
 fn mesh(v: &Value) -> Mesh {
@@ -26,6 +27,40 @@ fn volume(mesh: &Mesh) -> f64 {
         a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
     });
     six.sum::<f64>() / 6.0
+}
+
+/// The convex solid that `mesh` bounds.
+fn solid(mesh: &Mesh) -> Solid {
+    let corners = |t: &[u32; 3]| t.iter().map(|i| mesh.points[*i as usize]).collect();
+    Solid {
+        faces: mesh.triangles.iter().map(corners).collect(),
+    }
+}
+
+#[test]
+fn wall_1606_is_cut_exactly_or_refused() {
+    let file: Value = serde_json::from_str(include_str!("../wall-1606.json")).expect("JSON");
+    let case = &file["cases"][0];
+    let first = mesh(&case["first"]);
+    let others = case["others"].as_array().expect("others").iter().map(mesh);
+    let others: Vec<Mesh> = others.collect();
+    let (host, voids) = (
+        [solid(&first)],
+        others.iter().map(solid).collect::<Vec<_>>(),
+    );
+    // The two answers agree on what is right.
+    let want = case["volume"].as_f64().expect("a volume");
+    let pieces = host[0].without(&voids.iter().collect::<Vec<_>>());
+    assert!((pieces.iter().map(Solid::volume).sum::<f64>() - want).abs() < 1e-5);
+    match IfcLite::default().difference(&first, &others) {
+        Err(KernelFailure::Rejected(why)) => assert_eq!(why, NOT_CLOSED),
+        Err(why) => panic!("{why:?}"),
+        Ok(left) => {
+            let seen = compare(&left, &host, &voids, &mut Random::new(1606, 0));
+            seen.unwrap_or_else(|why| panic!("it is cut wrong: {why}"));
+            assert!((volume(&left) - want).abs() < 1e-4);
+        }
+    }
 }
 
 #[test]

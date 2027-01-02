@@ -8,7 +8,7 @@
 
 const isBoolean = (op) => op?.op === 'difference' || op?.op === 'union';
 const isPlacing = (op) => op?.op === 'place' || op?.op === 'mirror';
-const listed = (x) => (Array.isArray(x) ? x : x === undefined ? [] : [x]);
+const listed = (x) => (Array.isArray(x) ? x : []);
 const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 
 // The ops an op holds, as [op, path, whether they are a scope of their own].
@@ -35,7 +35,7 @@ export function everyEntry(doc) {
 /** Those and each void of `interface.voids` (1.1), as {entry, path, list}: an entry of identifier `Void`, whose one op
  * stands at `path` and the ops of a list below it. */
 export const everyTree = (doc) => [...everyEntry(doc), ...Object.entries(doc?.interface?.voids ?? {})
-  .map(([id, v]) => ({ entry: { identifier: 'Void', targetView: id, ops: listed(v) }, path: `/interface/voids/${token(id)}`, list: Array.isArray(v) }))];
+  .map(([id, v]) => ({ entry: { identifier: 'Void', targetView: id, ops: Array.isArray(v) ? v : [v] }, path: `/interface/voids/${token(id)}`, list: Array.isArray(v) }))];
 /** The pointer of the `op` of each `element` of `doc` in an entry other than `Body`. */
 export const misplacedElements = (doc) => everyTree(doc).filter(({ entry }) => entry?.identifier !== 'Body')
   .flatMap((at) => elementsIn(opsAt(at)).map(([, path]) => `${path}/op`));
@@ -67,8 +67,7 @@ function* standing(ops, around = [], keys = 0) {
     for (const h of held(op, path)) yield* standing(h.ops, lists, keys + (op.op === 'repeat' && op.key !== undefined ? 1 : 0));
   }
 }
-// The ops in `op`, itself among them.
-const inside = (op) => new Set([...standing([[op, '']])].map((s) => s.op));
+
 
 /** What no op of a void has, at any depth, as {path, what} sorted by path (spec/cuts.md, Voids): a material or a part, which
  * its child has no place for, and a supplied mesh, a `use` or an `element`. */
@@ -82,21 +81,80 @@ export const voidErrors = (doc) => everyTree(doc).filter(({ list }) => list !== 
  * undefined where there is none. `with` lists that op and the operands beside it that the booleans drawn
  * name, as [op, path] in document order, and is undefined when one of them stands elsewhere. `keys` is
  * how many keyed `repeat`s enclose the op where it stands. */
-export function placements(ops) {
-  const all = [...standing(ops)]; const ids = new Map(all.filter((s) => s.op?.id !== undefined).map((s) => [s.op.id, s]));
-  const drawnWith = ({ op, lists: [list] }) => {
-    const drawn = new Set([op]);
-    for (;;) {
-      const within = new Set([...drawn].flatMap((o) => [...inside(o)])); const before = drawn.size;
-      const wanted = [...within].filter(isBoolean).flatMap((b) => listed(b.of)).map((id) => ids.get(id)?.op).filter((o) => o && !within.has(o));
-      for (const o of wanted) if (list.some(([x]) => x === o)) drawn.add(o);
-      if (drawn.size === before) return wanted.length ? undefined : list.filter(([x]) => drawn.has(x));
+export function placements(ops, meter = { count: 0 }) {
+  const all = [...standing(ops)];
+  if (!all.some((s) => isPlacing(s.op))) return new Map();
+  const byList = new Map();
+  const positions = new Map(all.map((s, i) => [s.op, i]));
+  const targets = new Map();
+  if (all.some((s) => isBoolean(s.op))) {
+    for (const { ids, booleans } of scopes(ops)) for (const [op] of booleans) {
+      targets.set(op, listed(op.of).map((id) => ids.get(id)).filter(Boolean));
     }
+  }
+  const find = (list, id) => {
+    if (!byList.has(list)) {
+      const index = new Map();
+      for (const pair of list) if (typeof pair[0]?.id === 'string' && !index.has(pair[0].id)) index.set(pair[0].id, pair);
+      byList.set(list, index);
+    }
+    return byList.get(list).get(id);
   };
-  return new Map(all.filter((s) => isPlacing(s.op)).map(({ op, lists }) => [op, listed(op.of).map((id) => {
-    const found = lists.flat().find(([o]) => o?.id === id);
-    return { id, op: found?.[0], ...(found && { with: drawnWith(ids.get(id)), keys: ids.get(id).keys }) };
+  // One walk per distinct root, including roots in untaken cases
+  // and walks that will fail the sibling check. The document owns the meter.
+  const plans = new Map();
+  const drawnWith = ({ op, lists: [list] }) => {
+    const drawn = new Set([op]); const within = new Set(); const wanted = new Set();
+    const stack = [op];
+    while (stack.length) {
+      const next = stack.pop();
+      if (within.has(next)) continue;
+      within.add(next);
+      meter.count += 1 + (isBoolean(next) ? listed(next.of).length : 0);
+      if (meter.count > MAX_DRAWN) {
+        meter.count = MAX_DRAWN + 1;
+        throw Object.assign(new Error(`more than ${MAX_DRAWN} units for placed ops`), { code: 'limitDrawn', path: '#' });
+      }
+      for (const h of held(next, '')) for (const [child] of h.ops) stack.push(child);
+      for (const target of targets.get(next) ?? []) {
+        if (all[positions.get(target)].lists[0] === list) {
+          if (!drawn.has(target)) stack.push(target);
+          drawn.add(target);
+        } else wanted.add(target);
+      }
+    }
+    for (const target of wanted) if (!within.has(target)) return undefined;
+    return [...drawn].sort((a, b) => positions.get(a) - positions.get(b))
+      .map((o) => [o, all[positions.get(o)].path]);
+  };
+  const draws = new Map(all.filter((s) => isPlacing(s.op)).map(({ op, lists }) => [op, listed(op.of).map((id) => {
+    let found;
+    for (const list of lists) {
+      found = find(list, id);
+      if (found) break;
+    }
+    if (!found) return { id, op: undefined };
+    const s = all[positions.get(found[0])];
+    if (!plans.has(s.op)) plans.set(s.op, drawnWith(s));
+    return { id, op: s.op, with: plans.get(s.op), keys: s.keys };
   })]));
+  return draws;
+}
+
+// As in the loader, 1.0 rejects the placement itself and never walks its targets.
+const placementsIn = (doc, ops, meter) => doc.language === 'ifcx-param/1.0' ? new Map() : placements(ops, meter);
+
+const MAX_DRAWN = 1_000_000;
+
+// The recount stops at the first unit over, just as lowering does.
+export function drawnCount(doc) {
+  const meter = { count: 0 };
+  try {
+    ofErrors(doc, undefined, meter);
+  } catch (error) {
+    if (error.code !== 'limitDrawn') throw error;
+  }
+  return meter.count;
 }
 
 /** The ids that every `of` of a `place` or `mirror` in `x` names and no `of` of a boolean does: the ops
@@ -113,24 +171,41 @@ export function placedIds(x) {
   return out;
 }
 
-// Whether `op` or an op it holds or names, at any depth, passes `test`. A non-shared `use` by `ref`
-// holds the ops of the entries of its definition with the record-set key `key`, which it merges in;
-// `nested` gives the definition, or undefined where it is not known.
 const keyOf = (entry) => (entry.targetView === undefined ? entry.identifier : `${entry.identifier}@${entry.targetView}`);
-function reaches(op, test, names, key, nested) {
-  const seen = new Set(); const stack = [op];
+
+// Propagate the result back to every holder or reference, even in a cycle.
+// A ref merges the entries with the same record-set key.
+function reaching(roots, test, names, key, nested) {
+  const seen = new Set(); const parents = new Map(); const found = new Set(); const stack = [...roots];
   while (stack.length) {
     const o = stack.pop();
     if (seen.has(o)) continue;
     seen.add(o);
-    if (test(o)) return true;
-    stack.push(...held(o, '').flatMap((h) => h.ops.map(([x]) => x)), ...(names.get(o) ?? []));
+    if (test(o)) found.add(o);
+    const children = held(o, '').flatMap((h) => h.ops.map(([x]) => x)).concat(names.get(o) ?? []);
     if (o?.op === 'use' && !o.shared && o.ref) {
-      for (const e of nested(o.ref.definition)?.representations ?? []) if (keyOf(e) === key) stack.push(...listed(e.ops));
+      for (const e of nested(o.ref.definition)?.representations ?? []) if (keyOf(e) === key) {
+        for (const child of listed(e.ops)) children.push(child);
+      }
+    }
+    for (const child of children) {
+      stack.push(child);
+      if (!parents.has(child)) parents.set(child, []);
+      parents.get(child).push(o);
     }
   }
-  return false;
+  for (const op of found) for (const parent of parents.get(op) ?? []) found.add(parent);
+  return found;
 }
+
+const repeated = (of) => {
+  const seen = new Set();
+  for (const id of of) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return undefined;
+};
 
 /** The load errors in every `of` in `doc`, as {path, why, cycle},
  * sorted by path, one per path; `cycle` says that a cycle closes there, whatever else is wrong. A
@@ -138,7 +213,7 @@ function reaches(op, test, names, key, nested) {
  * from each op to those it holds and then to those its `of` names, the last `of` on the way when it
  * returns to an op it comes from. `nested(pin)` gives the document a `ref` pins, where the caller has
  * it. */
-export function ofErrors(doc, nested = () => undefined) {
+export function ofErrors(doc, nested = () => undefined, meter = { count: 0 }) {
   const errors = new Map();
   const add = (path, why, cycle = false) => {
     const known = errors.get(`${path}/of`);
@@ -155,48 +230,61 @@ export function ofErrors(doc, nested = () => undefined) {
         if (!of.length) add(path, 'an empty of');
         const missing = of.find((id) => !ids.has(id));
         if (missing !== undefined) add(path, `${missing} names no op of this entry in the boolean's scope`);
-        const again = of.find((id, i) => of.indexOf(id) !== i);
+        const again = repeated(of);
         if (again !== undefined) add(path, `${again} is named twice`);
         names.set(op, [...new Set(of)].filter((id) => ids.has(id)).map((id) => ids.get(id)));
         paths.set(op, path);
       }
     }
-    const placed = placements(top); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
+    const placed = placementsIn(doc, top, meter); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
     for (const [op, draws] of placed) {
       const path = where.get(op); const of = listed(op.of);
       if (!of.length) add(path, 'an empty of');
       const missing = draws.find((d) => !d.op);
       if (missing) add(path, `${missing.id} names no op of a list that encloses this op`);
-      const again = of.find((id, i) => of.indexOf(id) !== i);
+      const again = repeated(of);
       if (again !== undefined) add(path, `${again} is named twice`);
       names.set(op, [...new Set(draws.filter((d) => d.op).map((d) => d.op))]);
       paths.set(op, path);
     }
     const known = errors.size;
-    const done = new Set(); const way = [];
+    const done = new Set(); const active = new Set(); const way = [];
     const visit = (op) => {
       if (done.has(op)) return;
-      if (way.includes(op)) { add(paths.get(way.findLast((o) => paths.has(o))), 'a cycle of op references', true); return; }
-      way.push(op);
+      if (active.has(op)) { add(paths.get(way.findLast((o) => paths.has(o))), 'a cycle of op references', true); return; }
+      active.add(op); way.push(op);
       held(op, '').forEach((h) => h.ops.forEach(([o]) => visit(o)));
       (names.get(op) ?? []).forEach(visit);
-      way.pop(); done.add(op);
+      way.pop(); active.delete(op); done.add(op);
     };
     top.forEach(([op]) => visit(op));
     if (placed.size && errors.size === known) {
       for (const [op, draws] of placed) if (draws.some((d) => d.op && !d.with)) add(where.get(op), 'a boolean it draws names an operand that stands elsewhere than the op named');
-      const only = placedIds(entry); const undrawn = [...where.keys()].filter((op) => only.has(op?.id)).map(inside);
+      const only = placedIds(entry); const ranges = new Map();
+      const mark = ([op], holder) => {
+        const range = { first: ranges.size, holder };
+        ranges.set(op, range);
+        for (const h of held(op, '')) for (const pair of h.ops) mark(pair, only.has(op?.id) ? range : holder);
+        range.end = ranges.size;
+      };
+      for (const pair of top) mark(pair);
       for (const [op, path] of paths) {
-        const lost = (o) => undrawn.some((ops) => ops.has(o) && o !== [...ops][0] && !ops.has(op));
+        const lost = (o) => {
+          const { holder } = ranges.get(o); const { first } = ranges.get(op);
+          return holder && (first < holder.first || first >= holder.end);
+        };
         if (isBoolean(op) && names.get(op).some(lost)) add(path, 'an operand in an op that only a place or mirror draws');
       }
     }
     const key = keyOf(entry);
+    const operands = [...names].filter(([op]) => isBoolean(op)).flatMap(([, ops]) => ops);
+    const meshes = reaching(operands, (o) => o?.op === 'mesh', names, key, nested);
+    const children = reaching(operands, isChild, names, key, nested);
     for (const [op, path] of paths) {
       if (!isBoolean(op)) continue;
-      const has = (test) => names.get(op).some((o) => reaches(o, test, names, key, nested));
-      if (op.op === 'difference' && has((o) => o?.op === 'mesh')) add(path, 'a supplied mesh in an operand of a difference');
-      if (has(isChild)) add(path, 'a shared use or an element in an operand');
+      const has = (set) => names.get(op).some((o) => set.has(o));
+      if (op.op === 'difference' && has(meshes)) add(path, 'a supplied mesh in an operand of a difference');
+      if (has(children)) add(path, 'a shared use or an element in an operand');
     }
   });
   return [...errors].map(([path, e]) => ({ path, ...e })).sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -212,14 +300,16 @@ export function hiddenSharedUses(doc, nested = () => undefined) {
     const { entry } = at; const top = opsAt(at);
     const consumed = new Set();
     for (const { ids, booleans } of scopes(top)) for (const [op] of booleans) for (const id of listed(op.of)) consumed.add(ids.get(id));
-    const drawn = new Map([...placements(top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
+    const drawn = new Map([...placementsIn(doc, top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
     for (const ops of drawn.values()) ops.forEach((op) => consumed.add(op));
-    const shared = (op) => reaches(op, isChild, drawn, keyOf(entry), nested);
+    const hidden = new Map();
     const visit = ([op, path]) => {
-      if (op?.emit === false && !consumed.has(op) && shared(op)) paths.push(`${path}/emit`);
+      if (op?.emit === false && !consumed.has(op)) hidden.set(op, `${path}/emit`);
       for (const h of held(op, path)) h.ops.forEach(visit);
     };
     top.forEach(visit);
+    const shared = reaching(hidden.keys(), isChild, drawn, keyOf(entry), nested);
+    for (const [op, path] of hidden) if (shared.has(op)) paths.push(path);
   });
   return paths.sort();
 }
@@ -247,13 +337,14 @@ export function booleanDepth(doc, nested = () => undefined, done = new Map()) {
     for (const { ids, booleans } of scopes(listed(entry.ops).map((op) => [op, '']))) {
       for (const [op] of booleans) names.set(op, listed(op.of).filter((id) => ids.has(id)).map((id) => ids.get(id)));
     }
-    for (const [op, draws] of placements(listed(entry.ops).map((op) => [op, '']))) names.set(op, draws.map((d) => d.op).filter(Boolean));
+    for (const [op, draws] of placementsIn(doc, listed(entry.ops).map((op) => [op, '']))) names.set(op, draws.map((d) => d.op).filter(Boolean));
     const known = new Map();
     const of = (op) => {
       if (known.has(op)) return known.get(op);
       let n = most(held(op, '').flatMap((h) => h.ops), ([o]) => of(o));
       if (isBoolean(op)) n = 1 + most(names.get(op), (o) => of(o) + (['group', 'switch', 'repeat', 'place', 'mirror', 'use'].includes(o.op) ? 1 : 0));
-      if (isPlacing(op)) n = most(names.get(op), of);
+      // In 1.0 the placement itself is a release error and draws nothing.
+      if (isPlacing(op)) n = most(names.get(op) ?? [], of);
       const d = op.op === 'use' && op.ref ? nested(op.ref.definition) : undefined;
       if (d) n = booleanDepth(d, nested, done);
       known.set(op, n);

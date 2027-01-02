@@ -557,6 +557,14 @@ impl<'f> Budget<'f> {
         within(self.vertices <= LIMIT_VERTICES)
     }
 
+    /// Counts the work of a cut that is within `limitCutWork`, against the file alone.
+    pub(crate) fn cut_work(&mut self, units: u64) -> Result<(), BakeError> {
+        match file::charge(self.file, FileLimit::CutWork, units) {
+            true => Ok(()),
+            false => Err(BakeError::Pending { path: "#".into() }),
+        }
+    }
+
     /// Counts the bytes a mesh adds to its baked node.
     pub(crate) fn bytes(&mut self, bytes: u64) -> Result<(), BakeError> {
         self.bytes = self.bytes.saturating_add(bytes);
@@ -1001,6 +1009,17 @@ fn baked_geometry(
         path: baked_node_path(&digest),
         output_digest: digest,
     })
+}
+
+/// The stored output digest, also checked when a caller supplies a void to cut a host.
+pub(crate) fn mesh_digest(
+    mesh: &Mesh,
+    envelope: bool,
+    inherits: &BTreeMap<String, String>,
+    name: &str,
+) -> Result<String, BakeError> {
+    output_digest_of(|out| write_own(out, None, mesh, &[], envelope), inherits)
+        .map_err(|_| BakeError::Internal(format!("{name}: a point that is not finite")))
 }
 
 impl BakedChild {

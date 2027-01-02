@@ -221,14 +221,14 @@ function collar(pin) {
 
 /** The registry codes without a seed, by the reason. */
 export const UNSEEDED = {
-  'release 1.1 or later': ['arcSweep', 'curvePoints', 'switchMiss', 'listIndex', 'contextField', 'contextUnbound', 'limitListLength', 'duplicateCut', 'baseUnknown', 'voidOvershoot', 'voidPlacement', 'limitCutPairs'],
+  'release 1.1 or later': ['arcSweep', 'curvePoints', 'switchMiss', 'listIndex', 'contextField', 'contextUnbound', 'limitListLength', 'duplicateCut', 'baseUnknown', 'voidOvershoot', 'openingContext', 'generatedOpening', 'voidPlacement', 'limitCutBytes', 'limitCutPairs', 'limitCutWork'],
   'raised by a file, a node, a data package or a value given to an instance, not by a definition': [
     'limitFileBytes', 'limitEmbedded', 'limitMesh', 'limitStructure', 'inheritsConflict', 'nullValue', 'typeOverride', 'missingMaterial',
     'catalogFamily', 'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'catalogMissing', 'catalogField', 'accessoryNotOffered', 'slotCycle', 'sharedOperand', 'sharedHidden', 'notNfc', 'meshDifference', 'slotClass', 'slotRequires', 'slotBound', 'childValue', 'inheritsMissing', 'typeAmbiguous', 'limitInherits', 'recordShape', 'portShape', 'portDigest', 'fileEncoding', 'schemaDiffers', 'duplicateMember',
   ],
   'raised by a definition only through a `use` of another one that has a table with input columns': ['rowNoMatch'],
   'needs a kernel, which this evaluator does not hold': ['kernelBoolean'],
-  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitFrames', 'limitRecordText', 'limitValueBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth'],
+  'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitFrames', 'limitRecordText', 'limitValueBytes', 'limitUseDepth', 'limitUseCount', 'limitNodeOps', 'limitSlotBytes', 'limitBooleanDepth', 'limitDrawn'],
   'no failure of the document': ['unsupported', 'stale', 'checkFailed'],
 };
 

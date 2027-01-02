@@ -9,11 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ifcx_param::definition::{FileLimits, Meshes, Resolve};
 use ifcx_param::document::Document;
-use ifcx_param::hash::digest;
-use ifcx_param::jcs::parse;
+use ifcx_param::hash::{digest, output_digest};
+use ifcx_param::jcs::{parse, Value as JcsValue};
 use ifcx_param::kernel::Mesh;
 use ifcx_param::layer::write;
-use ifcx_param_cut_check::solid::{Point, Solid};
+use ifcx_param_cut_check::solid::{cross, dot, length, sub, Point, Solid};
 use ifcx_param_cut_check::{compare, meet, scenes, turn, Failed, IfcLite, Random, NOT_CLOSED};
 use serde_json::{json, Value};
 
@@ -113,6 +113,46 @@ impl Host {
         placed.collect()
     }
 
+    /// The first of its openings, by path, that has a result and falls short in it.
+    fn first_short(&self, refused: &BTreeSet<&str>) -> Option<&str> {
+        let short = self
+            .openings
+            .iter()
+            .filter(|o| o.short && o.result(refused));
+        short.map(|o| o.path.as_str()).min()
+    }
+
+    /// Its entry in the stamp of the host around it: where it was put, and the digest of the void that the file holds, which is the
+    /// block it declares.
+    fn entry(&self, nodes: &BTreeMap<&str, &Value>) -> Result<Value, String> {
+        let void = mesh_of(nodes, &self.path, "Void");
+        let same = |a: Point, b: Point| length(sub(a, b)) < 1e-9;
+        let block = Solid::block(self.void[0], self.void[1]);
+        let declared = |p: &Point| block.corners().any(|q| same(*p, q));
+        let volume = mesh_volume(&void);
+        if void.points.len() != 8
+            || !void.points.iter().all(declared)
+            || !block
+                .corners()
+                .all(|q| void.points.iter().any(|p| same(*p, q)))
+            || (volume - block.volume()).abs() > 1e-9
+        {
+            return Err(format!("the void of {} is {void:?}", self.path));
+        }
+        let child = nodes[self.path.as_str()]["children"]["Void"].as_str();
+        let node = nodes[child.unwrap_or_default()];
+        if node.get("inherits").is_some_and(|i| *i != json!({})) {
+            return Err(format!("the void of {} inherits: {node}", self.path));
+        }
+        let JcsValue::Object(attributes) = value(&node["attributes"]) else {
+            return Err(format!("the void of {} has no attributes", self.path));
+        };
+        let digest = output_digest(&attributes, &BTreeMap::new()).map_err(|e| format!("{e:?}"))?;
+        Ok(json!({
+            "child": self.path, "void": "Void", "digest": digest, "transform": self.transform()
+        }))
+    }
+
     fn definition(&self, opening: bool) -> String {
         let block = |id: &str, low: Point, high: Point| {
             let side = |k: usize| json!([format!("= {} m", low[k]), format!("= {} m", high[k])]);
@@ -158,6 +198,19 @@ impl Resolve for Bundle {
     fn meshes(&self) -> Option<&Meshes> {
         Some(&self.1)
     }
+}
+
+/// `v` with every number as the f64 it stands for.
+fn value(v: &Value) -> JcsValue {
+    parse(&v.to_string()).expect("JSON")
+}
+
+fn mesh_volume(mesh: &Mesh) -> f64 {
+    let cone = |t: &[u32; 3]| {
+        let [a, b, c] = t.map(|i| mesh.points[i as usize]);
+        dot(a, cross(b, c)) / 6.0
+    };
+    mesh.triangles.iter().map(cone).sum()
 }
 
 fn class(code: &str) -> Value {
@@ -246,16 +299,12 @@ fn scene(random: &mut Random) -> Result<Counts, Failed> {
     .filter_map(|node| Some((node["path"].as_str()?, node)))
     .collect();
 
-    let named: BTreeSet<&str> = layer
-        .issues
-        .iter()
-        .filter_map(|i| i.node.as_deref())
-        .collect();
     // Those the kernel did not cut although it should.
+    let not_closed = format!("kernelBoolean at BodyBase: {NOT_CLOSED}");
     let by_kernel = layer
         .issues
         .iter()
-        .filter(|i| i.diagnostic.message.ends_with(NOT_CLOSED));
+        .filter(|i| i.diagnostic.message == not_closed);
     let by_kernel: BTreeSet<&str> = by_kernel.filter_map(|i| i.node.as_deref()).collect();
     if let Some(host) = hosts
         .iter()
@@ -264,40 +313,61 @@ fn scene(random: &mut Random) -> Result<Counts, Failed> {
         let path = &host.path;
         return Err(format!("the kernel refused {path}, whose openings are apart").into());
     }
-    let refused = hosts.iter().filter(|host| !host.result(&by_kernel));
-    let refused: BTreeSet<&str> = refused.map(|host| host.path.as_str()).collect();
-    if named != refused {
-        return Err(format!("{refused:?} should be refused: {:?}", layer.issues).into());
+    // Every host without a result has one issue: the first of its openings that falls short, and only then what the kernel says.
+    let refused = hosts.iter().filter_map(|host| {
+        let (path, short) = (host.path.as_str(), host.first_short(&by_kernel));
+        let overshoot = |child: &str| {
+            format!("voidOvershoot: Void of {child} has a face less than 1 mm from one of BodyBase")
+        };
+        match short {
+            Some(child) => Some((path, "voidOvershoot", overshoot(child))),
+            None if by_kernel.contains(path) => Some((path, "kernelBoolean", not_closed.clone())),
+            None => None,
+        }
+    });
+    let mut refused: Vec<(&str, &str, String)> = refused.collect();
+    refused.sort();
+    let issues = layer.issues.iter().map(|i| {
+        let (node, what) = (i.node.as_deref(), &i.diagnostic);
+        let code = what.code.unwrap_or_default();
+        (node.unwrap_or_default(), code, what.message.clone())
+    });
+    let mut issues: Vec<(&str, &str, String)> = issues.collect();
+    issues.sort();
+    if issues != refused {
+        return Err(format!("the issues should be {refused:?}: {:?}", layer.issues).into());
     }
     let mut counts = [0, refused.len(), 0];
     for host in hosts {
         let path = &host.path;
-        let record = &nodes[path.as_str()]["attributes"]["ifcxparam::derived"];
+        let attributes = &nodes[path.as_str()]["attributes"];
+        let record = &attributes["ifcxparam::derived"];
+        let code = refused.iter().find(|(node, _, _)| node == path);
+        let marker = code.map(|(_, code, _)| json!({"status": "failed", "reason": code}));
+        if attributes.get("ifcxparam::stale") != marker.as_ref() {
+            return Err(format!("{path} is not marked {marker:?}: {attributes}").into());
+        }
         if record.is_object() != host.result(&by_kernel) {
             return Err(format!("{path} has the record {record}").into());
         }
         if !host.result(&by_kernel) {
             continue;
         }
-        let cutting: Vec<&Host> = host
+        let mut cutting: Vec<&Host> = host
             .openings
             .iter()
             .filter(|o| o.result(&by_kernel))
             .collect();
-        let stamp = record["cuts"].as_array().cloned().unwrap_or_default();
-        let stamp: BTreeSet<&str> = stamp
-            .iter()
-            .filter_map(|cut| cut["child"].as_str())
-            .map(|c| {
-                host.openings
-                    .iter()
-                    .find(|o| o.path == c)
-                    .map_or("another", |o| o.path.as_str())
-            })
-            .collect();
-        let want: BTreeSet<&str> = cutting.iter().map(|o| o.path.as_str()).collect();
-        if stamp != want {
-            return Err(format!("the stamp of {path} names {stamp:?}").into());
+        cutting.sort_by_key(|o| &o.path);
+        let want = cutting.iter().map(|o| o.entry(&nodes));
+        let want = want.collect::<Result<Vec<Value>, String>>()?;
+        let same = match record.get("cuts") {
+            Some(stamp) => !want.is_empty() && value(stamp) == value(&json!(want)),
+            None => want.is_empty(),
+        };
+        if !same {
+            let stamp = &record["cuts"];
+            return Err(format!("the stamp of {path} is {stamp}, not {want:?}").into());
         }
         let voids = host.voids(&by_kernel);
         let uncut = Solid::block([0.0; 3], host.size);
