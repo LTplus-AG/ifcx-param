@@ -64,8 +64,11 @@ fn cuts(of: &Value, key: &str) -> Result<Vec<Cut>, String> {
     parse_cuts(Some(member(of, key)?))
 }
 
-fn known(case: &Value) -> bool {
-    get(case, "baseKnown") == Some(&Value::Bool(true))
+fn known(case: &Value) -> Result<bool, String> {
+    match member(case, "baseKnown")? {
+        Value::Bool(b) => Ok(*b),
+        _ => Err("baseKnown is not a boolean".into()),
+    }
 }
 
 fn compare(case: &Value) -> Result<(), String> {
@@ -106,7 +109,7 @@ fn recuts(case: &Value) -> Result<(), String> {
         Value::Array(cuts.iter().map(entry).collect())
     };
     let got = match recut(
-        known(case),
+        known(case)?,
         &cuts(case, "stored")?,
         &cuts(case, "composed")?,
     ) {
@@ -136,7 +139,7 @@ fn plain(case: &Value) -> Result<(), String> {
 }
 
 fn protocol(case: &Value) -> Result<(), String> {
-    let known = known(case);
+    let known = known(case)?;
     // What the host evaluates to now, its openings, each with whether it is stale, and its stamp.
     let mut now = parse_base(member(case, "base")?)?;
     let openings = cuts(case, "openings")?;
@@ -146,7 +149,8 @@ fn protocol(case: &Value) -> Result<(), String> {
     let composed = |openings: &[(Cut, bool)]| -> Vec<Cut> {
         openings.iter().map(|(cut, _)| cut.clone()).collect()
     };
-    let (steps, expected) = (items(get(case, "steps")), items(get(case, "expect")));
+    let steps = items(Some(member(case, "steps")?));
+    let expected = items(Some(member(case, "expect")?));
     if steps.len() != expected.len() {
         return Err("expect has not one entry for each step".into());
     }
