@@ -555,7 +555,7 @@ export function bodyKeyPreimage(doc, opts, representation) {
 // Shares `budget` across an instance and its elements when called through `bakeInstanceCurves`.
 export function bakeCurves(set, limit = LIMIT_VERTICES, bytes = LIMIT_BYTES, budget = instanceBudget({ points: limit, bytes })) {
   const result = {};
-  for (const [name, part] of Object.entries(partition(set))) {
+  for (const [name, part] of Object.entries(partition(set, () => {}))) {
     if (!/^(FootPrint|Annotation)@/.test(name)) continue;
     const points = []; const curveVertexCounts = [];
     result[name] = { points, curveVertexCounts, type: 'linear', wrap: 'nonperiodic' };

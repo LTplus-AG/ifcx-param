@@ -99,6 +99,7 @@ export function verify(file) {
   // Embedded documents: path from digest, digest over the string's UTF-8 bytes, canonical form, identity
   // fields, and listed under the project as definition:<hex digest>, in both directions.
   const docs = new Map();
+  const unloaded = new Set(); // documents a load rule refused, whose ops may form a cycle
   const listed = Object.entries(project?.children || {}).filter(([k]) => k.startsWith('definition:'));
   for (const n of data) {
     const s = n.attributes?.['ifcxparam::definition'];
@@ -112,7 +113,8 @@ export function verify(file) {
     if (!ok(doc && ['definition', 'package'].includes(doc.kind) && doc.id && doc.version && doc.form === 'canonical', `identity fields of ${doc?.id ?? n.path}`)) continue;
     // Load rules the lowering applies (id, version and URI grammar, closed members, the IFC attribute
     // allowlist); a canonical document is a fixed point of the lowering.
-    attempt(`load rules of ${doc.id}`, () => ok(jcs(lower(doc).doc) === s, `${doc.id} is unchanged by lowering`));
+    unloaded.add(doc);
+    attempt(`load rules of ${doc.id}`, () => { const { doc: lowered } = lower(doc); unloaded.delete(doc); ok(jcs(lowered) === s, `${doc.id} is unchanged by lowering`); });
     docs.set(d, doc);
     ok(project?.children?.[`definition:${d.slice(7)}`] === n.path, `embedded document ${doc.id} listed under the project by its digest`);
   }
@@ -237,6 +239,7 @@ export function verify(file) {
   // a new instance, with its own definition, bindings, stamp and relative use sites.
   function generatedOps(holder, basePath = '#/representations') {
     const ops = new Map(); const nested = []; const deep = [];
+    if (unloaded.has(holder)) return { ops, nested, deep };
     for (const [i, entry] of (holder?.representations ?? []).entries()) {
       const only = placedIds(entry);
       const top = (entry.ops ?? []).map((o, j) => [o, `${basePath}/${i}/ops/${j}`]);
