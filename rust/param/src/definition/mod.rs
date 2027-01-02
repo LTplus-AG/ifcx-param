@@ -3627,7 +3627,7 @@ impl Loader<'_> {
             members.push((k, node));
         }
         Some(Op {
-            path: format!("#{path}"),
+            path: OpPath::default(),
             when,
             at,
             fate: Fate::of(m.get("emit")),
