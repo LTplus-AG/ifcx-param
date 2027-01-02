@@ -835,25 +835,50 @@ const direct = [
     const unbound = check(true, (f) => { delete windowOcc(f).attributes[P + 'derived'].context; });
     return check(false).fails === 0 && check(true).lines.some((l) => l.startsWith('FAIL stale context of')) && unbound.lines.some((l) => l.startsWith('FAIL stale context: '));
   }])),
-  ['a wall that cannot be worked out is said to be so, with the reason, and no ambiguous host', () => {
-    const pairs = [false, true].map((second) => {
+  // `verify` reads files that hold everything, so the missing definition is a failure, whatever the window recorded.
+  ['a host without a result whose definition is missing or whose ref is malformed fails once, with the reason', () => {
+    const failures = (edit, { width = 0.3, second = false } = {}) => {
       const f = structuredClone(casement); const wall = plainHost(f);
       if (second) f.data.unshift({ ...structuredClone(wall), path: 'second-wall' });
-      unfinishedWall(f, wall, '1.1', 0.3, () => {});
-      const { digest } = wall.attributes[P + 'ref']; const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']);
-      const key = 'definition:' + digest.slice(7); const gone = project.children[key];
-      delete project.children[key]; f.data = f.data.filter((n) => n.path !== gone);
-      return verify(f).lines;
-    });
-    return pairs.every((lines) => lines.filter((l) => l.startsWith('warning: what is read of') && l.endsWith('its definition example.org/test/wall@1.0.0 is not in the file')).length === 1
-      && !lines.some((l) => /stale context|ambiguous host/.test(l)));
+      unfinishedWall(f, wall, '1.1', width, () => {}); edit(f, wall);
+      return verify(f).lines.filter((l) => l.startsWith('FAIL '));
+    };
+    const once = (reason, lines) => lines.length === 1 && lines[0].startsWith('FAIL host ') && lines[0].endsWith(` has no result and its ${reason}`);
+    const gone = (f, wall) => {
+      const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']); const key = 'definition:' + wall.attributes[P + 'ref'].digest.slice(7);
+      const path = project.children[key]; delete project.children[key]; f.data = f.data.filter((n) => n.path !== path);
+    };
+    const missing = 'definition example.org/test/wall@1.0.0 is not in the file';
+    const madeUp = { definition: 'example.org/test/gone@1.0.0', digest: 'sha256-' + '0'.repeat(64) };
+    // The window reads nothing of the wall here, which is still the host it is not cut from.
+    const unread = (f, wall) => { wall.attributes['bsi::ifc::class'] = { ...wall.attributes['bsi::ifc::class'], code: 'IfcSlab' }; delete windowOcc(f).attributes[P + 'derived'].context; gone(f, wall); };
+    return [0.3, 0.45].every((width) => once(missing, failures(gone, { width }))) && once(missing, failures(gone, { second: true }))
+      && once('definition example.org/test/other@1.0.0 is not in the file', failures((f, wall) => { wall.attributes[P + 'ref'].definition = 'example.org/test/other@1.0.0'; }))
+      && [{}, 'bad', { definition: 'example.org/test/wall@1.0.0' }].every((ref) => once('ifcxparam::ref is malformed', failures((f, wall) => { wall.attributes[P + 'ref'] = ref; })))
+      && failures(unread).some((l) => l.endsWith(missing))
+      && [madeUp, {}, 'bad'].every((ref) => { const f = structuredClone(casement); const wall = plainHost(f); delete wall.attributes[P + 'derived']; wall.attributes[P + 'ref'] = ref;
+        return verify(f).lines.some((l) => l.startsWith(`FAIL host ${wall.path} has no result and its `)); });
   }],
+  // An embedded definition with an operator that this tool does not read.
+  ...[false, true].map((second) => [`a wall that cannot be worked out${second ? ', the further one of two,' : ''} is a warning with the reason, and the type of its output is compared`, () => {
+    const check = (type) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.unshift({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, '1.1', 0.3, (d) => { d.interface.outputs.thickness = { type, expr: { op: 'notRead', args: [] } }; });
+      return verify(f);
+    };
+    const right = check('length'); const wrong = check('number');
+    // The operator breaks a load rule as well, which is the only failure.
+    return right.lines.filter((l) => l.startsWith('FAIL ')).every((l) => l.startsWith('FAIL load rules of example.org/test/wall')) && right.lines.filter((l) => l.startsWith('warning: what is read of')).length === 1
+      && wrong.lines.some((l) => l.startsWith(second ? 'FAIL ambiguous host of' : 'FAIL stale context of'));
+  }]),
   // The wall reads the zone it is in, here two of them, of which the second cannot be worked out.
   ['a wall that reads a host which cannot be worked out is not worked out either', () => {
-    const f = structuredClone(casement); const wall = plainHost(f);
+    const f = structuredClone(casement); const wall = plainHost(f); const zone = { path: 'zone-b', children: {}, attributes: {} };
+    unfinishedWall(f, zone, '1.1', 0.3, (d) => { d.id = 'example.org/test/zone'; d.interface.outputs = { depth: { type: 'length', expr: { op: 'notRead', args: [] } } }; });
     unfinishedWall(f, wall, '1.1', 0.3, (d) => { d.context = { zone: { from: 'parent', provides: { depth: { type: 'length', from: { output: 'depth', attribute: 'org.example::prop::Depth' } } } } }; d.derived = { deep: { type: 'length', expr: { op: 'ref', args: ['zone', 'depth'] } } }; d.interface.voids = { v: { id: 'v', op: 'block', x: [lit(0), lit(1)], y: [lit(0), lit(1)], z: [lit(0), lit(1)] } }; });
-    const ref = { definition: 'example.org/test/gone@1.0.0', digest: 'sha256-' + '0'.repeat(64) };
-    f.data.push({ path: 'zone-a', children: { Wall: wall.path }, attributes: { 'org.example::prop::Depth': 1 } }, { path: 'zone-b', children: { Wall: wall.path }, attributes: { [P + 'ref']: ref } });
+    zone.children = { Wall: wall.path };
+    f.data.push({ path: 'zone-a', children: { Wall: wall.path }, attributes: { 'org.example::prop::Depth': 1 } }, zone);
     const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']); for (const [k, p] of Object.entries(project.children)) if (p === wall.path) delete project.children[k];
     const { lines } = verify(f);
     return !lines.some((l) => /stale context|ambiguous host/.test(l)) && lines.some((l) => l.startsWith(`warning: what is read of ${wall.path} is not checked`));
