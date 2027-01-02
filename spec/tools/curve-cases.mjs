@@ -114,6 +114,18 @@ export const curves = [
   bad('repeat-key-duplicate', { op: 'repeat', index: 'i', count: 2, max: 2, key: '= "same"', body: line }, 'key', 'duplicateKey'),
   bad('repeat-key-malformed', { op: 'repeat', index: 'i', count: 1, max: 1, key: '= "bad/key"', body: line }, 'key', 'malformedKey'),
   bad('duplicate-before-overflow', { ...poly, points: [p(0, 0), p(0, 0), ['= 1' + '0'.repeat(305) + ' m', '= 0 m']] }, 'points', 'curvePoints'),
+  { id: 'body-when-integer', document: { ...doc({ identifier: 'Body', ops: [{ op: 'block', when: 1, x: p(0, 1), y: p(0, 1), z: p(0, 1) }] }), language: 'ifcx-param/1.0' }, load: at + '/when' },
+  { id: 'context-in-1-0', document: { ...doc({ identifier: 'Body', ops: [] }), language: 'ifcx-param/1.0', context: { host: { from: 'parent' } } }, load: '#/context' },
+  {
+    id: 'shared-use-in-1-0-repeat',
+    document: {
+      ...doc({ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 1, max: 1, key: '= "a"', body: { op: 'use', id: 'u', slot: 's', shared: true } }] }),
+      language: 'ifcx-param/1.0',
+      inputs: { s: { type: { slot: { class: 'IfcDiscreteAccessory', requires: {} } }, optional: true } },
+    },
+    load: at + '/body/shared',
+  },
+  { id: 'unknown-member-escaped', document: { ...doc({ identifier: 'Body', ops: [] }), language: 'ifcx-param/1.0', 'x/y': 1 }, load: '#/x~1y' },
 ];
 
 // Build a minimal single-occurrence IFCX file from a lowered definition and baked instance curves for verify().
@@ -400,4 +412,14 @@ export function checkDrawings() {
   const hpBudget = instanceBudget();
   assert.deepEqual(emitRecords(hiddenPlace, {}, { representations: ['FootPrint'] }, {}, {}, hpBudget), { representations: {} });
   assert.equal(hpBudget.records, 0, 'hidden place emits and charges nothing');
+
+  // Profile with when: false keeps solid checks (extrude depth, revolve angle) and skips profile members.
+  const badDepth = lower({ ...doc({ identifier: 'Body', ops: [{ op: 'extrude', depth: '= 0 m', profile: { op: 'rectangle', when: false, x: '= 1 m / 0', y: '= 1 m' } }] }), language: 'ifcx-param/1.0' }).doc;
+  assert.throws(() => emitRecords(badDepth, {}, { representations: ['Body'] }), { code: 'nonPositiveSize', path: '#/representations/0/ops/0/depth' });
+  const badAngle = lower({ ...doc({ identifier: 'Body', ops: [{ op: 'revolve', angle: '= 0 deg', profile: { op: 'circle', when: false, radius: '= 0 m' } }] }), language: 'ifcx-param/1.0' }).doc;
+  assert.throws(() => emitRecords(badAngle, {}, { representations: ['Body'] }), { code: 'revolveAngle', path: '#/representations/0/ops/0/angle' });
+  const skippedExt = lower({ ...doc({ identifier: 'Body', ops: [{ id: 'a', op: 'extrude', depth: '= 1 m', profile: { op: 'rectangle', when: false, x: '= 1 m / 0', y: '= 1 m' } }, blk('b'), { id: 'd', op: 'difference', of: ['a', 'b'] }] }), language: 'ifcx-param/1.0' }).doc;
+  const skipBudget = instanceBudget();
+  assert.deepEqual(emitRecords(skippedExt, {}, { representations: ['Body'] }, {}, {}, skipBudget), { representations: {} });
+  assert.equal(skipBudget.records, 1, 'skipped extrude and empty difference charge nothing; only consumed b counts');
 }

@@ -13,7 +13,7 @@ import { boundContext, evaluator, consumedIds, placedIds, placements, effectiveP
 import { checkCurvePoints, checkRepeatKey } from '../../docs/examples/tools/curves.mjs';
 import { isWritten, nameReads, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { cos, sin } from './trig.mjs';
-import { profileLoops, profileFrame, round6, recordFrame, applyAll } from './geometry.mjs';
+import { profileLoops, profileFrame, round6, recordFrame, applyAll, sweepSegments, GeometryError } from './geometry.mjs';
 
 const arcTolerance = 1e-12; // radians, spec/ops.md, Curves
 const MAX_RECORDS = 100000;
@@ -85,6 +85,7 @@ const withAt = (op, frames, ev) => (op.at === undefined ? frames : pushFrame(fra
 const polygonOutline = (points) => profileLoops({ op: 'polygon', points }).outer;
 
 function profileRecord(p, ev) {
+  if (p.when !== undefined && ev(p.when) !== true) return null;
   // The profile's own `at` is the member `frame`, absent without one; the members beside it are
   // the unplaced ones (H1, Annex C item 54).
   const placed = p.at === undefined ? {} : { frame: frameRecord(p.at, ev) };
@@ -140,12 +141,27 @@ function solidRecord(op, path, frames, ev, values, doc) {
   }
   const kind = SOLID_RECORDS[op.op];
   if (!kind) throw new Error(`no record for op ${op.op}`);
+  const error = (code, member) => { throw Object.assign(new Error(code), { code, path: path + '/' + member }); };
+  // For revolve, angle is evaluated before `at` and checked even when the profile's `when` is false (O1, O7).
+  const angle = op.op === 'revolve' ? ev(op.angle) : undefined;
   const r = { record: kind, path, frames: withAt(op, frames, ev) };
   if (kind === 'boolean') r.operation = op.op;
   else if (kind === 'mesh') r.digest = ev(op.digest);
   else if (op.op === 'block') r.block = { x: ev(op.x), y: ev(op.y), z: ev(op.z) };
-  else if (op.op === 'extrude') { r.profile = profileRecord(op.profile, ev); r.depth = ev(op.depth); }
-  else { r.profile = profileRecord(op.profile, ev); r.angle = ev(op.angle); }
+  else if (op.op === 'extrude') {
+    const depth = ev(op.depth);
+    if (!(depth > 0)) error('nonPositiveSize', 'depth');
+    const mat = materialAndPart(op, values, doc);
+    const profile = profileRecord(op.profile, ev);
+    if (profile === null) return null;
+    return { ...r, profile, depth, ...mat };
+  } else {
+    const mat = materialAndPart(op, values, doc);
+    const profile = profileRecord(op.profile, ev);
+    try { sweepSegments(angle); } catch (e) { if (e instanceof GeometryError) error('revolveAngle', 'angle'); throw e; }
+    if (profile === null) return null;
+    return { ...r, profile, angle, ...mat };
+  }
   return { ...r, ...materialAndPart(op, values, doc) };
 }
 
@@ -224,6 +240,7 @@ function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element, 
     } else if (op.op === 'use' && use) node.nested = use(op, ev, mirrored);
     else {
       const r = solidRecord(op, node.path, frames, ev, values, doc);
+      if (r === null) continue;
       if (!opHidden && r.record !== 'boolean') charge(budget, recordSize(r));
       node.record = r;
     }
@@ -354,6 +371,7 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}, 
       const cutOut = e.op === 'extrude' && e.profile.op === 'circle';
       if (e.kind === 'cutOut' ? !cutOut : e.op !== 'block') throw new Error('a cutOut envelope is an extrude of a circle, any other a block');
       const r = solidRecord(e, `#/interface/envelopes/${pointer(id)}`, outer, ev, values, doc);
+      if (r === null) continue;
       charge(budget, recordSize(r));
       envelopes[id] = r;
     }

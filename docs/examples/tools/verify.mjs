@@ -707,7 +707,7 @@ export function verify(file) {
       // a group's, is drawn. What a repeat, a switch, a boolean or a use draws is not followed here.
       const consumed = consumedIds(doc.representations);
       const draws = (op) => op.emit !== false && !consumed.has(op.id) && (op.when === undefined || ev(op.when))
-        && (['block', 'extrude', 'revolve', 'mesh'].includes(op.op) || (op.op === 'group' && op.ops.some(draws)));
+        && ((!op.profile || op.profile.when === undefined || ev(op.profile.when)) && ['block', 'extrude', 'revolve', 'mesh'].includes(op.op) || (op.op === 'group' && op.ops.some(draws)));
       const mirrorParity = new Map([[n.path, rec.context?.$mirrorX === true]]);
       const budget = curveBudget();
       for (const { n, holder, basePath, outputs, ops, nested, deep, have } of groups) {

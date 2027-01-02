@@ -10,6 +10,7 @@ import { r6 } from './mesh.mjs';
 
 const planar = (r) => ['FootPrint', 'Annotation'].includes(r.identifier);
 const fields = { line: ['from', 'to'], arc: ['center', 'end', 'radius', 'start'], polyline: ['points'] };
+const esc = (s) => String(s).replaceAll('~', '~0').replaceAll('/', '~1');
 const fail = (code, path) => { throw Object.assign(new Error(path + ': ' + code), { code, path }); };
 const tolerance = 1e-12; // radians, spec/ops.md, Curves
 const tau = Math.PI * 2;
@@ -58,7 +59,7 @@ export function checkCurves(doc) {
     const { entry, path } = tree;
     const plan = after10 && planar(entry);
     if (plan && !['PLAN_VIEW', 'SECTION_VIEW', 'ELEVATION_VIEW'].includes(entry.targetView)) fail('load', path + '/targetView');
-    if (plan && entry.when !== undefined) checkExpr(entry.when, path + '/when', doc, (t) => fits(t, 'boolean'));
+    if (entry.when !== undefined) checkExpr(entry.when, path + '/when', doc, (t) => fits(t, 'boolean'));
     function visit([op, at], indices) {
       if (!op) return;
       const scoped = indices.size ? { ...doc, indices } : doc;
@@ -68,12 +69,14 @@ export function checkCurves(doc) {
       if (plan && !leaf && !['group', 'repeat', 'switch', 'place', 'mirror'].includes(op.op)) fail('load', at + '/op');
       if (after10 && !plan && leaf) fail('load', at + '/op');
       if (op.emit !== undefined && typeof op.emit !== 'boolean') fail('load', at + '/emit');
+      if (op.when !== undefined) checkExpr(op.when, at + '/when', scoped, (t) => fits(t, 'boolean'));
+      if (op.profile && typeof op.profile === 'object' && op.profile.when !== undefined) checkExpr(op.profile.when, at + '/profile/when', scoped, (t) => fits(t, 'boolean'));
       if (op.op === 'group' && !Array.isArray(op.ops)) fail('load', at + '/ops');
       if (op.op === 'repeat') {
         if (op.count === undefined) fail('load', at + '/count');
         checkExpr(op.count, at + '/count', scoped, (t) => fits(t, 'integer'));
         if (!Number.isSafeInteger(op.max) || op.max < 0) fail('load', at + '/max');
-        if (plan && op.max > 10000) fail('limitRepeat', at + '/max');
+        if (op.max > 10000) fail('limitRepeat', at + '/max');
         if (op.keyKind !== undefined && op.keyKind !== 'ordinal') fail('load', at + '/keyKind');
         if (typeof op.index !== 'string') fail('load', at + '/index');
         if (op.key !== undefined) checkExpr(op.key, at + '/key', innerScoped, (t) => fits(t, 'string'));
@@ -85,20 +88,19 @@ export function checkCurves(doc) {
         if (!op.cases || typeof op.cases !== 'object' || Array.isArray(op.cases)) fail('load', at + '/cases');
         if (onType !== null) {
           const members = new Set((doc.enums?.[onType.enum] ?? []).map((m) => (typeof m === 'string' ? m : m?.id)));
-          for (const k of Object.keys(op.cases)) if (!members.has(k)) fail('load', at + '/cases/' + k);
+          for (const k of Object.keys(op.cases)) if (!members.has(k)) fail('load', at + '/cases/' + esc(k));
         }
       }
       if (plan) {
-        if (op.when !== undefined) checkExpr(op.when, at + '/when', scoped, (t) => fits(t, 'boolean'));
         if (op.at !== undefined) {
           if (!op.at || typeof op.at !== 'object' || Array.isArray(op.at)) fail('load', at + '/at');
           const badAt = Object.keys(op.at).find((k) => k !== 'origin');
-          if (badAt !== undefined) fail('load', at + '/at/' + badAt);
+          if (badAt !== undefined) fail('load', at + '/at/' + esc(badAt));
           if (op.at.origin !== undefined) checkExpr(op.at.origin, at + '/at/origin', scoped, (t) => fits(t, POINT));
         }
         if (op.op === 'mirror') {
           if (!op.plane || typeof op.plane !== 'object' || Array.isArray(op.plane) || op.plane.op !== undefined || op.plane.z !== undefined) fail('load', at + '/plane');
-          for (const [axis, expr] of Object.entries(op.plane)) checkExpr(expr, at + '/plane/' + axis, scoped, (t) => fits(t, LENGTH));
+          for (const [axis, expr] of Object.entries(op.plane)) checkExpr(expr, at + '/plane/' + esc(axis), scoped, (t) => fits(t, LENGTH));
         }
         if (op.material !== undefined) fail('load', at + '/material');
         if (op.part !== undefined) fail('load', at + '/part');
@@ -125,6 +127,11 @@ export function checkCurves(doc) {
       for (const h of held(op, at)) h.ops.forEach((pair) => visit(pair, nextIndices));
     }
     opsAt(tree).forEach((pair) => visit(pair, new Set()));
+  }
+  for (const [id, e] of Object.entries(doc.interface?.envelopes ?? {})) {
+    const at = '/interface/envelopes/' + esc(id);
+    if (e?.when !== undefined) checkExpr(e.when, at + '/when', doc, (t) => fits(t, 'boolean'));
+    if (e?.profile && typeof e.profile === 'object' && e.profile.when !== undefined) checkExpr(e.profile.when, at + '/profile/when', doc, (t) => fits(t, 'boolean'));
   }
 }
 

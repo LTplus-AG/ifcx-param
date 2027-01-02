@@ -534,76 +534,77 @@ const SINCE = {
 // The release table for a document's own members.
 const docRows = (d) => (d.kind === 'package' ? 'package' : 'member');
 const inputTypeName = (t) => (typeof t === 'string' ? t : `{${Object.keys(t)[0]}}`);
-// Calls see(release, kind, name, where) for every construct a lowered document uses; the release
+const esc = (s) => String(s).replaceAll('~', '~0').replaceAll('/', '~1');
+const seg = (base, k) => `${base}/${esc(k)}`;
+// Calls see(release, kind, name, where, path) for every construct a lowered document uses; the release
 // is undefined when no table lists the construct.
 function uses(d, see) {
   // A name that is not a string has no row.
-  const use = (kind, name, where) => see(typeof name === 'string' ? own(SINCE[kind], name) : undefined, kind, name, where);
-  for (const k of Object.keys(d)) use(docRows(d), k, 'document');
-  if (isPlainObject(d.interface)) for (const k of Object.keys(d.interface)) use('interface', k, 'interface');
-  for (const [id, inp] of Object.entries(d.inputs || {})) use('inputType', inputTypeName(inp.type), `inputs.${id}`);
+  const use = (kind, name, where, path) => see(typeof name === 'string' ? own(SINCE[kind], name) : undefined, kind, name, where, path);
+  for (const k of Object.keys(d)) use(docRows(d), k, 'document', seg('', k));
+  if (isPlainObject(d.interface)) for (const k of Object.keys(d.interface)) use('interface', k, 'interface', seg('/interface', k));
+  for (const [id, inp] of Object.entries(d.inputs || {})) use('inputType', inputTypeName(inp.type), `inputs.${id}`, `${seg('/inputs', id)}/type`);
   for (const [n, c] of Object.entries(d.context || {})) {
-    for (const k of Object.keys(c)) use('context', k, `context.${n}`);
-    if (c.from !== undefined) use('contextFrom', c.from, `context.${n}`);
-    if (c.kind !== undefined) use('contextKind', c.kind, `context.${n}`);
+    const cp = seg('/context', n);
+    for (const k of Object.keys(c)) use('context', k, `context.${n}`, seg(cp, k));
+    if (c.from !== undefined) use('contextFrom', c.from, `context.${n}`, `${cp}/from`);
+    if (c.kind !== undefined) use('contextKind', c.kind, `context.${n}`, `${cp}/kind`);
   }
   // No type of an earlier release than 1.2 is a frame, so one written as an expression is 1.2 (Annex C item 149).
-  const frame = (f, where) => { if (isMap(f)) for (const k of Object.keys(f)) use('frame', k, where); else if (f !== undefined) use('form', 'frameExpression', where); };
-  for (const [n, x] of Object.entries(d.datums || {})) { for (const k of Object.keys(x)) use('datum', k, `datums.${n}`); frame(x.frame, `datums.${n}.frame`); }
-  for (const [n, p] of Object.entries(d.interface?.ports || {})) frame(p.frame, `interface.ports.${n}.frame`);
-  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) frame(e.at, `interface.envelopes.${n}.at`);
+  const frame = (f, where, ptr) => { if (isMap(f)) for (const k of Object.keys(f)) use('frame', k, where, seg(ptr, k)); else if (f !== undefined) use('form', 'frameExpression', where, ptr); };
+  for (const [n, x] of Object.entries(d.datums || {})) {
+    const dp = seg('/datums', n);
+    for (const k of Object.keys(x)) use('datum', k, `datums.${n}`, seg(dp, k));
+    frame(x.frame, `datums.${n}.frame`, `${dp}/frame`);
+  }
+  for (const [n, p] of Object.entries(d.interface?.ports || {})) frame(p.frame, `interface.ports.${n}.frame`, `${seg('/interface/ports', n)}/frame`);
+  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) frame(e.at, `interface.envelopes.${n}.at`, `${seg('/interface/envelopes', n)}/at`);
   for (const [i, c] of (d.flex || []).entries()) for (const n of Object.keys(c.context || {})) {
     const declared = isPlainObject(d.context) && Object.hasOwn(d.context, n);
     const row = n === 'handedness' ? 'handedness' : declared ? 'declared' : undefined;
-    see(row && SINCE.flexContext[row], 'flex context', n, `flex[${i}].context`);
+    see(row && SINCE.flexContext[row], 'flex context', n, `flex[${i}].context`, seg(`/flex/${i}/context`, n));
   }
-  const ops = (x, inRepeat, where) => {
-    if (Array.isArray(x)) return x.forEach((o, i) => ops(o, inRepeat, `${where}[${i}]`));
+  const ops = (x, inRepeat, where, ptr) => {
+    if (Array.isArray(x)) return x.forEach((o, i) => ops(o, inRepeat, `${where}[${i}]`, `${ptr}/${i}`));
     if (!isPlainObject(x)) return;
-    use('op', x.op, where);
-    for (const k of Object.keys(x)) see(own(own(OPS, x.op)?.members, k), `${x.op} member`, k, where);
-    frame(x.at, `${where}.at`);
-    if (inRepeat && x.op === 'use' && x.shared) use('form', 'sharedUseInRepeat', where);
-    if (inRepeat && x.op === 'element') use('form', 'elementInRepeat', where);
+    use('op', x.op, where, `${ptr}/op`);
+    for (const k of Object.keys(x)) see(own(own(OPS, x.op)?.members, k), `${x.op} member`, k, where, seg(ptr, k));
+    frame(x.at, `${where}.at`, `${ptr}/at`);
+    if (inRepeat && x.op === 'use' && x.shared) use('form', 'sharedUseInRepeat', where, `${ptr}/shared`);
+    if (inRepeat && x.op === 'element') use('form', 'elementInRepeat', where, `${ptr}/op`);
     const inner = inRepeat || x.op === 'repeat';
-    for (const k of ['profile', 'body', 'ops']) if (x[k] !== undefined) ops(x[k], inner, `${where}.${k}`);
-    for (const [c, v] of Object.entries(x.cases || {})) ops(v, inner, `${where}.cases.${c}`);
-    if (x.op === 'element') reps(x.representations || [], inner, `${where}.representations`);
+    for (const k of ['profile', 'body', 'ops']) if (x[k] !== undefined) ops(x[k], inner, `${where}.${k}`, `${ptr}/${k}`);
+    for (const [c, v] of Object.entries(x.cases || {})) ops(v, inner, `${where}.cases.${c}`, seg(`${ptr}/cases`, c));
+    if (x.op === 'element') reps(x.representations || [], inner, `${where}.representations`, `${ptr}/representations`);
   };
-  const reps = (list, inRepeat, where) => list.forEach((r, i) => {
-    for (const k of Object.keys(r)) use('representation', k, `${where}[${i}]`);
-    use('identifier', r.identifier, `${where}[${i}].identifier`);
-    ops(r.ops || [], inRepeat, `${where}[${i}].ops`);
+  const reps = (list, inRepeat, where, ptr) => list.forEach((r, i) => {
+    const rp = `${ptr}/${i}`;
+    for (const k of Object.keys(r)) use('representation', k, `${where}[${i}]`, seg(rp, k));
+    use('identifier', r.identifier, `${where}[${i}].identifier`, `${rp}/identifier`);
+    ops(r.ops || [], inRepeat, `${where}[${i}].ops`, `${rp}/ops`);
   });
-  reps(d.representations || [], false, 'representations');
-  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) ops(e.profile, false, `interface.envelopes.${n}.profile`);
-  for (const [n, v] of Object.entries(d.interface?.voids || {})) ops(v, false, `interface.voids.${n}`);
-  const visit = (n, where) => {
-    use('builtin', n.op, where);
-    if (n.op === 'ref' && n.args.length > 1) use('form', 'fieldPath', where);
-    if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visit(a, where);
+  reps(d.representations || [], false, 'representations', '/representations');
+  for (const [n, e] of Object.entries(d.interface?.envelopes || {})) ops(e.profile, false, `interface.envelopes.${n}.profile`, `${seg('/interface/envelopes', n)}/profile`);
+  for (const [n, v] of Object.entries(d.interface?.voids || {})) ops(v, false, `interface.voids.${n}`, seg('/interface/voids', n));
+  const visit = (n, where, ptr) => {
+    use('builtin', n.op, where, ptr);
+    if (n.op === 'ref' && n.args.length > 1) use('form', 'fieldPath', where, ptr);
+    if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visit(a, where, ptr);
   };
-  const walk = (x, where) => {
-    if (isAstNode(x)) return visit(x, where);
-    if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) walk(v, under(x, where, k));
+  const walk = (x, where, ptr) => {
+    if (isAstNode(x)) return visit(x, where, ptr);
+    if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) walk(v, under(x, where, k), seg(ptr, k));
   };
-  for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, k);
+  for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, k, seg('', k));
 }
 // The release check: a construct no table lists, or one of a later release than the document
 // declares, is a load error. Returns the lint warning for a document that declares a later release
 // than its constructs need.
-function releasePath(where, kind, name) {
-  let path = where === 'document' ? '' : '/' + where.replace(/\[(\d+)\]/g, '/$1').replaceAll('.', '/');
-  if (kind === 'op') path += '/op';
-  else if (kind.endsWith(' member')) path += '/' + name;
-  return path;
-}
 function releaseCheck(d) {
   if (!Object.hasOwn(d, 'language')) return [];
   const declared = LANGUAGES.indexOf(d.language);
   let needed = 0;
-  uses(d, (since, kind, name, where) => {
-    const path = releasePath(where, kind, name);
+  uses(d, (since, kind, name, where, path) => {
     if (since === undefined) throw Object.assign(new Error(`${where}: ${kind} ${typeof name === 'string' ? name : JSON.stringify(name)} is in no release`), { code: 'load', path });
     const i = releaseIndex(since);
     if (i > declared) throw Object.assign(new Error(`${where}: ${kind} ${name} needs ifcx-param/${since}`), { code: 'load', path });
@@ -987,7 +988,7 @@ export function lower(doc, { checkNames = true, checkFields = true } = {}) {
   if (Object.hasOwn(doc, 'language')) {
     if (!LANGUAGES.includes(doc.language)) throw new Error(`language ${JSON.stringify(doc.language)} is not a release this loader implements`);
     const listed = SINCE[docRows(doc)];
-    for (const k of Object.keys(doc)) if (!Object.hasOwn(listed, k)) throw new Error(`document: member ${k} is in no release`);
+    for (const k of Object.keys(doc)) if (!Object.hasOwn(listed, k)) throw Object.assign(new Error(`document: member ${k} is in no release`), { code: 'load', path: seg('', k) });
   }
   const out = {};
   for (const [k, v] of Object.entries(doc)) {
