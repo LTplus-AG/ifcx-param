@@ -91,8 +91,8 @@ the column matrix above: four rows of four numbers, [x̂0, x̂1, x̂2, 0], [ŷ0,
 
 Example: `handle:sash1` in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) has the
 group origin (0.06, 0.11499999999999999, 0.06) around the `use` frame with origin
-(0.6099999999999999, 0.060000000000000005, 0.54), axis (0, 1, 0) and refDirection (1, 0, 0), and so
-`[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6699999999999999,0.175,0.6000000000000001,1]]`; the first case of
+(0.6199999999999999, 0.060000000000000005, 0.54), axis (0, 1, 0) and refDirection (1, 0, 0), and so
+`[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6799999999999999,0.175,0.6000000000000001,1]]`; the first case of
 `placements` in [vectors/transforms.json](vectors/transforms.json) holds it. In the example the
 handle is drawn by a `place` (1.1) in that group; a `place` without `at` adds no frame.
 

@@ -114,7 +114,10 @@ fn points(curve: &Value) -> Vec<[f64; 2]> {
 }
 
 fn matrix(node: &Value) -> [[f64; 4]; 4] {
-    let rows = items(Some(member(node, &["attributes", "usd::xformop", "transform"])));
+    let rows = items(Some(member(
+        node,
+        &["attributes", "usd::xformop", "transform"],
+    )));
     std::array::from_fn(|r| {
         let cols = items(Some(&rows[r]));
         std::array::from_fn(|c| common::number(&cols[c]))
@@ -126,13 +129,8 @@ fn apply(m: [[f64; 4]; 4], p: [f64; 3]) -> [f64; 3] {
 }
 
 fn assert_near<const N: usize>(actual: [f64; N], expected: [f64; N], tol: f64, label: &str) {
-    for i in 0..N {
-        assert!(
-            (actual[i] - expected[i]).abs() <= tol,
-            "{label}[{i}]: expected {}, got {}",
-            expected[i],
-            actual[i]
-        );
+    for (i, (a, e)) in actual.into_iter().zip(expected).enumerate() {
+        assert!((a - e).abs() <= tol, "{label}[{i}]: expected {e}, got {a}");
     }
 }
 
@@ -302,7 +300,13 @@ fn the_view_cut_changes_the_plan_only() {
             assert_eq!(canon(member(&head, &["curveVertexCounts"])), "[5]");
             assert_eq!(
                 points(&head),
-                [[0.0, 0.0], [0.985, 0.0], [0.985, 0.3], [0.0, 0.3], [0.0, 0.0]]
+                [
+                    [0.0, 0.0],
+                    [0.985, 0.0],
+                    [0.985, 0.3],
+                    [0.0, 0.3],
+                    [0.0, 0.0]
+                ]
             );
             assert!(get(door_children, "FootPrint@PLAN_VIEW.door-leaf.projection").is_none());
             assert!(get(door_children, "FootPrint@PLAN_VIEW.door-swing.projection").is_none());
@@ -391,24 +395,45 @@ fn instance_scoped_enum_and_mirror_in_y() {
     let types = format!(
         r#"{{"path":"item-type","ref":{{"definition":"example.org/test/mirror-y@1.0.0","digest":"{def_digest}"}}}}"#
     );
-    let occurrences = r#"
-      {"path":"front","type":"item-type","values":{"face":"front"}},
-      {"path":"back","type":"item-type","values":{"face":"back"}}"#;
-    let mut scene = input(&types, occurrences);
-    let Value::Object(ref mut map) = scene else {
-        unreachable!()
-    };
-    map.insert(
-        "bakeProfile".into(),
-        object([("representations", json(r#"["Body","FootPrint"]"#))]),
-    );
-    let mut kernel = Boxes::default();
-    let (file, issues) = write_layer(&scene, &bundle, &mut kernel).unwrap();
-    assert!(issues.is_empty(), "{}", codes(&issues));
-    let front_pts = points(&curves(&file, "front", "swing.projection"));
-    assert_eq!(front_pts[..2], [[0.0, 0.3], [0.0, 1.3]]);
-    assert_eq!([front_pts[2], front_pts[10]], [[1.0, 0.3], [0.0, 1.3]]);
-    let back_pts = points(&curves(&file, "back", "swing.projection"));
-    assert_eq!(back_pts[..2], [[0.0, 0.0], [0.0, -1.0]]);
-    assert_eq!([back_pts[2], back_pts[10]], [[0.0, -1.0], [1.0, 0.0]]);
+    for (face, want_line, want_arc, want_y) in [
+        (
+            "front",
+            [[0.0, 0.3], [0.0, 1.3]],
+            [[1.0, 0.3], [0.0, 1.3]],
+            (0.2, 0.3),
+        ),
+        (
+            "back",
+            [[0.0, 0.0], [0.0, -1.0]],
+            [[0.0, -1.0], [1.0, 0.0]],
+            (0.0, 0.1),
+        ),
+    ] {
+        let occurrence =
+            format!(r#"{{"path":"window","type":"item-type","values":{{"face":"{face}"}}}}"#);
+        let Value::Object(mut scene) = input(&types, &occurrence) else {
+            unreachable!()
+        };
+        scene.insert(
+            "bakeProfile".into(),
+            json(r#"{"representations":["Body","FootPrint"]}"#),
+        );
+        let (file, issues) = written("", &Value::Object(scene), &bundle);
+        assert_eq!(codes(&issues), "");
+        let pts = points(&curves(&file, "window", "swing.projection"));
+        assert_eq!(pts[..2], want_line);
+        assert_eq!([pts[2], pts[10]], want_arc);
+        let all = nodes(&file);
+        let body = all[text(member(all["window"], &["children", "Body"]))];
+        let ys: Vec<f64> = items(Some(member(
+            body,
+            &["attributes", "usd::usdgeom::mesh", "points"],
+        )))
+        .iter()
+        .map(|p| common::number(&items(Some(p))[1]))
+        .collect();
+        let min_y = ys.iter().copied().fold(f64::INFINITY, f64::min);
+        let max_y = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        assert_near([min_y, max_y], [want_y.0, want_y.1], 1e-6, face);
+    }
 }

@@ -123,7 +123,7 @@ const transforms = {
   ],
   placements: [
     pCase('handle:sash1 (casement-in-wall.ifcx): use frame in the sash group', [
-      { origin: [0.6499999999999999 - 0.04, 0.01 + 0.05, (1.2 - 2 * 0.06) / 2], axis: [0, 1, 0], refDirection: [1, 0, 0] },
+      { origin: [0.6499999999999999 - 0.06 / 2, 0.01 + 0.05, (1.2 - 2 * 0.06) / 2], axis: [0, 1, 0], refDirection: [1, 0, 0] },
       { origin: [0.06, 0.11499999999999999, 0.06] }]),
     pCase('rotated use frame inside a rotated group', [
       { origin: [0.1, 0.2, 0.3], axis: [0, 1, 0], refDirection: [1, 0, 0] },
