@@ -397,7 +397,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
   const bBase = bakedNode({ 'usd::usdgeom::mesh': baseMesh, ...invisible }, {});
   const bCut = bakedNode({ 'usd::usdgeom::mesh': cutMesh }, {});
   const cuts = [{ child: P.occ, void: 'Void', digest: bVoid.outputDigest, transform: occT }];
-  const wallPre = { v: 'ifcx-param-source/1', base: bBase.outputDigest, cuts };
+  const wallPre = { v: 'ifcx-param-source/1', base: { BodyBase: bBase.outputDigest }, cuts };
   const wallSource = digestOf(wallPre);
   say(`  wall sourceHash ${wallSource}`); say(`    preimage ${jcs(wallPre)}`);
   data.splice(1, 0, { path: P.wall, inherits: { material: P.concrete },

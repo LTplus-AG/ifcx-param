@@ -220,7 +220,7 @@
         },
         "bsi::ifc::prop::Width": 0.3,
         "ifcxparam::derived": {
-          "sourceHash": "sha256-cadaa524c58bc0dfc81b3f697be1fdac49b26948a21ae48fc79abf7b193cbfce",
+          "sourceHash": "sha256-379a798a2420c25e10a46b6d0a2a5b5f6223cc2cb11e0c6b3036b91d592dd771",
           "outputDigest": {
             "BodyBase": "sha256-10666a7534a61c82976dca81a3ec105f8222c740f2e54ddd9244477b380ed024",
             "Body": "sha256-e149a59aba96a942eab0a85c11632f6a85cafa15e758482369bc9915d74bd0c3"

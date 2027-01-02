@@ -1142,7 +1142,7 @@ impl Definition {
             ("cuts".to_string(), cuts_val),
         ]);
         if let Some(base) = &context.base {
-            source_map.insert("base".to_string(), Value::String(base.clone()));
+            source_map.insert("base".to_string(), crate::cut::base_value(base));
         }
         let source_preimage = Value::Object(source_map);
         // Hashing writes the preimage out, and each body key copies what it reads of it.

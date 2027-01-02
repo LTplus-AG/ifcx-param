@@ -11,7 +11,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
+  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
   lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials,
 } from './lib.mjs';
 
@@ -406,6 +406,7 @@ export function verify(file) {
   const listedBaked = new Set();
   for (const n of data) {
     const rec = n.attributes?.['ifcxparam::derived'];
+    if (!Array.isArray(rec?.cuts) && openings(n).length) ok(false, `cut pending: ${n.path} has openings but no stamp`);
     if (rec) {
       const edges = bakedOutputs(n);
       for (const c of Object.keys(rec.outputDigest || {})) listedBaked.add(edges.get(c));
@@ -442,19 +443,36 @@ export function verify(file) {
     ok(!fault, `the record of ${n.path}: ${fault?.code} at ${fault?.pointer || 'the record'}`);
     role.check(n, rec, A);
   }
-  // The cuts of a host record, plain or parametric: baseKnown is a boolean that needs a BodyBase edge
-  // when true, and each cut names an opening node with a baked Void and a transform that match it.
+  // Find the openings from the child edges, independently of what the stamp lists.
+  function openings(host) {
+    const identity = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    const cuts = [];
+    for (const child of new Set(Object.values(host.children ?? {}))) {
+      const occ = nodes.get(child);
+      for (const [name, path] of Object.entries(occ?.children ?? {})) {
+        if (!(name === 'Void' || name.startsWith('Void.')) || !baked.has(path)) continue;
+        const placement = occ.attributes?.['usd::xformop'];
+        const transform = placement === undefined ? identity : placement?.transform;
+        cuts.push({ child, void: name, digest: baked.get(path), transform });
+      }
+    }
+    const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    return cuts.sort((a, b) => order(a.child, b.child) || order(a.void, b.void));
+  }
   function checkCuts(n, rec) {
-    ok(Array.isArray(rec.cuts) && typeof rec.baseKnown === 'boolean' && (!rec.baseKnown || rec.outputDigest?.BodyBase), `host cuts, baseKnown and BodyBase ${n.path}`);
-    for (const c of Array.isArray(rec.cuts) ? rec.cuts : []) {
-      const occ = nodes.get(c.child); const bakedVoid = baked.get(occ?.children?.[c.void]); const transform = occ?.attributes?.['usd::xformop']?.transform;
-      ok(occ && bakedVoid !== undefined && transform !== undefined && bakedVoid === c.digest && same(transform, c.transform), `cut ${c.child} of ${n.path} resolves to an opening with a baked ${c.void} and a transform that match it`);
+    ok(Array.isArray(rec.cuts) && typeof rec.baseKnown === 'boolean' && (!rec.baseKnown || Object.keys(baseOf(rec)).length > 0), `host cuts, baseKnown and BodyBase ${n.path}`);
+    const expected = openings(n);
+    const stamp = Array.isArray(rec.cuts) ? rec.cuts : [];
+    ok(stamp.length === expected.length, `cut pending: ${n.path} must list every opening exactly once`);
+    for (const [i, c] of stamp.entries()) {
+      const current = expected[i];
+      ok(current?.transform !== undefined && same(current, c), `cut ${c.child} of ${n.path} resolves to an opening with a baked ${c.void} and a transform that match it`);
     }
   }
   // Plain host: {v, base, cuts}.
   function checkPlainHost(n, rec) {
     checkCuts(n, rec);
-    ok(rec.sourceHash === digestOf({ v: 'ifcx-param-source/1', base: rec.outputDigest?.BodyBase, cuts: rec.cuts }), `plain host sourceHash ${n.path}`);
+    ok(rec.sourceHash === digestOf({ v: 'ifcx-param-source/1', ...(rec.baseKnown && { base: baseOf(rec) }), cuts: rec.cuts }), `plain host sourceHash ${n.path}`);
   }
   function checkInstance(n, rec, A, cutHost = false) {
     const pin = A['ifcxparam::ref'];
@@ -493,7 +511,7 @@ export function verify(file) {
     const eff = effectiveProfile(doc, profile);
     const context = currentContext(n, doc, rec);
     ok(same(context, rec.context ?? {}), `stale context of ${n.path}`);
-    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
+    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context, cuts: rec.cuts || [], ...(cutHost && { base: baseOf(rec) }) });
     expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre), bakeProfileDigest: bakeProfileDigest(doc, profile) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     ok(rec.bakeProfileDigest === bakeProfileDigest(doc, profile), `bakeProfileDigest ${n.path}: baked under the project's bake profile`);

@@ -150,7 +150,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `values` | every declared input of the root after defaults, as below |
 | `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; `$mirrorX: true` only for a generated child reflected in its local x plane (1.1); and every [declared context](context.md#hashes-and-records) that is bound (1.1), with the fields an expression or the `context` of a `use` names, in every branch and every member, evaluated or not, so which are named does not depend on values (Annex C item 61) |
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
-| `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
+| `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), an object from the name of each `BodyBase` child to its digest ([The stamp](cuts.md#the-stamp)); absent when the host has no `BodyBase` (`baseKnown: false`) |
 
 For `handedness`, count expressions in the root definition and in every definition reached
 through `ref` at any depth, whether the `use` is shared or not. A `use` through `slot` does not
@@ -168,8 +168,7 @@ the child's defaults. So a material that the use site neither binds nor sets is 
 such URI that a binding passes on, while the child's value key holds the material node. One bound or
 set to a material node is that node's path.
 
-The plain host's `sourceHash` is a different preimage, in the sketch's
-[Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting).
+The plain host's `sourceHash` is a different preimage, in [Cut hosts](cuts.md#the-stamp).
 
 ### dependencies
 
@@ -296,7 +295,7 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `portsDigest` | the digest of `ports` ([Port digest](#port-digest)) |
 | `context` | the `sourceHash` `context` object, present exactly when it is not empty. The flag `$mirrorX: true` requires `handedness`, even when a 1.1 parent generates a 1.0 child. An object under that key remains an ordinary context value as in 1.0 |
 | `outputs` (1.1) | each [output](context.md#outputs-of-a-host) to its value in stored form, present exactly when the definition declares `interface.outputs`; in no hash |
-| `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
+| `cuts` (1.1), `baseKnown` (1.1) | [Cut hosts](cuts.md#the-stamp) |
 
 ### Record shape
 

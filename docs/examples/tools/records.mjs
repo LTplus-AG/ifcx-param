@@ -210,8 +210,10 @@ export function normValues(doc, given) {
   }
   return out;
 }
+// The `base` of a cut host from its record: each BodyBase child to its digest, none while `baseKnown` is false.
+export const baseOf = ({ baseKnown, outputDigest = {} }) => (baseKnown ? Object.fromEntries(Object.entries(outputDigest).filter(([name]) => /^BodyBase(?:[.@]|$)/.test(name))) : undefined);
 // sourceHash preimage; values are the given input values before normalisation.
-// A cut host adds `base`, its BodyBase digest.
+// A cut host adds `base`, the digests of its BodyBase children (spec/cuts.md, The stamp).
 export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages = {}, profile, cuts = [], base }) => ({
   v: 'ifcx-param-source/1', language: doc.language, definition: evaluationDigest(doc), uses, packages,
   bakeProfile: effectiveProfile(doc, profile), values: normValues(doc, values), context, cuts,

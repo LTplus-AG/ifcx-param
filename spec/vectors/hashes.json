@@ -7934,7 +7934,9 @@
           "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0.1,0,0.2,1]]
         }
       ],
-      "base": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849",
+      "base": {
+        "BodyBase": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849"
+      },
       "given": {
         "material": {
           "ref": "a243b7a1-718b-572d-82be-88907b548174"
@@ -7970,10 +7972,12 @@
             "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0.1,0,0.2,1]]
           }
         ],
-        "base": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849"
+        "base": {
+          "BodyBase": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849"
+        }
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"base\":\"sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849\",\"context\":{},\"cuts\":[{\"child\":\"opening\",\"digest\":\"sha256-4e7ba40328eee49c03ebf12bed83a10f42022b10601b9963ee299e50cbde0026\",\"transform\":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0.1,0,0.2,1]],\"void\":\"Void\"}],\"definition\":\"sha256-6c97366cb945474b17eaf9bdf5e5b7d7e5e06cfa05c2422c1c66b312e180e4b5\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bowlHeight\":0.16,\"depth\":0.45,\"material\":\"a243b7a1-718b-572d-82be-88907b548174\",\"tailLength\":0.3,\"tapHoleOffset\":0.09,\"wasteDiameter\":0.032,\"width\":0.6}}",
-      "digest": "sha256-e202ef1c4fa74a01e2ec61ad7bb2cb0669fce8190732200eaf20a7a5b2e05bc6"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"base\":{\"BodyBase\":\"sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849\"},\"context\":{},\"cuts\":[{\"child\":\"opening\",\"digest\":\"sha256-4e7ba40328eee49c03ebf12bed83a10f42022b10601b9963ee299e50cbde0026\",\"transform\":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0.1,0,0.2,1]],\"void\":\"Void\"}],\"definition\":\"sha256-6c97366cb945474b17eaf9bdf5e5b7d7e5e06cfa05c2422c1c66b312e180e4b5\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bowlHeight\":0.16,\"depth\":0.45,\"material\":\"a243b7a1-718b-572d-82be-88907b548174\",\"tailLength\":0.3,\"tapHoleOffset\":0.09,\"wasteDiameter\":0.032,\"width\":0.6}}",
+      "digest": "sha256-e13ca66a73d26a2c403fc15d78967adc1394fa264375e97f0add810c7606c901"
     },
     {
       "name": "lever handle 1.0.0 type node",
@@ -11188,7 +11192,7 @@
     {
       "name": "a plain host of 1.1 (casement-in-wall.ifcx)",
       "record": {
-        "sourceHash": "sha256-cadaa524c58bc0dfc81b3f697be1fdac49b26948a21ae48fc79abf7b193cbfce",
+        "sourceHash": "sha256-379a798a2420c25e10a46b6d0a2a5b5f6223cc2cb11e0c6b3036b91d592dd771",
         "outputDigest": {
           "BodyBase": "sha256-10666a7534a61c82976dca81a3ec105f8222c740f2e54ddd9244477b380ed024",
           "Body": "sha256-e149a59aba96a942eab0a85c11632f6a85cafa15e758482369bc9915d74bd0c3"

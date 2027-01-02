@@ -1214,25 +1214,13 @@ Three stages, in this order, so no cycle arises:
    occurrence-to-host transform (for an opening that is a child of the host, its own
    `usd::xformop`), in sorted child-path order.
 
-A cut host's `sourceHash` adds `base` (the `BodyBase` digest) and lists `cuts`, sorted by
-`child` then `void`: `{child, void, digest, transform}` ([sourceHash](../spec/hashes-records.md#sourcehash)). A plain (non-parametric) host's
-`sourceHash` is over `{"v": "ifcx-param-source/1", "base", "cuts"}`; its record has the
-plain-host members of the [role table](../spec/hashes-records.md#derived-record).
-
-**Who writes.** A writer with write authority over the host's layer cuts and writes the
-host's `Body` and record in the same write as the opening change. A writer without that
-authority writes only the opening. The host is then *cut pending*: its `cuts` stamp differs from
-the child paths, `Void`s, digests and transforms of its composed opening children (an opening added, changed or
-removed), which any reader can check without evaluating. Readers keep showing the stored `Body` until the party that
-wrote the host recuts.
+[Cut hosts](../spec/cuts.md) specifies the stamp (`base` and `cuts`), when a host is *cut pending*, when a reader may show it as current, and
+how a writer recuts. In short: the stamp names what the cut read, a reader compares it with the composed openings without evaluating, and a host
+is recut from `BodyBase`, never from `Body`.
 
 **Uses.** `Body` is authoritative for display, clash and net quantities. `BodyBase` serves
-re-cutting, gross quantities and export; it and `Void` are invisible and not clash inputs.
-
-**Known base.** `BodyBase` is written only by an evaluator, or by a writer that knows the
-geometry is uncut. Otherwise the host's record carries `baseKnown: false`: removing or moving
-an opening is refused with a diagnostic, and export uses the baked-only route
-([ADR 0012](adr/0012-ifc4-export.md)).
+re-cutting, gross quantities and export; it and `Void` are invisible and not clash inputs. A host with `baseKnown: false` has no
+`BodyBase`, and export uses the baked-only route ([ADR 0012](adr/0012-ifc4-export.md)).
 
 **Overshoot.** A void overshoots its host by at least 1 mm at each face that would otherwise be
 coplanar with a host face. A loader lints it where it can see it, and a void that falls short when
@@ -1736,3 +1724,6 @@ Each item names the section it belongs to.
 198. **Decided 2026-12-22 (maintainer).** A `displayUnit` stands only on a quantity and has the dimension of the value; a `dimensionless` value takes a unit of dimension 1. Anything else is a load error at the `displayUnit`, on an input, on a property and on a `property` column of an inline table or a data package. An `integer` is a count and takes none, not even `1` ([The unit a value is shown in](../spec/types-numerics.md#the-unit-a-value-is-shown-in)). Before, any unit passed, and an editor that trusts it would show a length in `kg`. No example, seed or reference definition breaks it.
 199. **Open, after v1.0.** Whether a load checks that each entry of a port's `connectionTypes` is a URI. v1.0 checks only that it is a string ([Ports](#ports)). Recommended: a warning, since a load error would refuse files that load today.
 200. **Open, after v1.0.** Which IFC release the class URI of `bsi::ifc::class` names. The writer of the reference crate always writes the bSDD dictionary of IFC 4.3, and the example exporter reads only the code beside it. Recommended: first look at which dictionaries bSDD has for IFC4, then decide whether the URI should follow a release.
+201. **Provisional since 2027-01-01 (M2).** `base` in the `sourceHash` of a cut host is an object from the name of each `BodyBase` child to its digest, not one digest: a host with parts has several already in 1.1, and a layered wall in 1.2 ([The stamp](../spec/cuts.md#the-stamp)).
+202. **Provisional since 2027-01-01 (M2).** A host is shown as current only when it is not cut pending and none of its openings is stale. Its writer can recut it with the stored void of another party, and then its stamp matches while the void belongs to the host's former thickness ([Is the cut current](../spec/cuts.md#is-the-cut-current)).
+203. **Provisional since 2027-01-01 (M2).** With `baseKnown: false` an added void is cut from the stored `Body`; a changed or removed one is refused with `baseUnknown` ([Recutting](../spec/cuts.md#recutting)).

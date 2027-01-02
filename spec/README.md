@@ -20,7 +20,8 @@ the text that moved here.
 | 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
 Normative for v1.1: [datums.md](datums.md) and [context.md](context.md), with cases in [vectors/load.json](vectors/load.json) and
-[vectors/resolution.json](vectors/resolution.json). The other constructs of v1.1 are in the files above, marked with their release.
+[vectors/resolution.json](vectors/resolution.json), and [cuts.md](cuts.md), with cases in [vectors/cuts.json](vectors/cuts.json) that
+[tools/cuts.mjs](tools/cuts.mjs) generates and checks. The other constructs of v1.1 are in the files above, marked with their release.
 
 ## Checks
 

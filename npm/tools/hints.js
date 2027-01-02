@@ -178,6 +178,8 @@ const HINTS = {
   recordShape: ['Do not edit a derived record by hand. Evaluate the object again and write its record anew.'],
   portShape: ['Do not edit the ports of a derived record by hand. Evaluate the object again and write its record anew.'],
   portDigest: ['The ports of the derived record were changed after it was written, or an older writer left out portsDigest. Evaluate the object again and write its record anew.'],
+  duplicateCut: ['Keep one entry for each opening path and void name in the composed openings before recutting (release 1.1).'],
+  baseUnknown: ['Put the opening back as it was, or give the host an uncut BodyBase: without one a hole can be added and not moved or closed (release 1.1).'],
   fileEncoding: ['Save the file as UTF-8 without a byte order mark.'],
   duplicateMember: ['Give each member of an object its own name. Two spellings of one name, such as `a` and `\\u0061`, are the same name.'],
   schemaDiffers: ['Copy the schema descriptor of the key as published, from core-1.ifcx or, by the type of the input, generated-1.json.'],

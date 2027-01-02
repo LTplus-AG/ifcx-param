@@ -125,6 +125,78 @@ pub const ifcx_param::carrier::CATALOG: &str
 pub const ifcx_param::carrier::REF: &str
 pub const ifcx_param::carrier::ROW: &str
 pub fn ifcx_param::carrier::missing_materials(nodes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::carrier::Node>) -> alloc::vec::Vec<ifcx_param::carrier::MissingMaterial>
+pub mod ifcx_param::cut
+pub enum ifcx_param::cut::Change
+pub ifcx_param::cut::Change::Added
+pub ifcx_param::cut::Change::Changed
+pub ifcx_param::cut::Change::Removed
+impl ifcx_param::cut::Change
+pub fn ifcx_param::cut::Change::as_str(self) -> &'static str
+impl core::clone::Clone for ifcx_param::cut::Change
+pub fn ifcx_param::cut::Change::clone(&self) -> ifcx_param::cut::Change
+impl core::cmp::Eq for ifcx_param::cut::Change
+impl core::cmp::PartialEq for ifcx_param::cut::Change
+pub fn ifcx_param::cut::Change::eq(&self, other: &ifcx_param::cut::Change) -> bool
+impl core::fmt::Debug for ifcx_param::cut::Change
+pub fn ifcx_param::cut::Change::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ifcx_param::cut::Change
+impl core::marker::StructuralPartialEq for ifcx_param::cut::Change
+pub enum ifcx_param::cut::CutFrom
+pub ifcx_param::cut::CutFrom::Body
+pub ifcx_param::cut::CutFrom::BodyBase
+impl core::clone::Clone for ifcx_param::cut::CutFrom
+pub fn ifcx_param::cut::CutFrom::clone(&self) -> ifcx_param::cut::CutFrom
+impl core::cmp::Eq for ifcx_param::cut::CutFrom
+impl core::cmp::PartialEq for ifcx_param::cut::CutFrom
+pub fn ifcx_param::cut::CutFrom::eq(&self, other: &ifcx_param::cut::CutFrom) -> bool
+impl core::fmt::Debug for ifcx_param::cut::CutFrom
+pub fn ifcx_param::cut::CutFrom::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ifcx_param::cut::CutFrom
+impl core::marker::StructuralPartialEq for ifcx_param::cut::CutFrom
+pub struct ifcx_param::cut::Difference
+pub ifcx_param::cut::Difference::change: ifcx_param::cut::Change
+pub ifcx_param::cut::Difference::child: alloc::string::String
+pub ifcx_param::cut::Difference::void: alloc::string::String
+impl core::clone::Clone for ifcx_param::cut::Difference
+pub fn ifcx_param::cut::Difference::clone(&self) -> ifcx_param::cut::Difference
+impl core::cmp::Eq for ifcx_param::cut::Difference
+impl core::cmp::PartialEq for ifcx_param::cut::Difference
+pub fn ifcx_param::cut::Difference::eq(&self, other: &ifcx_param::cut::Difference) -> bool
+impl core::fmt::Debug for ifcx_param::cut::Difference
+pub fn ifcx_param::cut::Difference::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::cut::Difference
+pub struct ifcx_param::cut::Recut
+pub ifcx_param::cut::Recut::cuts: alloc::vec::Vec<ifcx_param::definition::Cut>
+pub ifcx_param::cut::Recut::from: ifcx_param::cut::CutFrom
+pub ifcx_param::cut::Recut::voids: alloc::vec::Vec<ifcx_param::definition::Cut>
+impl core::clone::Clone for ifcx_param::cut::Recut
+pub fn ifcx_param::cut::Recut::clone(&self) -> ifcx_param::cut::Recut
+impl core::cmp::PartialEq for ifcx_param::cut::Recut
+pub fn ifcx_param::cut::Recut::eq(&self, other: &ifcx_param::cut::Recut) -> bool
+impl core::fmt::Debug for ifcx_param::cut::Recut
+pub fn ifcx_param::cut::Recut::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::cut::Recut
+pub struct ifcx_param::cut::RecutError
+pub ifcx_param::cut::RecutError::child: alloc::string::String
+pub ifcx_param::cut::RecutError::code: &'static str
+pub ifcx_param::cut::RecutError::void: alloc::string::String
+impl core::clone::Clone for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::RecutError::clone(&self) -> ifcx_param::cut::RecutError
+impl core::cmp::Eq for ifcx_param::cut::RecutError
+impl core::cmp::PartialEq for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::RecutError::eq(&self, other: &ifcx_param::cut::RecutError) -> bool
+impl core::error::Error for ifcx_param::cut::RecutError
+impl core::fmt::Debug for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::RecutError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::RecutError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::cut::RecutError
+pub fn ifcx_param::cut::differences(stored: &[ifcx_param::definition::Cut], composed: &[ifcx_param::definition::Cut]) -> alloc::vec::Vec<ifcx_param::cut::Difference>
+pub fn ifcx_param::cut::is_current(stale: bool, stored: &[ifcx_param::definition::Cut], composed: &[ifcx_param::definition::Cut], stale_opening: bool) -> bool
+pub fn ifcx_param::cut::plain_source_hash(base: core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>>, cuts: &[ifcx_param::definition::Cut]) -> core::option::Option<alloc::string::String>
+pub fn ifcx_param::cut::plain_source_preimage(base: core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>>, cuts: &[ifcx_param::definition::Cut]) -> core::option::Option<ifcx_param::jcs::Value>
+pub fn ifcx_param::cut::recut(base_known: bool, stored: &[ifcx_param::definition::Cut], composed: &[ifcx_param::definition::Cut]) -> core::result::Result<ifcx_param::cut::Recut, ifcx_param::cut::RecutError>
+pub fn ifcx_param::cut::sorted(cuts: &[ifcx_param::definition::Cut]) -> alloc::vec::Vec<ifcx_param::definition::Cut>
 pub mod ifcx_param::definition
 #[non_exhaustive] pub enum ifcx_param::definition::BakeError
 pub ifcx_param::definition::BakeError::Evaluation
@@ -346,7 +418,7 @@ pub fn ifcx_param::definition::Catalogs::default() -> ifcx_param::definition::Ca
 impl core::fmt::Debug for ifcx_param::definition::Catalogs
 pub fn ifcx_param::definition::Catalogs::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ifcx_param::definition::Context
-pub ifcx_param::definition::Context::base: core::option::Option<alloc::string::String>
+pub ifcx_param::definition::Context::base: core::option::Option<alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>>
 pub ifcx_param::definition::Context::bound: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>>
 pub ifcx_param::definition::Context::cut_height: core::option::Option<f64>
 pub ifcx_param::definition::Context::cuts: alloc::vec::Vec<ifcx_param::definition::Cut>
