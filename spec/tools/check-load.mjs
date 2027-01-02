@@ -60,7 +60,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { datumErrors } from '../../docs/examples/tools/datums.mjs';
-import { booleanDepth, hiddenSharedUses, ofErrors } from '../../docs/examples/tools/booleans.mjs';
+import { booleanDepth, hiddenSharedUses, ofErrors, voidErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, nfcErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
@@ -148,15 +148,16 @@ const opsIn = (v, at) => {
   const cases = v.op === 'switch' ? Object.entries(v.cases ?? {}) : [];
   return [[v, at], ...['ops', 'body', 'profile'].flatMap((k) => opsIn(v[k], `${at}/${k}`)), ...inner, ...cases.flatMap(([k, x]) => opsIn(x, `${at}/cases/${token(k)}`))];
 };
-// Those of a definition's representations and envelopes.
+// Those of a definition's voids, and of its representations, envelopes and voids.
+const voidOps = (doc) => Object.entries(doc?.interface?.voids ?? {}).flatMap(([id, v]) => opsIn(v, `/interface/voids/${token(id)}`));
 const opsOf = (doc) => [...(doc?.representations ?? []).flatMap((r, i) => opsIn(r.ops, `/representations/${i}/ops`)),
-  ...Object.entries(doc?.interface?.envelopes ?? {}).flatMap(([id, e]) => opsIn(e, `/interface/envelopes/${token(id)}`))];
+  ...Object.entries(doc?.interface?.envelopes ?? {}).flatMap(([id, e]) => opsIn(e, `/interface/envelopes/${token(id)}`)), ...voidOps(doc)];
 // The members of ops that v1.0 has and refuses in this form, by the last token of their pointer.
 const isMaterial = (doc, { op, args }) => op === 'ref' && args.length === 1 && doc.inputs?.[args[0]]?.type === 'material';
 const early = (doc, frame) => frame?.op !== undefined && ['ifcx-param/1.0', 'ifcx-param/1.1'].includes(doc.language);
 const REFUSED = {
   targetView: (doc) => childNameErrors(doc ?? {}),
-  material: (doc) => opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)).map(([, at]) => `${at}/material`),
+  material: (doc) => [...opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)), ...voidOps(doc).filter(([op]) => op.material !== undefined && isMaterial(doc, op.material))].map(([, at]) => `${at}/material`),
   emit: (doc, nested) => [...opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
     ...hiddenSharedUses(doc, nested)],
   at: (doc) => opsOf(doc).filter(([op]) => early(doc, op.at)).map(([, at]) => `${at}/at`),
@@ -196,7 +197,7 @@ const opIds = (v, at, out = new Map()) => {
   return out;
 };
 // The pointers of each op id a definition repeats, a list for each id.
-const repeated = (doc) => [...opIds({ representations: doc?.representations, interface: { envelopes: doc?.interface?.envelopes } }, '').values()].filter((at) => at.length > 1);
+const repeated = (doc) => [...opIds({ representations: doc?.representations, interface: { envelopes: doc?.interface?.envelopes, voids: doc?.interface?.voids } }, '').values()].filter((at) => at.length > 1);
 // The member a JSON Pointer names, or undefined.
 const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'))
   .reduce((v, t) => (v !== null && typeof v === 'object' && Object.hasOwn(v, t) ? v[t] : undefined), doc);
@@ -301,6 +302,12 @@ for (const c of bundle.cases) {
   const ofs = ofErrors(c.document, nested);
   const ofAt = ofs.map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
+  // Before 1.1 the release check refuses the voids as a whole, too.
+  const voids = c.document.language === 'ifcx-param/1.0' ? [] : voidErrors(c.document).map(({ path }) => `#${path}`);
+  ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && /^#\/interface\/voids\/.*\/(?:material|part|op)$/.test(d.path)).map((d) => d.path), voids), `case ${id}: load at a member no op of a void has, exactly at ${JSON.stringify(voids)}`);
+  const beside = c.document.language !== 'ifcx-param/1.0' && Object.keys(c.document.interface?.voids ?? {}).length
+    ? Object.entries(c.document.interface.envelopes ?? {}).filter(([, e]) => e.kind === 'cutOut').map(([id]) => `#/interface/envelopes/${token(id)}/kind`).sort() : [];
+  ok(isDeepStrictEqual(c.expect.filter((d) => /^#\/interface\/envelopes\/[^/]+\/kind$/.test(d.path)).map((d) => d.path), beside), `case ${id}: load at the kind of a cutOut beside voids, exactly at ${JSON.stringify(beside)}`);
   for (const at of repeated(c.document)) {
     const found = c.expect.filter((d) => d.code === 'load' && at.includes(d.path.slice(1)));
     ok(found.length === at.length - 1, `case ${id}: one op id at ${at.join(', ')}, so all but one of them are expected`);

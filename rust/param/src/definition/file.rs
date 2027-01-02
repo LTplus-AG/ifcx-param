@@ -194,26 +194,50 @@ pub struct FileRun {
 
 impl FileRun {
     /// Preflight the context against both limits before copying fields from the host.
-    /// The evaluation charges it to its own meter, so only a failed reservation stays charged.
+    /// The evaluation charges the chosen binding. Each additional binding
+    /// compared for a shared opening stays charged to the file here.
     #[cfg(feature = "layer")]
     pub(crate) fn bind_host<'a>(
         &mut self,
         path: &str,
         def: &Definition,
         around: &super::Surroundings<'_>,
+        comparison: bool,
         lookup: impl Fn(&str) -> Option<&'a Value>,
     ) -> Result<Context, InstanceFailure> {
         let left = &self.meter.left[FileLimit::ValueBytes as usize];
         let before = left.get();
         let mut meter = super::eval::Meter::new(Some(&self.meter), None);
         let result = def.bind_host(around, &mut meter, lookup);
-        if result.is_ok() {
+        if result.is_ok() && !comparison {
             left.set(before);
         }
         if !self.settle(Some(path)) {
             return Err(InstanceFailure::Stopped);
         }
         result.map_err(|e| InstanceFailure::Evaluation(NodeFailure::Evaluation(e)))
+    }
+
+    /// Cuts the host at `path` ([`crate::cut::cut_host`]), what it reads and makes charged to the file as a bake is.
+    /// Once a per-file limit is exceeded, here or before, the host is pending.
+    #[cfg(feature = "layer")]
+    pub(crate) fn cut(
+        &mut self,
+        path: &str,
+        bake: &Bake,
+        voids: &[crate::cut::HostVoid<'_>],
+        kernel: &mut dyn Kernel,
+    ) -> Result<crate::cut::CutHost, crate::cut::CutError> {
+        let pending = || crate::cut::CutError::Pending { part: "#".into() };
+        if self.stopped.is_some() {
+            return Err(pending());
+        }
+        let mut budget = super::Budget::of(Some(&self.meter));
+        let result = crate::cut::cut_host_in(bake, voids, kernel, &mut budget);
+        match self.settle(Some(path)) {
+            true => result,
+            false => Err(pending()),
+        }
     }
 
     /// A run with nothing charged yet.

@@ -32,10 +32,15 @@ export function everyEntry(doc) {
   });
   return read(doc?.representations, '/representations');
 }
+/** Those and each void of `interface.voids` (1.1), as {entry, path, list}: an entry of identifier `Void`, whose one op
+ * stands at `path` and the ops of a list below it. */
+export const everyTree = (doc) => [...everyEntry(doc), ...Object.entries(doc?.interface?.voids ?? {})
+  .map(([id, v]) => ({ entry: { identifier: 'Void', targetView: id, ops: Array.isArray(v) ? v : [v] }, path: `/interface/voids/${token(id)}`, list: Array.isArray(v) }))];
 /** The pointer of the `op` of each `element` of `doc` in an entry other than `Body`. */
-export const misplacedElements = (doc) => everyEntry(doc).filter(({ entry }) => entry?.identifier !== 'Body')
+export const misplacedElements = (doc) => everyTree(doc).filter(({ entry }) => entry?.identifier !== 'Body')
   .flatMap((at) => elementsIn(opsAt(at)).map(([, path]) => `${path}/op`));
-const opsAt = ({ entry, path }) => listed(entry?.ops).map((op, i) => [op, `${path}/ops/${i}`]);
+/** The ops at the top of an entry or a void, as [op, path]. */
+export const opsAt = ({ entry, path, list }) => listed(entry?.ops).map((op, i) => [op, list === undefined ? `${path}/ops/${i}` : list ? `${path}/${i}` : path]);
 // What is a node of its own where it stands: a shared `use`, and an `element`.
 const isChild = (op) => (op?.op === 'use' && op.shared === true) || op?.op === 'element';
 
@@ -63,6 +68,13 @@ function* standing(ops, around = [], keys = 0) {
   }
 }
 
+
+/** What no op of a void has, at any depth, as {path, what} sorted by path (spec/cuts.md, Voids): a material or a part, which
+ * its child has no place for, and a supplied mesh, a `use` or an `element`. */
+export const voidErrors = (doc) => everyTree(doc).filter(({ list }) => list !== undefined).flatMap((at) => [...standing(opsAt(at))]).flatMap(({ op, path }) => [
+  ...['material', 'part'].filter((k) => Object.hasOwn(op ?? {}, k)).map((k) => ({ path: `${path}/${k}`, what: `a ${k} in a void` })),
+  ...(['use', 'element', 'mesh'].includes(op?.op) ? [{ path: `${path}/op`, what: `a ${op.op} in a void` }] : []),
+]).sort((a, b) => (a.path < b.path ? -1 : 1));
 
 /** What each `place` and `mirror` in `ops`, a list of [op, path], draws, by that op: for each name in its
  * `of`, in that order, {id, op, with, keys}. `op` is the op of that name in a list that encloses the `place`,
@@ -207,7 +219,7 @@ export function ofErrors(doc, nested = () => undefined, meter = { count: 0 }) {
     const known = errors.get(`${path}/of`);
     if (known) known.cycle ||= cycle; else errors.set(`${path}/of`, { why, cycle });
   };
-  everyEntry(doc).forEach((at) => {
+  everyTree(doc).forEach((at) => {
     const { entry } = at;
     const names = new Map(); // boolean -> the ops its `of` names
     const paths = new Map(); // boolean -> its path
@@ -284,7 +296,7 @@ export function ofErrors(doc, nested = () => undefined, meter = { count: 0 }) {
  * (Annex C item 126). */
 export function hiddenSharedUses(doc, nested = () => undefined) {
   const paths = [];
-  everyEntry(doc).forEach((at) => {
+  everyTree(doc).forEach((at) => {
     const { entry } = at; const top = opsAt(at);
     const consumed = new Set();
     for (const { ids, booleans } of scopes(top)) for (const [op] of booleans) for (const id of listed(op.of)) consumed.add(ids.get(id));
@@ -310,7 +322,7 @@ export function firstNaming(doc, id) {
     for (const h of held(op, path)) for (const o of h.ops) { const at = find(o); if (at) return at; }
     return undefined;
   };
-  for (const entry of everyEntry(doc)) for (const op of opsAt(entry)) { const at = find(op); if (at) return at; }
+  for (const entry of everyTree(doc)) for (const op of opsAt(entry)) { const at = find(op); if (at) return at; }
   return undefined;
 }
 
@@ -320,7 +332,7 @@ export function firstNaming(doc, id) {
 export function booleanDepth(doc, nested = () => undefined, done = new Map()) {
   if (done.has(doc)) return done.get(doc);
   const most = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x)), 0);
-  const depth = most(everyEntry(doc), ({ entry }) => {
+  const depth = most(everyTree(doc), ({ entry }) => {
     const names = new Map();
     for (const { ids, booleans } of scopes(listed(entry.ops).map((op) => [op, '']))) {
       for (const [op] of booleans) names.set(op, listed(op.of).filter((id) => ids.has(id)).map((id) => ids.get(id)));

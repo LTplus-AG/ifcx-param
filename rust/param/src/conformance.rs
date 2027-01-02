@@ -497,7 +497,15 @@ fn layout(kind: Kind) -> Layout {
             geometry::meshes,
         ),
         Kind::Cuts => (
-            &["compare", "recut", "plainSource", "protocol"],
+            &[
+                "compare",
+                "recut",
+                "plainSource",
+                "protocol",
+                "cut",
+                "pairs",
+                "settle",
+            ],
             &["spec"],
             |_, list, c| cuts::run(list, c),
         ),

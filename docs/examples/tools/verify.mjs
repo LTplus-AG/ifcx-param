@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
-  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials,
+  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials, EvaluationError,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -177,6 +177,7 @@ export function verify(file) {
     baked.set(n.path, d);
   }
 
+  const isVoid = (name) => name === 'Void' || name.startsWith('Void.');
   // Composition used here: own attributes over those inherited through one "...Type" edge.
   const typeEdge = (n) => Object.entries(n.inherits || {}).find(([k]) => k.endsWith('Type'));
   const composed = (n) => { const e = typeEdge(n); return { ...(e ? nodes.get(e[1])?.attributes : {}), ...n.attributes }; };
@@ -253,7 +254,7 @@ export function verify(file) {
           const edge = [n, name, p]; generated.push(edge); have.push(edge);
           if (generatedPaths.has(p)) continue;
           generatedPaths.add(p);
-          if (site.op.op === 'use') generatedUses.set(p, { root, name, ...site });
+          if (site.op.op === 'use') generatedUses.set(p, { root, parent: n, name, ...site });
           else {
             elements.add(p);
             const child = nodes.get(p);
@@ -357,8 +358,46 @@ export function verify(file) {
   // A record is a snapshot. Resolve host fields from the composed parent before comparing it.
   const parents = new Map();
   for (const parent of data) for (const path of Object.values(parent.children ?? {})) {
-    if (parents.has(path) && parents.get(path) !== parent) parents.set(path, null);
-    else parents.set(path, parent);
+    if (!parents.has(path)) parents.set(path, new Set());
+    parents.get(path).add(parent);
+  }
+  // Visit each ancestor once for all openings, since several routes can reach the same storey.
+  // A node whose parents give different heights keeps that, so every opening under it says so.
+  const AMBIGUOUS = Symbol('ambiguous');
+  const heights = new Map();
+  function openingHeight(n) {
+    const stack = [[n]];
+    while (stack.length) {
+      const [at, rise] = stack.pop();
+      if (rise !== undefined) {
+        const values = new Set();
+        for (const p of parents.get(at.path) ?? []) {
+          const h = heights.get(p);
+          values.add(typeof h === 'number' ? h + rise : h);
+        }
+        heights.set(at, values.size > 1 || values.has(AMBIGUOUS) ? AMBIGUOUS : values.values().next().value);
+        continue;
+      }
+      if (heights.has(at)) continue;
+      heights.set(at, undefined);
+      if (hostField(at, 'bsi::ifc::class')?.code === 'IfcBuildingStorey') {
+        heights.set(at, 0);
+        continue;
+      }
+      const place = hostField(at, 'usd::xformop');
+      if (place !== undefined) {
+        const m = place?.transform;
+        if (!Array.isArray(m) || m.length !== 4 || !m.every((r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))) continue;
+        const [[c, s, x, u], [a, b, y, v], [i, j, z, w], [,,, k]] = m;
+        if (x || y || i || j || u || v || w || z !== 1 || k !== 1 ||
+            Math.abs(c * c + s * s - 1) > 1e-12 || Math.abs(a + s) > 1e-12 || Math.abs(b - c) > 1e-12) continue;
+      }
+      stack.push([at, place?.transform[3][2] ?? 0]);
+      for (const p of parents.get(at.path) ?? []) stack.push([p]);
+    }
+    const z = heights.get(n);
+    ok(z !== AMBIGUOUS, `ambiguous view cut of ${n.path}`);
+    return z === AMBIGUOUS ? undefined : z;
   }
   const memberships = new Map();
   const includes = (list, value) => {
@@ -366,20 +405,92 @@ export function verify(file) {
     if (!memberships.has(list)) memberships.set(list, new Set(list));
     return memberships.get(list).has(value);
   };
-  function currentContext(n, doc, rec) {
-    const bound = { ...rec.context };
+  // The definition of a host occurrence without a record. Such a host has no record whose check reports that the file lacks it, so that is
+  // reported here, once.
+  const hostDefinitions = new Map();
+  function hostDefinition(host) {
+    if (!hostDefinitions.has(host)) {
+      const ref = hostField(host, 'ifcxparam::ref'); const doc = docs.get(ref?.digest);
+      const named = typeof ref?.definition === 'string' && typeof ref.digest === 'string';
+      const found = ok(named, `host ${host.path} has no result and its ifcxparam::ref is malformed`)
+        && ok(doc?.kind === 'definition' && `${doc.id}@${doc.version}` === ref.definition, `host ${host.path} has no result and its definition ${ref.definition} is not in the file`);
+      hostDefinitions.set(host, found ? doc : undefined);
+    }
+    return hostDefinitions.get(host);
+  }
+  // What a host occurrence without a record gave those that read it. It was evaluated before them, and only its cut did not succeed, so
+  // its outputs and computed properties follow from its values. Worked out once, when a context is bound to it. `unread` is why
+  // this tool cannot; a host whose evaluation `failed` gave nothing, not even an attribute that is stored on it.
+  const workedOut = new Map();
+  function workOut(host) {
+    if (!workedOut.has(host)) {
+      // What a host that reads itself, through others, finds.
+      let result = { failed: true }; workedOut.set(host, result);
+      const doc = hostDefinition(host);
+      if (!doc) result = { unread: `the definition of ${host.path} is not in the file` };
+      else try {
+        const given = scalars(doc, instanceValues(host, doc));
+        const { ev, run } = evaluator(doc, given, lookupTables(doc), currentContext(host, doc, { context: { handedness: 'normal' } }, true));
+        if (!checkValues(doc, given) && run().geometry) {
+          const outputs = Object.fromEntries(Object.entries(doc.interface?.outputs ?? {}).map(([id, o]) => [id, ev(o.expr)]));
+          const properties = Object.fromEntries(Object.entries(doc.properties ?? {}).filter(([, p]) => isWritten(p, ev)).map(([k, p]) => [k, ev(propExpr(p))]));
+          result = { outputs, properties };
+        }
+      } catch (e) {
+        if (!(e instanceof EvaluationError)) {
+          result = { unread: e.message };
+          lines.push(`warning: what is read of ${host.path} is not checked: it has no result and cannot be worked out here: ${e.message}`);
+        }
+      }
+      workedOut.set(host, result);
+    }
+    return workedOut.get(host);
+  }
+  function currentContext(n, doc, rec, unrecorded = false) {
     const site = generatedUses.get(n.path);
-    const parent = site?.root ?? parents.get(n.path);
+    const hosts = [...(parents.get(n.path) ?? [])];
+    const opening = Object.keys(doc.interface?.voids ?? {}).length > 0;
+    const bound = { ...rec.context };
+    // A generated child is an opening when it has a stored void (cuts.md), which a declared one need not draw.
+    if (site && Object.entries(n.children ?? {}).some(([name, path]) => isVoid(name) && baked.has(path))) {
+      const outside = hosts.filter((p) => p !== site.parent).map((p) => p.path).sort()[0];
+      ok(outside === undefined, `outside host ${outside} of generated opening ${n.path}`);
+    }
+    if ((opening || unrecorded) && !site) {
+      for (const [name, decl] of Object.entries(doc.context ?? {})) {
+        if (decl.kind !== 'viewCut') continue;
+        const z = profile?.cutHeight === undefined ? undefined : openingHeight(n);
+        delete bound[name];
+        if (z !== undefined && profile?.cutHeight !== undefined) bound[name] = { height: profile.cutHeight - z };
+      }
+    }
+    const current = fromHost(doc, { ...bound }, site, site?.root ?? hosts[0], unrecorded);
+    if (!site && hosts.length > 1 && Object.values(doc.context ?? {}).some((c) => c.from === 'parent')) {
+      ok(opening && hosts.slice(1).every((p) => same(current, fromHost(doc, { ...bound }, site, p, unrecorded))), `ambiguous host of ${n.path}`);
+    }
+    return current;
+  }
+  function fromHost(doc, bound, site, parent, unrecorded) {
     const outer = hostDocument(parent);
     const stamp = hostField(parent, 'ifcxparam::derived');
     const use = site?.op;
+    const without = parent && !site && !stamp && hostField(parent, 'ifcxparam::ref') && !typeNodes.has(parent.path);
     for (const [name, decl] of Object.entries(doc.context ?? {})) {
       if (decl.from !== 'parent') continue;
+      const recorded = own(bound, name);
       delete bound[name];
-      if (!ok(parent !== null, `ambiguous host of ${n.path}`) || !parent) continue;
+      if (!parent) continue;
       if (site) {
         if (use?.context == null || !includes(use.context, name) || !own(stamp?.context, name)) continue;
       } else if (decl.class && !includes(decl.class, hostField(parent, 'bsi::ifc::class')?.code)) continue;
+      const result = without ? workOut(parent) : undefined;
+      if (unrecorded && result?.unread) throw new Error(result.unread);
+      if (result?.failed) {
+        if (unrecorded) throw new EvaluationError(`its host ${parent.path} does not evaluate`);
+        // A context that is recorded differs from none, which the caller reports.
+        ok(recorded !== undefined, `stale context: an occurrence has a result and its host ${parent.path} does not evaluate`);
+        continue;
+      }
       const fields = {};
       for (const [field, spec] of Object.entries(decl.provides ?? {})) {
         if (site) {
@@ -390,10 +501,19 @@ export function verify(file) {
           continue;
         }
         const { output, attribute } = spec.from ?? { output: field };
-        if (output && Object.hasOwn(stamp?.outputs ?? {}, output)) {
-          if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = stamp.outputs[output];
+        // A value that the definition does not compute is compared all the same.
+        const computed = !outer || (output && own(outer.interface?.outputs, output)) || (attribute && own(outer.properties, attribute));
+        if (result?.unread && computed) {
+          // The type of an output is declared, so it is compared without an evaluation.
+          const declared = output && own(outer?.interface?.outputs, output);
+          if (own(recorded, field) !== undefined && (!declared || same(declared.type, spec.type))) fields[field] = own(recorded, field);
+          continue;
+        }
+        const outputs = stamp?.outputs ?? result?.outputs ?? {};
+        if (output && Object.hasOwn(outputs, output)) {
+          if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = outputs[output];
         } else if (attribute) {
-          const value = hostField(parent, attribute);
+          const value = own(result?.properties, attribute) ?? hostField(parent, attribute);
           if (value !== undefined) fields[field] = value;
         }
       }
@@ -404,9 +524,30 @@ export function verify(file) {
 
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
+  // Whether the occurrence at a path can be an opening that is not finished, worked out once however many hosts it has. Its own `failed` counts
+  // and not one of its type node.
+  const unfinished = new Map();
+  const lacksResult = (path) => {
+    if (!unfinished.has(path)) {
+      const occ = nodes.get(path); const A = occ?.attributes ?? {};
+      unfinished.set(path, !!occ && !typeNodes.has(path) && !A['ifcxparam::derived'] && A['ifcxparam::stale']?.status !== 'failed'
+        && Object.keys(docs.get(hostField(occ, 'ifcxparam::ref')?.digest)?.interface?.voids ?? {}).length > 0);
+    }
+    return unfinished.get(path);
+  };
   for (const n of data) {
     const rec = n.attributes?.['ifcxparam::derived'];
-    if (!Array.isArray(rec?.cuts) && openings(n).length) ok(false, `cut pending: ${n.path} has openings but no stamp`);
+    const uncut = Array.isArray(rec?.cuts) ? 0 : new Set(openings(n).map((c) => c.child)).size;
+    // An occurrence without a record has no result that could look finished.
+    if (uncut && !rec && !typeNodes.has(n.path) && hostField(n, 'ifcxparam::ref')) {
+      hostDefinition(n);
+      lines.push(`warning: ${n.path} has no result, ${uncut} ${uncut === 1 ? 'opening is' : 'openings are'} not cut from it`);
+    } else if (uncut) ok(false, `cut pending: ${n.path} has openings but no stamp`);
+    // No entry of `cuts` shows an opening that is pending, so the host can look finished without it. An occurrence without a result
+    // does not, and a plain host never has one.
+    if (rec || !hostField(n, 'ifcxparam::ref')) for (const child of new Set(Object.values(n.children ?? {}))) {
+      if (lacksResult(child)) lines.push(`warning: ${n.path} may lack an opening: ${child} has neither a result nor a failed marker`);
+    }
     if (rec) {
       const edges = bakedOutputs(n);
       for (const c of Object.keys(rec.outputDigest || {})) listedBaked.add(edges.get(c));
@@ -450,7 +591,7 @@ export function verify(file) {
     for (const child of new Set(Object.values(host.children ?? {}))) {
       const occ = nodes.get(child);
       for (const [name, path] of Object.entries(occ?.children ?? {})) {
-        if (!(name === 'Void' || name.startsWith('Void.')) || !baked.has(path)) continue;
+        if (!isVoid(name) || !baked.has(path)) continue;
         const placement = occ.attributes?.['usd::xformop'];
         const transform = placement === undefined ? identity : placement?.transform;
         cuts.push({ child, void: name, digest: baked.get(path), transform });
@@ -527,8 +668,8 @@ export function verify(file) {
         if (ok(!named && !namesOp(ids, name), `child ${name} of ${n.path} has the name of a derived child and is none`)) lines.push(`note: child ${name} of ${n.path} is not a derived one`);
       }
     }
-    // Children named after the effective bake profile's identifiers only (Void is v1.1).
-    ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split('/').at(-1).split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);
+    // Children named after the effective bake profile's identifiers only, but for the voids and the uncut body of a cut host (1.1).
+    ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split('/').at(-1).split(/[.@]/)[0]) || /^Void(?:\.|$)/.test(c) || (cutHost && /^BodyBase(?:[.@]|$)/.test(c) && eff.representations.includes('Body'))), `representations within the bake profile ${n.path}`);
     // Re-evaluate the scalar outputs with the context the record states, after the range and step
     // checks of step 4: a rejected value has no outputs to compare.
     const rejected = checkValues(doc, given);

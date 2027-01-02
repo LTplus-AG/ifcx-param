@@ -109,6 +109,14 @@ for (const body of [(op) => op, (op) => [op]]) {
   assert.deepEqual(ofErrors(doc), []);
 }
 
+// A void that is one op and no list counts like the list of it.
+for (const wrap of [(op) => op, (op) => [op]]) {
+  const body = [{ op: 'group', id: 'g', ops: [] }, { op: 'place', id: 'p', of: ['g'] }];
+  const hole = { op: 'group', id: 'h', ops: [{ op: 'group', id: 'i', ops: [] }, { op: 'group', id: 'j', ops: [] }, { op: 'place', id: 'q', of: ['i', 'j'] }] };
+  const doc = { interface: { voids: { hole: wrap(hole) } }, representations: [{ identifier: 'Body', ops: body }] };
+  assert.equal(drawnCount(doc), 3);
+}
+
 // Reading singleton draws need not scan unrelated siblings.
 for (const size of [16, 32]) {
   let reads = 0;
@@ -146,6 +154,25 @@ const dropHandles = (f, ...names) => {
   f.data = f.data.filter((n) => !gone.includes(n.path));
 };
 const plainHost = (f) => f.data.find((n) => n.attributes?.[P + 'derived']?.baseKnown);
+
+// Makes `wall` an occurrence without a record, of a definition of `release` that is `width` m thick.
+function unfinishedWall(f, wall, release, width, edit) {
+  const doc = {
+    form: 'canonical', kind: 'definition', id: 'example.org/test/wall', version: '1.0.0', language: `ifcx-param/${release}`, class: 'IfcWall',
+    inputs: { w: { type: 'length', default: { q: String(width), u: 'm' }, scope: 'instance' } },
+    representations: [{ identifier: 'Body', ops: [] }],
+    ...(release === '1.0' ? { properties: { 'bsi::ifc::prop::Width': { op: 'ref', args: ['w'] } } }
+      : { interface: { outputs: { thickness: { type: 'length', expr: { op: 'ref', args: ['w'] } } } } }),
+  };
+  edit(doc); const text = jcs(doc); const digest = sha(text); const path = uuidv5(ID_NS, 'definition/' + digest);
+  f.data.push({ path, attributes: { [P + 'definition']: text } });
+  f.data.find((n) => n.attributes?.[P + 'bakeProfile']).children['definition:' + digest.slice(7)] = path;
+  const gone = [wall.children.Body, wall.children.BodyBase]; delete wall.children.Body; delete wall.children.BodyBase;
+  const kept = new Set(f.data.flatMap((n) => Object.values(n.children ?? {})));
+  f.data = f.data.filter((n) => !gone.includes(n.path) || kept.has(n.path));
+  delete wall.attributes['bsi::ifc::prop::Width']; delete wall.attributes[P + 'derived'];
+  wall.attributes[P + 'ref'] = { definition: `${doc.id}@${doc.version}`, digest };
+}
 
 // Composing a shared host reads its attributes once, regardless of how
 // many child records need checking. Only count reads of the extra fields.
@@ -572,9 +599,19 @@ const cases = [
     plainHost(f).children.Second = 'another';
     f.data.push({ path: 'another', children: { Void: windowOcc(f).children.Void }, attributes: {} });
   }, /cut pending/],
+  ['casement: an opening without a result or a failed marker', 'ignored', (f) => {
+    plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: {} });
+  }, /^warning: .* may lack an opening: another has/],
   ['casement: first opening on an unstamped wall', 'caught', (f) => {
     delete plainHost(f).attributes[P + 'derived'];
   }, /cut pending/],
+  // The generated handle gets a stored void, so it is an opening, and two other nodes name it.
+  ...[['a', 'b'], ['b', 'a']].map((order) => [`casement: outside hosts ${order} of a generated opening, the first by path named`, 'caught', (f) => {
+    const path = windowOcc(f).children['handle:sash1'];
+    node(f, path).children.Void = f.data.find((n) => n.attributes?.[P + 'baked']).path;
+    f.data.push(...order.map((host) => ({ path: `${host}-host`, children: { Vent: path } })));
+  }, /outside host a-host of generated opening/]),
   ['casement: an opening without a placement uses identity', 'ignored', (f) => {
     const r = plainHost(f).attributes[P + 'derived'];
     delete windowOcc(f).attributes['usd::xformop'];
@@ -743,6 +780,122 @@ const direct = [
       return chain.every(({ path }) => out.errors.some((e) => e.at === path) && !out.text.includes(globalId(path))
         && left.some((m) => m.includes(path)) && !facts.has(globalId(path)));
     })],
+  ['an element is the host of the opening it generates, and no outside host', () => {
+    const f = structuredClone(casement); nestedFlight(f, 'valid');
+    const w = windowOcc(f); const tread = node(f, node(f, w.children.flight).children.tread);
+    node(f, tread.children.bracket).children.Void = w.children.Void;
+    const inside = verify(f).lines;
+    f.data.push({ path: 'another-host', children: { Vent: tread.children.bracket } });
+    const outside = verify(f).lines;
+    return !inside.some((l) => l.includes('outside host')) && outside.some((l) => l.includes('outside host another-host of'));
+  }],
+  ['a host is warned of an opening that may be pending, and of none that failed', () => [undefined, 'failed'].every((status) => {
+    const f = structuredClone(casement); plainHost(f).children.Second = 'another';
+    f.data.push({ path: 'another', inherits: { ...windowOcc(f).inherits }, attributes: { ...(status && { [P + 'stale']: { status, reason: 'kernelBoolean' } }) } });
+    const r = verify(f); return r.fails === 0 && r.lines.some((l) => l.includes('may lack an opening: another')) === !status; })],
+  ['a plain host is warned too, and a failed marker of the type node hides nothing', () => {
+    const f = structuredClone(casement); const w = windowOcc(f);
+    f.data.push({ path: 'another', inherits: { ...w.inherits }, attributes: {} }, { path: 'plain-host', children: { Vent: 'another' } });
+    const warned = () => verify(f).lines.filter((l) => l.startsWith('warning: plain-host may lack an opening: another')).length;
+    const before = warned(); node(f, w.inherits.windowType).attributes[P + 'stale'] = { status: 'failed', reason: 'kernelBoolean' };
+    return before === 1 && warned() === 1; }],
+  // The wall of the window becomes an occurrence without a record, as after a cut that failed or is pending: one of 1.0, which is
+  // never cut, gives its thickness in a property, and one of 1.1 in an output.
+  ...['1.0', '1.1'].map((release) => [`an opening keeps its result in a wall of ${release} whose cut has none, and what it read is compared`, () => {
+    const check = ({ width = 0.3, second = false, marker = false, edit = () => {} }) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.push({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, release, width, edit);
+      if (marker) wall.attributes[P + 'stale'] = { status: 'failed', reason: 'kernelBoolean' };
+      return verify(f);
+    };
+    const waits = (r) => r.lines.filter((l) => l.startsWith('warning: ') && l.endsWith(' has no result, 1 opening is not cut from it')).length === 1;
+    const stale = (r) => r.fails > 0 && r.lines.some((l) => l.startsWith('FAIL stale context of'));
+    const passes = (o) => { const r = check(o); return r.fails === 0 && waits(r); };
+    const wrong = check({ width: 0.45 }); const both = check({ width: 0.45, second: true });
+    const unread = check({ edit: (d) => { d.derived = { broken: { type: 'length', expr: { op: 'notRead', args: [] } } }; d[release === '1.0' ? 'properties' : 'interface'] = JSON.parse(JSON.stringify(d[release === '1.0' ? 'properties' : 'interface']).replace('"w"', '"broken"')); } });
+    const failed = check({ edit: (d) => { d.checks = { no: { expr: { op: 'lit', args: [false] }, severity: 'error', message: { en: 'no' } } }; } });
+    return passes({}) && passes({ marker: true }) && passes({ second: true }) && stale(wrong) && waits(wrong)
+      && both.lines.some((l) => l.startsWith('FAIL ambiguous host of')) && stale(failed)
+      && !stale(unread) && unread.lines.filter((l) => l.includes('cannot be worked out here')).length === 1;
+  }]),
+  // Each wall has the thickness that the window recorded stored on it, but gives nothing since its own evaluation fails.
+  ...Object.entries({
+    'a check that fails': (d) => { d.checks = { no: { expr: lit(false), severity: 'error', message: { en: 'no' } } }; },
+    'a property that divides by zero': (d) => { d.properties = { ...d.properties, 'org.example::prop::Bad': { op: '/', args: [lit(1), lit(0)] } }; },
+    'a check that fails, whose definition computes nothing': (d) => { delete d.properties; delete d.interface; d.checks = { no: { expr: lit(false), severity: 'error', message: { en: 'no' } } }; },
+  }).flatMap(([what, edit]) => ['1.0', '1.1'].map((release) => [`a wall of ${release} with ${what} gives an opening nothing`, () => {
+    const check = (fails, edited = () => {}) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      unfinishedWall(f, wall, release, 0.3, (d) => { edit(d); if (!fails) { delete d.checks; delete d.properties?.['org.example::prop::Bad']; } });
+      wall.attributes['bsi::ifc::prop::Width'] = 0.3; edited(f);
+      return verify(f);
+    };
+    // The window of a host that fails is wrong whether or not it recorded the host.
+    const unbound = check(true, (f) => { delete windowOcc(f).attributes[P + 'derived'].context; });
+    return check(false).fails === 0 && check(true).lines.some((l) => l.startsWith('FAIL stale context of')) && unbound.lines.some((l) => l.startsWith('FAIL stale context: '));
+  }])),
+  // `verify` reads files that hold everything, so the missing definition is a failure, whatever the window recorded.
+  ['a host without a result whose definition is missing or whose ref is malformed fails once, with the reason', () => {
+    const failures = (edit, { width = 0.3, second = false } = {}) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.unshift({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, '1.1', width, () => {}); edit(f, wall);
+      return verify(f).lines.filter((l) => l.startsWith('FAIL '));
+    };
+    const once = (reason, lines) => lines.length === 1 && lines[0].startsWith('FAIL host ') && lines[0].endsWith(` has no result and its ${reason}`);
+    const gone = (f, wall) => {
+      const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']); const key = 'definition:' + wall.attributes[P + 'ref'].digest.slice(7);
+      const path = project.children[key]; delete project.children[key]; f.data = f.data.filter((n) => n.path !== path);
+    };
+    const missing = 'definition example.org/test/wall@1.0.0 is not in the file';
+    const madeUp = { definition: 'example.org/test/gone@1.0.0', digest: 'sha256-' + '0'.repeat(64) };
+    // The window reads nothing of the wall here, which is still the host it is not cut from.
+    const unread = (f, wall) => { wall.attributes['bsi::ifc::class'] = { ...wall.attributes['bsi::ifc::class'], code: 'IfcSlab' }; delete windowOcc(f).attributes[P + 'derived'].context; gone(f, wall); };
+    return [0.3, 0.45].every((width) => once(missing, failures(gone, { width }))) && once(missing, failures(gone, { second: true }))
+      && once('definition example.org/test/other@1.0.0 is not in the file', failures((f, wall) => { wall.attributes[P + 'ref'].definition = 'example.org/test/other@1.0.0'; }))
+      && [{}, 'bad', { definition: 'example.org/test/wall@1.0.0' }].every((ref) => once('ifcxparam::ref is malformed', failures((f, wall) => { wall.attributes[P + 'ref'] = ref; })))
+      && failures(unread).some((l) => l.endsWith(missing))
+      && [madeUp, {}, 'bad'].every((ref) => { const f = structuredClone(casement); const wall = plainHost(f); delete wall.attributes[P + 'derived']; wall.attributes[P + 'ref'] = ref;
+        return verify(f).lines.some((l) => l.startsWith(`FAIL host ${wall.path} has no result and its `)); });
+  }],
+  // An embedded definition with an operator that this tool does not read.
+  ...[false, true].map((second) => [`a wall that cannot be worked out${second ? ', the further one of two,' : ''} is a warning with the reason, and the type of its output is compared`, () => {
+    const check = (type) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.unshift({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, '1.1', 0.3, (d) => { d.interface.outputs.thickness = { type, expr: { op: 'notRead', args: [] } }; });
+      return verify(f);
+    };
+    const right = check('length'); const wrong = check('number');
+    // The operator breaks a load rule as well, which is the only failure.
+    return right.lines.filter((l) => l.startsWith('FAIL ')).every((l) => l.startsWith('FAIL load rules of example.org/test/wall')) && right.lines.filter((l) => l.startsWith('warning: what is read of')).length === 1
+      && wrong.lines.some((l) => l.startsWith(second ? 'FAIL ambiguous host of' : 'FAIL stale context of'));
+  }]),
+  // The wall reads the zone it is in, here two of them, of which the second cannot be worked out.
+  ['a wall that reads a host which cannot be worked out is not worked out either', () => {
+    const f = structuredClone(casement); const wall = plainHost(f); const zone = { path: 'zone-b', children: {}, attributes: {} };
+    unfinishedWall(f, zone, '1.1', 0.3, (d) => { d.id = 'example.org/test/zone'; d.interface.outputs = { depth: { type: 'length', expr: { op: 'notRead', args: [] } } }; });
+    unfinishedWall(f, wall, '1.1', 0.3, (d) => { d.context = { zone: { from: 'parent', provides: { depth: { type: 'length', from: { output: 'depth', attribute: 'org.example::prop::Depth' } } } } }; d.derived = { deep: { type: 'length', expr: { op: 'ref', args: ['zone', 'depth'] } } }; d.interface.voids = { v: { id: 'v', op: 'block', x: [lit(0), lit(1)], y: [lit(0), lit(1)], z: [lit(0), lit(1)] } }; });
+    zone.children = { Wall: wall.path };
+    f.data.push({ path: 'zone-a', children: { Wall: wall.path }, attributes: { 'org.example::prop::Depth': 1 } }, zone);
+    const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']); for (const [k, p] of Object.entries(project.children)) if (p === wall.path) delete project.children[k];
+    const { lines } = verify(f);
+    return !lines.some((l) => /stale context|ambiguous host/.test(l)) && lines.some((l) => l.startsWith(`warning: what is read of ${wall.path} is not checked`));
+  }],
+  ['each opening under a node that has two heights is reported', () => {
+    const f = structuredClone(casement); const w = windowOcc(f);
+    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'].cutHeight = 1;
+    const wall = f.data.find((n) => Object.values(n.children ?? {}).includes(w.path));
+    f.data.push({ ...structuredClone(w), path: 'second-window' }); wall.children.Second = 'second-window';
+    const ambiguous = () => verify(f).lines.filter((l) => l.startsWith('FAIL ambiguous view cut of ')).map((l) => l.slice(27));
+    const level = (path, z) => ({ path, children: { Wall: wall.path }, attributes: { 'usd::xformop': { transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, z, 1]] } } });
+    const upper = level('upper', 0);
+    f.data.push({ path: 'storey', children: { Lower: 'lower', Upper: 'upper' }, attributes: { 'bsi::ifc::class': { code: 'IfcBuildingStorey' } } }, level('lower', 0), upper);
+    for (const n of f.data) if (n.attributes?.[P + 'bakeProfile'] && n.children) delete n.children.Wall;
+    if (ambiguous().length) return false;
+    upper.attributes['usd::xformop'].transform[3][2] = 3;
+    return ambiguous().sort().join() === [w.path, 'second-window'].sort().join(); }],
   ['a bracket under two elements is aggregated and its parent mesh is checked against the owning record', () => {
     const f = structuredClone(casement); nestedFlight(f, 'valid');
     const w = windowOcc(f); const tread = node(f, node(f, w.children.flight).children.tread);

@@ -772,9 +772,9 @@ and `depth`), an envelope takes the common op members `id`, `when`, `at`, `label
 [mesh rules](../spec/ops.md#solids-1) of its op, invisible and without a kernel; no envelope is
 subtracted from anything.
 v1.0 cuts no host: a `cutOut` is stored and exported like the other envelopes, and the host is
-unchanged. From v1.1 a void cuts the host ([Hosts and cutting](#hosts-and-cutting)), and a v1.1
-definition declares a void instead of a `cutOut` envelope, not beside it
-([Annex C](#annex-c-open-items) item 68). Each kind takes the ISO 16757-2 clause 5.3 definition of
+unchanged. From v1.1 a [void](../spec/cuts.md#voids) cuts the host ([Hosts and cutting](#hosts-and-cutting)), and a v1.1
+definition declares a void instead of a `cutOut` envelope: a `cutOut` beside a void is a load error
+([Annex C](#annex-c-open-items) items 68 and 206). Each kind takes the ISO 16757-2 clause 5.3 definition of
 the space type it maps to: `installation` to installation, `functional` to minimum operation,
 `operation` and `maintenance` to access ([Annex C](#annex-c-open-items) item 81). Placement and
 transportation has no kind in v1.0. The ISO overall space, one primitive that encloses the product
@@ -1086,7 +1086,7 @@ which says how errors propagate and which one an instance reports.
 |---|---|---|
 | stale | `stale` | An instance whose stamps no longer match its inputs or its effective bake profile ([Annex C](#annex-c-open-items) items 41 and 71); its stored geometry stays until it is rebaked. |
 | failed | `failed`, or none | An instance whose evaluation ended in an evaluation error; it stores no new result. |
-| pending | none | An instance that a watchdog, a boolean's work-budget trip or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
+| pending | none | An instance that a watchdog, a boolean's work-budget trip or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation, or a host to be cut with an [opening that is not finished](../spec/cuts.md#which-host-is-cut-and-when); not an error. |
 | not evaluable | none | Never evaluated to a result: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input or fails another validation rule that value resolution checks ([Annex C](#annex-c-open-items) item 52), or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved, or has a digest step 6 computes that is not on the pin list ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
 | current, unverified | none | `current` only after the reader evaluated the instance locally; `unverified` when it checked only stamps and digests, or skipped the digest check. |
 
@@ -1208,7 +1208,7 @@ Three stages, in this order, so no cycle arises:
 1. **Host evaluation** produces the uncut body, stored as `BodyBase`, and the host's
    [`interface.outputs`](../spec/context.md#outputs-of-a-host) (a wall's `thickness`), recorded in its derived record.
 2. **Opening evaluation** reads the host's outputs through context and produces each
-   opening's `Void`, whatever the bake profile; `Void` is stored as a child but is not part of
+   opening's [`Void`](../spec/cuts.md#voids), whatever the bake profile; `Void` is stored as a child but is not part of
    the hashed effective profile.
 3. **Cutting** produces `Body` = `BodyBase` minus every hosted `Void` at its
    occurrence-to-host transform (for an opening that is a child of the host, its own
@@ -1224,13 +1224,15 @@ re-cutting, gross quantities and export; it and `Void` are invisible and not cla
 
 **Overshoot.** A void overshoots its host by at least 1 mm at each face that would otherwise be
 coplanar with a host face. A loader lints it where it can see it, and a void that falls short when
-evaluated is an evaluation error ([Annex C](#annex-c-open-items) item 62).
+the host is cut is the evaluation error `voidOvershoot` ([Overshoot](../spec/cuts.md#overshoot), [Annex C](#annex-c-open-items) items 62 and 208).
 
 **Placement.** Hosted placements are restricted to upright hosts and openings (rotation
 about Z only). IFC export writes the uncut `BodyBase` with `IfcOpeningElement`,
 `IfcRelVoidsElement` and `IfcRelFillsElement`, except for a host exported baked-only
 ([export mapping](export-ifc4.md#hosted-openings-v11-direction)) and a cut pending host, which is
 refused ([ADR 0012](adr/0012-ifc4-export.md)).
+
+[The cut](../spec/cuts.md#the-cut) specifies the operands, their order and what is refused before a kernel is called.
 
 Additions to Part 1: cutting is step 8 of [Evaluation](#evaluation-and-errors).
 
@@ -1252,7 +1254,7 @@ Additions to Part 1: the `at` of a 2D op, or of a group of them, has an `origin`
 - [Derived values and checks](#derived-values-and-checks): a derived value and an interface
   output are each `{type, expr}`; interface outputs take the [value types](#values-types-and-units).
 - [Representations](#representations): `interface.voids` is an id map; each value is one op or
-  a list of ops.
+  a list of ops ([Voids](../spec/cuts.md#voids)).
 - [Ops](#ops) and [Builtins](../spec/builtins.md#catalogue): the ops `place`, `mirror` and `element` and the builtins
   `switch`, `len`, `at`, `sum` and `flatten`. Their rows and rules are in the catalogues. A `mirror` follows the reflection and winding rules of
   [Transforms and generated identity](../spec/transforms-identity.md#mirror-planes), and an `element` child takes
@@ -1724,6 +1726,14 @@ Each item names the section it belongs to.
 198. **Decided 2026-12-22 (maintainer).** A `displayUnit` stands only on a quantity and has the dimension of the value; a `dimensionless` value takes a unit of dimension 1. Anything else is a load error at the `displayUnit`, on an input, on a property and on a `property` column of an inline table or a data package. An `integer` is a count and takes none, not even `1` ([The unit a value is shown in](../spec/types-numerics.md#the-unit-a-value-is-shown-in)). Before, any unit passed, and an editor that trusts it would show a length in `kg`. No example, seed or reference definition breaks it.
 199. **Open, after v1.0.** Whether a load checks that each entry of a port's `connectionTypes` is a URI. v1.0 checks only that it is a string ([Ports](#ports)). Recommended: a warning, since a load error would refuse files that load today.
 200. **Open, after v1.0.** Which IFC release the class URI of `bsi::ifc::class` names. The writer of the reference crate always writes the bSDD dictionary of IFC 4.3, and the example exporter reads only the code beside it. Recommended: first look at which dictionaries bSDD has for IFC4, then decide whether the URI should follow a release.
-201. **Provisional since 2027-01-01 (M2).** `base` in the `sourceHash` of a cut host is an object from the name of each `BodyBase` child to its digest, not one digest: a host with parts has several already in 1.1, and a layered wall in 1.2 ([The stamp](../spec/cuts.md#the-stamp)).
+201. **Provisional since 2027-01-01 (M2).** `base` in the `sourceHash` of a cut host is an object from the name of each `BodyBase` child to its digest, not one digest: a host with parts has several already in 1.1, and a layered wall in 1.2 ([The stamp](../spec/cuts.md#the-stamp)). A stored `cuts` that is not in the order of the stamp is `recordShape` and makes the host cut pending; no reader sorts it first.
 202. **Provisional since 2027-01-01 (M2).** A host is shown as current only when it is not cut pending and none of its openings is stale. Its writer can recut it with the stored void of another party, and then its stamp matches while the void belongs to the host's former thickness ([Is the cut current](../spec/cuts.md#is-the-cut-current)).
 203. **Provisional since 2027-01-01 (M2).** With `baseKnown: false` an added void is cut from the stored `Body`; a changed or removed one is refused with `baseUnknown` ([Recutting](../spec/cuts.md#recutting)).
+204. **Provisional since 2027-01-01 (M2).** The child of a void is `Void` in a definition that declares one and `Void.<id>` in one that declares several, whatever they draw. An op of a void has no `material` or `part` and is no `mesh`, `use` or `element`; each can be allowed later ([Voids](../spec/cuts.md#voids)).
+205. **Provisional since 2027-01-01 (M2).** The solids of a void are united by one kernel call when it is baked, so that its stored mesh is one operand for every writer that cuts with it ([Voids](../spec/cuts.md#voids)).
+206. **Provisional since 2027-01-01 (M2).** Item 68 is a load error only for a `cutOut` beside a void. A 1.1 definition with a `cutOut` and no void still loads, since 0.6.0 takes it; read to the letter, item 68 refuses it. Recommended: as written here, with advice from the authoring tools ([Voids](../spec/cuts.md#voids)).
+207. **Provisional since 2027-01-01 (M2).** The cut reads the stored meshes of the parts and voids. Each connected solid of a part is cut by one `difference` with the voids whose boxes reach it; a part that none reaches keeps its mesh ([The cut](../spec/cuts.md#the-cut)). Hosts are cut from the inside out. A host that is cut is pending while an opening in it has neither a result nor a `failed` marker, and names it; one that is never cut, or in which no opening is left to cut it, keeps its result, also when a limit stops the file later. An opening that failed is in no stamp, and its host is cut by the others. An opening that the host generates cuts it like one that is an occurrence in it ([Which host is cut](../spec/cuts.md#which-host-is-cut-and-when)). What a cut reads and makes counts towards the vertices of the file.
+208. **Provisional since 2027-01-01 (M2).** A void falls short, `voidOvershoot`, when one of its faces lies along a face of the host and is nearer to it than 1 mm at any point where the two are over each other, on either side of it and whatever part it belongs to. Distances are measured along the normal of the host's face and compared with 0.000998 m, 1 mm less the rounding of stored points on two surfaces. Along is a rise of at most 1 in 10, and over is a share wider than 0.00002 m ([Overshoot](../spec/cuts.md#overshoot)). The bound of 1 in 10 is a choice: no number follows from the geometry, since a sloping end leaves a wedge at every angle.
+209. **Provisional since 2027-01-01 (M2).** `limitCutBytes` allows 4 MiB per host for the canonical `cuts` array. `limitCutPairs` is 20,000,000 pairs of triangles, a placeholder until it is measured ([Limits](../spec/limits.md#the-table)). To measure: the time of the overshoot test for a pair, near and far, on the slowest target, wasm32; the time and memory of the kernel at the bound, with one opening of many triangles and with many of few; and the triangles and openings of the hosts in real models, such as a facade with some hundred windows.
+210. **Provisional since 2027-01-01 (M2).** An opening that is tilted, scaled, sheared or placed by a reflection is `voidPlacement`. Its two axes may differ from unit length by 10^-6, and their dot product from 0 by as much, by [one formula](../spec/cuts.md#the-cut) for every reader. The plane of a view cut has its own test ([View cut](../spec/context.md#view-cut)).
+211. **Open (M2).** Three kinds of host are not cut in 1.1, and a writer names each that has an opening. An `element` with an opening in it: the record of an element states no `cuts`, so a reader could not tell whether it is current. A host whose `Body` is drawn by nodes of its own, elements or shared children: one stamp names the cut of one node, and the studs of a wall would need one each. An occurrence of a 1.0 definition: its record is fixed. Recommended: as it is until a case asks for it, since a host can make room for its openings by reading them; the first two then need a stamp for each node ([Which host is cut](../spec/cuts.md#which-host-is-cut-and-when)).

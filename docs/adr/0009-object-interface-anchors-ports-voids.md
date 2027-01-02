@@ -95,6 +95,13 @@ Amended 2027-01-01 (provisional, M2; Annex C items 201 to 203): [Cut hosts](../.
 inputs the cut read, its `base` maps each `BodyBase` child to a digest, and a cut that does not finish writes nothing. A reader shows a host
 as current only when it is not cut pending and none of its openings is stale.
 
+Amended 2027-01-01 (provisional, M2; Annex C items 204 to 206): [Voids](../../spec/cuts.md#voids) specifies `interface.voids`: the names of the
+children, what an op of a void may be, and that a `cutOut` is refused only beside a void.
+
+Amended 2027-01-01 (provisional, M2; Annex C items 207 to 211): [The cut](../../spec/cuts.md#the-cut) specifies stage 3: it reads stored meshes only, refuses an
+opening that is not upright or falls short of 1 mm before it calls a kernel, and bounds both triangle pairs and canonical stamp bytes per host. Hosts are cut from the inside out, so a stamp names only
+voids that the file holds, and a host that is left whole is named by the writer. A host that is cut is pending while an opening in it has neither a result nor a `failed` marker; one that is never cut, or in which no opening is left to cut it, keeps its result; one with a failed opening is cut by the others.
+
 ### Consequences
 
 * Hosting, connection and clash become data other tools read without

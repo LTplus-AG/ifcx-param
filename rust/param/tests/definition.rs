@@ -582,10 +582,7 @@ fn members_follow_the_schema() {
     assert!(Definition::load(&with_body(&format!(r#""interface": {{{label}}}"#))).is_ok());
     let voids = with_body(r#""interface": {"voids": {}}"#);
     assert_eq!(invalid_at(&voids), "/interface/voids");
-    assert_eq!(
-        unsupported(&voids.replace("ifcx-param/1.0", "ifcx-param/1.1")),
-        "/interface/voids"
-    );
+    assert!(Definition::load(&voids.replace("ifcx-param/1.0", "ifcx-param/1.1")).is_ok());
     let envelope = format!(
         r#""interface": {{"envelopes": {{"e": {}}}}}"#,
         unit_block("").replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "")
