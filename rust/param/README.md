@@ -208,8 +208,8 @@ The runner relies on these members:
 
 - Every kind: the top-level members listed for it in `src/conformance.rs`, and nothing else; each
   case list an array of objects. A case is named by its `id`, else its `name` (a string, unique in
-  the file), else its list and index. In `Hashes` a name is unique in its list only, and the case
-  is named `<list>/<name>`.
+  the file), else its list and index. In `Hashes` and `Cuts` a name is unique in its list only, and
+  the case is named `<list>/<name>`.
 - `Hashes` and `Records`: a case has only the members listed in its kind's `CASE` shape in
   `src/conformance.rs`, each of its type.
 - `Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, a `text` with neither
