@@ -13,7 +13,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, storedSlotErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
+  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, storedSlotErrors, isStoredSlot, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
   lower, consumedIds, placedIds, placements, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials, EvaluationError,
 } from './lib.mjs';
 
@@ -154,11 +154,7 @@ export function verify(file) {
       if (!isInputKey(k)) continue;
       const { kind, id, named } = inputKey(k, doc);
       if (!named || kind !== 'slot' || !doc.inputs[id].type?.slot) continue;
-      const shape = v && typeof v === 'object' && !Array.isArray(v)
-        && typeof v.definition === 'string' && typeof v.digest === 'string'
-        && Object.keys(v).every((m) => m === 'definition' || m === 'digest' || m === 'values')
-        && (v.values === undefined || (v.values && typeof v.values === 'object' && !Array.isArray(v.values)));
-      if (!ok(shape, `slot key ${k} on ${where} holds a stored slot value`)) continue;
+      if (!ok(isStoredSlot(v), `slot key ${k} on ${where} holds a stored slot value`)) continue;
       const candidate = docs.get(v.digest);
       if (!ok(candidate?.kind === 'definition' && `${candidate.id}@${candidate.version}` === v.definition, `slot key ${k} on ${where} pins an embedded definition matching its pin`)) continue;
       attempt(`slot key ${k} on ${where}`, () => {
@@ -619,6 +615,9 @@ export function verify(file) {
     // A failed first evaluation stores neither generated edges (checked above)
     // nor baked children. A type node itself needs no occurrence record.
     if (typeNodes.has(n.path) || !composed(n)['ifcxparam::ref']) continue;
+    // Its own slot keys are checked as any occurrence's: a record does not decide that.
+    const doc = pinned(composed(n));
+    if (doc?.kind === 'definition') checkSlotKeys(doc, n.attributes, n.path);
     const bakedChildren = Object.values(n.children || {}).filter((p) => baked.has(p));
     if (ok(!bakedChildren.length, `pinned node ${n.path} has baked children but no derived record`)) {
       lines.push(`  ${n.path}: pinned, no record and no baked children (a failed first evaluation)`);
@@ -765,7 +764,8 @@ export function verify(file) {
         }
         checkBakedMaterials(n, outputs, holder, values, consumed, ev);
         for (const [k, p] of outputs) {
-          if (cutHost && /^Body(?:[.@]|$)/.test(k)) continue;
+          // The cut of a host has its own budget; the meshes of its elements do not.
+          if (cutHost && holder === doc && /^Body(?:[.@]|$)/.test(k)) continue;
           const mesh = nodes.get(p)?.attributes?.['usd::usdgeom::mesh'];
           if (!mesh) continue;
           if ((budget.points += mesh.points.length) > budget.limit) ok(false, `limitOutput vertices on ${p}`);

@@ -700,6 +700,13 @@ const cases = [
   ['casement: a window occurrence with baseKnown and a cut that names no opening, restamped', 'caught', (f) => {
     const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = false; r.cuts = [{ child: 'missing', void: 'Void', digest: 'sha256-' + '0'.repeat(64), transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] }];
     restamp(f, { source: true }); }, /resolves to an opening/],
+  ['casement: the element of a cut host with more vertices than an instance may have', 'caught', (f) => {
+    nestedFlight(f, 'valid');
+    const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = true; r.cuts = [];
+    const tread = node(f, node(f, windowOcc(f).children.flight).children.tread);
+    const [, body] = Object.entries(tread.children).find(([k]) => k.startsWith('Body'));
+    node(f, body).attributes['usd::usdgeom::mesh'].points = Array(1000001).fill([0, 0, 0]);
+  }, /^FAIL limitOutput vertices on /],
   ['casement: a window occurrence with baseKnown true and no BodyBase edge, restamped', 'caught', (f) => {
     const r = windowOcc(f).attributes[P + 'derived']; r.baseKnown = true; r.cuts = []; restamp(f, { source: true }); }, /BodyBase/],
   ...[['valid'], ['tag', /ifc attributes of element tread/], ['digest', /outputDigest.flight.*tread/],
@@ -960,6 +967,16 @@ const cases = [
     windowOcc(f).attributes[CASEMENT_SLOT] = slot;
     restamp(f, { source: true });
   }, /: \/values\/roseDiameter slotBound$/],
+  ['casement: unrecorded window whose own slot key sets bound roseDiameter', 'caught', (f) => {
+    const [second] = failedWindow(f, 'empty');
+    second.attributes[CASEMENT_SLOT] = { ...typeRow(f, 'W15H12').attributes[CASEMENT_SLOT], values: { roseDiameter: 0.09 } };
+  }, /: \/values\/roseDiameter slotBound$/],
+  ['casement: stored slot key holds a nested slot value that is no pin', 'caught', (f) => {
+    editDoc(f, 'example.org/hardware/lever-handle', (d) => { d.inputs.other = { type: { slot: { class: 'IfcMember' } } }; });
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].digest = sha(docNode(f, 'example.org/hardware/lever-handle').attributes[P + 'definition']);
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { other: { definition: 'bad', digest: 'bad' } };
+    restamp(f, { source: true });
+  }, /: \/values\/other valueType$/],
   ['casement: stored slot key holds null for an unbound input', 'caught', (f) => {
     typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: null };
     restamp(f, { source: true });

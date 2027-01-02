@@ -241,6 +241,7 @@ const pairCases = (doc, pairs) => {
   return cases;
 };
 const TOL = 1e-6;
+const failedErrors = (doc, r) => Object.keys(r.checks).filter((id) => r.checks[id] === 'fail' && doc.checks[id].severity === 'error').sort();
 const HANDLE = { projection: 0.065, roseDiameter: 0.052, leverLength: 0.12 };
 
 function expectedWindowErrors(given, thickness) {
@@ -269,7 +270,7 @@ function verifyWindowCase(given, thickness = 0.3, expect = 'ok') {
   if (expect !== 'ok') {
     const wants = Array.isArray(expect) ? expect : [expect];
     assert.equal(r.geometry, false, `expected ${wants.join(', ')} to refuse ${JSON.stringify(given)}`);
-    for (const check of wants) assert.equal(r.checks[check], 'fail', `expected ${check} fail for ${JSON.stringify(given)}`);
+    assert.deepEqual(failedErrors(windowDoc, r), [...wants].sort(), `refusing checks for ${JSON.stringify(given)}`);
     return;
   }
   assert.equal(r.geometry, true, `expected valid geometry for ${JSON.stringify(given)}, checks: ${JSON.stringify(r.checks)}`);
@@ -348,7 +349,7 @@ function verifyDoorCase(given, thickness = 0.3, expect = 'ok') {
   if (expect !== 'ok') {
     const wants = Array.isArray(expect) ? expect : [expect];
     assert.equal(r.geometry, false, `expected ${wants.join(', ')} to refuse ${JSON.stringify(given)}`);
-    for (const check of wants) assert.equal(r.checks[check], 'fail', `expected ${check} fail for ${JSON.stringify(given)}`);
+    assert.deepEqual(failedErrors(door, r), [...wants].sort(), `refusing checks for ${JSON.stringify(given)}`);
     return;
   }
   assert.equal(r.geometry, true, `expected valid geometry for ${JSON.stringify(given)}, checks: ${JSON.stringify(r.checks)}`);

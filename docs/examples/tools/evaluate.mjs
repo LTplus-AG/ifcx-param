@@ -448,6 +448,14 @@ export function slotDefaultErrors(doc, id, candidate, value) {
   const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return [...whole, ...members.flatMap(([k, v]) => (bound.has(k) ? [{ code: 'slotBound', pointer: `/values/${k}` }] : slotValueErrors(candidate, { [k]: v })))];
 }
+// The forms of a pin and a digest (common-1.schema.json).
+const PIN = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?:\/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
+const DIGEST = /^sha256-[0-9a-f]{64}$/;
+// Whether `v` has the stored form of a slot value.
+export const isStoredSlot = (v) => isPlainObject(v) && typeof v.definition === 'string' && PIN.test(v.definition)
+  && typeof v.digest === 'string' && DIGEST.test(v.digest)
+  && Object.keys(v).every((k) => ['definition', 'digest', 'values'].includes(k))
+  && (v.values === undefined || isPlainObject(v.values));
 // Why a stored slot value's member `v` is no stored value of input type `t` on `candidate`
 // (value-resolution.md, Slots and nested values): `valueType`, `enumMember`, `notNfc` or null.
 const storedValueError = (candidate, t, v) => {
@@ -460,12 +468,7 @@ const storedValueError = (candidate, t, v) => {
   if (t === 'boolean') return typeof v === 'boolean' ? null : 'valueType';
   if (t === 'string') return typeof v !== 'string' ? 'valueType' : v.normalize('NFC') === v ? null : 'notNfc';
   if (t === 'material') return isPlainObject(v) && Object.keys(v).length === 1 && typeof v.ref === 'string' ? null : 'valueType';
-  if (isPlainObject(t) && 'slot' in t) {
-    const ok = isPlainObject(v) && typeof v.definition === 'string' && typeof v.digest === 'string'
-      && Object.keys(v).every((k) => k === 'definition' || k === 'digest' || k === 'values')
-      && (v.values === undefined || isPlainObject(v.values));
-    return ok ? null : 'valueType';
-  }
+  if (isPlainObject(t) && 'slot' in t) return isStoredSlot(v) ? null : 'valueType';
   return 'valueType';
 };
 // The carrier checks of a stored slot key `value` on a node against its embedded `candidate`
