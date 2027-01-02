@@ -211,35 +211,37 @@ export function verify(file) {
   const typeNodes = new Set([...data.map(typeEdge).filter(Boolean).map(([, p]) => p), ...data.filter((n) => !typeEdge(n) && ownTypeMark(n.attributes)).map((n) => n.path)]);
   // Each element starts another child list in the same instance. A shared use starts
   // a new instance, with its own definition, bindings, stamp and relative use sites.
-  function generatedOps(holder) {
+  function generatedOps(holder, basePath = '#/representations') {
     const ops = new Map(); const nested = []; const deep = [];
-    for (const entry of holder?.representations ?? []) {
+    for (const [i, entry] of (holder?.representations ?? []).entries()) {
       const only = placedIds(entry);
-      const draws = placements((entry.ops ?? []).map((o, i) => [o, String(i)]));
-      const walk = (x, repeat, guards, mirrored = false, placed = false, frames = 0) => {
-        if (Array.isArray(x)) { x.forEach((o) => walk(o, repeat, guards, mirrored, false, frames)); return; }
+      const top = (entry.ops ?? []).map((o, j) => [o, `${basePath}/${i}/ops/${j}`]);
+      const draws = placements(top);
+      const walk = (x, path, repeat, guards, mirrored = false, placed = false, frames = 0) => {
+        if (Array.isArray(x)) { x.forEach((o, j) => walk(o, `${path}/${j}`, repeat, guards, mirrored, false, frames)); return; }
         if (!x || typeof x !== 'object' || (!placed && only.has(x.id))) return;
         const ownFrames = frames + Number(x.at !== undefined);
         if (x.op === 'element' || (x.op === 'use' && x.shared)) {
           if (repeat === false) deep.push(x.id);
-          else { const list = ops.get(x.id) ?? []; list.push({ op: x, repeat, guards, mirrored, frames: ownFrames }); ops.set(x.id, list); }
+          else { const list = ops.get(x.id) ?? []; list.push({ op: x, path, repeat, guards, mirrored, frames: ownFrames }); ops.set(x.id, list); }
           return;
         }
         const next = x.when === undefined ? guards : [...guards, (ev) => ev(x.when)];
         if (x.op === 'use') nested.push({ op: x, guards: next });
-        if (x.op === 'group') walk(x.ops, repeat, next, mirrored, false, ownFrames);
-        if (x.op === 'repeat') walk(x.body, repeat === null ? x : false, next, mirrored, false, ownFrames);
+        if (x.op === 'group') walk(x.ops, `${path}/ops`, repeat, next, mirrored, false, ownFrames);
+        if (x.op === 'repeat') walk(x.body, `${path}/body`, repeat === null ? x : false, next, mirrored, false, ownFrames);
         if (x.op === 'switch') for (const [key, choice] of Object.entries(x.cases ?? {})) {
-          walk(choice, repeat, [...next, (ev) => String(ev(x.on)) === key], mirrored, false, ownFrames);
+          walk(choice, `${path}/cases/${key}`, repeat, [...next, (ev) => String(ev(x.on)) === key], mirrored, false, ownFrames);
         }
         if (x.op === 'place' || x.op === 'mirror') {
           const m = x.op === 'mirror';
-          for (const d of draws.get(x) ?? []) for (const [o] of d.with ?? []) {
-            walk(o, d.keys ? repeat : null, next, m ? !mirrored : mirrored, o === d.op, ownFrames + Number(m));
+          for (const d of draws.get(x) ?? []) for (const [o, p] of d.with ?? []) {
+            walk(o, p, d.keys ? repeat : null, next, m ? !mirrored : mirrored, o === d.op, ownFrames + Number(m));
           }
         }
       };
-      walk(entry.ops, null, entry.when === undefined ? [] : [(ev) => ev(entry.when)]);
+      const entryGuards = entry.when === undefined ? [] : [(ev) => ev(entry.when)];
+      for (const [o, p] of top) walk(o, p, null, entryGuards);
     }
     return { ops, nested, deep };
   }
@@ -252,10 +254,10 @@ export function verify(file) {
     const doc = pinned(composed(root)); if (!doc) continue;
     const ids = opIds(doc); const list = [];
     scopes.set(root, list);
-    function collect(n, holder, prefix) {
-      const group = generatedOps(holder);
+    function collect(n, holder, prefix, basePath = '#/representations') {
+      const group = generatedOps(holder, basePath);
       const have = []; const outputs = new Map();
-      list.push({ ...group, n, holder, prefix, have, outputs });
+      list.push({ ...group, n, holder, prefix, basePath, have, outputs });
       for (const [name, p] of Object.entries(n.children ?? {})) {
         const id = name.split(':')[0]; const sites = group.ops.get(id); const site = sites?.[0];
         if (baked.has(p)) outputs.set(name, p);
@@ -275,7 +277,7 @@ export function verify(file) {
           else {
             elements.add(p);
             const child = nodes.get(p);
-            if (child) collect(child, site.op, prefix + name + '/');
+            if (child) collect(child, site.op, prefix + name + '/', `${site.path}/representations`);
           }
         }
       }
@@ -708,7 +710,7 @@ export function verify(file) {
         && (['block', 'extrude', 'revolve', 'mesh'].includes(op.op) || (op.op === 'group' && op.ops.some(draws)));
       const mirrorParity = new Map([[n.path, rec.context?.$mirrorX === true]]);
       const budget = curveBudget();
-      for (const { n, holder, outputs, ops, nested, deep, have } of groups) {
+      for (const { n, holder, basePath, outputs, ops, nested, deep, have } of groups) {
         const mirrored = mirrorParity.get(n.path) ?? false;
         for (const r of holder.representations ?? []) {
           if (!eff.representations.includes(r.identifier) || (r.when !== undefined && !ev(r.when)) || !r.ops.some(draws)) continue;
@@ -716,8 +718,7 @@ export function verify(file) {
           ok([...outputs.keys()].some((c) => c === key || c.startsWith(`${key}.`)), `representation ${key} of ${n.path} is baked`);
         }
         checkBakedMaterials(n, outputs, holder, values, consumed, ev);
-        const entries = (holder.representations ?? []).filter((r) => eff.representations.includes(r.identifier));
-        const curves = drawCurves(entries, { evWith, mirrorX: mirrored, budget });
+        const curves = drawCurves(holder.representations ?? [], { evWith, mirrorX: mirrored, budget, allow: eff.representations, basePath });
         const storedCurves = Object.fromEntries([...outputs].filter(([k]) => /^(FootPrint|Annotation)@/.test(k))
           .map(([k, p]) => [k, nodes.get(p)?.attributes?.['usd::usdgeom::basiscurves']]));
         ok(same(storedCurves, curves), `authored curves of ${n.path}`);

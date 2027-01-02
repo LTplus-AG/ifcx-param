@@ -412,11 +412,11 @@ function useOps(x, out = []) {
 // (H6). A slot the candidate reads and its slot value sets is keyed by its nested path
 // (`frame.bracket`), not under the expanding use site; `<site>/` prefixes the slots of a definition
 // a non-shared `use` pins by `ref` (ruled 2026-12-11). Every `uses` entry under such a site, and
-// every nested package (`<site>/<table>`), is read too. `opts.documents` maps a candidate's pin to its document. A
-// `use` through `ref` or a shared one throws, and so does a candidate that reads a slot its slot
-// value does not set, whose path is open (Annex C item 120).
-// A `use` the reference emitter does not read: through `ref`, or shared.
-const unreadUse = (u) => u.slot === undefined || u.shared;
+// every nested package (`<site>/<table>`), is read too. `opts.documents` maps a candidate's pin to its document.
+// A non-shared `use` through `ref` throws, and so does a candidate that reads a slot its slot
+// value does not set, whose path is open (Annex C item 120). A shared `use` and an `element` are
+// skipped, as spec/hashes-records.md (Body key) specifies.
+const unreadUse = (u) => u.slot === undefined;
 
 export function bodyKeyPreimage(doc, opts, representation) {
   const pre = sourcePreimage(doc, opts);

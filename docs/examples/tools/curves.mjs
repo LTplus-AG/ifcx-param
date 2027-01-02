@@ -88,12 +88,12 @@ export const curveBudget = (limit = LIMIT_VERTICES, bytes = LIMIT_BYTES) => ({
 });
 
 // The profile has already selected these entries. Each run starts a fresh line strip.
-export function drawCurves(entries, { evWith, mirrorX = false, budget }, limit = LIMIT_VERTICES, bytes = LIMIT_BYTES) {
+export function drawCurves(entries, { evWith, mirrorX = false, budget, allow, basePath = '#/representations' }, limit = LIMIT_VERTICES, bytes = LIMIT_BYTES) {
   budget ??= curveBudget(limit, bytes);
   const children = {};
   for (const [i, entry] of entries.entries()) {
-    if (!planar(entry) || (entry.when !== undefined && !evWith({}, entry.when))) continue;
-    const ops = opsAt({ entry, path: '#/representations/' + i });
+    if (!planar(entry) || (allow && !allow.includes(entry.identifier)) || (entry.when !== undefined && !evWith({}, entry.when))) continue;
+    const ops = opsAt({ entry, path: basePath + '/' + i });
     const refs = placements(ops); const only = placedIds(entry);
     function draw([o, path], locals, frames, placed = false, hidden = false) {
       if (!placed && only.has(o.id)) return;
