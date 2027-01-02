@@ -207,20 +207,18 @@ impl TableRows {
 pub struct Values {
     /// Each name's value.
     names: BTreeMap<String, Slot>,
-    /// Inputs read where `names` has no value: a definition's defaults, shared by every use of
-    /// it.
+    /// Input defaults and literal derived values shared by every use.
     defaults: Defaults,
     /// Derived values whose own evaluation failed: reading one raises its error.
     failed: BTreeMap<String, EvalError>,
     tables: BTreeMap<String, Arc<TableRows>>,
 }
 
-/// Input values and tables shared by every evaluation that starts from them, such as a
-/// definition's defaults and its lookup tables at each of its use sites.
+/// Input defaults, literal derived values and tables shared across evaluations.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Defaults {
-    inputs: Arc<BTreeMap<String, Slot>>,
-    /// Input values read before `inputs`: those a slot value sets.
+    names: Arc<BTreeMap<String, Slot>>,
+    /// Input values read before `names`: those a slot value sets.
     set: Inputs,
     tables: Arc<BTreeMap<String, Arc<TableRows>>>,
 }
@@ -238,13 +236,23 @@ impl FromIterator<(String, Val)> for Inputs {
 
 impl Defaults {
     /// Each input's resolved value, `None` when it is unset (see [`Values::input`]).
-    pub(crate) fn new<'a>(inputs: impl IntoIterator<Item = (&'a str, Option<Val>)>) -> Self {
-        let slots = inputs
+    /// A derived literal has its own type and incurs no runtime charges.
+    /// Keep it as a computed value, so a read uses the same string rules.
+    pub(crate) fn new<'a>(
+        inputs: impl IntoIterator<Item = (&'a str, Option<Val>)>,
+        literals: impl IntoIterator<Item = (&'a str, &'a Lit)>,
+    ) -> Self {
+        let inputs = inputs
             .into_iter()
-            .map(|(name, v)| (name.to_string(), Slot::Input(v.map(Val::normalised))))
-            .collect();
+            .map(|(name, v)| (name.to_string(), Slot::Input(v.map(Val::normalised))));
+        let literals = literals.into_iter().map(|(name, lit)| {
+            (
+                name.to_string(),
+                Slot::Computed(Val::from_lit(lit).normalised()),
+            )
+        });
         Self {
-            inputs: Arc::new(slots),
+            names: Arc::new(inputs.chain(literals).collect()),
             set: Inputs::default(),
             tables: Arc::default(),
         }
@@ -289,7 +297,7 @@ impl Values {
         }
     }
 
-    /// As [`Values::new`], reading each input it is not given from `defaults`.
+    /// As [`Values::new`], reading shared inputs and derived literals from `defaults`.
     pub(crate) fn over(defaults: &Defaults) -> Self {
         Self {
             defaults: defaults.clone(),
@@ -366,7 +374,7 @@ impl Values {
         self.names
             .get(name)
             .or_else(|| self.defaults.set.0.get(name))
-            .or_else(|| self.defaults.inputs.get(name))
+            .or_else(|| self.defaults.names.get(name))
     }
 
     fn read(&self, name: &str) -> Result<Val, EvalError> {

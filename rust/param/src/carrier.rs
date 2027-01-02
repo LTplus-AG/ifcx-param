@@ -289,6 +289,9 @@ impl std::error::Error for CompositionError {}
 /// A node composed through its `inherits` edges.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Composed<'n> {
+    /// The layer writer borrows table properties directly from a type
+    /// node with no parents. All other reads use the composed map.
+    direct: Option<&'n BTreeMap<String, Value>>,
     /// Its own attributes.
     pub(crate) own: BTreeMap<&'n str, &'n Value>,
     /// The inherited attributes with the own ones over them, a conflicted key left out.
@@ -297,6 +300,15 @@ pub(crate) struct Composed<'n> {
     pub(crate) holder: BTreeMap<&'n str, &'n str>,
     /// Each node of the composition, this one included, and a key two of its edges supply.
     pub(crate) conflicts: Conflicts<'n>,
+}
+
+impl<'n> Composed<'n> {
+    pub(crate) fn property(&self, key: &str) -> Option<&'n Value> {
+        match self.direct {
+            Some(attrs) => attrs.get(key),
+            None => self.attrs.get(key).copied(),
+        }
+    }
 }
 
 /// A set of keys of a composition, as the places of its keys among all keys, sorted: 64 places to a word, and
@@ -383,7 +395,7 @@ pub(crate) fn composed<'n>(
     path: &'n str,
 ) -> Option<Composed<'n>> {
     nodes.get(path)?;
-    let composer = Composer::of(nodes, path).ok()?;
+    let composer = Composer::of(nodes, path, false).ok()?;
     Some(composer.composed(path))
 }
 
@@ -393,10 +405,39 @@ impl<'n> Composition<'n> {
         nodes: &'n BTreeMap<String, Node>,
         instance: &'n str,
     ) -> Result<Self, CompositionError> {
+        Self::build(nodes, instance, false)
+    }
+
+    /// Value resolution reads carrier keys, TypeName and the properties
+    /// of a named row. Generated types have no parents, so the row check
+    /// can borrow those properties. A supplied type with an inherited
+    /// row or properties needs the full composition for their origins.
+    #[cfg(feature = "layer")]
+    pub(crate) fn for_layer(
+        nodes: &'n BTreeMap<String, Node>,
+        instance: &'n str,
+    ) -> Result<Self, CompositionError> {
+        let mut result = Self::build(nodes, instance, true)?;
+        if let Some((name, ty)) = &mut result.type_node {
+            let node = &nodes[*name];
+            if node.inherits.is_empty() {
+                ty.direct = Some(&node.attributes);
+            } else if ty.attrs.contains_key(ROW) {
+                return Self::new(nodes, instance);
+            }
+        }
+        Ok(result)
+    }
+
+    fn build(
+        nodes: &'n BTreeMap<String, Node>,
+        instance: &'n str,
+        narrow: bool,
+    ) -> Result<Self, CompositionError> {
         let Some(node) = nodes.get(instance) else {
             return Err(CompositionError::Outside);
         };
-        let Ok(composer) = Composer::of(nodes, instance) else {
+        let Ok(composer) = Composer::of(nodes, instance, narrow) else {
             return Err(match near(nodes, instance) {
                 true => CompositionError::Invalid(vec![EdgeError {
                     code: "limitInherits",
@@ -528,6 +569,7 @@ struct Done<'n> {
 /// as wide as all keys for each node or edge; one such list for the whole composition is fine.
 struct Composer<'n> {
     nodes: &'n BTreeMap<String, Node>,
+    narrow: bool,
     /// How many edges deep the composition of each node in reach goes below it.
     heights: BTreeMap<&'n str, usize>,
     /// The nodes in reach, each after those it inherits.
@@ -540,12 +582,37 @@ struct Composer<'n> {
     done: BTreeMap<&'n str, Done<'n>>,
 }
 
+/// Range lookup skips unrelated attributes even when a node is shared
+/// by every occurrence. The next code point after ':' is ';'.
+fn attributes(node: &Node, narrow: bool) -> impl Iterator<Item = (&String, &Value)> {
+    use std::ops::Bound::{Excluded, Included, Unbounded};
+    let range = if narrow {
+        (Included(PREFIX), Excluded("ifcxparam:;"))
+    } else {
+        (Unbounded, Unbounded)
+    };
+    let name = if narrow {
+        node.attributes.get_key_value(TYPE_NAME)
+    } else {
+        None
+    };
+    let entries = node.attributes.range::<str, _>(range).chain(name);
+    #[cfg(test)]
+    let entries = entries.inspect(|_| tests::ATTRS.with(|n| n.set(n.get() + 1)));
+    entries
+}
+
 impl<'n> Composer<'n> {
     /// Composes the node at `instance` and all it reaches. No attribute is read before the depth is known to be
     /// within the limit.
-    fn of(nodes: &'n BTreeMap<String, Node>, instance: &'n str) -> Result<Self, TooDeep> {
+    fn of(
+        nodes: &'n BTreeMap<String, Node>,
+        instance: &'n str,
+        narrow: bool,
+    ) -> Result<Self, TooDeep> {
         let mut composer = Composer {
             nodes,
+            narrow,
             heights: BTreeMap::new(),
             order: Vec::new(),
             missing: BTreeMap::new(),
@@ -555,7 +622,7 @@ impl<'n> Composer<'n> {
         composer.reach(instance, 0)?;
         let given = composer.order.iter().filter_map(|name| nodes.get(*name));
         let mut keys: Vec<&str> = given
-            .flat_map(|node| node.attributes.keys().map(String::as_str))
+            .flat_map(|node| attributes(node, narrow).map(|(key, _)| key.as_str()))
             .collect();
         keys.sort_unstable();
         keys.dedup();
@@ -609,7 +676,15 @@ impl<'n> Composer<'n> {
         let mut twice = Growing::new();
         let mut type_name = None;
         let node = self.nodes.get(name);
+        // A second edge to one target conflicts on every key that
+        // target supplies. A third cannot remove or restore any key.
+        let mut counts = BTreeMap::new();
         for target in node.iter().flat_map(|node| node.inherits.values()) {
+            let count = counts.entry(target).or_insert(0);
+            if *count == 2 {
+                continue;
+            }
+            *count += 1;
             let sub = &self.done[target.as_str()];
             type_name = type_name.or(sub.type_name);
             if all.is_none() && attrs.is_empty() {
@@ -621,6 +696,8 @@ impl<'n> Composer<'n> {
             }
             let all = all.get_or_insert_with(|| attrs.iter().copied().collect());
             for (i, word) in sub.attrs.iter() {
+                #[cfg(test)]
+                tests::WORDS.with(|n| n.set(n.get() + 1));
                 let held = all.entry(*i).or_default();
                 if *held & word != 0 {
                     *twice.entry(*i).or_default() |= *held & word;
@@ -628,7 +705,10 @@ impl<'n> Composer<'n> {
                 *held = (*held | word) & !twice.get(i).copied().unwrap_or(0);
             }
         }
-        for i in (node.iter().flat_map(|node| node.attributes.keys())).filter_map(|k| self.place(k))
+        for i in node
+            .iter()
+            .flat_map(|node| attributes(node, self.narrow))
+            .filter_map(|(k, _)| self.place(k))
         {
             if all.is_some() || !has(&attrs, i) {
                 let all = all.get_or_insert_with(|| attrs.iter().copied().collect());
@@ -675,7 +755,9 @@ impl<'n> Composer<'n> {
     fn composed(&self, name: &'n str) -> Composed<'n> {
         let mut out = Composed::default();
         let node = self.nodes.get(name);
-        out.own = (node.iter().flat_map(|node| &node.attributes))
+        out.own = node
+            .iter()
+            .flat_map(|node| attributes(node, self.narrow))
             .map(|(k, v)| (k.as_str(), v))
             .collect();
         // The keys still to find, by the node to look on next: each key at one node at a time.
@@ -691,7 +773,7 @@ impl<'n> Composer<'n> {
             let Some(node) = self.nodes.get(name) else {
                 continue;
             };
-            for (k, v) in &node.attributes {
+            for (k, v) in attributes(node, self.narrow) {
                 let Some(i) = self.place(k) else { continue };
                 let Some(word) = wanted.get_mut(&(i / 64)) else {
                     continue;
@@ -703,12 +785,20 @@ impl<'n> Composer<'n> {
                 }
             }
             wanted.retain(|_, word| *word != 0);
+            // Finding the source of a surviving key is a union. Each
+            // target receives the same request on all of its edges.
+            let mut seen = BTreeSet::new();
             for target in node.inherits.values() {
+                if !seen.insert(target) {
+                    continue;
+                }
                 let below = open.entry(target).or_default();
                 if wanted.is_empty() {
                     continue;
                 }
                 for (i, held) in self.done[target.as_str()].attrs.iter() {
+                    #[cfg(test)]
+                    tests::WORDS.with(|n| n.set(n.get() + 1));
                     let found = wanted.get(i).map_or(0, |word| word & held);
                     if found != 0 {
                         *below.entry(*i).or_default() |= found;
@@ -778,6 +868,100 @@ mod tests {
         Some(out)
     }
 
+    thread_local! {
+        pub(super) static ATTRS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        pub(super) static WORDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[cfg(feature = "layer")]
+    #[test]
+    fn occurrence_reads_only_carrier_keys_and_requested_properties() {
+        for size in [16, 32] {
+            for edge in ["base", "wallType"] {
+                let mut base = Node::default();
+                base.attributes.insert(REF.into(), Value::Null);
+                base.attributes.insert(TYPE_NAME.into(), Value::Bool(true));
+                for i in 0..size {
+                    base.attributes
+                        .insert(format!("k{i}"), Value::Number(i as f64));
+                }
+                let mut nodes = BTreeMap::from([("base".to_string(), base)]);
+                for i in 0..size {
+                    let mut node = Node::default();
+                    node.inherits.insert(edge.to_string(), "base".into());
+                    nodes.insert(i.to_string(), node);
+                }
+                ATTRS.with(|n| n.set(0));
+                for i in 0..size {
+                    let path = i.to_string();
+                    let result = Composition::for_layer(&nodes, &path).unwrap();
+                    assert_eq!(result.occurrence.attrs[REF], &Value::Null);
+                    assert_eq!(result.occurrence.holder[TYPE_NAME], "base");
+                    if let Some((_, ty)) = result.type_node {
+                        assert_eq!(ty.property("k1"), Some(&Value::Number(1.0)));
+                    }
+                }
+                assert!(ATTRS.with(std::cell::Cell::get) <= 10 * size);
+            }
+        }
+    }
+
+    #[cfg(feature = "layer")]
+    #[test]
+    fn a_row_on_an_inherited_type_keeps_the_property_holder() {
+        let mut base = Node::default();
+        base.attributes.insert(REF.into(), Value::Null);
+        base.attributes
+            .insert(ROW.into(), Value::String("r".into()));
+        base.attributes.insert("prop".into(), Value::Bool(true));
+        let mut ty = Node::default();
+        ty.inherits.insert("base".into(), "base".into());
+        let mut item = Node::default();
+        item.inherits.insert("wallType".into(), "ty".into());
+        let nodes = BTreeMap::from([
+            ("base".into(), base),
+            ("ty".into(), ty),
+            ("item".into(), item),
+        ]);
+        let result = Composition::for_layer(&nodes, "item").unwrap();
+        let (_, ty) = result.type_node.unwrap();
+        assert_eq!(ty.property("prop"), Some(&Value::Bool(true)));
+        assert_eq!(ty.holder["prop"], "base");
+    }
+
+    #[test]
+    fn repeated_targets_supply_conflicts_once() {
+        for size in [16, 32] {
+            let mut root = Node::default();
+            let mut base = Node::default();
+            let mut other = Node::default();
+            for i in 0..size {
+                root.inherits.insert(format!("edge{i}"), "base".into());
+            }
+            root.inherits.insert("last".into(), "other".into());
+            other.attributes.insert("extra".into(), Value::Null);
+            for i in 0..64 * size {
+                base.attributes.insert(format!("k{i}"), Value::Null);
+            }
+            root.attributes.insert("k0".into(), Value::Bool(true));
+            let nodes = BTreeMap::from([
+                ("root".into(), root),
+                ("base".into(), base),
+                ("other".into(), other),
+            ]);
+            WORDS.with(|n| n.set(0));
+            let Ok(composer) = Composer::of(&nodes, "root", false) else {
+                panic!("one level")
+            };
+            let result = composer.composed("root");
+            assert_eq!(result.attrs.len(), 2);
+            assert_eq!(result.attrs["k0"], &Value::Bool(true));
+            assert_eq!(result.holder["extra"], "other");
+            assert_eq!(result.conflicts.keys().len(), size * 64);
+            assert!(WORDS.with(std::cell::Cell::get) <= 3 * (size + 1));
+        }
+    }
+
     /// Random graphs of up to 12 nodes, some with a missing node, a cycle or too many levels, and more keys
     /// than one word of a key set holds.
     #[test]
@@ -816,7 +1000,7 @@ mod tests {
                 }
                 nodes.insert(format!("n{i}"), node);
             }
-            let composer = Composer::of(&nodes, "n0");
+            let composer = Composer::of(&nodes, "n0", false);
             let Some(want) = plain(&nodes, "n0", 0) else {
                 assert!(composer.is_err());
                 deep += 1;
@@ -851,5 +1035,251 @@ mod tests {
             }
         }
         assert!(composed > 1000 && deep > 100 && conflicts > 1000);
+    }
+
+    /// Guards that the layer composition matches the full composition on errors,
+    /// carrier keys, type names, pins and row properties across random graphs.
+    #[cfg(feature = "layer")]
+    #[test]
+    fn layer_composition_matches_full_composition_on_random_graphs() {
+        fn keep(key: &str) -> bool {
+            key.starts_with(PREFIX) || key == TYPE_NAME
+        }
+
+        fn kept<'n, T: Copy>(map: &BTreeMap<&'n str, T>) -> BTreeMap<&'n str, T> {
+            map.iter()
+                .filter(|(&k, _)| keep(k))
+                .map(|(&k, &v)| (k, v))
+                .collect()
+        }
+
+        fn check_composed(got: &Composed<'_>, want: &Composed<'_>, round: usize) {
+            assert_eq!(kept(&got.attrs), kept(&want.attrs), "round {round}");
+            assert_eq!(kept(&got.holder), kept(&want.holder), "round {round}");
+            assert_eq!(
+                got.conflicts.among(keep),
+                want.conflicts.among(keep),
+                "round {round}"
+            );
+            assert_eq!(kept(&got.own), kept(&want.own), "round {round}");
+            for (&k, &v) in &got.own {
+                assert_eq!(want.own.get(k), Some(&v), "round {round}");
+            }
+        }
+
+        let valid_ref = Value::Object(BTreeMap::from([
+            (
+                "definition".to_string(),
+                Value::String("example.org/part@1.0.0".into()),
+            ),
+            (
+                "digest".to_string(),
+                Value::String(format!("sha256-{}", "0".repeat(64))),
+            ),
+        ]));
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut random = |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let mut ok_rounds = 0;
+        let mut err_rounds = 0;
+        let mut repeated_targets = 0;
+        let mut null_values = 0;
+        let mut conflicts = 0;
+        let mut unrelated_attrs = 0;
+        let mut plain_type_with_row = 0;
+        let mut inherited_type_with_row = 0;
+        let mut type_without_row = 0;
+        let mut nodes_with_inherits = 0;
+        let mut nodes_without_inherits = 0;
+        let mut other_name_true = 0;
+        let mut pin_ok = 0;
+        let mut pin_err = 0;
+
+        for round in 0..2000_usize {
+            let count = 2 + random(8);
+            let keys = if round % 5 == 0 { 70 } else { 12 };
+            let forward = random(5) > 0;
+            let missing_ok = random(6) == 0;
+            let mut nodes = BTreeMap::new();
+            for i in 0..count {
+                let mut node = Node::default();
+                for _ in 0..random(if keys == 12 { 10 } else { 30 }) {
+                    let key = match random(keys) {
+                        0 => REF.to_string(),
+                        1 => ROW.to_string(),
+                        2 => CATALOG.to_string(),
+                        3 => TYPE_NAME.to_string(),
+                        4 => "ifcxparam::value::a".to_string(),
+                        5 => "ifcxparam::value::b".to_string(),
+                        6 => "ifcxparam::slot::s".to_string(),
+                        7 => "ifcxparam:;".to_string(),
+                        8 => "prop0".to_string(),
+                        9 => "prop1".to_string(),
+                        10 => "prop2".to_string(),
+                        11 => "other::attr".to_string(),
+                        k if k % 2 == 0 => format!("ifcxparam::value::v{k}"),
+                        k => format!("prop{k}"),
+                    };
+                    let value = if key == REF && random(2) == 0 {
+                        valid_ref.clone()
+                    } else {
+                        match random(5) {
+                            0 => Value::Null,
+                            1 => Value::String("r".into()),
+                            2 => Value::String("s".into()),
+                            3 => Value::Number(0.0),
+                            _ => Value::Number(1.0),
+                        }
+                    };
+                    node.attributes.insert(key, value);
+                }
+                let edge_count = random(5);
+                let mut prev: Option<u64> = None;
+                for e in 0..edge_count {
+                    let to = if let Some(last) = prev.filter(|_| random(3) == 0) {
+                        last
+                    } else if forward {
+                        let remaining = count - i - 1 + u64::from(missing_ok);
+                        if remaining == 0 {
+                            break;
+                        }
+                        i + 1 + random(remaining)
+                    } else {
+                        random(count + u64::from(missing_ok))
+                    };
+                    prev = Some(to);
+                    let edge = if i == 0 && e == 0 && random(4) > 0 {
+                        "wallType".to_string()
+                    } else if i == 0 && e > 0 && random(12) == 0 {
+                        format!("t{e}Type")
+                    } else {
+                        format!("e{e}")
+                    };
+                    node.inherits.insert(edge, format!("n{to}"));
+                }
+                nodes.insert(format!("n{i}"), node);
+            }
+
+            let mut all_keys: BTreeSet<&str> = nodes
+                .values()
+                .flat_map(|node| node.attributes.keys().map(String::as_str))
+                .collect();
+            all_keys.insert("absent");
+
+            match (
+                Composition::for_layer(&nodes, "n0"),
+                Composition::new(&nodes, "n0"),
+            ) {
+                (Err(got), Err(want)) => {
+                    assert_eq!(got, want, "round {round}");
+                    assert_eq!(got.to_string(), want.to_string(), "round {round}");
+                    err_rounds += 1;
+                }
+                (Ok(got), Ok(want)) => {
+                    ok_rounds += 1;
+                    assert_eq!(got.instance, want.instance, "round {round}");
+                    assert_eq!(got.other_name, want.other_name, "round {round}");
+                    assert_eq!(got.pin(), want.pin(), "round {round}");
+                    if got.other_name {
+                        other_name_true += 1;
+                    }
+                    if got.pin().is_ok() {
+                        pin_ok += 1;
+                    } else {
+                        pin_err += 1;
+                    }
+                    check_composed(&got.occurrence, &want.occurrence, round);
+                    match (&got.type_node, &want.type_node) {
+                        (Some((got_name, got_ty)), Some((want_name, want_ty))) => {
+                            assert_eq!(got_name, want_name, "round {round}");
+                            check_composed(got_ty, want_ty, round);
+                            if want_ty.attrs.contains_key(ROW) {
+                                let inherited_type = !nodes[*want_name].inherits.is_empty();
+                                if inherited_type {
+                                    inherited_type_with_row += 1;
+                                } else {
+                                    plain_type_with_row += 1;
+                                }
+                                for &key in &all_keys {
+                                    assert_eq!(
+                                        got_ty.property(key),
+                                        want_ty.property(key),
+                                        "round {round}"
+                                    );
+                                    let got_holder =
+                                        got_ty.holder.get(key).copied().unwrap_or(*got_name);
+                                    let want_holder =
+                                        want_ty.holder.get(key).copied().unwrap_or(*want_name);
+                                    assert_eq!(got_holder, want_holder, "round {round}");
+                                    if inherited_type {
+                                        assert_eq!(
+                                            got_ty.holder.get(key),
+                                            want_ty.holder.get(key),
+                                            "round {round}"
+                                        );
+                                    }
+                                }
+                            } else {
+                                type_without_row += 1;
+                            }
+                        }
+                        (None, None) => {}
+                        _ => panic!("round {round}: type node presence differed"),
+                    }
+                    let root = &nodes["n0"];
+                    let unique_targets: BTreeSet<&str> =
+                        root.inherits.values().map(String::as_str).collect();
+                    if unique_targets.len() < root.inherits.len() {
+                        repeated_targets += 1;
+                    }
+                    if root.inherits.is_empty() {
+                        nodes_without_inherits += 1;
+                    } else {
+                        nodes_with_inherits += 1;
+                    }
+                    let has_null = got.occurrence.attrs.values().any(|v| **v == Value::Null)
+                        || got
+                            .type_node
+                            .as_ref()
+                            .is_some_and(|(_, ty)| ty.attrs.values().any(|v| **v == Value::Null));
+                    if has_null {
+                        null_values += 1;
+                    }
+                    conflicts += got.occurrence.conflicts.among(keep).len()
+                        + got
+                            .type_node
+                            .as_ref()
+                            .map_or(0, |(_, ty)| ty.conflicts.among(keep).len());
+                    let has_unrelated = want.occurrence.attrs.keys().any(|&k| !keep(k))
+                        || want
+                            .type_node
+                            .as_ref()
+                            .is_some_and(|(_, ty)| ty.attrs.keys().any(|&k| !keep(k)));
+                    if has_unrelated {
+                        unrelated_attrs += 1;
+                    }
+                }
+                (got, want) => panic!("round {round}: layer={got:?}, full={want:?}"),
+            }
+        }
+
+        assert!(ok_rounds > 0);
+        assert!(err_rounds > 0);
+        assert!(repeated_targets > 0);
+        assert!(null_values > 0);
+        assert!(conflicts > 0);
+        assert!(unrelated_attrs > 0);
+        assert!(plain_type_with_row > 0);
+        assert!(inherited_type_with_row > 0);
+        assert!(type_without_row > 0);
+        assert!(nodes_with_inherits > 0);
+        assert!(nodes_without_inherits > 0);
+        assert!(other_name_true > 0);
+        assert!(pin_ok > 0);
+        assert!(pin_err > 0);
     }
 }
