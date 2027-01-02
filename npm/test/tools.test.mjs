@@ -921,6 +921,8 @@ test('a hint depends on the place', () => {
   assert.equal(hintFor('load', '#/tables/t/rows/B600'), hintFor('load', '#/tables/t/rows/B600/w'));
   for (const at of ['#/unknown', '#/representations/1/view']) assert.equal(hintFor('load', at), general);
   assert.equal(ok(t.param_explain({ code: 'load', location: '#/inputs/a/default' })).hint, hintFor('load', '#/inputs/a/default'));
+  assert.match(hintFor('limitFrames'), /64 frames.*`at`.*`plane`.*separately/);
+  assert.doesNotMatch(hintFor('limitFrames'), /64 ops/);
 });
 
 test('text inside a definition comes back as data', () => {

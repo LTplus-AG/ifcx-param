@@ -1216,7 +1216,8 @@ Three stages, in this order, so no cycle arises:
 
 [Cut hosts](../spec/cuts.md) specifies the stamp (`base` and `cuts`), when a host is *cut pending*, when a reader may show it as current, and
 how a writer recuts. In short: the stamp names what the cut read, a reader compares it with the composed openings without evaluating, and a host
-is recut from `BodyBase`, never from `Body`.
+with a known base is recut from `BodyBase`, never from `Body` (with `baseKnown: false`, an added void is cut from the stored `Body`, while a
+changed or removed one is refused).
 
 **Uses.** `Body` is authoritative for display, clash and net quantities. `BodyBase` serves
 re-cutting, gross quantities and export; it and `Void` are invisible and not clash inputs. A host with `baseKnown: false` has no
