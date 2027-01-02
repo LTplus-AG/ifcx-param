@@ -4606,6 +4606,312 @@
         ]
       },
       "load": "#/representations/0/ops/0/op"
+    },
+    {
+      "id": "arc-end-in-metres",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "swing",
+                "op": "arc",
+                "style": "door-swing",
+                "class": "projection",
+                "center": ["= 0 m", "= 0 m"],
+                "radius": "= 1 m",
+                "start": "= 0 deg",
+                "end": "= 1 m"
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/end"
+    },
+    {
+      "id": "arc-start-in-metres",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "swing",
+                "op": "arc",
+                "style": "door-swing",
+                "class": "projection",
+                "center": ["= 0 m", "= 0 m"],
+                "radius": "= 1 m",
+                "start": "= 1 m",
+                "end": "= 90 deg"
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/start"
+    },
+    {
+      "id": "arc-radius-in-degrees",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "swing",
+                "op": "arc",
+                "style": "door-swing",
+                "class": "projection",
+                "center": ["= 0 m", "= 0 m"],
+                "radius": "= 1 deg",
+                "start": "= 0 deg",
+                "end": "= 90 deg"
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/radius"
+    },
+    {
+      "id": "arc-center-3d",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "swing",
+                "op": "arc",
+                "style": "door-swing",
+                "class": "projection",
+                "center": ["= 0 m", "= 0 m", "= 0 m"],
+                "radius": "= 1 m",
+                "start": "= 0 deg",
+                "end": "= 90 deg"
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/center"
+    },
+    {
+      "id": "line-from-in-degrees",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0 deg", "= 0 m"],
+                "to": ["= 1 m", "= 0 m"]
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/from"
+    },
+    {
+      "id": "line-to-1d",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0 m", "= 0 m"],
+                "to": ["= 1 m"]
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/to"
+    },
+    {
+      "id": "polyline-point-in-degrees",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "outline",
+                "op": "polyline",
+                "style": "frame",
+                "class": "cut",
+                "points": [["= 0 m","= 0 m"], ["= 1 deg","= 0 m"]]
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/points"
+    },
+    {
+      "id": "polyline-point-3d",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "outline",
+                "op": "polyline",
+                "style": "frame",
+                "class": "cut",
+                "points": [["= 0 m","= 0 m"], ["= 1 m","= 0 m","= 0 m"]]
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/points"
+    },
+    {
+      "id": "origin-in-degrees",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0 m", "= 0 m"],
+                "to": ["= 1 m", "= 0 m"],
+                "at": {
+                  "origin": ["= 1 deg", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/at/origin"
+    },
+    {
+      "id": "mirror-plane-in-degrees",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "edge",
+                "op": "line",
+                "style": "frame",
+                "class": "cut",
+                "from": ["= 0 m", "= 0 m"],
+                "to": ["= 1 m", "= 0 m"]
+              },
+              {
+                "op": "mirror",
+                "plane": {
+                  "x": "= 1 deg"
+                },
+                "of": ["edge"]
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/1/plane/x"
     }
   ]
 }

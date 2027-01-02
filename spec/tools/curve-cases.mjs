@@ -4,9 +4,13 @@
 
 // Hand calculations in metres. Do not derive either records or points from the implementations.
 import assert from 'node:assert/strict';
-import { lower, evaluator } from '../../docs/examples/tools/lib.mjs';
-import { drawCurves } from '../../docs/examples/tools/curves.mjs';
-import { emitRecords, partition, bakeCurves } from './emit.mjs';
+import { readFileSync } from 'node:fs';
+import {
+  lower, evaluator, jcs, sha, digestOf, uuidv5, ID_NS, bakedNode, bakeProfileDigest, sourcePreimage, inputsHash, CORE_SCHEMAS,
+} from '../../docs/examples/tools/lib.mjs';
+import { curveBudget, drawCurves } from '../../docs/examples/tools/curves.mjs';
+import { verify } from '../../docs/examples/tools/verify.mjs';
+import { emitInstance, emitRecords, instanceBudget, partition, bakeCurves, bakeInstanceCurves } from './emit.mjs';
 
 const doc = (...representations) => ({
   form: 'source', kind: 'definition', id: 'example.org/test/curves', version: '1.0.0',
@@ -90,7 +94,83 @@ export const curves = [
   { id: 'no-style-separator', document: doc(plan({ ...line, style: 'a.b' })), load: at + '/style' },
   { id: 'no-solid', document: doc(plan({ op: 'block', x: p(0, 1), y: p(0, 1), z: p(0, 1) })), load: at + '/op' },
   { id: 'no-curve-body', document: doc({ identifier: 'Body', ops: [line] }), load: at + '/op' },
+  // Wrong units and point arity on curve and planar placement expressions (checked when lowering).
+  { id: 'arc-end-in-metres', document: doc(plan({ ...arc, end: '= 1 m' })), load: at + '/end' },
+  { id: 'arc-start-in-metres', document: doc(plan({ ...arc, start: '= 1 m' })), load: at + '/start' },
+  { id: 'arc-radius-in-degrees', document: doc(plan({ ...arc, radius: '= 1 deg' })), load: at + '/radius' },
+  { id: 'arc-center-3d', document: doc(plan({ ...arc, center: [...p(0, 0), '= 0 m'] })), load: at + '/center' },
+  { id: 'line-from-in-degrees', document: doc(plan({ ...line, from: ['= 0 deg', '= 0 m'] })), load: at + '/from' },
+  { id: 'line-to-1d', document: doc(plan({ ...line, to: ['= 1 m'] })), load: at + '/to' },
+  { id: 'polyline-point-in-degrees', document: doc(plan({ ...poly, points: [p(0, 0), ['= 1 deg', '= 0 m']] })), load: at + '/points' },
+  { id: 'polyline-point-3d', document: doc(plan({ ...poly, points: [p(0, 0), [...p(1, 0), '= 0 m']] })), load: at + '/points' },
+  { id: 'origin-in-degrees', document: doc(plan({ ...line, at: { origin: ['= 1 deg', '= 0 m'] } })), load: at + '/at/origin' },
+  { id: 'mirror-plane-in-degrees', document: doc(plan(line, { op: 'mirror', plane: { x: '= 1 deg' }, of: ['edge'] })), load: '#/representations/0/ops/1/plane/x' },
 ];
+
+// Build a minimal single-occurrence IFCX file from a lowered definition and baked instance curves for verify().
+function curveLayer(def, profile, baked) {
+  const defText = jcs(def);
+  const defDigest = sha(defText);
+  const defPath = uuidv5(ID_NS, 'definition/' + defDigest);
+  const occPath = 'occ-1';
+  const occAttrs = {
+    'bsi::ifc::class': { code: def.class },
+    'ifcxparam::ref': { definition: `${def.id}@${def.version}`, digest: defDigest },
+  };
+  const outputDigest = {};
+  const extraNodes = [];
+  const bakedMap = new Map();
+  const addBaked = (curves, prefix, childMap) => {
+    for (const [name, value] of Object.entries(curves)) {
+      const b = bakedNode({ 'usd::usdgeom::basiscurves': value }, {});
+      outputDigest[prefix + name] = b.outputDigest;
+      childMap[name] = b.path;
+      if (!bakedMap.has(b.path)) { bakedMap.set(b.path, b.node); extraNodes.push(b.node); }
+    }
+  };
+  const addElements = (parentPath, els, prefix, parentChildren) => {
+    for (const [id, el] of Object.entries(els)) {
+      const elPath = uuidv5(ID_NS, `${parentPath}/${id}`);
+      parentChildren[id] = elPath;
+      const elChildren = {};
+      addBaked(el.curves, `${prefix}${id}/`, elChildren);
+      addElements(elPath, el.elements, `${prefix}${id}/`, elChildren);
+      extraNodes.push({ path: elPath, attributes: { 'bsi::ifc::class': { code: el.class } }, children: elChildren });
+    }
+  };
+  const occChildren = {};
+  addBaked(baked.curves, '', occChildren);
+  addElements(occPath, baked.elements, '', occChildren);
+  const derived = {
+    bakeProfileDigest: bakeProfileDigest(def, profile),
+    inputsHash: inputsHash(occAttrs, def),
+    sourceHash: digestOf(sourcePreimage(def, { values: {}, profile })),
+    dependencies: { definition: defDigest, uses: {}, packages: {} },
+    outputDigest,
+    evaluator: 'ifcx-param@0.6.1',
+    language: def.language,
+  };
+  return {
+    header: { id: 'curve-test', ifcxVersion: 'ifcx_alpha', dataVersion: '1.0.0', author: 'test', timestamp: '2027-01-01T00:00:00Z' },
+    imports: [],
+    schemas: {
+      ...CORE_SCHEMAS,
+      'bsi::ifc::class': { value: { dataType: 'Object' } },
+      'usd::usdgeom::basiscurves': { value: { dataType: 'Object' } },
+    },
+    data: [
+      { path: 'project', attributes: { 'bsi::ifc::class': { code: 'IfcProject' }, 'ifcxparam::bakeProfile': profile }, children: { ['definition:' + defDigest.slice(7)]: defPath, occ: occPath } },
+      { path: defPath, attributes: { 'ifcxparam::definition': defText } },
+      { path: occPath, attributes: { ...occAttrs, 'ifcxparam::derived': derived }, children: occChildren },
+      ...extraNodes,
+    ],
+  };
+}
+
+const attachClasses = (inst, baked) => ({
+  curves: baked.curves,
+  elements: Object.fromEntries(Object.entries(inst.elements).map(([id, el]) => [id, { class: el.class, ...attachClasses(el, baked.elements[id]) }])),
+});
 
 export function checkDrawings() {
   // A shared child's own frame reflects about x = 0, independent of the parent's placement.
@@ -107,7 +187,10 @@ export function checkDrawings() {
     assert.throws(() => run(bytes - 1), { code: 'limitOutput' });
   }
   for (const c of curves) {
-    if (c.load) { assert.throws(() => lower(c.document), undefined, c.id); continue; }
+    if (c.load) {
+      assert.throws(() => lower(c.document), (e) => !e.path || '#' + e.path === c.load, c.id);
+      continue;
+    }
     const d = lower(c.document).doc;
     const emit = () => emitRecords(d, {}, { representations: ['FootPrint', 'Annotation'] });
     const draw = () => drawCurves(d.representations, evaluator(d, {}));
@@ -128,5 +211,138 @@ export function checkDrawings() {
     assert.deepEqual(partition(set), c.partition, c.id);
     assert.deepEqual(bakeCurves(set), c.baked, c.id);
     assert.deepEqual(draw(), c.baked, c.id);
+  }
+
+  // Element mirror parity through verification: single mirror, double mirror, nested elements.
+  const unitArc = { op: 'arc', style: 'door-swing', class: 'projection', center: p(0, 0), radius: '= 1 m', start: '= 0 deg', end: '= 90 deg' };
+  const profile = { representations: ['Body', 'FootPrint'] };
+  const elMirrored = lower(doc({
+    identifier: 'Body',
+    ops: [
+      { id: 'leaf', op: 'element', class: 'IfcMember', representations: [
+        plan(unitArc),
+        { identifier: 'Body', ops: [
+          { id: 'innerSame', op: 'element', class: 'IfcMember', representations: [plan(unitArc)] },
+          { id: 'innerFlip', op: 'element', class: 'IfcMember', representations: [plan(unitArc)] },
+          { id: 'mInner', op: 'mirror', plane: { x: '= 2 m' }, of: ['innerFlip'] },
+        ] },
+      ] },
+      { id: 'mOuter', op: 'mirror', plane: { x: '= 1 m' }, of: ['leaf'] },
+      { id: 'leafDouble', op: 'element', class: 'IfcMember', representations: [plan(unitArc)] },
+      { id: 'm1', op: 'mirror', plane: { x: '= 1 m' }, of: ['leafDouble'] },
+      { id: 'm2', op: 'mirror', plane: { x: '= 2 m' }, of: ['m1'] },
+    ],
+  })).doc;
+  const inst = emitInstance(elMirrored, {}, profile);
+  const bakedInst = attachClasses(inst, bakeInstanceCurves(inst));
+  assert.deepEqual(bakedInst.elements.leaf.curves[symbol].points[0], [0, 1, 0]);
+  assert.deepEqual(bakedInst.elements.leaf.elements.innerSame.curves[symbol].points[0], [0, 1, 0]);
+  assert.deepEqual(bakedInst.elements.leaf.elements.innerFlip.curves[symbol].points[0], [1, 0, 0]);
+  assert.deepEqual(bakedInst.elements.leafDouble.curves[symbol].points[0], [1, 0, 0]);
+  const validLayer = curveLayer(elMirrored, profile, bakedInst);
+  assert.equal(verify(validLayer).fails, 0, 'mirrored, nested and double-reflected elements verify');
+  // Replacing a mirrored element's curve with the unmirrored one must fail verification.
+  const wrongBaked = structuredClone(bakedInst);
+  wrongBaked.elements.leaf.curves[symbol] = bakedInst.elements.leafDouble.curves[symbol];
+  assert.ok(verify(curveLayer(elMirrored, profile, wrongBaked)).fails > 0, 'unmirrored curve on mirrored element fails verification');
+  const wrongInner = structuredClone(bakedInst);
+  wrongInner.elements.leaf.elements.innerFlip.curves[symbol] = bakedInst.elements.leaf.curves[symbol];
+  assert.ok(verify(curveLayer(elMirrored, profile, wrongInner)).fails > 0, 'mirrored curve on double-reflected nested element fails verification');
+
+  // Frame depth boundary: 64 accepted, 65 refused with limitFrames (including mirror plane and mirrored child).
+  const nestAt = (n, inner, origin = p(0, 0)) => {
+    let op = inner;
+    for (let i = 0; i < n; i++) op = { op: 'group', at: { origin }, ops: [op] };
+    return op;
+  };
+  const d64 = lower(doc(plan(nestAt(64, line)))).doc;
+  const d65 = lower(doc(plan(nestAt(65, line)))).doc;
+  assert.ok(emitRecords(d64, {}, { representations: ['FootPrint'] }));
+  assert.ok(drawCurves(d64.representations, evaluator(d64, {})));
+  assert.throws(() => emitRecords(d65, {}, { representations: ['FootPrint'] }), { code: 'limitFrames' });
+  assert.throws(() => drawCurves(d65.representations, evaluator(d65, {})), { code: 'limitFrames' });
+  // Mirrored child starts with 1 frame: 63 more is 64 (ok), 64 more is 65 (limitFrames).
+  const d63 = lower(doc(plan(nestAt(63, line)))).doc;
+  assert.ok(emitRecords(d63, {}, { representations: ['FootPrint'] }, {}, { $mirrorX: true }));
+  assert.ok(drawCurves(d63.representations, { ...evaluator(d63, {}), mirrorX: true }));
+  assert.throws(() => emitRecords(d64, {}, { representations: ['FootPrint'] }, {}, { $mirrorX: true }), { code: 'limitFrames' });
+  assert.throws(() => drawCurves(d64.representations, { ...evaluator(d64, {}), mirrorX: true }), { code: 'limitFrames' });
+  // Mirror plane counts as a frame: 63 groups + mirror = 64 (ok), 64 groups + mirror = 65 (limitFrames).
+  const dm64 = lower(doc(plan(line, nestAt(63, { op: 'mirror', plane: { x: '= 1 m' }, of: ['edge'] })))).doc;
+  const dm65 = lower(doc(plan(line, nestAt(64, { op: 'mirror', plane: { x: '= 1 m' }, of: ['edge'] })))).doc;
+  assert.ok(emitRecords(dm64, {}, { representations: ['FootPrint'] }));
+  assert.ok(drawCurves(dm64.representations, evaluator(dm64, {})));
+  assert.throws(() => emitRecords(dm65, {}, { representations: ['FootPrint'] }), { code: 'limitFrames' });
+  assert.throws(() => drawCurves(dm65.representations, evaluator(dm65, {})), { code: 'limitFrames' });
+  // Element placement frame depth in verifier: 64 accepted, 65 refused.
+  const o3 = [...p(0, 0), '= 0 m'];
+  const el64 = lower(doc({ identifier: 'Body', ops: [nestAt(64, { id: 'e', op: 'element', class: 'IfcMember', representations: [plan(line)] }, o3)] })).doc;
+  const el65 = lower(doc({ identifier: 'Body', ops: [nestAt(64, { id: 'e', op: 'element', class: 'IfcMember', at: { origin: o3 }, representations: [plan(line)] }, o3)] })).doc;
+  const inst64 = emitInstance(el64, {}, profile);
+  assert.equal(verify(curveLayer(el64, profile, attachClasses(inst64, bakeInstanceCurves(inst64)))).fails, 0);
+  assert.throws(() => emitInstance(el65, {}, profile), { code: 'limitFrames' });
+  // Verifier also refuses an element placed past 64 frames even if its baked node matches.
+  assert.ok(verify(curveLayer(el65, profile, attachClasses(inst64, bakeInstanceCurves(inst64)))).fails > 0);
+
+  // Shared per-instance budget across root and element (expansion and baking, plus shared curveBudget).
+  const twoGroup = lower(doc(
+    plan(unitArc),
+    { identifier: 'Body', ops: [{ id: 'e', op: 'element', class: 'IfcMember', at: { origin: [...p(0, 0), '= 0 m'] }, representations: [plan(unitArc)] }] },
+  )).doc;
+  const twoInst = emitInstance(twoGroup, {}, profile, {}, {}, instanceBudget({ records: 2, frames: 1, points: 18 }));
+  const twoBaked = bakeInstanceCurves(twoInst, 18);
+  const twoBytes = Buffer.byteLength(JSON.stringify(twoBaked.curves[symbol])) + Buffer.byteLength(JSON.stringify(twoBaked.elements.e.curves[symbol]));
+  // Exact boundaries accepted; one less refused during expansion (before bakeCurves) or during bake.
+  assert.throws(() => emitInstance(twoGroup, {}, profile, {}, {}, instanceBudget({ records: 1 })), { code: 'limitRecords' });
+  assert.throws(() => emitInstance(twoGroup, {}, profile, {}, {}, instanceBudget({ frames: 0 })), { code: 'limitFrames' });
+  assert.throws(() => emitInstance(twoGroup, {}, profile, {}, {}, instanceBudget({ points: 17 })), { code: 'limitOutput' });
+  assert.ok(bakeInstanceCurves(twoInst, 18, twoBytes));
+  assert.throws(() => bakeInstanceCurves(twoInst, 17, twoBytes), { code: 'limitOutput' });
+  assert.throws(() => bakeInstanceCurves(twoInst, 18, twoBytes - 1), { code: 'limitOutput' });
+  // Shared curveBudget across two drawCurves calls (as verify.mjs does across root + element).
+  const evTwo = evaluator(twoGroup, {});
+  const okBudget = curveBudget(18, twoBytes);
+  drawCurves(twoGroup.representations, { ...evTwo, budget: okBudget });
+  drawCurves(twoGroup.representations[1].ops[0].representations, { ...evTwo, budget: okBudget, basePath: '#/representations/1/ops/0/representations' });
+  const tightPts = curveBudget(17, twoBytes);
+  drawCurves(twoGroup.representations, { ...evTwo, budget: tightPts });
+  assert.throws(() => drawCurves(twoGroup.representations[1].ops[0].representations, { ...evTwo, budget: tightPts, basePath: '#/representations/1/ops/0/representations' }), { code: 'limitOutput' });
+  const tightBytes = curveBudget(18, twoBytes - 1);
+  drawCurves(twoGroup.representations, { ...evTwo, budget: tightBytes });
+  assert.throws(() => drawCurves(twoGroup.representations[1].ops[0].representations, { ...evTwo, budget: tightBytes, basePath: '#/representations/1/ops/0/representations' }), { code: 'limitOutput' });
+
+  // Exact default limit boundaries: 250,000 vs 250,001 total frames and 100,000 vs 100,001 records, charged during expansion.
+  const bareLine = { op: 'line', ...role, from: p(0, 0), to: p(1, 0) };
+  const rep = (count, body) => ({ op: 'repeat', index: 'i', count, max: count, body });
+  const f250k = lower(doc(plan(nestAt(64, rep(3906, bareLine)), nestAt(16, bareLine)))).doc;
+  const f250k1 = lower(doc(plan(nestAt(64, rep(3906, bareLine)), nestAt(17, bareLine)))).doc;
+  assert.ok(emitRecords(f250k, {}, { representations: ['FootPrint'] }));
+  assert.ok(drawCurves(f250k.representations, evaluator(f250k, {})));
+  assert.throws(() => emitRecords(f250k1, {}, { representations: ['FootPrint'] }), { code: 'limitFrames' });
+  assert.throws(() => drawCurves(f250k1.representations, evaluator(f250k1, {})), { code: 'limitFrames' });
+  const r100k = lower(doc(plan(rep(10000, Array.from({ length: 10 }, () => bareLine))))).doc;
+  const r100k1 = lower(doc(plan(rep(10000, Array.from({ length: 10 }, () => bareLine)), bareLine))).doc;
+  assert.ok(emitRecords(r100k, {}, { representations: ['FootPrint'] }));
+  assert.ok(drawCurves(r100k.representations, evaluator(r100k, {})));
+  assert.throws(() => emitRecords(r100k1, {}, { representations: ['FootPrint'] }), { code: 'limitRecords' });
+  assert.throws(() => drawCurves(r100k1.representations, evaluator(r100k1, {})), { code: 'limitRecords' });
+  // Output points charged during expansion (before bakeCurves): 30,303 full turns = 999,999 (+1 line = 1,000,001).
+  const fullArc = { ...unitArc, end: '= 360 deg' };
+  const p1m = lower(doc(plan(rep(10000, fullArc), rep(10000, fullArc), rep(10000, fullArc), rep(303, fullArc)))).doc;
+  const p1m1 = lower(doc(plan(rep(10000, fullArc), rep(10000, fullArc), rep(10000, fullArc), rep(303, fullArc), bareLine))).doc;
+  assert.ok(emitRecords(p1m, {}, { representations: ['FootPrint'] }));
+  assert.throws(() => emitRecords(p1m1, {}, { representations: ['FootPrint'] }), { code: 'limitOutput' });
+
+  // Exact spec/vectors/limits.json boundaries (shared with Rust): limitRecordText and limitOutput.
+  const limits = JSON.parse(readFileSync(new URL('../vectors/limits.json', import.meta.url), 'utf8'));
+  for (const [id, want] of [
+    ['curve-text-33554432', null], ['curve-text-33554433', 'limitRecordText'],
+    ['curve-points-1000000', null], ['curve-points-1000001', 'limitOutput'],
+  ]) {
+    const d = lower(limits.cases.find((x) => x.id === id).document).doc;
+    for (const run of [() => emitRecords(d, {}, { representations: ['FootPrint'] }), () => drawCurves(d.representations, evaluator(d, {}))]) {
+      if (want) assert.throws(run, { code: want }, id);
+      else assert.ok(run(), id);
+    }
   }
 }
