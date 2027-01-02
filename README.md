@@ -31,7 +31,7 @@ over the same evaluator and exact boolean kernel (`ifc-lite-ifcx-kernel`).
   </tr>
   <tr>
     <td width="50%"><a href="https://github.com/LTplus-AG/ifcx-param-blender"><img src="https://raw.githubusercontent.com/LTplus-AG/ifcx-param-blender/main/docs/images/blender-splitter-silencer.png" alt="Live Param Product panel in Blender 5.2 with Bonsai IFC sidebar" /></a></td>
-    <td width="50%"><a href="https://github.com/LTplus-AG/ifcx-param-freecad"><img src="https://raw.githubusercontent.com/LTplus-AG/ifcx-param-freecad/main/docs/images/freecad-splitter-silencer.png" alt="Native FreeCAD App::Part with Sizes and Formulas VarSets" /></a></td>
+    <td width="50%"><a href="https://github.com/LTplus-AG/ifcx-param-freecad"><img src="https://raw.githubusercontent.com/LTplus-AG/ifcx-param-freecad/main/docs/images/freecad-splitter-silencer.png" alt="Native FreeCAD App::Part with Sizes VarSet and Formulas spreadsheet" /></a></td>
   </tr>
   <tr>
     <td align="center"><sub><a href="https://github.com/LTplus-AG/ifcx-param-blender">Blender &amp; Bonsai</a>: live parameter controls and IFC4/IFC5 links</sub></td>
