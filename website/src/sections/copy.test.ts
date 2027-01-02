@@ -8,6 +8,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../app.js';
+import { Addins } from './addins.js';
 import { Compare } from './compare.js';
 import { Construction } from './construction.js';
 import { ProductData } from './data.js';
@@ -28,7 +29,7 @@ class SilentWorker extends EventTarget {
 }
 
 /** The sections that load when a visitor comes near, in the order of the page. */
-const LATER = { gallery: Gallery, proof: Proof, construction: Construction, playground: Playground, data: ProductData, compare: Compare, developers: Developers };
+const LATER = { gallery: Gallery, proof: Proof, construction: Construction, playground: Playground, data: ProductData, compare: Compare, developers: Developers, addins: Addins };
 
 let first = '';
 let page = '';

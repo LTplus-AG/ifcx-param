@@ -17,6 +17,7 @@ const Playground = lazy(async () => ({ default: (await import('./sections/playgr
 const ProductData = lazy(async () => ({ default: (await import('./sections/data.js')).ProductData }));
 const Compare = lazy(async () => ({ default: (await import('./sections/compare.js')).Compare }));
 const Developers = lazy(async () => ({ default: (await import('./sections/developers.js')).Developers }));
+const Addins = lazy(async () => ({ default: (await import('./sections/addins.js')).Addins }));
 
 export function App() {
   const content = useRef<HTMLElement>(null);
@@ -35,6 +36,7 @@ export function App() {
         <Later id="data" look="paper data" part={ProductData} />
         <Later id="compare" look="paper compare" part={Compare} />
         <Later id="developers" look="developers" part={Developers} />
+        <Later id="addins" look="addins" part={Addins} />
         <Status />
       </main>
       <Footer />

@@ -50,11 +50,11 @@ h2 { font-size: clamp(2rem, 1.2rem + 2.9vw, 3.75rem); }
 .wordmark span { font-variation-settings: "wght" 420, "wdth" 100; color: var(--ifl-ink-2); }
 .wordmark .ifl-mark { height: 24px; width: auto; }
 .wordmark .ifl-mark .a { color: var(--ifl-red); }
-.top nav { display: flex; gap: 24px; font-size: 0.875rem; }
-.top nav a { color: var(--ifl-ink-2); text-decoration: none; }
+.top nav { display: flex; gap: clamp(16px, 1.8vw, 24px); font-size: 0.875rem; }
+.top nav a { color: var(--ifl-ink-2); text-decoration: none; white-space: nowrap; }
 .top nav a:hover { color: var(--ifl-ink); }
 .menu { display: none; }
-@media (max-width: 960px) {
+@media (max-width: 1040px) {
   .top { gap: 8px; }
   .top > nav { display: none; }
   .menu { display: block; position: relative; }
