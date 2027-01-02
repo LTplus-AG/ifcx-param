@@ -45,6 +45,13 @@ record's `language` is its definition's.
 
 The scripts that generate and check these files are in [tools/](tools/README.md).
 
+## Licence
+
+The example files in this folder are [CC0 1.0](../../LICENSE-CC0-1.0.txt): copy and change them as you like. Where a definition
+still says `Apache-2.0` in `licence`, CC0 applies all the same. The scripts in `tools/` are MPL-2.0. Not covered are the
+ETIM codes in the basin, the elbow and the files made from them, and the stock schema entries in the two IFCX files
+([details](../README.md#licence)).
+
 ## What was run
 
 Steps 2 to 5 ran again on 2026-12-22 on the current files, and the results below are from that run.

@@ -79,6 +79,12 @@ listing". The grant is recommended on a definition and required on a data packag
   the `usd::` keys, from one that names OpenUSD as its author. These files state no licence, and the
   maintainer accepts that while IFCX is alpha. This is no permission from either. The contribution route is
   still open.
+  Amended 2027-01-01 (maintainer): LTplus AG and Louis Trümpler, whichever of them holds the rights, dedicate the
+  example files, as far as we made them, to the public under CC0 1.0. It replaces Apache-2.0 for definitions and
+  MPL-2.0 for files without a licence of their own, and takes effect when this text is merged into the main branch.
+  The [overview](../README.md#licence) lists the files. A definition that still says `Apache-2.0` in `licence` is
+  covered too; the member changes when the files are next built, since it is part of their digests. Code stays
+  MPL-2.0, and parts from outside stay as they were.
 
 We do not define an encrypted definition format. Reading stored geometry when evaluation
 is unavailable remains required.
