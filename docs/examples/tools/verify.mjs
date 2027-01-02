@@ -405,26 +405,30 @@ export function verify(file) {
     if (!memberships.has(list)) memberships.set(list, new Set(list));
     return memberships.get(list).has(value);
   };
-  // What a host occurrence without a record gave the openings in it. It was evaluated before them, and only its cut did not succeed, so
-  // its outputs and computed properties follow from its values. Worked out once, when an opening reads one. `unread` is why
-  // this tool cannot; a host whose evaluation fails gave nothing.
+  // What a host occurrence without a record gave those that read it. It was evaluated before them, and only its cut did not succeed, so
+  // its outputs and computed properties follow from its values. Worked out once, when a context is bound to it. `unread` is why
+  // this tool cannot; a host whose evaluation `failed` gave nothing, not even an attribute that is stored on it.
   const workedOut = new Map();
   function workOut(host, doc) {
     if (!workedOut.has(host)) {
-      const result = {}; workedOut.set(host, result);
+      // What a host that reads itself, through others, finds.
+      let result = { failed: true }; workedOut.set(host, result);
       try {
+        if (!doc) throw new Error(`its definition ${hostField(host, 'ifcxparam::ref').definition} is not in the file`);
         const given = scalars(doc, instanceValues(host, doc));
         const { ev, run } = evaluator(doc, given, lookupTables(doc), currentContext(host, doc, { context: { handedness: 'normal' } }, true));
         if (!checkValues(doc, given) && run().geometry) {
-          result.outputs = Object.fromEntries(Object.entries(doc.interface?.outputs ?? {}).map(([id, o]) => [id, ev(o.expr)]));
-          result.properties = Object.fromEntries(Object.entries(doc.properties ?? {}).filter(([, p]) => isWritten(p, ev)).map(([k, p]) => [k, ev(propExpr(p))]));
+          const outputs = Object.fromEntries(Object.entries(doc.interface?.outputs ?? {}).map(([id, o]) => [id, ev(o.expr)]));
+          const properties = Object.fromEntries(Object.entries(doc.properties ?? {}).filter(([, p]) => isWritten(p, ev)).map(([k, p]) => [k, ev(propExpr(p))]));
+          result = { outputs, properties };
         }
       } catch (e) {
         if (!(e instanceof EvaluationError)) {
-          result.unread = e.message;
-          lines.push(`warning: what the openings in ${host.path} read of it is not checked: it has no result and cannot be worked out here: ${e.message}`);
+          result = { unread: e.message };
+          lines.push(`warning: what is read of ${host.path} is not checked: it has no result and cannot be worked out here: ${e.message}`);
         }
       }
+      workedOut.set(host, result);
     }
     return workedOut.get(host);
   }
@@ -448,7 +452,7 @@ export function verify(file) {
     }
     const current = fromHost(doc, { ...bound }, site, site?.root ?? hosts[0], unrecorded);
     if (!site && hosts.length > 1 && Object.values(doc.context ?? {}).some((c) => c.from === 'parent')) {
-      ok(opening && hosts.slice(1).every((p) => same(current, fromHost(doc, { ...bound }, site, p))), `ambiguous host of ${n.path}`);
+      ok(opening && hosts.slice(1).every((p) => same(current, fromHost(doc, { ...bound }, site, p, unrecorded))), `ambiguous host of ${n.path}`);
     }
     return current;
   }
@@ -456,7 +460,7 @@ export function verify(file) {
     const outer = hostDocument(parent);
     const stamp = hostField(parent, 'ifcxparam::derived');
     const use = site?.op;
-    const without = parent && !stamp && outer && !typeNodes.has(parent.path);
+    const without = parent && !site && !stamp && hostField(parent, 'ifcxparam::ref') && !typeNodes.has(parent.path);
     for (const [name, decl] of Object.entries(doc.context ?? {})) {
       if (decl.from !== 'parent') continue;
       const recorded = own(bound, name);
@@ -465,6 +469,14 @@ export function verify(file) {
       if (site) {
         if (use?.context == null || !includes(use.context, name) || !own(stamp?.context, name)) continue;
       } else if (decl.class && !includes(decl.class, hostField(parent, 'bsi::ifc::class')?.code)) continue;
+      const result = without ? workOut(parent, outer) : undefined;
+      if (unrecorded && result?.unread) throw new Error(result.unread);
+      if (result?.failed) {
+        if (unrecorded) throw new EvaluationError(`its host ${parent.path} does not evaluate`);
+        // A context that is recorded differs from none, which the caller reports.
+        ok(recorded !== undefined, `stale context: an occurrence has a result and its host ${parent.path} does not evaluate`);
+        continue;
+      }
       const fields = {};
       for (const [field, spec] of Object.entries(decl.provides ?? {})) {
         if (site) {
@@ -475,10 +487,9 @@ export function verify(file) {
           continue;
         }
         const { output, attribute } = spec.from ?? { output: field };
-        const reads = without && ((output && own(outer.interface?.outputs, output)) || (attribute && own(outer.properties, attribute)));
-        const result = reads ? workOut(parent, outer) : undefined;
-        if (result?.unread) {
-          if (unrecorded) throw new Error(result.unread);
+        // A value that the definition does not compute is compared all the same.
+        const computed = !outer || (output && own(outer.interface?.outputs, output)) || (attribute && own(outer.properties, attribute));
+        if (result?.unread && computed) {
           if (own(recorded, field) !== undefined) fields[field] = own(recorded, field);
           continue;
         }

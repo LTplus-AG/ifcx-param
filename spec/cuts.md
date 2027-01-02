@@ -88,7 +88,7 @@ says so and does not call the host current.
 
 An opening can have neither a result nor a `failed` marker. It is then not finished, and the file does not say why. Its void is missing, and no entry of
 `cuts` shows that, so a reader warns at the host that an opening may be missing in it.
-An occurrence without a result of its own may hold openings that have one. It is not finished, and a reader says that they are not cut from it.
+An occurrence without a result of its own may hold openings that have one. It has no result, and a reader says that they are not cut from it.
 
 A host that is not current keeps its stored `Body` in display, clash and quantities, marked as out of date. An exporter refuses it
 ([ADR 0012](../docs/adr/0012-ifc4-export.md)).
