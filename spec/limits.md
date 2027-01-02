@@ -297,10 +297,11 @@ towards `limitRecords` ([Counting records](#counting-records)), before it is kep
 count and after `limitFrames`: a record that passes several of the three is reported by the first of them
 (Annex C item 159).
 
-* The text of a record is the RFC 8785 bytes of the values of `path`, `material` and `part`, quotes, braces
-  and the member name inside `material` included. The names of the three members are not counted.
-* A record without a `material` has no `part` either, and its `path` alone counts. So it is for the `union` that
-  a composed operand stands for.
+* The text of a record is the RFC 8785 bytes of the values of `path`, `material`, `part`, `style` and `class`,
+  quotes, braces and the member name inside `material` included. The names of the five members are not counted.
+* A member the record lacks counts nothing. A solid record without a `material` has no `part`, `style` or
+  `class`, so its `path` alone counts; so it is for the `union` that a composed operand stands for. A curve
+  record has no `material` or `part`, so its `path`, `style` and `class` count.
 * The `path` is the whole one, with the use site before the `#`. A shared child's records have the paths of the
   child's own record set, so a child counts the same wherever it is placed.
 * A `difference` or `union` counts once the ops of its scope have evaluated, and its record holds no text until
