@@ -539,6 +539,14 @@ impl<'f> Budget<'f> {
         within(self.vertices <= LIMIT_VERTICES)
     }
 
+    /// Counts the work of a cut that is within `limitCutWork`, against the file alone.
+    pub(crate) fn cut_work(&mut self, units: u64) -> Result<(), BakeError> {
+        match file::charge(self.file, FileLimit::CutWork, units) {
+            true => Ok(()),
+            false => Err(BakeError::Pending { path: "#".into() }),
+        }
+    }
+
     /// Counts the bytes a mesh adds to its baked node.
     pub(crate) fn bytes(&mut self, bytes: u64) -> Result<(), BakeError> {
         self.bytes = self.bytes.saturating_add(bytes);

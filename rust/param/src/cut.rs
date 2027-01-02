@@ -15,11 +15,11 @@ use crate::jcs::Value;
 
 mod solids;
 
-#[cfg(feature = "conformance")]
-pub(crate) use solids::pairs_fit;
 pub use solids::{cut_host, cut_parts, CutError, CutHost, HostVoid};
 #[cfg(feature = "layer")]
 pub(crate) use solids::{cut_host_in, StampSize};
+#[cfg(feature = "conformance")]
+pub(crate) use solids::{pairs_fit, voids_near, work_of_call, work_of_host, work_of_void};
 
 /// The first of the openings of a host, by the UTF-16 code units of its path, that is not finished. A host that is cut is then pending
 /// (`spec/cuts.md`, Which host is cut, and when).

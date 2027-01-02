@@ -7,14 +7,17 @@
 //! its openings and a list of steps of the parties that write them: after each the host must be pending and current as
 //! `expect` says, and at the end have the stamp of `record`. A `cut` case is a host and its voids as meshes: the cut must
 //! leave the volumes and first moments worked out by hand, each part closed and without a face inside it, or fail with the error, in so many kernel calls. A `pairs` case is the arithmetic
-//! of `limitCutPairs`. A `settle` case has hosts with their openings and how each evaluates by itself: `outcome` says which has a
+//! of `limitCutPairs`, a `work` case that
+//! of `limitCutWork` for one call, and a `near` case says which voids are near each other in it. A `host` case
+//! gives the units of a whole host, its parts and voids as meshes.
+//! A `settle` case has hosts with their openings and how each evaluates by itself: `outcome` says which has a
 //! result, by what it is cut, and which opening a pending host waits for. The hosts of `uncut` are not cut.
 
 use super::hashes::{parse_base, parse_cuts};
 use super::*;
 use crate::cut::{
     cut_parts, differences, first_unfinished, is_current, pairs_fit, plain_source_preimage, recut,
-    CutError, CutFrom, HostVoid, Recut,
+    voids_near, work_of_call, work_of_host, work_of_void, CutError, CutFrom, HostVoid, Recut,
 };
 use crate::definition::{baked, utf16_cmp, Cut};
 use crate::hash::value_digest;
@@ -53,6 +56,9 @@ const CASE: Shape = Shape::Object(
         ("part", Shape::Str),
         ("triangles", Shape::Any),
         ("fits", Shape::Bool),
+        ("host", Shape::Any),
+        ("near", Shape::List(&Shape::Any)),
+        ("units", Shape::Any),
     ],
     &["name"],
 );
@@ -64,6 +70,9 @@ pub(super) fn run(list: &str, case: &Value) -> Outcome {
         "plainSource" => plain(case),
         "cut" => cut(case),
         "pairs" => pairs(case),
+        "work" => work(case),
+        "near" => near_voids(case),
+        "host" => host(case),
         "settle" => settle(case),
         _ => protocol(case),
     });
@@ -253,12 +262,17 @@ fn mesh(v: &Value) -> Result<Mesh, String> {
     })
 }
 
-fn cut(case: &Value) -> Result<(), String> {
+/// The parts of a host by name.
+fn parts_of(case: &Value) -> Result<BTreeMap<String, Mesh>, String> {
     let Value::Object(parts) = member(case, "parts")? else {
         return Err("parts is no object".into());
     };
     let parts = parts.iter().map(|(name, v)| Ok((name.clone(), mesh(v)?)));
-    let parts = parts.collect::<Result<BTreeMap<String, Mesh>, String>>()?;
+    parts.collect()
+}
+
+fn cut(case: &Value) -> Result<(), String> {
+    let parts = parts_of(case)?;
     let given: BTreeMap<String, &Mesh> = parts.iter().map(|(k, m)| (k.clone(), m)).collect();
     let voids = items(get(case, "voids"));
     let meshes = voids.iter().map(|v| mesh(member(v, "mesh")?));
@@ -339,6 +353,57 @@ fn pairs(case: &Value) -> Result<(), String> {
     let count = |key| numbers(get(triangles, key)).map(|list| list.into_iter().map(|n| n as u64));
     let fits = pairs_fit(count("parts")?, count("voids")?);
     same(case, "fits", &Value::Bool(fits))
+}
+
+/// One call: the triangles of its host and of all its voids, and for each void its own, the number of those near it and theirs.
+fn work(case: &Value) -> Result<(), String> {
+    let count = |key| match member(case, key)? {
+        Value::Number(n) => Ok(*n as u64),
+        _ => Err(format!("{key} is no number")),
+    };
+    let mut units = work_of_call(count("host")?, count("triangles")?);
+    for near in items(get(case, "near")) {
+        let [own, near, triangles]: [f64; 3] = numbers(Some(near))?
+            .try_into()
+            .map_err(|_| "not three numbers".to_string())?;
+        units += work_of_void(own as u64, near as u64, triangles as u64);
+    }
+    // The number of every count over the limit.
+    let units = units.min(40_000_001);
+    same(case, "units", &Value::Number(units as f64))
+}
+
+/// A mesh and the matrix that places it.
+type Placed = (Mesh, [[f64; 4]; 4]);
+
+/// The voids of a case.
+fn voids_of(case: &Value) -> Result<Vec<Placed>, String> {
+    let void = |v: &Value| -> Result<Placed, String> {
+        let rows = items(get(v, "transform")).iter().map(|row| {
+            let row: Result<[f64; 4], _> = numbers(Some(row))?.try_into();
+            row.map_err(|_| "not four numbers".to_string())
+        });
+        let rows = rows.collect::<Result<Vec<_>, String>>()?;
+        let transform = rows.try_into().map_err(|_| "not four rows".to_string())?;
+        Ok((mesh(member(v, "mesh")?)?, transform))
+    };
+    items(get(case, "voids")).iter().map(void).collect()
+}
+
+fn host(case: &Value) -> Result<(), String> {
+    let units = work_of_host(&parts_of(case)?, &voids_of(case)?).map_err(|e| e.to_string())?;
+    same(case, "units", &Value::Number(units as f64))
+}
+
+/// For each void its triangles, the number of those near it and theirs.
+fn near_voids(case: &Value) -> Result<(), String> {
+    let voids = voids_of(case)?;
+    let found = voids_near(&voids).map_err(|e| e.to_string())?;
+    let found = voids.iter().zip(found).map(|((mesh, _), (count, theirs))| {
+        let row = [mesh.triangles.len() as u64, count, theirs];
+        Value::Array(row.map(|n| Value::Number(n as f64)).into())
+    });
+    same(case, "near", &Value::Array(found.collect()))
 }
 
 /// Hosts are settled after the openings in them, whichever the case has first. Those of `uncut` are not cut, so no opening changes what they have.

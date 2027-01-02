@@ -146,7 +146,9 @@ Parts are taken by name, by UTF-16 code units, in every step. The steps are in t
 4. **Operands.** Each part is taken apart into its connected solids, since the records of a part are stored side by side: triangles that share a point of
    the list are connected. When each has every edge once in each direction and a positive volume, each is cut by itself, in the order of their first
    triangles. Otherwise the part is one operand as a whole. A void reaches a solid when their axis-parallel boxes share more than a face. The points
-   of every operand of every call then count towards `limitOutput`, a void as often as it is an operand.
+   of every operand of every call then count towards `limitOutput`, a void as often as it is an operand. Before they do, the
+   [work of all calls](limits.md#counting-the-work-of-a-cut) is counted, and over 40,000,000 units the host fails with `limitCutWork`. It then
+   counts towards the work of the file.
 5. **Calls.** A solid that a void reaches is the first operand of one `difference`, and the voids that reach it are the others, in the order of `cuts`. A solid that none
    reaches stays as it is. What the kernel gives is checked and counted as the [result of a boolean](limits.md#counting-a-mesh) and then rounded. The solids of a part are
    joined in their order. A part that no void reaches keeps its mesh byte for byte.
@@ -155,7 +157,7 @@ A kernel that rejects a call is `kernelBoolean` at the host. One whose work budg
 of the host is written but the failure, as for any instance that fails.
 
 What a cut reads and makes also counts towards the vertices of the [file](limits.md#watchdogs-and-per-file-limits), each number before its points are
-made. When that limit ends the cut, the host is pending and so is each host after it that an opening still has to cut.
+made. When that limit or the one on the work of cuts ends the cut, the host is pending and so is each host after it that an opening still has to cut.
 
 ### Which host is cut, and when
 
@@ -172,6 +174,9 @@ A writer of a file settles its hosts **from the inside out**. A host can be an o
 whether the file holds its void:
 
 1. It evaluates every occurrence first. Then it cuts each host after the openings in it, and a generated host before the one that generates it.
+   An occurrence that is a host only by the openings it generates is cut when it is evaluated. The others follow in the
+   [order of evaluation](limits.md#watchdogs-and-per-file-limits), each after those of its openings that are hosts too, which are taken by path. This order
+   decides which hosts are left when a limit of the file ends the cuts.
 2. What becomes of the host of an opening without a result depends on why it has none:
    * The opening is **not finished**: it has neither a result nor a `failed` marker, whatever the reason. It can be pending, since a limit of the file, a watchdog or the work
      budget of a kernel ended its evaluation or its own cut, or since it waits for something else. Or the evaluator does not support something in it, as in a slot candidate.
@@ -234,7 +239,7 @@ warning and no error, since where the host stands is known only to the file.
 
 ## Decisions
 
-Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 211:
+Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 201 to 212:
 
 * **C1.** `base` maps names to digests. One digest cannot say what was cut when a host has parts, as a wall of brick and plaster has already in 1.1, and
   layers add more in 1.2. A single digest now would change every stored hash then.
@@ -252,6 +257,8 @@ Provisional 2027-01-01, in [Annex C](../docs/spec-sketch.md#annex-c-open-items) 
   triangle: the end of a void that slopes across a face has corners far from it and leaves a wedge between them.
   A bound of 1 in 10 on the angle stands for what is an end and what a side. Any bound cuts somewhere: under it a wedge is refused, over it an edge stays.
 * **C9.** The comparison of triangles is bounded by `limitCutPairs`, of its own, since two meshes within `limitOutput` can have 10^12 pairs.
+  The work of the kernel is bounded by `limitCutWork`, counted before the first call. The points and triangles alone do not tell it: openings over each other
+  take far longer than as many apart.
 * **C10.** Each connected solid of a part is cut by itself. Side by side they are no operand, and uniting them first would change the mesh of a wall
   without an opening.
 * **C11.** A reflection in the placement of an opening is refused. A mirrored instance has its handedness in its mesh.

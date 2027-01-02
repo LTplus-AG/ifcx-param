@@ -124,6 +124,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitOutput` | evaluation | baked output per instance; the points and bytes of one cut (1.1) |
 | `limitCutBytes` | evaluation | the canonical `cuts` array of one host exceeds 4 MiB (1.1) |
 | `limitCutPairs` | evaluation | pairs of a triangle of a host and one of its voids in one cut (1.1) |
+| `limitCutWork` | evaluation | work of the kernel calls that cut one host, counted before the first (1.1) |
 
 ### Value resolution
 
