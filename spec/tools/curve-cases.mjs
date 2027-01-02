@@ -200,6 +200,9 @@ export function checkDrawings() {
   const reader = { ...evaluator(child, {}), mirrorX: true };
   const symbol = key + '.door-swing.projection';
   const expected = bakeCurves(mirrored);
+  // A solid with a material URI beside the curves changes nothing about them.
+  const solid = { record: 'extrude', path: '#/representations/9/ops/0', frames: [], material: { uri: 'https://example.org/steel' } };
+  assert.deepEqual(bakeCurves({ representations: { ...mirrored.representations, Body: [solid] } }), expected);
   assert.deepEqual(expected[symbol].points[0], [0, 1, 0]);
   assert.deepEqual(expected[symbol].points.at(-1), [-1, 0, 0]);
   const bytes = Buffer.byteLength(JSON.stringify(expected[symbol]));

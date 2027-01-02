@@ -636,6 +636,10 @@ const cases = [
     `casement: unrecorded window with a generated child, ${kind}`, 'caught', (f) => failedWindow(f, kind), /generated child .* without a derived record/,
   ]),
   ['casement: unrecorded window with no generated children', 'ignored', (f) => failedWindow(f, 'empty')],
+  ['casement: a refused definition whose placements form a cycle', 'caught', (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => d.representations[0].ops.push(
+      { id: 'pa', op: 'place', of: ['pb'] }, { id: 'pb', op: 'place', of: ['pa'] }, { id: 'pc', op: 'place', of: ['pa'] }));
+  }, /^FAIL load rules of example\.org\/windows\/casement/],
   ['casement: unrecorded shared use with a cap', 'caught', (f) => {
     nestedFlight(f, 'valid');
     const h = node(f, windowOcc(f).children['handle:sash1']);

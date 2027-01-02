@@ -1243,8 +1243,8 @@ The bake profile's `cutHeight` is measured from the occurrence's storey, and a `
 context gives it as a [plane in the object frame](../spec/context.md#view-cut). Authored 2D ops (`line`, `arc`,
 `polyline`) carry `class: cut | projection` and a `style` role
 ([ADR 0016](adr/0016-2d-symbols-and-representations.md)); `fill` and `textAnchor` remain outside 1.1 ([Annex C](#annex-c-open-items) item 37). [Curves](../spec/ops.md#curves) specifies the 2D members ([Annex C](#annex-c-open-items) item 39). A child
-holds curves of one style; curves of several styles go into one child per style
-([Annex C](#annex-c-open-items) item 28).
+holds curves of one style and one class, so there is one child for each pair of them
+([Annex C](#annex-c-open-items) items 28 and 214).
 
 Additions to Part 1: the `at` of a 2D op, or of a group of them, has an `origin` of two lengths.
 
@@ -1552,7 +1552,7 @@ Each item names the section it belongs to.
 25. **Decided 2026-12-07 (maintainer).** When two layers each give a representation entry with one identifier and view, the last layer's entry replaces the whole entry ([Representations](#representations)).
 26. **Decided 2026-12-07 (maintainer).** A `repeat` key counts as built from the index alone when its expression, after closing over derived values, reads no name but the index variable; the test is syntactic (M2) ([`repeat`](#repeat)).
 27. **Decided 2026-12-07 (maintainer).** The `licence` and `outputGrant` values move into the normative text as a closed set after the M1b legal review; until then [ADR 0018](adr/0018-licence-and-output-grant.md) defines them ([Definition documents](#definition-documents)).
-28. **Decided 2026-12-07 (maintainer).** A 2D child holds curves of one style; curves of several styles go into one child per style (M2) ([View cut and authored 2D](#view-cut-and-authored-2d)).
+28. **Decided 2026-12-07 (maintainer).** A 2D child holds curves of one style; curves of several styles go into one child per style (M2); item 214 splits them by class too ([View cut and authored 2D](#view-cut-and-authored-2d)).
 29. Enumeration membership tables for `ifc` values per target schema: published in [Settable IFC attributes](../spec/settable-attributes.md#the-json-list). **Decided 2026-12-07 (maintainer).** A value that is a member of the enumeration in any schema covering the class loads; an export to a target schema that lacks it is an export error ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 30. Settled by the [Op catalogue](../spec/ops.md#meshes) and [Transforms and generated identity](../spec/transforms-identity.md#reflection-and-winding): point rounding, the point and triangle order of each solid in its local frame (a tilted extrusion included), the full-turn revolve seam, assembly without union, the revolve direction, the order of arithmetic in a transform, and the two indices a mirrored triangle swaps. A boolean's mesh stays kernel-specific (item 57) ([Meshes](#meshes), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
 31. **Decided 2026-12-07 (maintainer).** The join seam, the material partition of a layered body and branch-to-interior joins are specified in M3 with the wall and railing examples; branch joins may be cut if M3 runs long ([Part 3](#part-3-v12-and-v13-design-direction)). Decided by the maintainer on 1 January 2027: a join moves the end of a sweep onto a plane, in place of `clips`, since `clips` leaves a notch at the corner. Decided with it in [ADR 0023](adr/0023-paths-sweeps-layers-and-joins.md#decisions): the exterior on the right of travel, `cavity` layers, and in IFC4 the materials of a set only. Its other rules, branch joins among them, stay proposed.
