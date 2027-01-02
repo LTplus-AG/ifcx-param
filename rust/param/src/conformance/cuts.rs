@@ -13,7 +13,7 @@
 use super::hashes::{parse_base, parse_cuts};
 use super::*;
 use crate::cut::{
-    cut_parts, differences, first_pending, is_current, pairs_fit, plain_source_preimage, recut,
+    cut_parts, differences, first_unfinished, is_current, pairs_fit, plain_source_preimage, recut,
     CutError, CutFrom, HostVoid, Recut,
 };
 use crate::definition::{baked, utf16_cmp, Cut};
@@ -351,7 +351,7 @@ fn settle(case: &Value) -> Result<(), String> {
         .filter_map(|path| string(Some(path)))
         .collect();
     let status = |path: &str| own.get(path).and_then(|v| string(Some(v)));
-    let mut pending = BTreeSet::new();
+    let mut unfinished = BTreeSet::new();
     let mut done: BTreeMap<&str, Value> = BTreeMap::new();
     while done.len() < own.len() {
         let before = done.len();
@@ -364,14 +364,14 @@ fn settle(case: &Value) -> Result<(), String> {
                 continue;
             }
             openings.sort_by(|a, b| utf16_cmp(a, b));
-            let waits = first_pending(openings.iter().copied(), &pending);
+            let waits = first_unfinished(openings.iter().copied(), &unfinished);
             let cut = !uncut.contains(&path.as_str());
             let waits = waits.filter(|_| cut && status(path) == Some("result"));
             let mut outcome = BTreeMap::new();
             let is = waits.map_or(status(path).unwrap_or_default(), |_| "pending");
             outcome.insert("status".to_string(), string_value(is));
-            if is == "pending" {
-                pending.insert(path.clone());
+            if !["result", "failed"].contains(&is) {
+                unfinished.insert(path.clone());
             }
             if let Some(opening) = waits {
                 outcome.insert("opening".to_string(), string_value(opening));

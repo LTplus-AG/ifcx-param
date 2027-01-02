@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
-  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials,
+  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials, EvaluationError,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -405,7 +405,30 @@ export function verify(file) {
     if (!memberships.has(list)) memberships.set(list, new Set(list));
     return memberships.get(list).has(value);
   };
-  function currentContext(n, doc, rec) {
+  // What a host occurrence without a record gave the openings in it. It was evaluated before them, and only its cut did not succeed, so
+  // its outputs and computed properties follow from its values. Worked out once, when an opening reads one. `unread` is why
+  // this tool cannot; a host whose evaluation fails gave nothing.
+  const workedOut = new Map();
+  function workOut(host, doc) {
+    if (!workedOut.has(host)) {
+      const result = {}; workedOut.set(host, result);
+      try {
+        const given = scalars(doc, instanceValues(host, doc));
+        const { ev, run } = evaluator(doc, given, lookupTables(doc), currentContext(host, doc, { context: { handedness: 'normal' } }, true));
+        if (!checkValues(doc, given) && run().geometry) {
+          result.outputs = Object.fromEntries(Object.entries(doc.interface?.outputs ?? {}).map(([id, o]) => [id, ev(o.expr)]));
+          result.properties = Object.fromEntries(Object.entries(doc.properties ?? {}).filter(([, p]) => isWritten(p, ev)).map(([k, p]) => [k, ev(propExpr(p))]));
+        }
+      } catch (e) {
+        if (!(e instanceof EvaluationError)) {
+          result.unread = e.message;
+          lines.push(`warning: what the openings in ${host.path} read of it is not checked: it has no result and cannot be worked out here: ${e.message}`);
+        }
+      }
+    }
+    return workedOut.get(host);
+  }
+  function currentContext(n, doc, rec, unrecorded = false) {
     const site = generatedUses.get(n.path);
     const hosts = [...(parents.get(n.path) ?? [])];
     const opening = Object.keys(doc.interface?.voids ?? {}).length > 0;
@@ -415,7 +438,7 @@ export function verify(file) {
       const outside = hosts.filter((p) => p !== site.parent).map((p) => p.path).sort()[0];
       ok(outside === undefined, `outside host ${outside} of generated opening ${n.path}`);
     }
-    if (opening && !site) {
+    if ((opening || unrecorded) && !site) {
       for (const [name, decl] of Object.entries(doc.context ?? {})) {
         if (decl.kind !== 'viewCut') continue;
         const z = profile?.cutHeight === undefined ? undefined : openingHeight(n);
@@ -423,18 +446,20 @@ export function verify(file) {
         if (z !== undefined && profile?.cutHeight !== undefined) bound[name] = { height: profile.cutHeight - z };
       }
     }
-    const current = fromHost(doc, { ...bound }, site, site?.root ?? hosts[0]);
+    const current = fromHost(doc, { ...bound }, site, site?.root ?? hosts[0], unrecorded);
     if (!site && hosts.length > 1 && Object.values(doc.context ?? {}).some((c) => c.from === 'parent')) {
       ok(opening && hosts.slice(1).every((p) => same(current, fromHost(doc, { ...bound }, site, p))), `ambiguous host of ${n.path}`);
     }
     return current;
   }
-  function fromHost(doc, bound, site, parent) {
+  function fromHost(doc, bound, site, parent, unrecorded) {
     const outer = hostDocument(parent);
     const stamp = hostField(parent, 'ifcxparam::derived');
     const use = site?.op;
+    const without = parent && !stamp && outer && !typeNodes.has(parent.path);
     for (const [name, decl] of Object.entries(doc.context ?? {})) {
       if (decl.from !== 'parent') continue;
+      const recorded = own(bound, name);
       delete bound[name];
       if (!parent) continue;
       if (site) {
@@ -450,10 +475,18 @@ export function verify(file) {
           continue;
         }
         const { output, attribute } = spec.from ?? { output: field };
-        if (output && Object.hasOwn(stamp?.outputs ?? {}, output)) {
-          if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = stamp.outputs[output];
+        const reads = without && ((output && own(outer.interface?.outputs, output)) || (attribute && own(outer.properties, attribute)));
+        const result = reads ? workOut(parent, outer) : undefined;
+        if (result?.unread) {
+          if (unrecorded) throw new Error(result.unread);
+          if (own(recorded, field) !== undefined) fields[field] = own(recorded, field);
+          continue;
+        }
+        const outputs = stamp?.outputs ?? result?.outputs ?? {};
+        if (output && Object.hasOwn(outputs, output)) {
+          if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = outputs[output];
         } else if (attribute) {
-          const value = hostField(parent, attribute);
+          const value = own(result?.properties, attribute) ?? hostField(parent, attribute);
           if (value !== undefined) fields[field] = value;
         }
       }
@@ -464,7 +497,7 @@ export function verify(file) {
 
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
-  // Whether the occurrence at a path can be a pending opening, worked out once however many hosts it has. Its own `failed` counts
+  // Whether the occurrence at a path can be an opening that is not finished, worked out once however many hosts it has. Its own `failed` counts
   // and not one of its type node.
   const unfinished = new Map();
   const lacksResult = (path) => {
@@ -477,7 +510,11 @@ export function verify(file) {
   };
   for (const n of data) {
     const rec = n.attributes?.['ifcxparam::derived'];
-    if (!Array.isArray(rec?.cuts) && openings(n).length) ok(false, `cut pending: ${n.path} has openings but no stamp`);
+    const uncut = Array.isArray(rec?.cuts) ? 0 : new Set(openings(n).map((c) => c.child)).size;
+    // An occurrence without a record has no result that could look finished.
+    if (uncut && !rec && !typeNodes.has(n.path) && hostField(n, 'ifcxparam::ref')) {
+      lines.push(`warning: ${n.path} has no result, ${uncut} ${uncut === 1 ? 'opening is' : 'openings are'} not cut from it`);
+    } else if (uncut) ok(false, `cut pending: ${n.path} has openings but no stamp`);
     // No entry of `cuts` shows an opening that is pending, so the host can look finished without it. An occurrence without a result
     // does not, and a plain host never has one.
     if (rec || !hostField(n, 'ifcxparam::ref')) for (const child of new Set(Object.values(n.children ?? {}))) {

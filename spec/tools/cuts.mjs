@@ -391,8 +391,8 @@ const pairCases = [
   ['no opening', [1000000], []],
 ].map(([name, parts, voids]) => ({ name, triangles: { parts, voids }, fits: pairsFit(parts, voids) }));
 
-// Which hosts have a result, when each occurrence by itself has the outcome of `own`. Hosts settle from the inside out: one with a
-// pending opening is pending and names the first, and one without is cut by the openings that have a result. Those of `uncut` are not
+// Which hosts have a result, when each occurrence by itself has the outcome of `own`. Hosts settle from the inside out: one with an
+// opening that has neither a result nor failed is pending and names the first, and one without is cut by the openings that have a result. Those of `uncut` are not
 // cut, so their result does not depend on the openings in them.
 function settle(hosts, own, uncut) {
   const outcome = {};
@@ -400,7 +400,7 @@ function settle(hosts, own, uncut) {
     if (outcome[path]) return outcome[path];
     if (uncut.includes(path)) return (outcome[path] = { status: own[path] });
     const inside = [...(hosts[path] ?? [])].sort(order).map((o) => [o, of(o).status]);
-    const waits = own[path] === 'result' && inside.find(([, status]) => status === 'pending');
+    const waits = own[path] === 'result' && inside.find(([, status]) => status !== 'result' && status !== 'failed');
     if (waits) return (outcome[path] = { status: 'pending', opening: waits[0] });
     return (outcome[path] = { status: own[path], ...(own[path] === 'result' && hosts[path] && { cuts: inside.filter(([, status]) => status === 'result').map(([o]) => o) }) });
   };
@@ -408,7 +408,7 @@ function settle(hosts, own, uncut) {
   return outcome;
 }
 // `worked` is each host by hand: the openings that cut it, `waits` and the pending one that it names, or `whole`.
-const [ok, failed, waiting] = ['result', 'failed', 'pending'];
+const [ok, failed, waiting, unsupported] = ['result', 'failed', 'pending', 'unsupported'];
 const settleCases = [
   ['every opening has a result', { wall: ['b', 'a'] }, { a: ok, b: ok }, { wall: 'a b' }],
   ['one opening of two is pending', { wall: ['a', 'b'] }, { a: ok, b: waiting }, { wall: 'waits b' }],
@@ -422,6 +422,9 @@ const settleCases = [
   ['the first of two by UTF-16 code units', { wall: ['\uFF5E', '\u{1F6AA}'] }, { '\uFF5E': waiting, '\u{1F6AA}': waiting }, { wall: 'waits \u{1F6AA}' }],
   ['a wall that is not cut keeps its result, and one that is cut waits for the same opening', { wall: ['a', 'b'], wall2: ['a', 'b'] }, { a: waiting, b: ok }, { wall: 'whole', wall2: 'waits a' }, ['wall']],
   ['a wall that is not cut, around a window that waits for its vent', { wall: ['window'], window: ['vent'] }, { window: ok, vent: waiting }, { wall: 'whole', window: 'waits vent' }, ['wall']],
+  ['an opening that the evaluator does not support: no result and not failed', { wall: ['a', 'b'] }, { a: ok, b: unsupported }, { wall: 'waits b' }],
+  ['the first of an unsupported and a pending opening is named', { wall: ['a', 'b'] }, { a: unsupported, b: waiting }, { wall: 'waits a' }],
+  ['a wall that is not cut keeps its result with an opening that is not supported', { wall: ['a'] }, { a: unsupported }, { wall: 'whole' }, ['wall']],
 ].map(([name, hosts, openings, worked, uncut]) => {
   const own = { ...Object.fromEntries(Object.keys(hosts).map((h) => [h, ok])), ...openings };
   return { worked, vector: { name, hosts, ...(uncut && { uncut }), own, outcome: settle(hosts, own, uncut ?? []) } };
