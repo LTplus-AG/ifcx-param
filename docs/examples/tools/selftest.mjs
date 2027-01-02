@@ -819,6 +819,45 @@ const direct = [
       && both.lines.some((l) => l.startsWith('FAIL ambiguous host of')) && stale(failed)
       && !stale(unread) && unread.lines.filter((l) => l.includes('cannot be worked out here')).length === 1;
   }]),
+  // Each wall has the thickness that the window recorded stored on it, but gives nothing since its own evaluation fails.
+  ...Object.entries({
+    'a check that fails': (d) => { d.checks = { no: { expr: lit(false), severity: 'error', message: { en: 'no' } } }; },
+    'a property that divides by zero': (d) => { d.properties = { ...d.properties, 'org.example::prop::Bad': { op: '/', args: [lit(1), lit(0)] } }; },
+    'a check that fails, whose definition computes nothing': (d) => { delete d.properties; delete d.interface; d.checks = { no: { expr: lit(false), severity: 'error', message: { en: 'no' } } }; },
+  }).flatMap(([what, edit]) => ['1.0', '1.1'].map((release) => [`a wall of ${release} with ${what} gives an opening nothing`, () => {
+    const check = (fails, edited = () => {}) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      unfinishedWall(f, wall, release, 0.3, (d) => { edit(d); if (!fails) { delete d.checks; delete d.properties?.['org.example::prop::Bad']; } });
+      wall.attributes['bsi::ifc::prop::Width'] = 0.3; edited(f);
+      return verify(f);
+    };
+    // The window of a host that fails is wrong whether or not it recorded the host.
+    const unbound = check(true, (f) => { delete windowOcc(f).attributes[P + 'derived'].context; });
+    return check(false).fails === 0 && check(true).lines.some((l) => l.startsWith('FAIL stale context of')) && unbound.lines.some((l) => l.startsWith('FAIL stale context: '));
+  }])),
+  ['a wall that cannot be worked out is said to be so, with the reason, and no ambiguous host', () => {
+    const pairs = [false, true].map((second) => {
+      const f = structuredClone(casement); const wall = plainHost(f);
+      if (second) f.data.unshift({ ...structuredClone(wall), path: 'second-wall' });
+      unfinishedWall(f, wall, '1.1', 0.3, () => {});
+      const { digest } = wall.attributes[P + 'ref']; const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']);
+      const key = 'definition:' + digest.slice(7); const gone = project.children[key];
+      delete project.children[key]; f.data = f.data.filter((n) => n.path !== gone);
+      return verify(f).lines;
+    });
+    return pairs.every((lines) => lines.filter((l) => l.startsWith('warning: what is read of') && l.endsWith('its definition example.org/test/wall@1.0.0 is not in the file')).length === 1
+      && !lines.some((l) => /stale context|ambiguous host/.test(l)));
+  }],
+  // The wall reads the zone it is in, here two of them, of which the second cannot be worked out.
+  ['a wall that reads a host which cannot be worked out is not worked out either', () => {
+    const f = structuredClone(casement); const wall = plainHost(f);
+    unfinishedWall(f, wall, '1.1', 0.3, (d) => { d.context = { zone: { from: 'parent', provides: { depth: { type: 'length', from: { output: 'depth', attribute: 'org.example::prop::Depth' } } } } }; d.derived = { deep: { type: 'length', expr: { op: 'ref', args: ['zone', 'depth'] } } }; d.interface.voids = { v: { id: 'v', op: 'block', x: [lit(0), lit(1)], y: [lit(0), lit(1)], z: [lit(0), lit(1)] } }; });
+    const ref = { definition: 'example.org/test/gone@1.0.0', digest: 'sha256-' + '0'.repeat(64) };
+    f.data.push({ path: 'zone-a', children: { Wall: wall.path }, attributes: { 'org.example::prop::Depth': 1 } }, { path: 'zone-b', children: { Wall: wall.path }, attributes: { [P + 'ref']: ref } });
+    const project = f.data.find((n) => n.attributes?.[P + 'bakeProfile']); for (const [k, p] of Object.entries(project.children)) if (p === wall.path) delete project.children[k];
+    const { lines } = verify(f);
+    return !lines.some((l) => /stale context|ambiguous host/.test(l)) && lines.some((l) => l.startsWith(`warning: what is read of ${wall.path} is not checked`));
+  }],
   ['each opening under a node that has two heights is reported', () => {
     const f = structuredClone(casement); const w = windowOcc(f);
     f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'].cutHeight = 1;
