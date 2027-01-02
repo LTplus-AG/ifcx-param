@@ -1781,7 +1781,7 @@ const direct = [
     const d = (cls, node, ifc) => ({ class: cls, inputs: { w: { type: 'length', default: len('1') } }, enums: { DOOR: ['DOOR'] }, ifc: { [node]: ifc } });
     const loadsAs = (...a) => !throws(() => lowered(d(...a)));
     const kind = (value, of) => (a) => rejects(d(...a), new RegExp(`of type ${of}, not of value kind ${value} \\(load\\)`));
-    const element = (NumberOfRisers) => ({ language: 'ifcx-param/1.3', inputs: {}, representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 2, key: '= i',
+    const element = (NumberOfRisers) => ({ language: 'ifcx-param/1.3', inputs: {}, representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 2, max: 2, key: '= format(i, "0")',
       body: [{ op: 'element', id: 'e', class: 'IfcStairFlight', ifc: { NumberOfRisers }, representations: [] }] }] }] });
     return [['IfcDoor', 'occurrence', { OverallWidth: '= w', Description: '= if(w > 1 m, "a", "b")' }], ['IfcDoor', 'type', { PredefinedType: 'DOOR', ParameterTakesPrecedence: '= w > 1 m' }],
       ['IfcStairFlight', 'occurrence', { NumberOfRisers: 12 }], ['IfcReinforcingBar', 'type', { CrossSectionArea: '= w * w' }]].every((a) => loadsAs(...a))

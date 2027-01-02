@@ -10,6 +10,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { boundContext, evaluator, consumedIds, placedIds, placements, effectiveProfile, sourcePreimage, isName, evaluationDigest, jcs, own } from '../../docs/examples/tools/lib.mjs';
+import { checkCurvePoints, checkRepeatKey } from '../../docs/examples/tools/curves.mjs';
 import { isWritten, nameReads, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { cos, sin } from './trig.mjs';
 import { profileLoops, profileFrame, round6, recordFrame, applyAll } from './geometry.mjs';
@@ -39,13 +40,12 @@ function curvePointCount(r) {
   if (r.record === 'arc') return 1 + 8 * Math.max(1, Math.ceil((r.end - r.start - arcTolerance) / (Math.PI / 2)));
   return 0;
 }
+const zeroSize = () => ({ records: 0, frames: 0, text: 0, curvePoints: 0 });
+const addSize = (a, b) => ({ records: a.records + b.records, frames: a.frames + b.frames, text: a.text + b.text, curvePoints: a.curvePoints + b.curvePoints });
 function recordSize(r) {
-  const own = { records: 1, frames: r.frames.length, text: recordTextBytes(r), curvePoints: curvePointCount(r) };
-  for (const sub of r.operands ?? []) {
-    const s = recordSize(sub);
-    own.records += s.records; own.frames += s.frames; own.text += s.text; own.curvePoints += s.curvePoints;
-  }
-  return own;
+  let s = { records: 1, frames: r.frames.length, text: recordTextBytes(r), curvePoints: curvePointCount(r) };
+  for (const sub of r.operands ?? []) s = addSize(s, recordSize(sub));
+  return s;
 }
 function charge(budget, more) {
   budget.records += more.records ?? 0;
@@ -134,7 +134,7 @@ function solidRecord(op, path, frames, ev, values, doc) {
     } else {
       r.points = ev(op.points); r.closed = op.closed ?? false;
       if (r.points.length > 10000) error('limitPoints', 'points');
-      if (r.points.length < (r.closed ? 3 : 2) || new Set(r.points.map(key)).size !== r.points.length) error('curvePoints', 'points');
+      checkCurvePoints(r.points, r.closed, key, () => error('curvePoints', 'points'));
     }
     return r;
   }
@@ -151,46 +151,76 @@ function solidRecord(op, path, frames, ev, values, doc) {
 
 // What evaluating `ops`, a list of [op, path], reaches, as a tree: for each op whose `when` holds,
 // {op, scope} with its `record`, or for an op that expands others the `frames` it puts its ops in and
-// their nodes `kids`. `scope` maps the ids an `of` there can name to their nodes: one map per entry,
+// their nodes `kids` (or already-settled `settled` items for inner scopes that closed as they ran).
+// `scope` maps the ids an `of` there can name to their nodes: one map per entry,
 // per `switch` case taken and per `repeat` iteration (O2). `use(op, ev)`, where given, gives what the
 // node of a `use` holds as `nested`; without it a `use` throws. `placing` gives the ops that only a
 // `place` or `mirror` names, `only`, which are not evaluated where they stand, and what each of those
-// draws, `draws`: every name in its own scope, whose op is the `root` of its kids. `element(op, path, frames)`
+// draws, `draws`: every name in its own scope, whose op is the `root` of its kids. `element(op, path, frames, mirrored, site)`
 // takes each `element`, which is a child node and gives no record here.
-function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element, hidden = false, mirrored = false, budget }, doc, values) {
+function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element, hidden = false, mirrored = false, budget, repeatKeys = [], repeatDepth = 0 }, doc, values) {
   const nodes = [];
+  const evalError = (code, path) => { throw Object.assign(new Error(code), { code, path }); };
   for (const [op, path] of ops) {
     if (op !== root && placing.only.has(op.id)) continue;
     if (op.when !== undefined && ev(op.when) !== true) continue;
-    const opHidden = hidden || (op !== root && op.emit === false && !placing.consumed?.has(op.id));
-    const node = { op, path: `#${path}`, scope, root: op === root };
+    const ownConsumed = op !== root && placing.consumed?.has(op.id);
+    const opHidden = ownConsumed ? false : (op !== root && op.emit === false) ? true : hidden;
+    const node = { op, path: `#${path}`, scope, root: op === root, hidden: opHidden };
     // The nodes of a member, one op or a list, inside this op's frame.
     const inside = (x, p, more = {}) => walk(Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]],
-      { frames: node.frames, ev, withIndex, scope, use, placing, root, element, hidden: opHidden, mirrored, budget, ...more }, doc, values);
+      { frames: node.frames, ev, withIndex, scope, use, placing, root, element, hidden: opHidden, mirrored, budget, repeatKeys, repeatDepth, ...more }, doc, values);
+    const closeInner = (innerNodes) => (use ? innerNodes : settleScope(innerNodes, placing.consumed ?? new Set(), budget));
     if (['group', 'switch', 'repeat', 'place', 'mirror'].includes(op.op)) {
       node.frames = withAt(op, frames, ev); node.kids = [];
     }
     if (op.op === 'group') node.kids = inside(op.ops, `${path}/ops`);
     else if (op.op === 'switch') {
       const on = ev(op.on);
-      if (Object.hasOwn(op.cases, on)) node.kids = inside(op.cases[on], `${path}/cases/${pointer(on)}`, { scope: new Map() });
+      if (Object.hasOwn(op.cases, on)) {
+        const inner = inside(op.cases[on], `${path}/cases/${pointer(on)}`, { scope: new Map(), root: undefined });
+        if (use) node.kids = inner;
+        else node.settled = closeInner(inner);
+      }
     } else if (op.op === 'repeat') {
       const count = ev(op.count);
-      if (!(count >= 0 && count <= op.max)) throw new Error('repeatCount');
+      if (!Number.isInteger(count) || count < 0 || count > op.max) evalError('repeatCount', `${node.path}/count`);
+      const seenKeys = new Set();
+      if (!use) node.settled = [];
       for (let i = 0; i < count; i++) {
-        node.kids.push(...withIndex(op.index, i, () => inside(op.body, `${path}/body`, { scope: new Map() })));
+        withIndex(op.index, i, () => {
+          let inner;
+          if (op.key !== undefined) {
+            const k = checkRepeatKey(ev(op.key), seenKeys, (code) => evalError(code, `${node.path}/key`));
+            const saved = repeatKeys[repeatDepth];
+            repeatKeys[repeatDepth] = k;
+            try {
+              inner = inside(op.body, `${path}/body`, { scope: new Map(), root: undefined, repeatDepth: repeatDepth + 1 });
+            } finally {
+              if (saved === undefined) repeatKeys.pop();
+              else repeatKeys[repeatDepth] = saved;
+            }
+          } else {
+            inner = inside(op.body, `${path}/body`, { scope: new Map(), root: undefined });
+          }
+          if (use) node.kids.push(...inner);
+          else node.settled.push(...closeInner(inner));
+        });
       }
     } else if (op.op === 'place' || op.op === 'mirror') {
       for (const [axis, at] of Object.entries(op.plane ?? {})) node.frames = pushFrame({ mirror: { [axis]: ev(at) } }, node.frames);
       const flipped = op.op === 'mirror' ? !mirrored : mirrored;
+      if (!use) node.settled = [];
       for (const drawn of placing.draws.get(op)) {
-        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, withIndex, scope: new Map(), use, placing, root: drawn.op, element, hidden: opHidden, mirrored: flipped, budget }, doc, values));
+        const inner = walk(drawn.with, { frames: node.frames, ev, withIndex, scope: new Map(), use, placing, root: drawn.op, element, hidden: opHidden, mirrored: flipped, budget, repeatKeys, repeatDepth: drawn.keys }, doc, values);
+        if (use) node.kids.push(...inner);
+        else node.settled.push(...closeInner(inner));
       }
     } else if (op.op === 'element') {
       node.kids = [];
       const ef = withAt(op, frames, ev);
-      if (!opHidden) charge(budget, { frames: ef.length });
-      element(op, path, ef, mirrored);
+      const site = [op.id, ...repeatKeys.slice(0, repeatDepth)].join(':');
+      element(op, path, ef, mirrored, site, opHidden);
     } else if (op.op === 'use' && use) node.nested = use(op, ev, mirrored);
     else {
       const r = solidRecord(op, node.path, frames, ev, values, doc);
@@ -203,39 +233,70 @@ function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element, 
   return nodes;
 }
 
-// The records `nodes` draw where they stand: none of an op that an `of` names or whose `emit` is
-// false, nor of what it expands (Annex C items 4 and 126), but for one that a `place` draws there.
-const drawn = (nodes, consumed, budget, used = new Set()) => nodes.filter(({ op, root }) => root || (op.emit !== false && !consumed.has(op.id))).flatMap((n) => records(n, consumed, budget, used));
-
-// The records an op gives, whatever its `emit`: those its ops draw, or its own. A boolean's `operands`
-// are what the ops `of` names give, in that order, an empty one left out; a `difference` whose first
-// operand is empty, and a `union` of none, give none (O6).
-function records({ op, record, scope, kids }, consumed, budget, used) {
-  if (kids) return drawn(kids, consumed, budget, used);
-  if (record.record !== 'boolean') return [record];
-  const operands = op.of.map((id) => (scope.has(id) ? operand(scope.get(id), consumed, budget, used) : null));
-  if (operands.every((r) => r === null) || (op.op === 'difference' && operands[0] === null)) return [];
-  const out = { ...record, operands: operands.filter((r) => r !== null) };
-  if (budget) charge(budget, { records: 1, frames: out.frames.length, text: recordTextBytes(out), curvePoints: 0 });
-  return [out];
-}
-
-// The one record an op is as an operand, or null when it is empty: of two or more records, which only
-// an op that expands others gives, their union, at that op and in its frames (Annex C item 124).
-function operand(node, consumed, budget, used) {
-  const given = records(node, consumed, budget, used);
-  let res;
-  if (given.length < 2) res = given[0] ?? null;
-  else {
-    res = { record: 'boolean', path: node.path, frames: node.frames, operation: 'union', operands: given };
-    if (budget && !used.has(node)) charge(budget, { records: 1, frames: res.frames.length, text: recordTextBytes(res), curvePoints: 0 });
+// Settle one `of` scope as expand.rs::close does: each operand (expanded op or boolean) is assembled
+// once with its total size; only the second and later non-empty booleans that take it charge a copy
+// of that assembled size. Returns [{record, size}] for the drawn items of the scope.
+function settleScope(nodes, consumed, budget) {
+  const assembled = new Map();
+  const takers = new Map();
+  const drawnEntries = (list) => list.filter(({ op, root, hidden }) => !hidden && (root || (op.emit !== false && !consumed.has(op.id)))).flatMap(nodeEntries);
+  function nodeEntries(node) {
+    if (node.settled !== undefined) return node.settled;
+    if (node.kids !== undefined) return drawnEntries(node.kids);
+    if (node.record.record !== 'boolean') return [{ record: node.record, size: recordSize(node.record) }];
+    const res = assembleBoolean(node);
+    return res ? [res] : [];
   }
-  if (res && budget) {
-    if (used.has(node)) charge(budget, recordSize(res));
-    else used.add(node);
+  function assembleOperand(node) {
+    if (assembled.has(node)) return assembled.get(node);
+    if (node.record?.record === 'boolean') return assembleBoolean(node);
+    const given = nodeEntries(node);
+    let res = null;
+    if (given.length === 1) res = given[0];
+    else if (given.length >= 2) {
+      const own = { records: 1, frames: node.frames.length, text: Buffer.byteLength(jcs(node.path)), curvePoints: 0 };
+      if (budget) charge(budget, own);
+      const size = given.reduce((acc, g) => addSize(acc, g.size), own);
+      res = { record: { record: 'boolean', path: node.path, frames: node.frames, operation: 'union', operands: given.map((g) => g.record) }, size };
+    }
+    assembled.set(node, res);
+    return res;
   }
-  return res;
+  function assembleBoolean(node) {
+    if (assembled.has(node)) return assembled.get(node);
+    const { op, record, scope } = node;
+    const resolved = op.of.map((id) => (scope.has(id) ? [scope.get(id), assembleOperand(scope.get(id))] : [null, null]));
+    if (op.op === 'difference' && resolved[0]?.[1] === null) { assembled.set(node, null); return null; }
+    const operands = [];
+    let total = zeroSize();
+    for (const [oNode, entry] of resolved) {
+      if (!entry) continue;
+      const taken = takers.get(oNode) ?? 0;
+      if (taken > 0 && budget) charge(budget, entry.size);
+      takers.set(oNode, taken + 1);
+      operands.push(entry.record);
+      total = addSize(total, entry.size);
+    }
+    if (!operands.length) { assembled.set(node, null); return null; }
+    const own = { records: 1, frames: record.frames.length, text: recordTextBytes(record), curvePoints: 0 };
+    if (budget) charge(budget, own);
+    const res = { record: { ...record, operands }, size: addSize(total, own) };
+    assembled.set(node, res);
+    return res;
+  }
+  // Settle any consumed expanding ops or booleans in document order before collecting drawn records.
+  const visit = (list) => {
+    for (const n of list) {
+      if (n.kids !== undefined) visit(n.kids);
+      if (n.hidden) continue;
+      if (n.record?.record === 'boolean') assembleBoolean(n);
+      else if ((n.kids !== undefined || n.settled !== undefined) && !n.root && consumed.has(n.op.id)) assembleOperand(n);
+    }
+  };
+  visit(nodes);
+  return drawnEntries(nodes);
 }
+const drawn = (nodes, consumed, budget) => settleScope(nodes, consumed, budget).map((e) => e.record);
 
 // What `walk` reads of the places of one entry.
 const placingOf = (entry, ops, consumed) => ({ only: placedIds(entry), draws: placements(ops), consumed });
@@ -256,13 +317,15 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}, 
   // Those of a list of entries at `base`, of the definition or of an element, whose frames end in `around`.
   const entries = (list, base, around) => {
     const representations = {}; const elements = {};
-    const element = (op, path, frames) => {
+    const element = (op, path, frames, _mirrored, site, opHidden) => {
+      if (Object.hasOwn(elements, site)) throw Object.assign(new Error('duplicateKey'), { code: 'duplicateKey', path: `#${path}/id` });
+      if (!opHidden) charge(budget, { frames: frames.length });
       const evaluated = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([, x]) => isWritten(x, ev)).map(([k, x]) => [k, ev(propExpr(x))]));
       const { material } = materialAndPart(op, values, doc);
       // Under an odd number of planes the child is placed as a mirrored one is (transforms-identity.md).
       const mirrored = frames.filter((f) => f.mirror).length % 2 === 1;
       const inner = entries(op.representations ?? [], `${path}/representations`, mirrored ? [{ mirror: { x: 0 } }] : []);
-      elements[op.id] = { class: op.class, ...(material && { material }), frames, ...inner, properties: evaluated(op.properties), ifc: evaluated(op.ifc) };
+      elements[site] = { class: op.class, ...(material && { material }), frames, ...inner, properties: evaluated(op.properties), ifc: evaluated(op.ifc) };
     };
     (list || []).forEach((entry, i) => {
       if (!eff.includes(entry.identifier)) return;

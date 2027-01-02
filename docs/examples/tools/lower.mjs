@@ -592,14 +592,21 @@ function uses(d, see) {
 // The release check: a construct no table lists, or one of a later release than the document
 // declares, is a load error. Returns the lint warning for a document that declares a later release
 // than its constructs need.
+function releasePath(where, kind, name) {
+  let path = where === 'document' ? '' : '/' + where.replace(/\[(\d+)\]/g, '/$1').replaceAll('.', '/');
+  if (kind === 'op') path += '/op';
+  else if (kind.endsWith(' member')) path += '/' + name;
+  return path;
+}
 function releaseCheck(d) {
   if (!Object.hasOwn(d, 'language')) return [];
   const declared = LANGUAGES.indexOf(d.language);
   let needed = 0;
   uses(d, (since, kind, name, where) => {
-    if (since === undefined) throw new Error(`${where}: ${kind} ${typeof name === 'string' ? name : JSON.stringify(name)} is in no release`);
+    const path = releasePath(where, kind, name);
+    if (since === undefined) throw Object.assign(new Error(`${where}: ${kind} ${typeof name === 'string' ? name : JSON.stringify(name)} is in no release`), { code: 'load', path });
     const i = releaseIndex(since);
-    if (i > declared) throw new Error(`${where}: ${kind} ${name} needs ifcx-param/${since}`);
+    if (i > declared) throw Object.assign(new Error(`${where}: ${kind} ${name} needs ifcx-param/${since}`), { code: 'load', path });
     if (i > needed) needed = i;
   });
   return needed < declared ? [`declares ${d.language}; its constructs need only ifcx-param/${RELEASES[needed]}`] : [];
@@ -858,7 +865,7 @@ function loadChecks(d, checkNames, checkFields) {
       if (Object.hasOwn(x, 'material') && !(x.material?.op === 'ref' && (x.material.args.length > 1 || own(d.inputs, x.material.args[0])?.type === 'material'))) {
         throw new Error(`the material of ${x.op} ${x.id ?? ''} is not a bare reference to a material input`);
       }
-      if (Object.hasOwn(x, 'part') && !Object.hasOwn(x, 'material')) throw new Error(`the ${x.op} ${x.id ?? ''} has a part and no material`);
+      if (Object.hasOwn(x, 'part') && !Object.hasOwn(x, 'material') && Object.hasOwn(OPS[x.op].members, 'part')) throw new Error(`the ${x.op} ${x.id ?? ''} has a part and no material`);
       if (Object.hasOwn(x, 'id')) {
         if (!isId(x.id) || opIds.has(x.id)) throw new Error(`op id ${JSON.stringify(x.id)} is outside the id grammar or not unique`);
         opIds.add(x.id); if (Array.isArray(x.of)) opOf[x.id] = x.of;
@@ -893,7 +900,7 @@ function loadChecks(d, checkNames, checkFields) {
   // `ifc.type` reads no instance-scoped input and no context, directly or through derived values and datums.
   const instance = instanceRead(d, d.ifc?.type);
   if (instance !== undefined) throw new Error(`ifc.type reads ${instance}, which is instance-scoped or a context`);
-  if (d.language && d.language !== 'ifcx-param/1.0') checkCurves(d);
+  if (d.language) checkCurves(d);
   return warnings;
 }
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
