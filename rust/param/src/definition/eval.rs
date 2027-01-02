@@ -2594,8 +2594,31 @@ mod meter_tests {
         pub(super) static ENUM_MEMBERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
+    /// Guards that shared literal derived values and datums match flex on
+    /// geometry, outputs and reported values, including negative zero,
+    /// promoted integers and strings past the input string limit.
     #[test]
     fn occurrences_share_literal_derived_values_but_flex_reports_them_all() {
+        struct NoBooleans;
+        impl crate::kernel::Kernel for NoBooleans {
+            fn difference(
+                &mut self,
+                _: &Mesh,
+                _: &[Mesh],
+            ) -> Result<Mesh, crate::kernel::KernelFailure> {
+                Err(crate::kernel::KernelFailure::Rejected(
+                    "no boolean kernel".into(),
+                ))
+            }
+
+            fn union(&mut self, _: &[Mesh]) -> Result<Mesh, crate::kernel::KernelFailure> {
+                Err(crate::kernel::KernelFailure::Rejected(
+                    "no boolean kernel".into(),
+                ))
+            }
+        }
+
+        let long = "a".repeat(4_097);
         for size in [16, 32] {
             let constants = (0..size)
                 .map(|i| format!(r#""a{i}":{{"type":"integer","expr":"= {i}"}}"#))
@@ -2603,10 +2626,29 @@ mod meter_tests {
                 .join(",");
             let text = format!(
                 r#"{{"form":"source","kind":"definition","id":"example.org/shared",
-                "version":"1.0.0","language":"ifcx-param/1.0","class":"IfcBuildingElementProxy",
+                "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcBuildingElementProxy",
                 "inputs":{{"n":{{"type":"integer","default":0}}}},
-                "derived":{{{constants},"next":{{"type":"integer","expr":"= n + a1"}}}},
-                "properties":{{"org.example::prop::Index":"= next + a2"}}}}"#
+                "datums":{{"base":{{"plane":"z","at":"= 0.25 m"}}}},
+                "derived":{{{constants},
+                    "negZero":{{"type":"length","expr":"= -0 mm"}},
+                    "scale":{{"type":"dimensionless","expr":"= 3"}},
+                    "longText":{{"type":"string","expr":"= \"{long}\""}},
+                    "next":{{"type":"integer","expr":"= n + a1"}}}},
+                "representations":[{{"identifier":"Body","ops":[{{"id":"b","op":"block",
+                    "x":"= [negZero, base + 1 m]",
+                    "y":"= [0 m, scale * 0.5 m]",
+                    "z":"= [0 m, 1 m]"}}]}}],
+                "interface":{{"outputs":{{
+                    "zero":{{"type":"length","expr":"= negZero"}},
+                    "level":{{"type":"length","expr":"= base"}},
+                    "ratio":{{"type":"dimensionless","expr":"= scale"}},
+                    "text":{{"type":"string","expr":"= longText"}}}}}},
+                "properties":{{
+                    "org.example::prop::Index":"= next + a2",
+                    "org.example::prop::Zero":"= negZero",
+                    "org.example::prop::Level":"= base",
+                    "org.example::prop::Ratio":"= scale",
+                    "org.example::prop::Text":"= longText"}}}}"#
             );
             let doc = crate::document::Document::load(&text).unwrap();
             let given = |n| BTreeMap::from([("n".to_string(), Value::Number(n as f64))]);
@@ -2622,11 +2664,50 @@ mod meter_tests {
             // number of constants, even when some of them are read.
             assert_eq!(Values::take_integer_writes(), size);
             let flex = doc.flex(&given(2), &[]);
-            assert_eq!(flex.derived().len(), size + 1);
-            assert_eq!(flex.derived()["a15"], Value::Number(15.0));
+            assert_eq!(flex.derived().len(), size + 4);
+            for i in 0..size {
+                assert_eq!(
+                    flex.derived()[format!("a{i}").as_str()],
+                    Value::Number(i as f64)
+                );
+            }
+            assert_eq!(flex.derived()["negZero"], Value::Number(0.0));
+            assert!(matches!(
+                &flex.derived()["negZero"],
+                Value::Number(x) if x.to_bits() == 0.0_f64.to_bits()
+            ));
+            assert_eq!(flex.derived()["scale"], Value::Number(3.0));
+            assert_eq!(flex.derived()["longText"], Value::String(long.clone()));
             assert_eq!(flex.derived()["next"], Value::Number(3.0));
+            let datums = flex.datums().unwrap();
+            assert_eq!(datums.len(), 1);
+            assert_eq!(datums["base"], Value::Number(0.25));
             let ordinary = doc.definition().evaluate(&given(2), &[]).unwrap();
-            assert_eq!(flex.evaluation(), Some(&ordinary));
+            let flexed = flex.evaluation().unwrap();
+            assert_eq!(flexed, &ordinary);
+            assert_eq!(flexed.records(), ordinary.records());
+            assert_eq!(flexed.properties(), ordinary.properties());
+            let outputs = ordinary.outputs().unwrap();
+            assert_eq!(flexed.outputs(), Some(outputs));
+            assert_eq!(outputs.get_member("zero"), Some(&Value::Number(0.0)));
+            assert!(matches!(
+                outputs.get_member("zero"),
+                Some(Value::Number(x)) if x.to_bits() == 0.0_f64.to_bits()
+            ));
+            assert_eq!(outputs.get_member("level"), Some(&Value::Number(0.25)));
+            assert_eq!(outputs.get_member("ratio"), Some(&Value::Number(3.0)));
+            assert_eq!(
+                outputs.get_member("text"),
+                Some(&Value::String(long.clone()))
+            );
+            assert_eq!(
+                ordinary.properties()["org.example::prop::Text"],
+                Value::String(long.clone())
+            );
+            let ordinary_bake = ordinary.bake(&mut NoBooleans).unwrap();
+            let flex_bake = flexed.bake(&mut NoBooleans).unwrap();
+            assert!(ordinary_bake.children().contains_key("Body"));
+            assert_eq!(flex_bake, ordinary_bake);
         }
     }
 

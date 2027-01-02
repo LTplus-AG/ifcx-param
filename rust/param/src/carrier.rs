@@ -1036,4 +1036,250 @@ mod tests {
         }
         assert!(composed > 1000 && deep > 100 && conflicts > 1000);
     }
+
+    /// Guards that the layer composition matches the full composition on errors,
+    /// carrier keys, type names, pins and row properties across random graphs.
+    #[cfg(feature = "layer")]
+    #[test]
+    fn layer_composition_matches_full_composition_on_random_graphs() {
+        fn keep(key: &str) -> bool {
+            key.starts_with(PREFIX) || key == TYPE_NAME
+        }
+
+        fn kept<'n, T: Copy>(map: &BTreeMap<&'n str, T>) -> BTreeMap<&'n str, T> {
+            map.iter()
+                .filter(|(&k, _)| keep(k))
+                .map(|(&k, &v)| (k, v))
+                .collect()
+        }
+
+        fn check_composed(got: &Composed<'_>, want: &Composed<'_>, round: usize) {
+            assert_eq!(kept(&got.attrs), kept(&want.attrs), "round {round}");
+            assert_eq!(kept(&got.holder), kept(&want.holder), "round {round}");
+            assert_eq!(
+                got.conflicts.among(keep),
+                want.conflicts.among(keep),
+                "round {round}"
+            );
+            assert_eq!(kept(&got.own), kept(&want.own), "round {round}");
+            for (&k, &v) in &got.own {
+                assert_eq!(want.own.get(k), Some(&v), "round {round}");
+            }
+        }
+
+        let valid_ref = Value::Object(BTreeMap::from([
+            (
+                "definition".to_string(),
+                Value::String("example.org/part@1.0.0".into()),
+            ),
+            (
+                "digest".to_string(),
+                Value::String(format!("sha256-{}", "0".repeat(64))),
+            ),
+        ]));
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut random = |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let mut ok_rounds = 0;
+        let mut err_rounds = 0;
+        let mut repeated_targets = 0;
+        let mut null_values = 0;
+        let mut conflicts = 0;
+        let mut unrelated_attrs = 0;
+        let mut plain_type_with_row = 0;
+        let mut inherited_type_with_row = 0;
+        let mut type_without_row = 0;
+        let mut nodes_with_inherits = 0;
+        let mut nodes_without_inherits = 0;
+        let mut other_name_true = 0;
+        let mut pin_ok = 0;
+        let mut pin_err = 0;
+
+        for round in 0..2000_usize {
+            let count = 2 + random(8);
+            let keys = if round % 5 == 0 { 70 } else { 12 };
+            let forward = random(5) > 0;
+            let missing_ok = random(6) == 0;
+            let mut nodes = BTreeMap::new();
+            for i in 0..count {
+                let mut node = Node::default();
+                for _ in 0..random(if keys == 12 { 10 } else { 30 }) {
+                    let key = match random(keys) {
+                        0 => REF.to_string(),
+                        1 => ROW.to_string(),
+                        2 => CATALOG.to_string(),
+                        3 => TYPE_NAME.to_string(),
+                        4 => "ifcxparam::value::a".to_string(),
+                        5 => "ifcxparam::value::b".to_string(),
+                        6 => "ifcxparam::slot::s".to_string(),
+                        7 => "ifcxparam:;".to_string(),
+                        8 => "prop0".to_string(),
+                        9 => "prop1".to_string(),
+                        10 => "prop2".to_string(),
+                        11 => "other::attr".to_string(),
+                        k if k % 2 == 0 => format!("ifcxparam::value::v{k}"),
+                        k => format!("prop{k}"),
+                    };
+                    let value = if key == REF && random(2) == 0 {
+                        valid_ref.clone()
+                    } else {
+                        match random(5) {
+                            0 => Value::Null,
+                            1 => Value::String("r".into()),
+                            2 => Value::String("s".into()),
+                            3 => Value::Number(0.0),
+                            _ => Value::Number(1.0),
+                        }
+                    };
+                    node.attributes.insert(key, value);
+                }
+                let edge_count = random(5);
+                let mut prev: Option<u64> = None;
+                for e in 0..edge_count {
+                    let to = if let Some(last) = prev.filter(|_| random(3) == 0) {
+                        last
+                    } else if forward {
+                        let remaining = count - i - 1 + u64::from(missing_ok);
+                        if remaining == 0 {
+                            break;
+                        }
+                        i + 1 + random(remaining)
+                    } else {
+                        random(count + u64::from(missing_ok))
+                    };
+                    prev = Some(to);
+                    let edge = if i == 0 && e == 0 && random(4) > 0 {
+                        "wallType".to_string()
+                    } else if i == 0 && e > 0 && random(12) == 0 {
+                        format!("t{e}Type")
+                    } else {
+                        format!("e{e}")
+                    };
+                    node.inherits.insert(edge, format!("n{to}"));
+                }
+                nodes.insert(format!("n{i}"), node);
+            }
+
+            let mut all_keys: BTreeSet<&str> = nodes
+                .values()
+                .flat_map(|node| node.attributes.keys().map(String::as_str))
+                .collect();
+            all_keys.insert("absent");
+
+            match (
+                Composition::for_layer(&nodes, "n0"),
+                Composition::new(&nodes, "n0"),
+            ) {
+                (Err(got), Err(want)) => {
+                    assert_eq!(got, want, "round {round}");
+                    assert_eq!(got.to_string(), want.to_string(), "round {round}");
+                    err_rounds += 1;
+                }
+                (Ok(got), Ok(want)) => {
+                    ok_rounds += 1;
+                    assert_eq!(got.instance, want.instance, "round {round}");
+                    assert_eq!(got.other_name, want.other_name, "round {round}");
+                    assert_eq!(got.pin(), want.pin(), "round {round}");
+                    if got.other_name {
+                        other_name_true += 1;
+                    }
+                    if got.pin().is_ok() {
+                        pin_ok += 1;
+                    } else {
+                        pin_err += 1;
+                    }
+                    check_composed(&got.occurrence, &want.occurrence, round);
+                    match (&got.type_node, &want.type_node) {
+                        (Some((got_name, got_ty)), Some((want_name, want_ty))) => {
+                            assert_eq!(got_name, want_name, "round {round}");
+                            check_composed(got_ty, want_ty, round);
+                            if want_ty.attrs.contains_key(ROW) {
+                                let inherited_type = !nodes[*want_name].inherits.is_empty();
+                                if inherited_type {
+                                    inherited_type_with_row += 1;
+                                } else {
+                                    plain_type_with_row += 1;
+                                }
+                                for &key in &all_keys {
+                                    assert_eq!(
+                                        got_ty.property(key),
+                                        want_ty.property(key),
+                                        "round {round}"
+                                    );
+                                    let got_holder =
+                                        got_ty.holder.get(key).copied().unwrap_or(*got_name);
+                                    let want_holder =
+                                        want_ty.holder.get(key).copied().unwrap_or(*want_name);
+                                    assert_eq!(got_holder, want_holder, "round {round}");
+                                    if inherited_type {
+                                        assert_eq!(
+                                            got_ty.holder.get(key),
+                                            want_ty.holder.get(key),
+                                            "round {round}"
+                                        );
+                                    }
+                                }
+                            } else {
+                                type_without_row += 1;
+                            }
+                        }
+                        (None, None) => {}
+                        _ => panic!("round {round}: type node presence differed"),
+                    }
+                    let root = &nodes["n0"];
+                    let unique_targets: BTreeSet<&str> =
+                        root.inherits.values().map(String::as_str).collect();
+                    if unique_targets.len() < root.inherits.len() {
+                        repeated_targets += 1;
+                    }
+                    if root.inherits.is_empty() {
+                        nodes_without_inherits += 1;
+                    } else {
+                        nodes_with_inherits += 1;
+                    }
+                    let has_null = got.occurrence.attrs.values().any(|v| **v == Value::Null)
+                        || got
+                            .type_node
+                            .as_ref()
+                            .is_some_and(|(_, ty)| ty.attrs.values().any(|v| **v == Value::Null));
+                    if has_null {
+                        null_values += 1;
+                    }
+                    conflicts += got.occurrence.conflicts.among(keep).len()
+                        + got
+                            .type_node
+                            .as_ref()
+                            .map_or(0, |(_, ty)| ty.conflicts.among(keep).len());
+                    let has_unrelated = want.occurrence.attrs.keys().any(|&k| !keep(k))
+                        || want
+                            .type_node
+                            .as_ref()
+                            .is_some_and(|(_, ty)| ty.attrs.keys().any(|&k| !keep(k)));
+                    if has_unrelated {
+                        unrelated_attrs += 1;
+                    }
+                }
+                (got, want) => panic!("round {round}: layer={got:?}, full={want:?}"),
+            }
+        }
+
+        assert!(ok_rounds > 0);
+        assert!(err_rounds > 0);
+        assert!(repeated_targets > 0);
+        assert!(null_values > 0);
+        assert!(conflicts > 0);
+        assert!(unrelated_attrs > 0);
+        assert!(plain_type_with_row > 0);
+        assert!(inherited_type_with_row > 0);
+        assert!(type_without_row > 0);
+        assert!(nodes_with_inherits > 0);
+        assert!(nodes_without_inherits > 0);
+        assert!(other_name_true > 0);
+        assert!(pin_ok > 0);
+        assert!(pin_err > 0);
+    }
 }
