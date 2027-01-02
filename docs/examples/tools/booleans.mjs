@@ -8,7 +8,7 @@
 
 const isBoolean = (op) => op?.op === 'difference' || op?.op === 'union';
 const isPlacing = (op) => op?.op === 'place' || op?.op === 'mirror';
-const listed = (x) => (Array.isArray(x) ? x : x === undefined ? [] : [x]);
+const listed = (x) => (Array.isArray(x) ? x : []);
 const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 
 // The ops an op holds, as [op, path, whether they are a scope of their own].
@@ -32,10 +32,15 @@ export function everyEntry(doc) {
   });
   return read(doc?.representations, '/representations');
 }
+/** Those and each void of `interface.voids` (1.1), as {entry, path, list}: an entry of identifier `Void`, whose one op
+ * stands at `path` and the ops of a list below it. */
+export const everyTree = (doc) => [...everyEntry(doc), ...Object.entries(doc?.interface?.voids ?? {})
+  .map(([id, v]) => ({ entry: { identifier: 'Void', targetView: id, ops: Array.isArray(v) ? v : [v] }, path: `/interface/voids/${token(id)}`, list: Array.isArray(v) }))];
 /** The pointer of the `op` of each `element` of `doc` in an entry other than `Body`. */
-export const misplacedElements = (doc) => everyEntry(doc).filter(({ entry }) => entry?.identifier !== 'Body')
+export const misplacedElements = (doc) => everyTree(doc).filter(({ entry }) => entry?.identifier !== 'Body')
   .flatMap((at) => elementsIn(opsAt(at)).map(([, path]) => `${path}/op`));
-const opsAt = ({ entry, path }) => listed(entry?.ops).map((op, i) => [op, `${path}/ops/${i}`]);
+/** The ops at the top of an entry or a void, as [op, path]. */
+export const opsAt = ({ entry, path, list }) => listed(entry?.ops).map((op, i) => [op, list === undefined ? `${path}/ops/${i}` : list ? `${path}/${i}` : path]);
 // What is a node of its own where it stands: a shared `use`, and an `element`.
 const isChild = (op) => (op?.op === 'use' && op.shared === true) || op?.op === 'element';
 
@@ -64,36 +69,40 @@ function* standing(ops, around = [], keys = 0) {
 }
 
 
+/** What no op of a void has, at any depth, as {path, what} sorted by path (spec/cuts.md, Voids): a material or a part, which
+ * its child has no place for, and a supplied mesh, a `use` or an `element`. */
+export const voidErrors = (doc) => everyTree(doc).filter(({ list }) => list !== undefined).flatMap((at) => [...standing(opsAt(at))]).flatMap(({ op, path }) => [
+  ...['material', 'part'].filter((k) => Object.hasOwn(op ?? {}, k)).map((k) => ({ path: `${path}/${k}`, what: `a ${k} in a void` })),
+  ...(['use', 'element', 'mesh'].includes(op?.op) ? [{ path: `${path}/op`, what: `a ${op.op} in a void` }] : []),
+]).sort((a, b) => (a.path < b.path ? -1 : 1));
+
 /** What each `place` and `mirror` in `ops`, a list of [op, path], draws, by that op: for each name in its
  * `of`, in that order, {id, op, with, keys}. `op` is the op of that name in a list that encloses the `place`,
  * undefined where there is none. `with` lists that op and the operands beside it that the booleans drawn
  * name, as [op, path] in document order, and is undefined when one of them stands elsewhere. `keys` is
  * how many keyed `repeat`s enclose the op where it stands. */
-export function placements(ops) {
-  return placementIndex(ops).draws;
-}
-
-function placementIndex(ops) {
-  const all = [...standing(ops)]; const ids = new Map(all.filter((s) => s.op?.id !== undefined).map((s) => [s.op.id, s]));
+export function placements(ops, meter = { count: 0 }) {
+  const all = [...standing(ops)];
+  if (!all.some((s) => isPlacing(s.op))) return new Map();
   const byList = new Map();
   const positions = new Map(all.map((s, i) => [s.op, i]));
   const targets = new Map();
-  let local = true;
-  for (const { op, lists: [list] } of all) if (isBoolean(op)) {
-    const operands = listed(op.of).map((id) => ids.get(id)).filter(Boolean);
-    if (operands.some((s) => s.lists[0] !== list)) local = false;
-    targets.set(op, operands);
+  if (all.some((s) => isBoolean(s.op))) {
+    for (const { ids, booleans } of scopes(ops)) for (const [op] of booleans) {
+      targets.set(op, listed(op.of).map((id) => ids.get(id)).filter(Boolean));
+    }
   }
   const find = (list, id) => {
     if (!byList.has(list)) {
       const index = new Map();
-      for (const pair of list) if (!index.has(pair[0]?.id)) index.set(pair[0]?.id, pair);
+      for (const pair of list) if (typeof pair[0]?.id === 'string' && !index.has(pair[0].id)) index.set(pair[0].id, pair);
       byList.set(list, index);
     }
     return byList.get(list).get(id);
   };
-  // Only consumers that need the actual draw expand its siblings.
-  // Do not retain every prefix of a chain in the placement index.
+  // One walk per distinct root, including roots in untaken cases
+  // and walks that will fail the sibling check. The document owns the meter.
+  const plans = new Map();
   const drawnWith = ({ op, lists: [list] }) => {
     const drawn = new Set([op]); const within = new Set(); const wanted = new Set();
     const stack = [op];
@@ -101,12 +110,17 @@ function placementIndex(ops) {
       const next = stack.pop();
       if (within.has(next)) continue;
       within.add(next);
-      if (!local) for (const h of held(next, '')) for (const [child] of h.ops) stack.push(child);
-      for (const s of targets.get(next) ?? []) {
-        if (s.lists[0] === list) {
-          drawn.add(s.op);
-          stack.push(s.op);
-        } else wanted.add(s.op);
+      meter.count += 1 + (isBoolean(next) ? listed(next.of).length : 0);
+      if (meter.count > MAX_DRAWN) {
+        meter.count = MAX_DRAWN + 1;
+        throw Object.assign(new Error(`more than ${MAX_DRAWN} units for placed ops`), { code: 'limitDrawn', path: '#' });
+      }
+      for (const h of held(next, '')) for (const [child] of h.ops) stack.push(child);
+      for (const target of targets.get(next) ?? []) {
+        if (all[positions.get(target)].lists[0] === list) {
+          if (!drawn.has(target)) stack.push(target);
+          drawn.add(target);
+        } else wanted.add(target);
       }
     }
     for (const target of wanted) if (!within.has(target)) return undefined;
@@ -120,10 +134,27 @@ function placementIndex(ops) {
       if (found) break;
     }
     if (!found) return { id, op: undefined };
-    const s = ids.get(id);
-    return { id, op: found[0], get with() { return drawnWith(s); }, keys: s.keys };
+    const s = all[positions.get(found[0])];
+    if (!plans.has(s.op)) plans.set(s.op, drawnWith(s));
+    return { id, op: s.op, with: plans.get(s.op), keys: s.keys };
   })]));
-  return { draws, local };
+  return draws;
+}
+
+// As in the loader, 1.0 rejects the placement itself and never walks its targets.
+const placementsIn = (doc, ops, meter) => doc.language === 'ifcx-param/1.0' ? new Map() : placements(ops, meter);
+
+const MAX_DRAWN = 1_000_000;
+
+// The recount stops at the first unit over, just as lowering does.
+export function drawnCount(doc) {
+  const meter = { count: 0 };
+  try {
+    ofErrors(doc, undefined, meter);
+  } catch (error) {
+    if (error.code !== 'limitDrawn') throw error;
+  }
+  return meter.count;
 }
 
 /** The ids that every `of` of a `place` or `mirror` in `x` names and no `of` of a boolean does: the ops
@@ -182,13 +213,13 @@ const repeated = (of) => {
  * from each op to those it holds and then to those its `of` names, the last `of` on the way when it
  * returns to an op it comes from. `nested(pin)` gives the document a `ref` pins, where the caller has
  * it. */
-export function ofErrors(doc, nested = () => undefined) {
+export function ofErrors(doc, nested = () => undefined, meter = { count: 0 }) {
   const errors = new Map();
   const add = (path, why, cycle = false) => {
     const known = errors.get(`${path}/of`);
     if (known) known.cycle ||= cycle; else errors.set(`${path}/of`, { why, cycle });
   };
-  everyEntry(doc).forEach((at) => {
+  everyTree(doc).forEach((at) => {
     const { entry } = at;
     const names = new Map(); // boolean -> the ops its `of` names
     const paths = new Map(); // boolean -> its path
@@ -205,7 +236,7 @@ export function ofErrors(doc, nested = () => undefined) {
         paths.set(op, path);
       }
     }
-    const { draws: placed, local } = placementIndex(top); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
+    const placed = placementsIn(doc, top, meter); const where = new Map([...standing(top)].map((s) => [s.op, s.path]));
     for (const [op, draws] of placed) {
       const path = where.get(op); const of = listed(op.of);
       if (!of.length) add(path, 'an empty of');
@@ -228,7 +259,7 @@ export function ofErrors(doc, nested = () => undefined) {
     };
     top.forEach(([op]) => visit(op));
     if (placed.size && errors.size === known) {
-      if (!local) for (const [op, draws] of placed) if (draws.some((d) => d.op && !d.with)) add(where.get(op), 'a boolean it draws names an operand that stands elsewhere than the op named');
+      for (const [op, draws] of placed) if (draws.some((d) => d.op && !d.with)) add(where.get(op), 'a boolean it draws names an operand that stands elsewhere than the op named');
       const only = placedIds(entry); const ranges = new Map();
       const mark = ([op], holder) => {
         const range = { first: ranges.size, holder };
@@ -265,11 +296,11 @@ export function ofErrors(doc, nested = () => undefined) {
  * (Annex C item 126). */
 export function hiddenSharedUses(doc, nested = () => undefined) {
   const paths = [];
-  everyEntry(doc).forEach((at) => {
+  everyTree(doc).forEach((at) => {
     const { entry } = at; const top = opsAt(at);
     const consumed = new Set();
     for (const { ids, booleans } of scopes(top)) for (const [op] of booleans) for (const id of listed(op.of)) consumed.add(ids.get(id));
-    const drawn = new Map([...placements(top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
+    const drawn = new Map([...placementsIn(doc, top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
     for (const ops of drawn.values()) ops.forEach((op) => consumed.add(op));
     const hidden = new Map();
     const visit = ([op, path]) => {
@@ -291,7 +322,7 @@ export function firstNaming(doc, id) {
     for (const h of held(op, path)) for (const o of h.ops) { const at = find(o); if (at) return at; }
     return undefined;
   };
-  for (const entry of everyEntry(doc)) for (const op of opsAt(entry)) { const at = find(op); if (at) return at; }
+  for (const entry of everyTree(doc)) for (const op of opsAt(entry)) { const at = find(op); if (at) return at; }
   return undefined;
 }
 
@@ -301,18 +332,19 @@ export function firstNaming(doc, id) {
 export function booleanDepth(doc, nested = () => undefined, done = new Map()) {
   if (done.has(doc)) return done.get(doc);
   const most = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x)), 0);
-  const depth = most(everyEntry(doc), ({ entry }) => {
+  const depth = most(everyTree(doc), ({ entry }) => {
     const names = new Map();
     for (const { ids, booleans } of scopes(listed(entry.ops).map((op) => [op, '']))) {
       for (const [op] of booleans) names.set(op, listed(op.of).filter((id) => ids.has(id)).map((id) => ids.get(id)));
     }
-    for (const [op, draws] of placements(listed(entry.ops).map((op) => [op, '']))) names.set(op, draws.map((d) => d.op).filter(Boolean));
+    for (const [op, draws] of placementsIn(doc, listed(entry.ops).map((op) => [op, '']))) names.set(op, draws.map((d) => d.op).filter(Boolean));
     const known = new Map();
     const of = (op) => {
       if (known.has(op)) return known.get(op);
       let n = most(held(op, '').flatMap((h) => h.ops), ([o]) => of(o));
       if (isBoolean(op)) n = 1 + most(names.get(op), (o) => of(o) + (['group', 'switch', 'repeat', 'place', 'mirror', 'use'].includes(o.op) ? 1 : 0));
-      if (isPlacing(op)) n = most(names.get(op), of);
+      // In 1.0 the placement itself is a release error and draws nothing.
+      if (isPlacing(op)) n = most(names.get(op) ?? [], of);
       const d = op.op === 'use' && op.ref ? nested(op.ref.definition) : undefined;
       if (d) n = booleanDepth(d, nested, done);
       known.set(op, n);

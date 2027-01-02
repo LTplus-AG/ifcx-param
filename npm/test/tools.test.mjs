@@ -297,6 +297,25 @@ test('param_check warns of an origin that does not fit the frame convention', ()
   assert.deepEqual(edited.check.warnings.map((w) => w.path), ['#/frameConvention']);
 });
 
+test('param_check warns of a void that falls short of its host', () => {
+  const check = (y, members) => ok(t.param_check({ doc: source({
+    language: 'ifcx-param/1.1', class: 'IfcWindow',
+    context: { host: { from: 'parent', required: true, provides: { thickness: { type: 'length', from: { output: 'thickness' } } } } },
+    interface: { voids: { hole: block({ y }) } }, ...body(block()), ...members,
+  }) })).warnings;
+  assert.equal(check(['= -10 mm', '= host.thickness + 10 mm']), undefined);
+  for (const y of [['= 0 mm', '= host.thickness'], ['= 0 mm', '= host.thickness + 10 mm'], ['= -10 mm', '= host.thickness']]) {
+    const [found, ...more] = check(y);
+    assert.deepEqual([found.path, more], ['#/interface/voids/hole', []]);
+    assert.match(found.message, /^at the defaults, in a host of 300 mm, .*voidOvershoot$/);
+  }
+  const flex = [{ values: {}, context: { host: { thickness: mm(120) } }, expect: {} }];
+  assert.match(check(['= 0 mm', '= host.thickness'], { flex })[0].message, /^in flex case 0 .*it is 120 mm deep/);
+  const round = { kind: 'cutOut', op: 'extrude', profile: { op: 'circle', radius: '= 34 mm' }, depth: '= 50 mm' };
+  const found = ok(t.param_check({ doc: source({ language: 'ifcx-param/1.1', ...body(block()), interface: { envelopes: { round } } }) }));
+  assert.deepEqual(found.warnings.map((w) => w.path), ['#/interface/envelopes/round']);
+});
+
 test('a document past the limits or malformed is refused before it is read', () => {
   assert.deepEqual(codes(t.param_check({ doc: `"${'x'.repeat(MAX_DOCUMENT)}"` })), ['limitEmbedded']);
   assert.deepEqual(codes(t.param_check({ doc: '[' .repeat(700) + ']'.repeat(700) })), ['limitJsonDepth']);

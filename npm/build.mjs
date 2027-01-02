@@ -61,7 +61,7 @@ const vectors = join(root, 'spec', 'vectors');
 for (const file of readdirSync(vectors).filter((f) => f.endsWith('.json'))) copyFileSync(join(vectors, file), join(suite, 'vectors', file));
 // The wasm carries the crate's MIT-derived maths, so the package carries its notices with the licence.
 const math = join(root, 'rust', 'param', 'src', 'math');
-for (const [from, name] of [[root, 'LICENSE'], [math, 'NOTICE.md'], [math, 'LICENSE-libm.txt']]) {
+for (const [from, name] of [[root, 'LICENSE'], [root, 'LICENSE-CC0-1.0.txt'], [math, 'NOTICE.md'], [math, 'LICENSE-libm.txt']]) {
   copyFileSync(join(from, name), join(root, 'npm', name));
 }
 writeFileSync(join(pkg, 'tool-data.js'), toolData(root));

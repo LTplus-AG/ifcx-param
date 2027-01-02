@@ -60,7 +60,6 @@ mod compose;
 mod context;
 mod cost;
 mod datum;
-mod draw;
 mod element;
 mod eval;
 mod expand;
@@ -92,6 +91,7 @@ use std::sync::Arc;
 
 #[cfg(feature = "layer")]
 pub(crate) use bake::write_geometry;
+pub(crate) use bake::{append, baked, checked as checked_mesh, mesh_digest, stored_bytes, Budget};
 #[cfg(feature = "conformance")]
 pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
@@ -372,6 +372,9 @@ pub struct Definition {
     /// their index here.
     graph: Vec<Op>,
     entries: Vec<Entry>,
+    /// Each void of `interface.voids` (1.1) in id order, as an entry of identifier [`VOID`] whose key is the name of its
+    /// child.
+    voids: Vec<Entry>,
     /// The representation identifiers of the entries of its elements, which count as declared.
     element_reps: BTreeSet<String>,
     /// How deep its elements nest.
@@ -468,6 +471,9 @@ struct Input {
     /// Its `range` and `step`, `allowed` or `steps`, if it states any.
     test: Option<value_test::ValueTest>,
 }
+
+/// The identifier of the voids a definition declares, no representation identifier of a document.
+const VOID: &str = "Void";
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -583,7 +589,7 @@ struct Drawn {
     op: usize,
     /// It and the operands that booleans in it name beside it, in document order: what is evaluated
     /// to draw it. Every `place` of the op shares the list.
-    with: draw::Slots,
+    with: Arc<[usize]>,
     /// How many keyed `repeat`s enclose it where it stands, whose keys its use sites have.
     keys: usize,
 }
@@ -918,7 +924,7 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
         let op = match &n.kind {
             NodeKind::Lit(_) | NodeKind::Ref(_) => None,
             NodeKind::List(args) => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 None
             }
             NodeKind::Get(inner, _) => {
@@ -930,52 +936,12 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
                 builtin("lambda")
             }
             NodeKind::Call { op, args } => {
-                stack.extend(args);
+                stack.extend(args.iter().rev());
                 Some(*op)
             }
         };
         if let Some(op) = op.filter(|op| after(op.since, release)) {
             return Some(op.name);
-        }
-    }
-    None
-}
-
-/// The error of an expression that calls `op`, which `release` does not have.
-fn not_in(op: &str, release: &str) -> Error {
-    let message = format!("{op} is not in release {release}");
-    Error::new(ErrorCode::UnknownFunction, message)
-}
-
-/// JSON nodes use the same argument checks in either document form.
-/// Text calls already check the release while parsing. Keep their spans
-/// even when a different array item contains a later JSON call.
-fn call_error(v: &Value, release: &str, e: Error) -> Error {
-    if e.span.is_none() && matches!(e.code, ErrorCode::Arity | ErrorCode::LiteralArgument) {
-        if let Some(op) = later_call(v, release) {
-            return not_in(op, release);
-        }
-    }
-    e
-}
-
-/// As [`later_op`], for an expression as the document holds it, whose calls need not be well formed.
-fn later_call(v: &Value, release: &str) -> Option<&'static str> {
-    let mut stack = vec![v];
-    while let Some(v) = stack.pop() {
-        match v {
-            Value::Array(items) => stack.extend(items),
-            Value::Object(m) if is_expr(m) => {
-                let op = match m.get("op") {
-                    Some(Value::String(op)) => crate::expr::builtin(op),
-                    _ => None,
-                };
-                if let Some(op) = op.filter(|op| after(op.since, release)) {
-                    return Some(op.name);
-                }
-                stack.extend(m.get("args"));
-            }
-            _ => {}
         }
     }
     None
@@ -1023,7 +989,7 @@ fn standard_property(v: &Value) -> Option<(&str, &str)> {
 
 /// An object's members in the order of their names' UTF-16 code units, the order RFC 8785 and
 /// the spec's "id order" and "key order" use.
-fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
+pub(crate) fn utf16_order<T>(m: &BTreeMap<String, T>) -> Vec<(&String, &T)> {
     let mut out: Vec<_> = m.iter().collect();
     out.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
     out
@@ -1345,6 +1311,8 @@ struct Loader<'r> {
     of_scopes: usize,
     /// The slots of the entries with a boolean, each op after those it holds and names.
     ranked: Vec<usize>,
+    /// Work counted by `limitDrawn` across every entry of the definition.
+    drawn: usize,
     /// What the ops of each record-set key hold.
     holds: BTreeMap<String, boolean::Holds>,
     /// The scope of each `repeat` body, entry 0 the document's, created at the first `repeat`.
@@ -1584,8 +1552,12 @@ impl Loader<'_> {
                 ));
             }
         }
+        let voids = self.voids(interface, &inputs);
         let envelope_ops: Vec<usize> = envelopes.iter().map(|(_, slot)| *slot).collect();
-        let entry_ops: Vec<usize> = entries.iter().flat_map(|e| e.ops.iter().copied()).collect();
+        // The ops of a void count as those of an entry.
+        let entry_ops: Vec<usize> = (entries.iter().chain(&voids))
+            .flat_map(|e| e.ops.iter().copied())
+            .collect();
         self.datum_slots(&envelope_ops);
         self.datum_slots(&entry_ops);
         let mut bounds = cost::bounds(
@@ -1779,6 +1751,7 @@ impl Loader<'_> {
             outputs,
             graph,
             entries,
+            voids,
             element_reps: self.element_reps,
             element_depth: self.nested.elements,
             envelopes,
@@ -2598,15 +2571,13 @@ impl Loader<'_> {
                     node
                 }
                 Err((e, item)) => {
-                    let e = call_error(v, self.release, e);
                     let source = SourceSpan::of(format!("{pointer}{item}"), e.span);
                     self.report(located_error(path, e, source));
                     return None;
                 }
             }
         } else {
-            let node =
-                Node::from_json(v).map_err(|e| expr_error(path, call_error(v, self.release, e)));
+            let node = Node::from_json_in(v, self.release).map_err(|e| expr_error(path, e));
             self.keep(node)?
         };
         let reads_broken = self.reads_broken(&node);
@@ -2616,7 +2587,7 @@ impl Loader<'_> {
             self.keep(resolve_names(&node, &self.scope).map_err(|e| expr_error(path, e)))?;
         }
         if let Some(op) = later_op(&node, self.release) {
-            let e = not_in(op, self.release);
+            let e = Error::not_in(op, self.release);
             // The call is somewhere in the text: the span of the whole string that holds it.
             let release = self.release;
             let (at, text) = item_node(&node, |n| later_op(n, release).is_some());
@@ -2789,7 +2760,13 @@ impl Loader<'_> {
             self.weight += cost::LEAST;
         }
         let (identifier, key) = (entry.identifier.clone(), entry.key.clone());
-        let ops = self.op_tree(ops, &format!("{path}/ops"), inputs, identifier, key);
+        let ops = self.op_tree(
+            (ops, false),
+            &format!("{path}/ops"),
+            inputs,
+            identifier,
+            key,
+        );
         entry.complete(ops)
     }
 
@@ -2865,13 +2842,13 @@ impl Loader<'_> {
         Some((entry, ops))
     }
 
-    /// Loads the ops of `list`, at `<path>/<i>`, and every op they hold into the graph, depth
+    /// Loads the ops of `list`, at `<path>/<i>` or with `single` the one op at `path`, and every op they hold into the graph, depth
     /// first in document order, and returns their slots. `identifier` and `key`, its record-set key, are
     /// the entry's.
     /// Iterative, since ops nest as deep as the document does.
     fn op_tree(
         &mut self,
-        list: &[Value],
+        (list, single): (&[Value], bool),
         path: &str,
         inputs: &BTreeMap<String, Input>,
         identifier: Option<String>,
@@ -2888,7 +2865,14 @@ impl Loader<'_> {
             entry: self.arounds.len() - 1,
             ..self.of_scope(None)
         };
-        let slots = self.reserve(list, path, 0, &mut work);
+        let slots = match list {
+            [op] if single => {
+                let slot = self.slot(None);
+                work.push((slot, op, Position(path.into(), None), 0));
+                vec![slot]
+            }
+            list => self.reserve(list, path, 0, &mut work),
+        };
         // Every op in document order, for the booleans once all have loaded.
         let mut written = Vec::new();
         let mut stopped = false;
@@ -3045,6 +3029,11 @@ impl Loader<'_> {
     ) -> Option<Op> {
         let m = self.keep(obj(v, path))?;
         let name = self.keep(str_member(m, "op", path))?;
+        if self.in_void() && ["use", "element", "mesh"].contains(&name) {
+            let message = format!("a {name} in a void");
+            self.report(invalid(&format!("{path}/op"), message));
+            return None;
+        }
         match name {
             "group" | "switch" | "repeat" => self.structure(name, m, path, work),
             "place" | "mirror" if !after("1.1", self.release) => {
@@ -3148,8 +3137,15 @@ impl Loader<'_> {
             let e = self.beyond("1.2", &p("clips"), "clips (Annex C item 37)");
             self.report(e);
         }
+        // The child of a void has no material and is one solid, so nothing names a part of it.
+        let void = !envelope && self.in_void();
+        for k in ["material", "part"] {
+            if void && m.contains_key(k) {
+                self.report(invalid(&p(k), format!("a {k} in a void")));
+            }
+        }
         // An envelope's `part`, `emit` and `material` are reported as unknown members only.
-        let get = |k: &str| m.get(k).filter(|_| !envelope);
+        let get = |k: &str| m.get(k).filter(|_| !envelope && (!void || k == "emit"));
         let part = get("part");
         if matches!(part, Some(v) if !matches!(v, Value::String(s) if structural(s))) {
             self.report(invalid(&p("part"), "not a structural string"));
@@ -3424,7 +3420,7 @@ impl Loader<'_> {
             return (envelopes, ports, outputs);
         };
         for k in ["outputs", "voids"] {
-            if m.contains_key(k) && (k == "voids" || after("1.1", self.release)) {
+            if m.contains_key(k) && after("1.1", self.release) {
                 let e = self.beyond("1.1", &format!("/interface/{k}"), format!("interface {k}"));
                 self.report(e);
             }
@@ -3492,6 +3488,62 @@ impl Loader<'_> {
             }
         }
         (envelopes, ports, outputs)
+    }
+
+    /// The voids of `interface` (1.1, `spec/cuts.md`, Voids), in id order: each one op or a list of them. A definition
+    /// that declares one has no `cutOut` beside it.
+    fn voids(&mut self, interface: Option<&Value>, inputs: &BTreeMap<String, Input>) -> Vec<Entry> {
+        let Some(Value::Object(m)) = interface.filter(|_| !after("1.1", self.release)) else {
+            return Vec::new();
+        };
+        let Some(voids) = m.get("voids") else {
+            return Vec::new();
+        };
+        let Some(voids) = self.keep(obj(voids, "/interface/voids")) else {
+            return Vec::new();
+        };
+        if let (false, Some(Value::Object(envelopes))) = (voids.is_empty(), m.get("envelopes")) {
+            for (id, envelope) in utf16_order(envelopes) {
+                if envelope.get_member("kind") == Some(&Value::String("cutOut".into())) {
+                    self.report(invalid(
+                        &format!("/interface/envelopes/{}/kind", token(id)),
+                        "a cutOut beside interface.voids, which takes its place",
+                    ));
+                }
+            }
+        }
+        let mut entries = Vec::new();
+        for (id, ops) in utf16_order(voids) {
+            let path = format!("/interface/voids/{}", token(id));
+            self.id(id, &path);
+            let key = match voids.len() {
+                1 => VOID.to_string(),
+                _ => format!("{VOID}.{id}"),
+            };
+            let (list, single) = match ops {
+                Value::Array(list) => (list.as_slice(), false),
+                op => (std::slice::from_ref(op), true),
+            };
+            if list.is_empty() {
+                self.weight += cost::LEAST;
+            }
+            let (identifier, name) = (Some(VOID.to_string()), Some(key.clone()));
+            let ops = self.op_tree((list, single), &path, inputs, identifier, name);
+            entries.push(Entry {
+                path: format!("#{path}"),
+                identifier: VOID.to_string(),
+                key,
+                when: None,
+                ops,
+            });
+        }
+        entries
+    }
+
+    /// Whether the op being loaded is one of a void.
+    fn in_void(&self) -> bool {
+        let around = self.arounds.get(self.place.entry);
+        around.is_some_and(|around| around.identifier.as_deref() == Some(VOID))
     }
 
     /// An envelope: a cutOut is one extrude of a circle, any other kind one block.

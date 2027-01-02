@@ -130,23 +130,35 @@ pub(super) struct Past {
     pub(super) errors: Vec<LoadError>,
 }
 
-/// Which slots Uses(d) and Cost(d) count through the ops above them: the entries' ops, and the
-/// ops held by a counted op, unless an error left it empty or it is a `repeat` of `max` 0.
+// A placement target contributes where drawn, not where it stands.
+fn stands(op: &impl GraphSlot) -> bool {
+    op.op().is_none_or(|op| op.fate != Fate::Placed)
+}
+
+/// Slots whose Uses and Cost reach an entry. Follow the same edges as
+/// `bounds`, including placements that draw an earlier op.
 pub(super) fn counted(graph: &[Option<Op>], entries: &[usize]) -> Vec<bool> {
+    let standing = |&&slot: &&usize| stands(&graph[slot]);
+    let mut work: Vec<_> = entries.iter().filter(standing).copied().collect();
     let mut counted = vec![false; graph.len()];
-    for &slot in entries {
-        counted[slot] = true;
-    }
-    // An op's children sit in later slots than the op, so one pass from the start sees it first.
-    for (slot, op) in graph.iter().enumerate() {
-        let Some(op) = op.as_ref().filter(|_| counted[slot]) else {
-            continue;
-        };
-        if matches!(op.kind, OpKind::Repeat { max: 0, .. }) {
+    let mut drawn = vec![false; graph.len()];
+    while let Some(slot) = work.pop() {
+        if std::mem::replace(&mut counted[slot], true) {
             continue;
         }
-        for &child in held(op) {
-            counted[child] = true;
+        let Some(op) = &graph[slot] else { continue };
+        match &op.kind {
+            OpKind::Repeat { max: 0, .. } => {}
+            OpKind::Place { of, .. } => {
+                // Read each target list once, even when several placements
+                // name it. A drawn member may itself have Fate::Placed.
+                for d in of {
+                    if !std::mem::replace(&mut drawn[d.op], true) {
+                        work.extend(d.with.iter().copied());
+                    }
+                }
+            }
+            _ => work.extend(held(op).filter(standing).copied()),
         }
     }
     counted
@@ -227,11 +239,12 @@ pub(super) fn bounds(
     let mut cost = vec![0u64; graph.len()];
     let mut uses = vec![0u64; graph.len()];
     let mut placed = vec![0u64; graph.len()];
-    let mut sums = super::draw::Sums::default();
-    // An op that only a `place` or `mirror` names is not evaluated where it stands.
+    // All members precede the first placement of a root. Sum each list
+    // once per recurrence, then charge that sum for every occurrence.
+    let mut sums = BTreeMap::new();
+    let add = |a: [u64; 3], b: [u64; 3]| std::array::from_fn(|i| a[i].saturating_add(b[i]));
     let sum = |of: &[u64], ops: &[usize]| {
-        let stands = |&&i: &&usize| graph[i].op().is_none_or(|op| op.fate != Fate::Placed);
-        let costs = ops.iter().filter(stands).map(|&i| of[i]);
+        let costs = ops.iter().filter(|&&i| stands(&graph[i])).map(|&i| of[i]);
         costs.fold(0, u64::saturating_add)
     };
     let most = |of: &[u64], cases: &BTreeMap<String, Vec<usize>>| {
@@ -258,10 +271,16 @@ pub(super) fn bounds(
             Some(OpKind::Solid { .. }) => (n, 0, 0, 0),
             // Each op it draws, and a name in an `of` as a node.
             Some(OpKind::Place { of, .. }) => {
-                let each = of
-                    .iter()
-                    .map(|d| d.with.totals([&cost, &uses, &placed], &mut sums));
-                let [inner, reached, below] = each.fold([0; 3], super::draw::add);
+                let each = of.iter().map(|d| {
+                    *sums.entry(d.op).or_insert_with(|| {
+                        #[cfg(test)]
+                        super::boolean::tests::SUMMED.with(|n| n.set(n.get() + d.with.len()));
+                        d.with
+                            .iter()
+                            .fold([0; 3], |sum, &i| add(sum, [cost[i], uses[i], placed[i]]))
+                    })
+                });
+                let [inner, reached, below] = each.fold([0; 3], add);
                 (n, inner.saturating_add(of.len() as u64), reached, below)
             }
             Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops), sum(&placed, ops)),

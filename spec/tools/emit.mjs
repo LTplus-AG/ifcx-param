@@ -159,7 +159,8 @@ export function emitRecords(doc, values, profile, packages = {}, context = {}) {
 // what the contexts of `doc` are bound to, in stored form, and `outputs` the interface outputs, where it declares some.
 export function emitInstance(doc, values, profile, packages = {}, context = {}) {
   const { ev, withIndex } = evaluator(doc, values, packages, boundContext(doc, context));
-  const consumed = consumedIds(doc.representations);
+  const voids = Object.entries(doc.interface?.voids ?? {});
+  const consumed = consumedIds([doc.representations, voids]);
   const eff = effectiveProfile(doc, profile).representations;
   // Those of a list of entries at `base`, of the definition or of an element, whose frames end in `around`.
   const entries = (list, base, around) => {
@@ -184,6 +185,13 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}) 
     return { set: { representations }, elements };
   };
   const { set, elements } = entries(doc.representations, '/representations', []);
+  // The voids, in id order and whatever the profile (cuts.md, Voids): one is the child `Void`, several `Void.<id>`.
+  for (const [id, v] of voids.sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const entry = { ops: [v].flat() }; const at = `/interface/voids/${pointer(id)}`;
+    const ops = entry.ops.map((op, i) => [op, Array.isArray(v) ? `${at}/${i}` : at]);
+    const given = drawn(walk(ops, { frames: [], ev, withIndex, scope: new Map(), placing: placingOf(entry, ops) }, doc, values), consumed);
+    if (given.length) set.representations[voids.length === 1 ? 'Void' : `Void.${id}`] = given;
+  }
   if (eff.includes('Clearance')) {
     const envelopes = {};
     for (const [id, e] of Object.entries(doc.interface?.envelopes || {})) {

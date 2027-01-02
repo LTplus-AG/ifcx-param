@@ -29,7 +29,7 @@ def check_notices() -> None:
 
 def copy_licences() -> None:
     maths = ROOT / "rust" / "param" / "src" / "math"
-    for file in (ROOT / "LICENSE", maths / "NOTICE.md", maths / "LICENSE-libm.txt"):
+    for file in (ROOT / "LICENSE", ROOT / "LICENSE-CC0-1.0.txt", maths / "NOTICE.md", maths / "LICENSE-libm.txt"):
         shutil.copyfile(file, HERE / file.name)
 
 

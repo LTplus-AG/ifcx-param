@@ -367,7 +367,9 @@ for (const { name, record, expect } of JSON.parse(readFileSync(new URL('../vecto
   if (['portShape', 'portDigest'].includes(expect?.code)) continue;
   // A record of a release the schema does not know: the vector accepts it, and the schema cannot.
   if (!expect && record.language !== undefined && !common.language.enum.includes(record.language)) continue;
-  ok(validateDerived(record) === !expect, `hashes.json derivedRecord "${name}": the record schema and the vector agree on the shape: ${errors(validateDerived, 2)}`);
+  // No schema states the order of `cuts` (cuts.md, The stamp): it accepts a list that is at fault for that alone.
+  const unordered = expect?.pointer === '/cuts' && Array.isArray(record.cuts) && record.cuts.some((c, i, all) => i > 0 && !(all[i - 1].child < c.child || (all[i - 1].child === c.child && all[i - 1].void < c.void)));
+  ok(validateDerived(record) === (!expect || !!unordered), `hashes.json derivedRecord "${name}": the record schema and the vector agree on the shape: ${errors(validateDerived, 2)}`);
 }
 for (const { name, record: { ports, portsDigest }, expect } of JSON.parse(readFileSync(new URL('../vectors/hashes.json', import.meta.url), 'utf8')).portsDigest) {
   if (ports === undefined || portsDigest === undefined) continue;

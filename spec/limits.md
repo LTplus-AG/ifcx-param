@@ -7,10 +7,11 @@ every limit, the static recurrence that bounds a definition's work, and boundary
 from the table. v1.0 is released with the numbers as they stand here (decided 2026-12-22, Annex C item 16). They
 are chosen and not calibrated on real content. A later release can raise a limit, a per-file one included, or
 lower a price in [Cost](#the-static-recurrence), and never does the reverse, so a file within the limits stays
-within them. This does not hold for the three [watchdogs](#watchdogs-and-per-file-limits): their values are
-placeholders and can change at any time. The [op weights](#op-weights) are measured. They leave out the
-kernel's work, which the kernel-steps watchdog and `limitOutput` bound. Points decided after the first draft are
-listed under [Decisions](#decisions); this file and its vectors follow each.
+within them. This does not hold for the three [watchdogs](#watchdogs-and-per-file-limits): each program sets
+its own for memory, and the values of the other two are placeholders and can change at any time. The [op
+weights](#op-weights) are measured. They leave out the kernel's work, which the kernel-steps watchdog and
+`limitOutput` bound. Points decided after the first draft are listed under [Decisions](#decisions); this file
+and its vectors follow each.
 
 ## Contents
 
@@ -46,7 +47,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 * JSON nesting is found while parsing, before any other rule; the nesting a source document gains
   in canonical form is found once it is lowered. [Names](#names) are checked next, on the document
   as parsed, and one past `limitName` stops the load too: it reports each such name and nothing
-  else, so no rule builds a path from one. A loader reports every other load error
+  else, so no rule builds a path from one. Except for checks cut short by [`limitDrawn`](#counting-placed-ops), a loader reports every other load error
   ([Load report](evaluation.md#load-report)).
 * Each code is in the [registry](error-codes.md#resource-limits). An evaluation or step 4 limit
   found while a type node is expanded is a validation error of that node with the same code; an
@@ -77,6 +78,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Ops in step 4 | `limitNodeOps` | evaluation, step 4 | 1,000,000 | NodeOps of the instance: the ops, inputs and values that the walks of step 4 go over, on every node, the root too, counted before a node is added ([nodes](#nodes-in-step-4)) (Annex C item 141). |
 | Slots by path | `limitSlotBytes` | load; evaluation, step 4 | 16,777,216 bytes (16 MiB) | SlotBytes of the root definition: the slots by path in its body key and in those of the shared children it places, each the bytes of its path and 77 more ([recurrence](#the-static-recurrence)) (Annex C item 141). |
 | Weighted cost | `limitCost` | load; evaluation, step 4 | 10,000,000 units | Cost of the root definition ([recurrence](#the-static-recurrence)), with the [op weights](#op-weights). |
+| Placed ops | `limitDrawn` | load | 1,000,000 | Per definition in 1.1, the ops reached and boolean operand names in the [walk for each distinct placement target](#counting-placed-ops). |
 | Boolean nesting | `limitBooleanDepth` | load; evaluation, step 4 | 256 | Booleans of the root definition ([recurrence](#the-static-recurrence)) (Annex C item 127). |
 | String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an expression reads from an input or slot value or a `lookup` returns, in code points. A material that an op or a binding reads counts by its node path or URI, wherever it comes from (Annex C item 145). `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
 | `lookup` units | `limitLookup` | evaluation | 10,000,000 units per instance | Each `lookup` the instance evaluates charges R × (K + L) before it scans: R rows in the table, K key columns, and L the code points of the string key values the call passes, summed. |
@@ -86,13 +88,39 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Frames | `limitFrames` | evaluation | 64 on one record or placed shared child; 250,000 per instance | The [frames](hashes-records.md#procedural-records) that place a record or a placed shared child: one for the `at` of its op and of each op around it, enclosing uses included. Per instance: those of all records that `limitRecords` counts, copies included, and of all placed shared children ([Counting frames](#counting-frames)) (Annex C item 158). |
 | Text of records | `limitRecordText` | evaluation | 33,554,432 bytes (32 MiB) per instance | For each record that `limitRecords` counts, copies included: the RFC 8785 bytes of the values of its `path`, `material` and `part`, as the [record form](hashes-records.md#procedural-records) writes them. A member the record lacks counts nothing ([Counting record text](#counting-record-text)) (Annex C item 159). |
 | Values and use sites | `limitValueBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | What the [`sourceHash`](hashes-records.md#sourcehash) preimages of the instance and of the shared children it places hold as RFC 8785 bytes in two places, plus [context bindings](#counting-values-and-use-sites) from 1.1: the `values` of each shared child, defaults and nested slot values included, and each key of `uses` and `packages` ([Counting values and use sites](#counting-values-and-use-sites)) (Annex C items 144 and 160). |
-| Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
+| Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). The cut of a host (1.1) has the same two bounds for itself: its vertices are the points of the parts and voids, once, of the operands of its calls and of their results, all but the results counted before the first call; its bytes are those of the cut `Body` children ([The cut](cuts.md#the-cut)). |
+| Bytes of a cut stamp | `limitCutBytes` | evaluation | 4,194,304 bytes (4 MiB) per host | The canonical UTF-8 bytes of the new `cuts` array (1.1), including brackets, separators, escaping, matrices and each occurrence of a repeated path. Count before copying the paths or building the stamp. |
+| Pairs of a cut | `limitCutPairs` | evaluation | 20,000,000 per host | The cut of a host (1.1): the triangles of its parts, summed, times those of its voids, summed, before any is compared ([The cut](cuts.md#the-cut)) (Annex C item 209). |
+| Work of a cut | `limitCutWork` | evaluation | 40,000,000 per host | The kernel calls of the cut of a host (1.1): from the triangles and boxes of each, all before the first call ([Counting the work of a cut](#counting-the-work-of-a-cut)) (Annex C item 212). |
 
 A table that breaks `limitTable` is split into several data packages
 ([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). The cells its rows leave out are not reported,
 since they are no text and could be very many. An op named in an `of` is consumed:
 it emits no record of its own where it stands, only within its boolean's `operands`
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 4).
+
+### Counting placed ops
+
+In 1.1, `limitDrawn` bounds the work of finding the [ops drawn together](ops.md#placed-ops) at load.
+Start a walk for each distinct op named by a `place` or `mirror` in the definition. Several placements of
+the same op give one walk. Sum the walks across all entries and [voids](cuts.md#voids) of the document. A void counts like an entry.
+
+* Visit the named op. Visit the ops of every `group`, every `switch` case and every `repeat` body
+  reached, in the same representation entry. Follow no `use` into another definition.
+* At each `difference` or `union` reached, visit each operand that stands in the same list as the
+  starting op. A name inside a sibling does not bring that sibling along. A `place` or `mirror`
+  reached adds no visits for its own `of` in this walk. Its targets have walks of their own.
+* Count one for each op visited, once per walk, plus one for each name written in the `of` of
+  every boolean visited. Two booleans naming the same operand count both names. Count even
+  when a name fails the sibling rule, a `when` is false, `emit` is false or a repeat has `max` zero.
+
+For example, let a union name two blocks beside it. A `place` and a `mirror` both name the union.
+The one walk counts five units, three ops and two names. If the `place` also names the first block,
+its own walk adds one unit, for six in all.
+
+At 1,000,001 stop the walks and report `limitDrawn` at `#`. Checks that need the unfinished lists
+can give fewer errors. In the [load report](evaluation.md#load-report) this code follows
+`limitBooleanDepth` at the same path. The other codes keep their order.
 
 ### Counting at intake
 
@@ -123,15 +151,19 @@ Annex C items 161 to 164.
 
 ## Watchdogs and per-file limits
 
-These have no code and are not errors. A watchdog on memory may also stop a load: the document is
+**Memory.** The format prescribes no memory limit. Each program that loads, evaluates or bakes files sets its own, to
+suit the machines it runs on. It should set one, since the other limits of this file do not take its place
+(decided by the maintainer on 1 January 2027).
+
+These limits have no code and are not errors. A watchdog on memory may also stop a load: the document is
 then pending, neither loaded nor refused, and its report holds no error. The limits alone do not
 bound memory: names of 256 characters still allow about 11 GB of op paths (150,000 ops under 285
 nested ones), and literals and URIs, which are no names, can be copied as often. The npm package measures
 the live data a call adds, at most 384 MiB, so a call gives one answer whatever ran before it. What
 the caller holds open counts only once all live data passes 3 GiB of the 4 GiB a wasm module can
 address, which a call that starts at 2.6 GiB can reach. A watchdog is an implementation limit and is not
-conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values below are placeholders, which
-the numbers per file are not. A `polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
+conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its two numbers below are placeholders,
+which the numbers per file are not. A `polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
 self-intersection test of an outline its profile's own `at` has placed ([Cap triangulation](ops.md#cap-triangulation)), run in step 6
 and are charged to the kernel-steps watchdog, since `limitPoints` bounds their count but not their
 work, which grows faster than the points (ruled 2026-12-11). A polygon near `limitPoints` can
@@ -148,7 +180,7 @@ partial results and, like the remaining ones, keeps its stored geometry and is
 [pending](../docs/spec-sketch.md#instance-status). Top-level instances evaluate in the order of
 their node paths, sorted by code units as [preimage members](hashes-records.md#preimages) are, so
 which instances remain is fixed. From v1.1 one that [reads its host](context.md#host) comes after the host: at its turn in that order its host is evaluated first,
-where it is an instance that has not been, and before that the host's own where that reads one. Within a top-level instance, generated children keep their evaluation
+where it is an instance that has not been, and before that the host's own where that reads one. Visit the hosts of a shared opening in the same path order, each once. Within a top-level instance, generated children keep their evaluation
 order, index order for a `repeat`. A shared child's generated children are evaluated in index
 order at its first use site in definition order within each top-level instance; a later use site there
 reuses them only when everything the child reads is identical to the first site's: values, slot
@@ -177,7 +209,8 @@ The per-file rows count as follows:
   reused or not, after the bindings, value tests and table checks of its `use` and the charge of
   `limitValueBytes`, and before its own evaluation. A
   flex case counts none, nor do the children it generates.
-* **Vertices baked**: as `limitOutput` counts them, [mesh by mesh](#counting-a-mesh).
+* **Vertices baked**: as `limitOutput` counts them, [mesh by mesh](#counting-a-mesh). The cut of a host (1.1) charges its own: the points of its parts and
+  voids, of the operands of its calls and of their results ([The cut](cuts.md#the-cut)). A host that it ends is pending, like an instance.
 * **Weighted cost**: Cost of each top-level instance's and flex case's root definition with the
   slot candidates in effect, charged where [step 4](evaluation.md#canonical-order) charges
   `limitCost`: the whole Cost, also where it passes `limitCost`. It covers every `use`, so a generated child adds none of its own.
@@ -185,6 +218,7 @@ The per-file rows count as follows:
 * **Values and use sites**: each charge `limitValueBytes` counts, when it counts it. One that passes
   `limitValueBytes` charges the file one byte more than the instance had left, however long the values
   are, so a tool can stop counting there (Annex C items 144 and 160).
+* **Work of cuts** (1.1): as `limitCutWork` [counts it](#counting-the-work-of-a-cut), for each host within that limit, before its first kernel call.
 
 An instance's failure ends its charges. What a tool evaluates past it, such as the checks after a
 failed one, charges the file nothing, so it cannot make the instance pending
@@ -203,11 +237,12 @@ Four more points ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64),
 
 | Kind | Limit | Number | On exceed |
 |---|---|---|---|
-| Watchdog | Peak memory of the geometry job, cancellable | 1 GiB | the instance is pending |
+| Watchdog | Peak memory of the geometry job, cancellable | set by each program | the instance is pending |
 | Watchdog | Kernel steps, cancellable | 10,000,000 steps per instance | the instance is pending |
 | Watchdog | Wall time per file | 120 s | evaluation stops (above) |
 | Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
 | Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
+| Per file | Work of the cuts of all hosts (1.1, Annex C item 212) | 80,000,000 units | evaluation stops (above) |
 | Per file | Values and use sites over all instances and flex cases (Annex C items 144 and 160) | 1,677,721,600 bytes | evaluation stops (above) |
 
 The kernel-steps watchdog is per instance, so it covers every kernel call for the instance. A host whose
@@ -285,7 +320,8 @@ before it evaluates the next.
   context and field names, even if missing, since each installs a value or a deferred error. Add the UTF-8
   length of each supplied string or enum member before copying it. A passed field counts only if its type
   matches. The reserved `handedness` has no charge. A writer checks the same budget before gathering the
-  host fields. The binding counts once, including when the parent and child share an instance.
+  host fields. The binding counts once, including when the parent and child share an instance. Each additional
+  host binding compared for a shared opening counts separately against the file's value bytes, before copying.
 * **a key of `uses`**, the use site in quotes: for each `use` that is expanded, shared or not, hidden or not,
   after its bindings, value tests and [table checks](value-resolution.md#tables-that-check-themselves);
 * **the `values` of a shared child**: next, before the child is evaluated;
@@ -299,7 +335,7 @@ preimage and no digest (Annex C items 144 and 160).
 ### Counting a mesh
 
 Step 7 counts each record's mesh before it makes the next one, in the order it bakes them: the
-representation entries in order and the records of each in op order, then the envelopes in id order,
+representation entries in order and the records of each in op order, then the [voids](cuts.md#voids) (1.1) in id order, then the envelopes in id order,
 then the shared children, each in the same way
 ([Canonical order](evaluation.md#canonical-order) item 5). For each mesh, in this order:
 
@@ -334,6 +370,44 @@ bytes of `limitOutput`. This test follows the count of the result's points. A su
 `union` is counted once, as any placed one, when it is appended. The one operand left of a boolean that
 needs no kernel call ([Geometry calls](ops.md#geometry-calls)) is its result, and its points count
 once.
+
+### Counting the work of a cut
+
+What a kernel has to do for a [cut](cuts.md#the-cut) does not follow from the size of its result, so its work is counted from what it is given. One call
+subtracts the voids that reach a solid from that solid. Its work is
+
+`V * V + floor(H * H / 100) + 200 * (H + V) + the sum over its voids of t * m * d * d`
+
+* `H` is the number of triangles of the solid and `V` that of all its voids together.
+* `t` is the number of triangles of one void, `d` the number of voids near it, itself included, and `m` the number of their triangles, its own included.
+* Two voids are **near** each other when their boxes are at most 0.0001 m apart on each axis, so boxes that touch or overlap are near. A box is the least one
+  parallel to the axes of the host around the corners of the triangles of a void, as [step 3](cuts.md#the-cut) places them, without rounding. On each axis, in binary64:
+  `low - 0.0001 <= other high` and `other low - 0.0001 <= high`.
+
+`limitCutWork` bounds the sum over the calls of a host. All numbers are whole, and the count is exact: a tool takes every number of triangles or voids, every
+product and every sum above 40,000,001 as 40,000,001, but `H * H` only after it is divided by 100 and rounded down. No product of two such numbers reaches 2^53, so 64-bit integers and the numbers of JavaScript agree on
+every host. This changes no outcome, since no factor is below 1 and no term below 0.
+
+Counting stays cheap. The terms without `t`, `m` and `d` are summed over all calls first, and a host they take past the limit fails there. So boxes are
+compared only where the `V * V` sum to at most 40,000,000, and each void has a triangle or more. That is at most 20,000,000 pairs of boxes for a host, and
+1,250,000 where every void is a closed mesh, which has 4 triangles at least.
+
+What passes, in one wall of 12 triangles whose openings are not near each other: 518 rectangular ones, or 67 round ones of 24 corners. A host over the
+limit passes when its holes have fewer corners, or when it is drawn as several solids side by side, each with some of the openings. Layers do not help, since every
+opening reaches all of them.
+
+The work of the cuts is also [summed over the file](#watchdogs-and-per-file-limits), at most 80,000,000 units, in the [order in which the hosts are
+cut](cuts.md#which-host-is-cut-and-when). A host is charged once its own count is within `limitCutWork` and before its first call. One over `limitCutWork` fails
+and charges nothing, since no kernel works for it. The host that passes the sum is pending, and so is each after it that an opening still has to cut. A writer says so at each and
+names the limit. It never writes such a host uncut as if that were its result: the host keeps what the file stored of it.
+
+In plain numbers, a file can have about 7,000 walls with three rectangular windows each. Or it has 1,000 such walls and two slabs with 60
+round holes of 24 corners each, which take 75,498,282 units. A program that opens larger buildings may set a higher sum for its files, as it may for the other
+numbers per file. That changes how many hosts are cut and never what a cut gives. `limitCutWork` itself is the same for every program.
+
+The formula and both numbers are provisional. They were fitted to measured times of the reference kernel, version 41.0.0, and promise no time: some cuts take much
+longer than their count says. They are set again before 1.1 is released, from a measurement with the kernel it is released with, which also covers voids that are not
+prisms and hosts with holes or of several solids. From then on they can only be raised.
 
 ## The static recurrence
 
@@ -598,7 +672,12 @@ names next to two nested repeats that make up the rest, so a weight that is one 
 `cost-placed` and `cost-placed-shared` hold a `use` of a definition with two inputs and a `use` in a
 `repeat` of `max` 0, which each placement pays for. The two `cost-of` cases differ by one name in an `of` and in
 nothing else. `cost-place` has a block that two `place`s draw and `cost-mirror` a `union` that a `mirror` draws with
-its block. `cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
+its block. The `drawn-*` cases count overlapping boolean operands at and past `limitDrawn`,
+including a placement under a zero repeat, an operand outside the list, and two entries, or an entry
+and a void, that only exceed the limit together. At 1,000,000, `drawn-elsewhere-at` fails only because the operand
+stands outside the list. The name counts but the operand itself is never visited. One more
+visit in the first entry makes `drawn-elsewhere` fail with `limitDrawn` instead.
+`cost-repeat-empty`, `cost-entry` and `cost-port` hold an iteration, an entry and a port that count 1.
 
 The file holds `format`, `description`, `limits` (each tested code to its number, and
 `limitTable.cells` to the second number of `limitTable`) and `cases`. A case has an
@@ -653,6 +732,9 @@ The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitReco
 `limitUseCount`, `limitNodeOps`, `limitSlotBytes`, `limitCost` and `limitBooleanDepth` in step 4, and of `limitString` on a
 string read from a slot value and on a material.
 The [intake vectors](#intake-vectors) hold the cases of the intake limits.
+The cases of `limitCutPairs` are the `pairs` of [vectors/cuts.json](vectors/cuts.json), which state the numbers of triangles and no mesh. Those of `limitCutWork`
+are its `work`, the units of one call from its numbers, where 40,000,001 stands for all above the limit, its `near`, which voids are near each other, and its `host`, the units
+of a whole host from its meshes.
 The `flatten` cases of `limitListLength` are of its load part. `flatten-context` reads a field of a context and `flatten-datum` a datum (1.1), in documents. No boundary vectors exist yet for its
 evaluation part, which no construct before 1.2 reaches; its cases come with the 1.2 builtins.
 

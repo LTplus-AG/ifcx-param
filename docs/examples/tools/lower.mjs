@@ -4,7 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
-import { everyEntry, hiddenSharedUses, misplacedElements, ofErrors } from './booleans.mjs';
+import { everyEntry, hiddenSharedUses, misplacedElements, ofErrors, voidErrors } from './booleans.mjs';
 import { datumErrors } from './datums.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
@@ -773,8 +773,10 @@ function loadChecks(d, checkNames, checkFields) {
     if (!kind) throw new Error(`interface.envelopes.${id}: unknown kind ${e.kind}`);
     if (e.op !== kind.op) throw new Error(`interface.envelopes.${id}: a ${e.kind} envelope is one ${kind.op} op`);
     closed(e, ['kind', 'op', 'id', ...kind.members, 'when', 'at', ...TEXT_MEMBERS], `interface.envelopes.${id}`);
+    if (e.kind === 'cutOut' && Object.keys(d.interface.voids ?? {}).length) throw new Error(`interface.envelopes.${id}: a cutOut beside interface.voids`);
     if (e.kind === 'cutOut' && e.profile?.op !== 'circle') throw new Error(`interface.envelopes.${id}: a cutOut is an extrude of a circle`);
   }
+  for (const { path, what } of voidErrors(d)) throw new Error(`${path}: ${what}`);
   for (const [i, c] of (d.flex || []).entries()) {
     if (!isPlainObject(c) || !isPlainObject(c.values) || !isPlainObject(c.expect) || (Object.hasOwn(c, 'context') && !isPlainObject(c.context))) {
       throw new Error(`flex[${i}] is an object with values and expect, and context when present, as objects`);
@@ -878,6 +880,9 @@ function loadChecks(d, checkNames, checkFields) {
   acyclic(nameReads(d), 'datum');
   // One form a datum, its names, parallel planes, and no datum in the slot of another axis.
   for (const { path, why } of datumErrors(d)) throw new Error(`${path}: ${why}`);
+  // Check the release before resolving op references. A placement in
+  // 1.0 is an error even if its targets are missing or form a cycle.
+  const warnings = releaseCheck(d);
   acyclic(opOf, 'op');
   for (const at of misplacedElements(d)) throw new Error(`${at}: an element stands only in a Body entry`);
   // What an `of` may name.
@@ -887,7 +892,7 @@ function loadChecks(d, checkNames, checkFields) {
   // `ifc.type` reads no instance-scoped input and no context, directly or through derived values and datums.
   const instance = instanceRead(d, d.ifc?.type);
   if (instance !== undefined) throw new Error(`ifc.type reads ${instance}, which is instance-scoped or a context`);
-  return releaseCheck(d);
+  return warnings;
 }
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
 // self-test, whose fixtures name undeclared inputs freely, turns it off.
