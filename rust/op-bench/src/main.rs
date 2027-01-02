@@ -125,10 +125,8 @@ fn nodes_each(case: u32, n: u32) -> f64 {
 fn cost(case: u32, n: u32) -> u64 {
     let l = guest::load(case, n);
     let passes = |cost| {
-        let limits = FileLimits {
-            cost,
-            ..FileLimits::default()
-        };
+        let mut limits = FileLimits::default();
+        limits.cost = cost;
         FileRun::new(limits)
             .flex(&l.document, &l.values, &[], &*l.resolver)
             .is_some()

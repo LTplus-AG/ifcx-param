@@ -4,13 +4,35 @@
 
 //! The cut contract between a host and its openings (`spec/cuts.md`, 1.1): what differs between the cuts a
 //! host is stamped with and its openings as composed, whether the host is current, and what a recut cuts
-//! from what. It reads stamps only and cuts nothing.
+//! from what. [`cut_host`] and [`cut_parts`] then make the cut.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::definition::{cuts_value, utf16_cmp, Cut};
 use crate::hash::value_digest;
 use crate::jcs::Value;
+
+mod solids;
+
+pub use solids::{cut_host, cut_parts, CutError, CutHost, HostVoid};
+#[cfg(feature = "layer")]
+pub(crate) use solids::{cut_host_in, StampSize};
+#[cfg(feature = "conformance")]
+pub(crate) use solids::{pairs_fit, voids_near, work_of_call, work_of_host, work_of_void};
+
+/// The first of the openings of a host, by the UTF-16 code units of its path, that is not finished. A host that is cut is then pending
+/// (`spec/cuts.md`, Which host is cut, and when).
+#[cfg(any(feature = "layer", feature = "conformance"))]
+pub(crate) fn first_unfinished<'a>(
+    openings: impl IntoIterator<Item = &'a str>,
+    unfinished: &BTreeSet<String>,
+) -> Option<&'a str> {
+    let openings = openings
+        .into_iter()
+        .filter(|path| unfinished.contains(*path));
+    openings.min_by(|a, b| utf16_cmp(a, b))
+}
 
 /// How a void differs from the one a host is stamped with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,20 +116,27 @@ impl std::error::Error for RecutError {}
 /// `cuts` by opening and then void, by UTF-16 code units: the order of a stamp, and of cutting.
 pub fn sorted(cuts: &[Cut]) -> Vec<Cut> {
     let mut out = cuts.to_vec();
-    out.sort_by(|a, b| utf16_cmp(&a.child, &b.child).then_with(|| utf16_cmp(&a.void, &b.void)));
+    out.sort_by(in_order);
     out
 }
 
+fn in_order(a: &Cut, b: &Cut) -> Ordering {
+    utf16_cmp(&a.child, &b.child).then_with(|| utf16_cmp(&a.void, &b.void))
+}
+
 /// What differs between `stored`, the `cuts` of a host's record, and `composed`, the voids of its openings as
-/// the file has them, in the order of `cuts`. The host is cut pending unless this is empty.
+/// the file has them, in the order of `cuts`. The host is cut pending unless this is empty. A pair that occurs twice on
+/// either side, and an entry of `stored` that does not come after the one before it, is changed: no stamp has either.
+/// `composed` may have any order.
 pub fn differences(stored: &[Cut], composed: &[Cut]) -> Vec<Difference> {
-    let mut repeated = BTreeSet::new();
+    let name = |cut: &Cut| (cut.child.clone(), cut.void.clone());
+    let unsorted = stored.windows(2).filter(|w| in_order(&w[0], &w[1]).is_ge());
+    let mut changed: BTreeSet<_> = unsorted.map(|w| name(&w[1])).collect();
     let mut by_name = |cuts: &[Cut]| {
         let mut map = BTreeMap::new();
         for cut in cuts {
-            let key = (cut.child.clone(), cut.void.clone());
-            if map.insert(key.clone(), cut.clone()).is_some() {
-                repeated.insert(key);
+            if map.insert(name(cut), cut.clone()).is_some() {
+                changed.insert(name(cut));
             }
         }
         map
@@ -121,7 +150,7 @@ pub fn differences(stored: &[Cut], composed: &[Cut]) -> Vec<Difference> {
     let change = |cut: Cut| {
         let name = (cut.child, cut.void);
         let change = match (was.get(&name), is.get(&name)) {
-            _ if repeated.contains(&name) => Change::Changed,
+            _ if changed.contains(&name) => Change::Changed,
             (None, _) => Change::Added,
             (_, None) => Change::Removed,
             (Some(a), Some(b)) if a.digest == b.digest && a.transform == b.transform => {

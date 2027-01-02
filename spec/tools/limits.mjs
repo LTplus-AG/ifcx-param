@@ -244,6 +244,8 @@ pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op:
     ['repeat-empty', { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, body: [] }, w('repeat') + 1 + 3],
     // The expression of an output counts its nodes.
     ['output', { op: 'group', id: 'x', ops: [] }, w('group') + 3, { ...V11, interface: { outputs: { o: { type: 'integer', expr: '= 1 + 1' } } } }],
+    // The ops of a void count as those of an entry, and a void without one counts 1.
+    ['void', { op: 'group', id: 'x', ops: [] }, w('group', 'block') + 9 + 1, { ...V11, interface: { voids: { a: { ...block, id: 'p' }, b: [] } } }],
     ['port', { op: 'group', id: 'x', ops: [] }, w('group') + 1, { interface: { ports: { p: { frame: {}, domain: 'CABLE', flow: 'SINK' } } } }],
   ];
   // The document past the limit names one more operand than the one at it, and nothing else differs.
@@ -291,7 +293,11 @@ function drawnEntry(identifier, count, mode = '') {
   return { identifier, ops };
 }
 const drawnDoc = (id, ...representations) => ({ document: doc(id, { ...V11, representations }) });
-pair('limitDrawn', (n) => [['drawn', drawnDoc(`drawn-${n}`, drawnEntry('Body', n))]]);
+pair('limitDrawn', (n) => [
+  ['drawn', drawnDoc(`drawn-${n}`, drawnEntry('Body', n))],
+  // The Body and the void each have about half.
+  ['drawn-void', { document: doc(`drawn-void-${n}`, { ...V11, representations: [drawnEntry('Body', 500000)], interface: { voids: { hole: drawnEntry('Void', n - 500000).ops } } }) }],
+]);
 // At the limit, the walk finishes and only the placement's sibling check
 // fails. Visiting the outside operand would instead exceed the limit.
 const outside = (n) => [drawnEntry('Body', n - 1000), drawnEntry('Clearance', 1000, 'elsewhere')];
@@ -521,7 +527,7 @@ const recount = {
         + (draws.get(x) ?? []).flatMap((named) => named.with).reduce((s, [o]) => s + costed(o), 0) + (inner ? x.max * Math.max(1, costed(key) + costed(inner)) : 0);
     };
     const each = (list) => Object.values(list ?? {}).reduce((s, x) => s + Math.max(1, costed(x)), 0);
-    return costed(d.derived) + each(d.representations) + each(d.interface?.ports) + costed(d.interface?.outputs);
+    return costed(d.derived) + each(d.representations) + each(d.interface?.ports) + each(d.interface?.voids) + costed(d.interface?.outputs);
   },
   limitDrawn: (c) => drawnCount(c.document),
   // Booleans(d) by recursion over the ops these cases use, whose ids are unique in their document.

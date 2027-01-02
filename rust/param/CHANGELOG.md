@@ -37,9 +37,26 @@ evaluates to the same bytes as before.
   `..Context::default()`, and `Given` has the new variant `NodeWithin`, so a `match` on it needs an arm.
 * The contract between a cut host and its openings
   ([cut hosts](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md)): what the stamp of a host names, when it is cut pending, when a reader may show it as
-  current, and what a recut cuts from what. New: the module `cut`, `conformance::Kind::Cuts` and the codes `baseUnknown` and `duplicateCut`. Nothing is cut yet.
+  current, and what a recut cuts from what. New: the module `cut`, `conformance::Kind::Cuts` and the codes `baseUnknown` and `duplicateCut`.
   **Breaking:** `definition::Context::base` maps the name of each `BodyBase` child to its digest, where it was one digest. The `sourceHash` of a cut
   host, which is 1.1, changes with it.
+
+* `interface.voids` ([voids](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#voids)): what a product takes away from its
+  host, baked as the invisible child `Void`, or `Void.<id>` where a definition declares several, whatever the bake profile. Several solids of a
+  void are one kernel `union`. A `cutOut` envelope beside a void is a load error.
+* The cut of a host by its openings ([the cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/cuts.md#the-cut)). New in the API:
+  `cut::cut_host`, `cut::cut_parts`, `cut::HostVoid`, `cut::CutHost`, `cut::CutError` and `Evaluation::derived_cut`, with the error codes `voidOvershoot` and
+  `voidPlacement` and the limits `limitCutPairs`, `limitCutWork` and `limitCutBytes`. `limitCutWork` bounds the work given to the kernel: it is counted before the first call
+  ([counting the work of a cut](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#counting-the-work-of-a-cut)), and its number is provisional.
+  **Breaking:** `FileLimits` has the field `cut_work`, 80,000,000 units over the hosts of a file, and is `#[non_exhaustive]`, so a later limit breaks nothing.
+  Replace a literal by `let mut limits = FileLimits::default();` and set the fields that differ. `FileLimit` has the variant `CutWork`. `Definition::declares_voids` tells an opening. The layer writer cuts an occurrence by the voids of its children,
+  those that are occurrences and those it generates, a host after the openings in it. What a cut reads and makes counts towards the vertices of the file. A
+  host that is not cut although it has an opening is an issue. A host that is cut is pending while an opening in it has neither a
+  result nor a `failed` marker, with an issue that names the opening; one with an opening that failed is cut by the others. One that is never cut, or in which no
+  opening is left to cut it, keeps its result, also when a limit stops the file later. The message at what a limit of the file leaves pending names the limit and
+  where it was passed.
+* A stored `cuts` that is not in the order of the stamp, or has a pair of `child` and `void` twice, is `recordShape` at `/cuts` for `check_record`, and
+  `cut::differences` gives the entry out of place as changed.
 
 ## 0.6.1 (2027-01-01)
 

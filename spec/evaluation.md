@@ -127,8 +127,8 @@ in parallel. Three rules fix what it observes:
    raised in an `extrude`, or inside a profile against that profile's own O7 tests (an
    `extrude`'s, a `revolve`'s or one on its own), is still open ([E1](#decisions)). A mesh coordinate that is not finite, a placed supplied-mesh point
    included, is tested in step 7 at its op, after every output. Whether that moves the coordinates O7 orders out of step 6, and which member a
-   coordinate names, are still open (E1). Then the envelopes in id order, when the effective
-   profile includes `Clearance`.
+   coordinate names, are still open (E1). Then the [voids](cuts.md#voids) (1.1) in id order, whatever the
+   profile. Then the envelopes in id order, when the effective profile includes `Clearance`.
 4. **Outputs**, after geometry ([E1](#decisions)): `interface.outputs` (1.1) in id order; the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order; the
    `when` of a port member or a property before its `expr`, which is not evaluated where that is false;

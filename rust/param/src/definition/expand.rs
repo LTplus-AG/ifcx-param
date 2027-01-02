@@ -1275,4 +1275,56 @@ mod tests {
             assert_eq!(KEYS.with(Cell::get), 4, "{op}");
         }
     }
+
+    /// A void takes the same walk: each has the keys of its own repeats alone, and what it places shares them.
+    #[test]
+    fn voids_share_the_keys_of_the_repeats_around_a_placement() {
+        use crate::definition::Member;
+        const VOIDS: usize = 3;
+        const DEPTH: usize = 4;
+        const PLACED: usize = 8;
+        let side = r#"["= 0 m","= 1 m"]"#;
+        let void = |v: usize| {
+            let blocks: String = (0..PLACED)
+                .map(|i| {
+                    format!(r#"{{"op":"block","id":"b{v}_{i}","x":{side},"y":{side},"z":{side}}},"#)
+                })
+                .collect();
+            let names: Vec<_> = (0..PLACED).map(|i| format!(r#""b{v}_{i}""#)).collect();
+            let mut body = format!(
+                r#"{{"op":"group","id":"g{v}","ops":[{blocks}
+                {{"op":"place","id":"p{v}","of":[{}]}}]}}"#,
+                names.join(",")
+            );
+            for i in 0..DEPTH {
+                body = format!(
+                    r#"{{"op":"repeat","id":"r{v}_{i}","index":"i{i}","count":1,"max":1,
+                    "key":"= \"blue\"","body":{body}}}"#
+                );
+            }
+            format!(r#""v{v}":{body}"#)
+        };
+        let voids: Vec<_> = (0..VOIDS).map(void).collect();
+        let text = format!(
+            r#"{{"form":"source","kind":"definition","id":"example.org/test/opening",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcWindow",
+            "inputs":{{}},"interface":{{"voids":{{{}}}}}}}"#,
+            voids.join(",")
+        );
+        let doc = Document::load(&text).unwrap();
+        Values::take_integer_writes();
+        KEYS.with(|n| n.set(0));
+        let result = doc.definition().evaluate(&BTreeMap::new(), &[]).unwrap();
+        assert_eq!(Values::take_integer_writes(), VOIDS * DEPTH);
+        assert_eq!(KEYS.with(Cell::get), VOIDS * DEPTH);
+        let records = result.records();
+        let sets = records.get_member("representations").unwrap();
+        for v in 0..VOIDS {
+            let drawn = sets.get_member(&format!("Void.v{v}"));
+            assert!(
+                matches!(drawn, Some(crate::jcs::Value::Array(list)) if list.len() == PLACED),
+                "v{v}"
+            );
+        }
+    }
 }
