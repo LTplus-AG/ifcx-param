@@ -370,6 +370,7 @@ export function consumedIds(x, out = new Set()) {
 }
 
 const REPEAT_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+const MAX_FRAMES = 64;
 const evalAt = (at, read) => frame({
   ...(at.origin !== undefined && { origin: read(at.origin) }),
   ...(at.axis !== undefined && { axis: read(at.axis) }),
@@ -397,8 +398,12 @@ export function generatedSites(entries, evWith, { mirrorX = false } = {}) {
       const read = (expr) => evWith(locals, expr);
       if (op.when !== undefined && !read(op.when)) return;
       let next = frames;
-      if (op.at !== undefined) next = [evalAt(op.at, read), ...next];
+      if (op.at !== undefined) {
+        if (next.length >= MAX_FRAMES) throw new Error('limitFrames');
+        next = [evalAt(op.at, read), ...next];
+      }
       if (op.plane !== undefined) {
+        if (next.length >= MAX_FRAMES) throw new Error('limitFrames');
         const [axis, expr] = Object.entries(op.plane)[0];
         next = [mirrorPlane(axis, read(expr)), ...next];
       }

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lower, evaluator, evalIfc } from './lib.mjs';
+import { lower, evaluator, evalIfc, checkValues, si } from './lib.mjs';
 import { generatedSites } from './booleans.mjs';
 import { drawCurves } from './curves.mjs';
 import { emitRecords, bakeCurves } from '../../../spec/tools/emit.mjs';
@@ -31,8 +31,8 @@ const assertNear = (actual, expected, msg, tol = 1e-12) => {
   assert.ok(near(actual, expected, tol), `${msg}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
 };
 
-function draw(doc, values, height) {
-  const context = { host: { thickness: 0.3 }, cut: { height } };
+function draw(doc, values, height, thickness = 0.3) {
+  const context = { host: { thickness }, cut: { height } };
   const actual = drawCurves(doc.representations, evaluator(doc, values, {}, context));
   // Only the plan entries are in the scope of this comparison. Body uses shared hardware.
   const plan = { ...doc, interface: {}, representations: doc.representations.filter((r) => r.identifier === 'FootPrint') };
@@ -41,8 +41,8 @@ function draw(doc, values, height) {
   return actual;
 }
 
-function sitesOf(doc, values) {
-  const { evWith } = evaluator(doc, values, {}, { host: { thickness: 0.3 }, cut: { height: 0.5 } });
+function sitesOf(doc, values, thickness = 0.3) {
+  const { evWith } = evaluator(doc, values, {}, { host: { thickness }, cut: { height: 0.5 } });
   return generatedSites(doc.representations, evWith);
 }
 
@@ -61,15 +61,15 @@ function compareLayer(hand, place, cut, expected, expectedHandles, operationType
     assert.equal(nodes.get('door-type').attributes['ifcxparam::ifc'].type.OperationType, operationType);
   }
   if (expectedHandles) {
-    for (const [product, worldM, handles] of expectedHandles) {
+    for (const [product, storeyM, handles] of expectedHandles) {
       const parent = nodes.get(product);
-      assert.deepEqual(parent.attributes['usd::xformop'].transform, worldM, `${product} placement`);
-      for (const [name, expectedLocal, expectedWorld] of handles) {
+      assert.deepEqual(parent.attributes['usd::xformop'].transform, storeyM, `${product} placement`);
+      for (const [name, expectedLocal, expectedStorey] of handles) {
         const child = nodes.get(parent.children[name]);
         assert.ok(child, `missing generated child ${name} on ${product}`);
         const local = child.attributes['usd::xformop'].transform;
         assertNear(local[3].slice(0, 3), expectedLocal, `${product}/${name} stored local origin`);
-        assertNear(applyMatrix(worldM, local[3].slice(0, 3)), expectedWorld, `${product}/${name} stored world origin`);
+        assertNear(applyMatrix(storeyM, local[3].slice(0, 3)), expectedStorey, `${product}/${name} stored storey origin`);
       }
     }
   }
@@ -83,7 +83,7 @@ for (const [place, doorM] of placements) for (const hand of hands) {
   const winSites = sitesOf(windowDoc, { opening: hand });
   assert.deepEqual([...winSites.keys()].sort(), ['handle:sash1']);
 
-  // Independently calculated door OperationType, handle positions, hinge, leaf and arc in world coordinates.
+  // Independently calculated door OperationType, handle positions, hinge, leaf and arc in storey coordinates.
   const opType = hand === 'left' ? 'SINGLE_SWING_LEFT' : 'SINGLE_SWING_RIGHT';
   assert.equal(evalIfc(door, 'type', evaluator(door, { hinge: hand }, {}, { host: { thickness: 0.3 } }).ev).type.OperationType, opType);
 
@@ -92,7 +92,7 @@ for (const [place, doorM] of placements) for (const hand of hands) {
     handleInt: [doorLatchX, 0.3, 1.05],
     handleExt: [doorLatchX, 0.26, 1.05],
   };
-  const doorWorldHandles = place === 'normal'
+  const doorStoreyHandles = place === 'normal'
     ? (hand === 'left'
       ? { handleInt: [1.865, 0.3, 1.05], handleExt: [1.865, 0.26, 1.05] }
       : { handleInt: [1.12, 0.3, 1.05], handleExt: [1.12, 0.26, 1.05] })
@@ -102,37 +102,37 @@ for (const [place, doorM] of placements) for (const hand of hands) {
   for (const name of ['handleInt', 'handleExt']) {
     const localOrigin = doorSites.get(name).transform[3].slice(0, 3);
     assertNear(localOrigin, doorLocalHandles[name], `door ${hand} ${place} ${name} local`);
-    assertNear(applyMatrix(doorM, localOrigin), doorWorldHandles[name], `door ${hand} ${place} ${name} world`);
+    assertNear(applyMatrix(doorM, localOrigin), doorStoreyHandles[name], `door ${hand} ${place} ${name} storey`);
   }
 
   // Independently calculated window handle position: centered on the 60 mm latch stile.
   const winLocalHandle = [hand === 'left' ? 0.81 : 0.09, 0.175, 0.6];
-  const winWorldHandle = [hand === 'left' ? 3.81 : 3.09, 0.175, 1.5];
+  const winStoreyHandle = [hand === 'left' ? 3.81 : 3.09, 0.175, 1.5];
   const winOrigin = winSites.get('handle:sash1').transform[3].slice(0, 3);
   assertNear(winOrigin, winLocalHandle, `window ${hand} handle local`);
-  assertNear(applyMatrix(windowPlacement, winOrigin), winWorldHandle, `window ${hand} handle world`);
+  assertNear(applyMatrix(windowPlacement, winOrigin), winStoreyHandle, `window ${hand} handle storey`);
 
   const d = draw(door, { hinge: hand }, 1.4);
   const w = draw(windowDoc, { opening: hand }, 0.5);
   compareLayer(hand, place, 1.4, { door: d, window: w }, [
-    ['door', doorM, ['handleInt', 'handleExt'].map((n) => [n, doorLocalHandles[n], doorWorldHandles[n]])],
-    ['window', windowPlacement, [['handle:sash1', winLocalHandle, winWorldHandle]]],
+    ['door', doorM, ['handleInt', 'handleExt'].map((n) => [n, doorLocalHandles[n], doorStoreyHandles[n]])],
+    ['window', windowPlacement, [['handle:sash1', winLocalHandle, winStoreyHandle]]],
   ], opType);
 
   assert.deepEqual(d[prefix + 'frame.cut'].curveVertexCounts, [5, 5]);
-  // Compare world positions of hinge, leaf tip and arc ends for both hands in both placements.
-  const [hingeW, freeW, tipW] = place === 'normal'
+  // Compare storey coordinates of hinge, leaf tip and arc ends for both hands in both placements.
+  const [hingeS, freeS, tipS] = place === 'normal'
     ? (hand === 'left' ? [[1.05, 0.3], [1.935, 0.3], [1.05, 1.185]] : [[1.935, 0.3], [1.05, 0.3], [1.935, 1.185]])
     : (hand === 'left' ? [[1.935, 0], [1.05, 0], [1.935, -0.885]] : [[1.05, 0], [1.935, 0], [1.05, -0.885]]);
-  const leafW = d[prefix + 'door-leaf.projection'].points.map((p) => applyMatrix(doorM, p).slice(0, 2));
-  assertNear(leafW[0], hingeW, `door ${hand} ${place} hinge`, 1e-6);
-  assertNear(leafW[1], tipW, `door ${hand} ${place} leaf tip`, 1e-6);
-  const arcW = d[prefix + 'door-swing.projection'].points.map((p) => applyMatrix(doorM, p).slice(0, 2));
-  const endsW = hand === 'left' ? [freeW, tipW] : [tipW, freeW];
-  assert.equal(arcW.length, 9);
-  assertNear(arcW[0], endsW[0], `door ${hand} ${place} arc start`, 1e-6);
-  assertNear(arcW[8], endsW[1], `door ${hand} ${place} arc end`, 1e-6);
-  for (const [a, b] of arcW) assert.ok(Math.abs(Math.hypot(a - hingeW[0], b - hingeW[1]) - 0.885) < 1e-6);
+  const leafS = d[prefix + 'door-leaf.projection'].points.map((p) => applyMatrix(doorM, p).slice(0, 2));
+  assertNear(leafS[0], hingeS, `door ${hand} ${place} hinge`, 1e-6);
+  assertNear(leafS[1], tipS, `door ${hand} ${place} leaf tip`, 1e-6);
+  const arcS = d[prefix + 'door-swing.projection'].points.map((p) => applyMatrix(doorM, p).slice(0, 2));
+  const endsS = hand === 'left' ? [freeS, tipS] : [tipS, freeS];
+  assert.equal(arcS.length, 9);
+  assertNear(arcS[0], endsS[0], `door ${hand} ${place} arc start`, 1e-6);
+  assertNear(arcS[8], endsS[1], `door ${hand} ${place} arc end`, 1e-6);
+  for (const [a, b] of arcS) assert.ok(Math.abs(Math.hypot(a - hingeS[0], b - hingeS[1]) - 0.885) < 1e-6);
 
   // Transform door curves into the shared wall opening coordinates [0, 0.985] x [0, 0.3] for the SVG plate.
   const wallDoor = place === 'normal' ? d : Object.fromEntries(Object.entries(d).map(([k, v]) => [k, {
@@ -151,28 +151,30 @@ for (const [place, doorM] of placements) for (const hand of hands) {
   }
 }
 
-// Window and door cut heights: undercut (4 mm), below sill (800 mm), sill (930 mm), glazing (1300 mm),
-// solid door head (2080 mm) and above both heads (2200 mm).
+// Window and door cut heights, including exact edges in storey coordinates.
 for (const [cut, winStyle, winCounts] of [
   [0.004, 'overhead.projection', [5]],
   [0.8, 'overhead.projection', [5]],
   [0.93, 'frame.cut', [5]],
+  [0.96, 'frame.cut', [5]],
+  [1.02, 'frame.cut', [5, 5, 5]],
   [1.3, 'glazing.cut', [2]],
+  [1.98, 'frame.cut', [5, 5, 5]],
+  [2.04, 'frame.cut', [5]],
+  [2.06, 'frame.cut', [5]],
   [2.08, 'frame.cut', [5]],
   [2.2, 'projection.projection', [5]],
 ]) {
   const w = draw(windowDoc, {}, cut - 0.9);
   const d = draw(door, {}, cut);
-  assert.deepEqual(w[prefix + winStyle].curveVertexCounts, winCounts);
+  assert.deepEqual(w[prefix + winStyle].curveVertexCounts, winCounts, `window at storey ${cut}`);
   assert.equal(Object.hasOwn(w, prefix + 'glazing.cut'), cut === 1.3);
-  if (cut === 0.93) assert.deepEqual(w[prefix + 'window-swing.projection'].curveVertexCounts, [2, 9]);
+  if (cut === 0.93 || cut === 0.96) assert.deepEqual(w[prefix + 'window-swing.projection'].curveVertexCounts, [2, 9]);
   if (cut === 0.004) {
-    // Undercut region: jambs cut, leaf sits above the cut plane.
     assert.deepEqual(d[prefix + 'frame.cut'].curveVertexCounts, [5, 5]);
     assert.equal(Object.hasOwn(d, prefix + 'door-leaf.projection'), false);
     assert.equal(Object.hasOwn(d, prefix + 'door-swing.projection'), false);
-  } else if (cut === 2.08) {
-    // Solid head region: one full rectangle across the opening, no jambs or leaf.
+  } else if (cut === 2.06 || cut === 2.08) {
     assert.deepEqual(d[prefix + 'frame.cut'].curveVertexCounts, [5]);
     assert.deepEqual(d[prefix + 'frame.cut'].points, [[0, 0, 0], [0.985, 0, 0], [0.985, 0.3, 0], [0, 0.3, 0], [0, 0, 0]]);
     assert.equal(Object.hasOwn(d, prefix + 'door-leaf.projection'), false);
@@ -189,6 +191,160 @@ for (const [cut, winStyle, winCounts] of [
 assert.deepEqual(draw(windowDoc, {}, 0.08)[prefix + 'frame.cut'].curveVertexCounts, [5, 5, 5]);
 assert.ok(!draw(windowDoc, { opening: 'fixed' }, 0.5)[prefix + 'window-swing.projection']);
 assert.deepEqual(draw(windowDoc, { width: 1.5 }, 0.5)[prefix + 'glazing.cut'].curveVertexCounts, [2, 2]);
+
+// ---- Local vs storey cuts at every edge of both products (point 5) ----
+for (const sill of [0.9, 1.1, 3.0]) {
+  for (const edge of [0, 0.06, 0.12, 1.08, 1.14, 1.2]) {
+    const local = draw(windowDoc, {}, edge);
+    const storey = draw(windowDoc, {}, (sill + edge) - sill);
+    assert.deepEqual(storey, local, `window edge ${edge} at sill ${sill}`);
+  }
+  // Symmetric lower and upper edges draw identically.
+  assert.deepEqual(draw(windowDoc, {}, 0.06), draw(windowDoc, {}, 1.14));
+  assert.deepEqual(draw(windowDoc, {}, 0.12), draw(windowDoc, {}, 1.08));
+  assert.deepEqual(draw(windowDoc, {}, 0.06)[prefix + 'frame.cut'].curveVertexCounts, [5]);
+  assert.deepEqual(draw(windowDoc, {}, 0.12)[prefix + 'frame.cut'].curveVertexCounts, [5, 5, 5]);
+  assert.equal(Object.hasOwn(draw(windowDoc, {}, 0.12), prefix + 'glazing.cut'), false);
+  assert.deepEqual(draw(windowDoc, {}, 0)[prefix + 'overhead.projection'].curveVertexCounts, [5]);
+  assert.deepEqual(draw(windowDoc, {}, 1.2)[prefix + 'projection.projection'].curveVertexCounts, [5]);
+}
+for (const floorZ of [0, 0.9, 3.0]) {
+  for (const edge of [0, 0.008, 2.06, 2.11]) {
+    const local = draw(door, {}, edge);
+    const storey = draw(door, {}, (floorZ + edge) - floorZ);
+    assert.deepEqual(storey, local, `door edge ${edge} at floor ${floorZ}`);
+  }
+  assert.deepEqual(draw(door, {}, 0), {});
+  assert.deepEqual(draw(door, {}, 0.008)[prefix + 'door-leaf.projection'].curveVertexCounts, [2]);
+  assert.deepEqual(draw(door, {}, 2.06)[prefix + 'frame.cut'].curveVertexCounts, [5]);
+  assert.equal(Object.hasOwn(draw(door, {}, 2.06), prefix + 'door-leaf.projection'), false);
+  assert.deepEqual(draw(door, {}, 2.11), {});
+}
+
+// ---- Sweep min/default/max and meeting pairs: every combination fits and draws, or a named check refuses it ----
+const rangePoints = (doc, id) => {
+  const inp = doc.inputs[id];
+  if (inp.type?.enum) return doc.enums[inp.type.enum].map((m) => m.id);
+  if (!inp.range) return [si(inp.default)];
+  return [...new Set([si(inp.range[0]), si(inp.default), si(inp.range[1])])];
+};
+const pairCases = (doc, pairs) => {
+  const cases = [{}];
+  for (const id of Object.keys(doc.inputs)) {
+    const t = doc.inputs[id].type;
+    if (t === 'material' || t?.slot) continue;
+    for (const v of rangePoints(doc, id)) cases.push({ [id]: v });
+  }
+  for (const [a, b] of pairs) {
+    for (const va of rangePoints(doc, a)) for (const vb of rangePoints(doc, b)) cases.push({ [a]: va, [b]: vb });
+  }
+  return cases;
+};
+const TOL = 1e-6;
+
+function verifyWindowCase(given, thickness = 0.3, expectFail = null) {
+  const rejected = checkValues(windowDoc, given);
+  if (expectFail === 'range') { assert.equal(rejected, 'range', JSON.stringify(given)); return; }
+  assert.equal(rejected, null, `unexpected value rejection ${rejected} for ${JSON.stringify(given)}`);
+  const { ev, run } = evaluator(windowDoc, given, {}, { host: { thickness }, cut: { height: 0.5 } });
+  const r = run();
+  if (expectFail) {
+    assert.equal(r.geometry, false, `expected check ${expectFail} to refuse ${JSON.stringify(given)}`);
+    assert.equal(r.checks[expectFail], 'fail', `expected ${expectFail} fail for ${JSON.stringify(given)}`);
+    return;
+  }
+  if (!r.geometry) {
+    const failed = Object.entries(r.checks).filter(([id, s]) => s === 'fail' && windowDoc.checks[id].severity === 'error');
+    assert.ok(failed.length > 0, `geometry refused without a named error check for ${JSON.stringify(given)}`);
+    return;
+  }
+  const val = (name) => ev({ op: 'ref', args: [name] });
+  const [W, H, fw, fd, mw, sb, sd, gt, sashes, sashW, sashH, opening] = [
+    'width', 'height', 'frameWidth', 'frameDepth', 'mullionWidth', 'sashBar', 'sashDepth',
+    'glazingThickness', 'sashes', 'sashWidth', 'sashHeight', 'opening',
+  ].map(val);
+  assert.ok(W - 2 * fw > 0.01 - TOL && H - 2 * fw > 0.01 - TOL, `frame opening degenerate: ${JSON.stringify(given)}`);
+  assert.ok(sashW - 2 * sb >= 0.01 - TOL && sashH - 2 * sb >= 0.01 - TOL, `glass degenerate: ${JSON.stringify(given)}`);
+  assert.ok(fd <= thickness + TOL && sd + 0.01 <= fd + TOL && gt <= sd + TOL, `depth collision: ${JSON.stringify(given)}`);
+  if (opening !== 'fixed') {
+    // Verify bound hardware dimensions (roseDiameter, leverLength) against the actual stile and sill.
+    const sites = sitesOf(windowDoc, given, thickness);
+    assert.equal(sites.size, sashes, `handle count for ${JSON.stringify(given)}`);
+    for (let i = 0; i < sashes; i++) {
+      const site = sites.get(`handle:sash${i + 1}`);
+      const rose = ev(site.op.values.roseDiameter);
+      const lever = ev(site.op.values.leverLength);
+      const [hx, , hz] = site.transform[3];
+      const gx = fw + i * (sashW + mw);
+      const stileLo = opening === 'left' ? gx + sashW - sb : gx;
+      const stileHi = opening === 'left' ? gx + sashW : gx + sb;
+      assert.ok(hx - rose / 2 >= stileLo - TOL && hx + rose / 2 <= stileHi + TOL, `window rose off stile: ${JSON.stringify(given)}`);
+      assert.ok(hz + rose / 2 <= H - fw + TOL && hz - lever >= fw - TOL, `window handle hits sill/head: ${JSON.stringify(given)}`);
+    }
+  }
+  for (const h of [-0.1, fw / 2, fw + sb / 2, H / 2, H + 0.1]) draw(windowDoc, given, h, thickness);
+}
+
+for (const c of pairCases(windowDoc, [
+  ['width', 'frameWidth'], ['width', 'sashBar'], ['frameWidth', 'sashBar'], ['width', 'mullionWidth'],
+  ['frameDepth', 'sashDepth'], ['sashDepth', 'glazingThickness'], ['height', 'frameWidth'], ['height', 'sashBar'],
+  ['sashBar', 'opening'], ['height', 'opening'],
+])) verifyWindowCase(c);
+// Exact float-noise, hardware collision and out-of-range regressions from review points 1 and 4.
+verifyWindowCase({ width: 0.4, frameWidth: 0.148, sashBar: 0.052 }, 0.3, 'sashRoom');
+verifyWindowCase({ width: 0.4, frameWidth: 0.14, sashBar: 0.052 }, 0.3);
+verifyWindowCase({ frameDepth: 0.06, sashDepth: 0.05 }, 0.3);
+verifyWindowCase({ frameDepth: 0.059, sashDepth: 0.05 }, 0.3, 'sashFits');
+verifyWindowCase({ height: 0.57, frameWidth: 0.155 }, 0.3);
+verifyWindowCase({ height: 0.4, frameWidth: 0.07, frameDepth: 0.14 }, 0.3);
+verifyWindowCase({ sashBar: 0.052, opening: 'left' }, 0.3);
+verifyWindowCase({ sashBar: 0.051, opening: 'left' }, 0.3, 'handleOnStile');
+verifyWindowCase({ sashBar: 0.01 }, 0.3, 'range');
+
+function verifyDoorCase(given, thickness = 0.3, expectFail = null) {
+  const rejected = checkValues(door, given);
+  if (expectFail === 'range') { assert.equal(rejected, 'range', JSON.stringify(given)); return; }
+  assert.equal(rejected, null, `unexpected value rejection ${rejected} for ${JSON.stringify(given)}`);
+  const { ev, run } = evaluator(door, given, {}, { host: { thickness }, cut: { height: 1.4 } });
+  const r = run();
+  if (expectFail) {
+    assert.equal(r.geometry, false, `expected check ${expectFail} to refuse ${JSON.stringify(given)}`);
+    assert.equal(r.checks[expectFail], 'fail', `expected ${expectFail} fail for ${JSON.stringify(given)}`);
+    return;
+  }
+  if (!r.geometry) {
+    const failed = Object.entries(r.checks).filter(([id, s]) => s === 'fail' && door.checks[id].severity === 'error');
+    assert.ok(failed.length > 0, `geometry refused without a named error check for ${JSON.stringify(given)}`);
+    return;
+  }
+  const val = (name) => ev({ op: 'ref', args: [name] });
+  const [W, H, fw, lt, uc, fd, cw, lh] = [
+    'width', 'height', 'frameWidth', 'leafThickness', 'undercut', 'frameDepth', 'clearWidth', 'leafHeight',
+  ].map(val);
+  assert.ok(thickness >= 0.01 - TOL && cw >= 0.01 - TOL && lh > 0.01 && lt <= fd + TOL, `door geometry invalid: ${JSON.stringify(given)}`);
+  const sites = sitesOf(door, given, thickness);
+  for (const name of ['handleInt', 'handleExt']) {
+    const site = sites.get(name);
+    const rose = ev(site.op.values.roseDiameter);
+    const lever = ev(site.op.values.leverLength);
+    const [hx, , hz] = site.transform[3];
+    assert.ok(hx - rose / 2 >= fw - TOL && hx + rose / 2 <= W - fw + TOL, `door ${name} rose off leaf: ${JSON.stringify(given)}`);
+    assert.ok(hz + rose / 2 <= H - fw + TOL && hz - lever >= uc - TOL, `door ${name} off leaf vertically: ${JSON.stringify(given)}`);
+  }
+  for (const h of [uc > 0.002 ? uc / 2 : 0.004, H / 2, H - fw / 2, H + 0.1]) draw(door, given, h, thickness);
+}
+
+for (const c of pairCases(door, [
+  ['width', 'frameWidth'], ['frameDepthMin', 'leafThickness'], ['height', 'frameWidth'],
+  ['height', 'undercut'], ['height', 'handleHeight'], ['frameWidth', 'handleHeight'], ['undercut', 'handleHeight'],
+  ['width', 'hinge'], ['frameWidth', 'hinge'],
+])) verifyDoorCase(c);
+verifyDoorCase({ leafThickness: 0.06, frameDepthMin: 0.06 }, 0.05);
+verifyDoorCase({ leafThickness: 0.061, frameDepthMin: 0.06 }, 0.05, 'leafFitsFrame');
+verifyDoorCase({ handleHeight: 0.9 }, 0.3);
+verifyDoorCase({ handleHeight: 1.86 }, 0.3);
+verifyDoorCase({ frameWidth: 0.46 }, 0.3, 'range');
+verifyDoorCase({ undercut: -0.02 }, 0.3, 'range');
 
 // Keep coverage for an instance-scoped enum and mirror in y on curves.
 const mirroredY = lower({

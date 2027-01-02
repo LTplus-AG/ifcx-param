@@ -380,12 +380,18 @@ const secondBody = (f, when) => {
 // A baked Body with a material.
 const bodyOf = (f) => f.data.find((x) => x.attributes?.[P + 'baked'] && x.inherits?.material);
 const basin1 = (f) => node(f, occurrence(f, 'Basin_1'));
+const IDENTITY = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+// Unbind roseDiameter and leverLength on the window's handle use when testing unbound slot defaults.
+const unbindHandle = (d) => {
+  const h = d.representations[0].ops.find((o) => o.id === 'sash').body.ops.find((o) => o.id === 'handle');
+  delete h.values.roseDiameter; delete h.values.leverLength;
+};
 // A window owns the flight and tread. A shared bracket below the tread owns its own cap.
 function nestedFlight(f, fault) {
   const w = windowOcc(f); const stamp = w.attributes[P + 'derived'];
   const child = (parent, name, code) => {
     const path = uuidv5(ID_NS, parent.path + '/' + name);
-    const n = { path, attributes: { 'bsi::ifc::class': { code, uri: 'x' } }, children: {} };
+    const n = { path, attributes: { 'bsi::ifc::class': { code, uri: 'x' }, 'usd::xformop': { transform: IDENTITY } }, children: {} };
     parent.children[name] = path; f.data.push(n); return n;
   };
   const body = (...ops) => [{ identifier: 'Body', ops }];
@@ -704,14 +710,31 @@ const cases = [
     });
     const body = w.children['Body.frameMaterial'];
     f.data.push({ path, children: { Body: body }, attributes: { 'bsi::ifc::class': { code: 'IfcStairFlight', uri: 'x' },
-      [P + 'ifc']: { occurrence: { Tag: 'F' } } } });
+      'usd::xformop': { transform: IDENTITY }, [P + 'ifc']: { occurrence: { Tag: 'F' } } } });
     w.children.flight = path;
     w.attributes[P + 'derived'].outputDigest['flight/Body'] = wrong ? 'sha256-' + '0'.repeat(64) : node(f, body).attributes[P + 'baked'].outputDigest;
     restamp(f, { source: true }); }, wrong ? /outputDigest.flight/ : undefined]),
   ['casement: an unconditional element child, which has no pin, repinned and restamped', 'ignored', (f) => {
     const w = windowOcc(f); const p = uuidv5(ID_NS, [w.path, 'e'].join('/'));
     editDoc(f, 'example.org/windows/casement', (d) => { d.representations[0].ops.push({ id: 'e', op: 'element', class: 'IfcMember' }); });
-    f.data.push({ path: p, attributes: { 'bsi::ifc::class': { code: 'IfcMember', uri: 'x' } } }); w.children.e = p; restamp(f, { source: true }); }],
+    f.data.push({ path: p, attributes: { 'bsi::ifc::class': { code: 'IfcMember', uri: 'x' }, 'usd::xformop': { transform: IDENTITY } } }); w.children.e = p; restamp(f, { source: true }); }],
+  ['casement: nested flight with origin [1, 2, 3] and no stored usd::xformop', 'caught', (f) => {
+    nestedFlight(f, 'valid');
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const fl = d.representations[0].ops.find((o) => o.id === 'flight');
+      fl.at = { origin: { op: 'list', args: [{ op: 'lit', args: [1, { m: 1 }] }, { op: 'lit', args: [2, { m: 1 }] }, { op: 'lit', args: [3, { m: 1 }] }] } };
+    });
+    delete node(f, windowOcc(f).children.flight).attributes['usd::xformop'];
+    restamp(f, { source: true }); }, /element flight of .* placement matches its op/],
+  ...[62, 63].map((n) => [`casement: ${n} identity frames around sash group (handles at ${n + 2} frames)`, n === 63 ? 'caught' : 'ignored', (f) => {
+    const zero = { op: 'list', args: [{ op: 'lit', args: [0, { m: 1 }] }, { op: 'lit', args: [0, { m: 1 }] }, { op: 'lit', args: [0, { m: 1 }] }] };
+    editDoc(f, 'example.org/windows/casement', (d) => {
+      const ops = d.representations[0].ops; const idx = ops.findIndex((o) => o.id === 'sash');
+      let wrapped = ops[idx];
+      for (let k = 0; k < n; k++) wrapped = { id: `pad${k}`, op: 'group', at: { origin: zero }, ops: [wrapped] };
+      ops[idx] = wrapped;
+    });
+    restamp(f, { source: true }); }, n === 63 ? /limitFrames/ : undefined]),
   ['casement: handles from an unselected switch case, repinned and restamped', 'caught', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => {
       const sash = d.representations[0].ops.find((o) => o.id === 'sash');
@@ -791,12 +814,12 @@ const cases = [
     ['an input the candidate lacks', 'caught', { lever: { q: '130', u: 'mm' } }, /\/values\/lever undeclaredKey/],
     ['a material', 'caught', { material: 'https://example.org/m' }, /\/values\/material valueType/],
   ].map(([what, want, values, note]) => [`casement: a slot default whose values hold ${what}`, want, (f) => {
-    editDoc(f, 'example.org/windows/casement', (d) => { d.inputs.handleModel.default.values = values; }); restamp(f, { source: true }); }, note]),
+    editDoc(f, 'example.org/windows/casement', (d) => { unbindHandle(d); d.inputs.handleModel.default.values = values; }); restamp(f, { source: true }); }, note]),
   ...[
     ['sets an input a use of the slot binds', (d) => { d.inputs.handleModel.default.values = { projection: { q: '65', u: 'mm' } }; }, /: \/values\/projection slotBound$/],
-    ['sets an input a use in an untaken branch binds, and to a value of another type', (d) => { d.inputs.handleModel.default.values = { leverLength: 1 };
+    ['sets an input a use in an untaken branch binds, and to a value of another type', (d) => { unbindHandle(d); d.inputs.handleModel.default.values = { leverLength: 1 };
       d.representations[0].ops.push({ id: 'g', op: 'group', when: { op: 'lit', args: [false] }, ops: [{ id: 'spare', op: 'use', slot: 'handleModel', values: { leverLength: { op: 'lit', args: [0.1, { m: 1 }] } } }] }); }, /: \/values\/leverLength slotBound$/],
-    ['breaks several rules, reported in the order of the input ids', (d) => { d.inputs.handleModel.default.values = { zeta: 1, projection: { q: '65', u: 'mm' }, leverLength: 1, alpha: 1 }; },
+    ['breaks several rules, reported in the order of the input ids', (d) => { unbindHandle(d); d.inputs.handleModel.default.values = { zeta: 1, projection: { q: '65', u: 'mm' }, leverLength: 1, alpha: 1 }; },
       /: \/values\/alpha undeclaredKey, \/values\/leverLength valueType, \/values\/projection slotBound, \/values\/zeta undeclaredKey$/],
     ['names a candidate of another class, which lacks an input too', (d) => { Object.assign(d.inputs.handleModel.type.slot, { class: 'IfcMember', requires: { inputs: { depth: 'length' } } }); }, /: slotClass$/],
     ['names a candidate without a required input', (d) => { d.inputs.handleModel.type.slot.requires.inputs.depth = 'length'; }, /: slotRequires$/],
@@ -812,7 +835,7 @@ const cases = [
     handleKeys(f, { material: { ref: materialNode(f, 'GLASS') } }); restamp(f, { source: true }); }, /childValue: material/],
   ['casement: the handles hold another length than their use site gives, restamped', 'caught', (f) => { handleKeys(f, { leverLength: 0.13 }); restamp(f, { source: true }); }, /childValue: leverLength/],
   ['casement: a slot default with a length and no slot key gives the handles that length in SI, restamped', 'ignored', (f) => {
-    editDoc(f, 'example.org/windows/casement', (d) => { d.inputs.handleModel.default.values = { leverLength: { q: '130', u: 'mm' } }; });
+    editDoc(f, 'example.org/windows/casement', (d) => { unbindHandle(d); d.inputs.handleModel.default.values = { leverLength: { q: '130', u: 'mm' } }; });
     delete typeRow(f, 'W15H12').attributes[CASEMENT_SLOT]; handleKeys(f, { leverLength: 0.13 }); restamp(f, { source: true }); }],
   ['casement: the use binds the material of the handles to the frame\'s, restamped', 'ignored', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => { JSON.stringify(d, (k, x) => { if (x?.op === 'use') x.values.material = { op: 'ref', args: ['frameMaterial'] }; return x; }); });

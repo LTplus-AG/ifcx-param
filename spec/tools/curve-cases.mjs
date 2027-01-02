@@ -11,6 +11,7 @@ import {
 import { curveBudget, drawCurves } from '../../docs/examples/tools/curves.mjs';
 import { verify } from '../../docs/examples/tools/verify.mjs';
 import { emitInstance, emitRecords, instanceBudget, partition, bakeCurves, bakeInstanceCurves } from './emit.mjs';
+import { compose, recordFrame, xformop } from './geometry.mjs';
 
 const doc = (...representations) => ({
   form: 'source', kind: 'definition', id: 'example.org/test/curves', version: '1.0.0',
@@ -135,7 +136,7 @@ function curveLayer(def, profile, baked) {
       const elChildren = {};
       addBaked(el.curves, `${prefix}${id}/`, elChildren);
       addElements(elPath, el.elements, `${prefix}${id}/`, elChildren);
-      extraNodes.push({ path: elPath, attributes: { 'bsi::ifc::class': { code: el.class } }, children: elChildren });
+      extraNodes.push({ path: elPath, attributes: { 'bsi::ifc::class': { code: el.class }, 'usd::xformop': { transform: el.transform } }, children: elChildren });
     }
   };
   const occChildren = {};
@@ -181,7 +182,9 @@ function curveLayer(def, profile, baked) {
 
 const attachClasses = (inst, baked) => ({
   curves: baked.curves,
-  elements: Object.fromEntries(Object.entries(inst.elements).map(([id, el]) => [id, { class: el.class, ...attachClasses(el, baked.elements[id]) }])),
+  elements: Object.fromEntries(Object.entries(inst.elements).map(([id, el]) => [id, {
+    class: el.class, transform: xformop(compose(el.frames.map(recordFrame))), ...attachClasses(el, baked.elements[id]),
+  }])),
 });
 
 export function checkDrawings() {

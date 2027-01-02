@@ -743,13 +743,14 @@ export function verify(file) {
         }
         const isUse = (name) => ops.get(name.split(':')[0])[0].op.op === 'use';
         ok(same(have.map(([, name]) => name).sort(), [...want.keys()].sort()), `generated children of ${n.path} are the ones the definition produces`);
-        for (const [, name, p] of have) ok(nodes.has(p), `generated child ${name} of ${n.path} resolves to a node`);
+        for (const [, name, p] of have) {
+          ok(nodes.has(p), `generated child ${name} of ${n.path} resolves to a node`);
+          const site = want.get(name);
+          if (site && (site.frames > 64 || (budget.frames += site.frames) > 250000)) ok(false, `limitFrames on ${p}`);
+        }
         for (const [, name, p] of have.filter(([, name]) => !isUse(name))) {
           const site = want.get(name);
-          if (site) {
-            mirrorParity.set(p, site.mirrored);
-            if (site.frames > 64 || (budget.frames += site.frames) > 250000) ok(false, `limitFrames on ${p}`);
-          }
+          if (site) mirrorParity.set(p, site.mirrored);
           const { op } = ops.get(name.split(':')[0])[0];
           const child = nodes.get(p);
           if (!child) continue;
@@ -758,9 +759,7 @@ export function verify(file) {
           checkProps({ ...doc, properties: op.properties }, attrs, ev, child.path, attrs);
           const spec = { class: op.class, ifc: op.ifc && { occurrence: op.ifc } };
           ok(same(nodes.get(p)?.attributes?.['ifcxparam::ifc'], evalIfc(spec, 'occurrence', ev)), `ifc attributes of element ${name} of ${n.path}`);
-          if (site && attrs['usd::xformop'] !== undefined) {
-            ok(same(attrs['usd::xformop'], { transform: site.transform }), `element ${name} of ${n.path} placement matches its op`);
-          }
+          if (site) ok(same(attrs['usd::xformop'], { transform: site.transform }), `element ${name} of ${n.path} placement matches its op`);
         }
         for (const [, name, p] of have.filter(([, name]) => isUse(name))) {
           const child = nodes.get(p);

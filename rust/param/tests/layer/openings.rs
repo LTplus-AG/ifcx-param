@@ -156,8 +156,8 @@ fn both_hands_and_both_placements() {
             assert_eq!(canon(member(&jambs, &["curveVertexCounts"])), "[5,5]");
             assert_eq!(points(&jambs)[5][0], 0.985);
 
-            // Independently calculated world coordinates for hinge, free jamb, leaf tip and handles.
-            let (hinge_w, free_w, tip_w, handle_int_w, handle_ext_w) = match (place, hand) {
+            // Independently calculated storey coordinates (wall sits at storey origin) for hinge, free jamb, leaf tip and handles.
+            let (hinge_s, free_s, tip_s, handle_int_s, handle_ext_s) = match (place, hand) {
                 ("normal", "left") => (
                     [1.05, 0.3],
                     [1.935, 0.3],
@@ -188,36 +188,36 @@ fn both_hands_and_both_placements() {
                 ),
                 _ => unreachable!(),
             };
-            let to_world_2d = |p: [f64; 2]| {
-                let w = apply(door_m, [p[0], p[1], 0.0]);
-                [w[0], w[1]]
+            let to_storey_2d = |p: [f64; 2]| {
+                let s = apply(door_m, [p[0], p[1], 0.0]);
+                [s[0], s[1]]
             };
             let leaf: Vec<_> = points(&curves(&file, "door", "door-leaf.projection"))
                 .into_iter()
-                .map(to_world_2d)
+                .map(to_storey_2d)
                 .collect();
             assert_eq!(leaf.len(), 2);
-            assert_near(leaf[0], hinge_w, 1e-6, "door hinge");
-            assert_near(leaf[1], tip_w, 1e-6, "door leaf tip");
+            assert_near(leaf[0], hinge_s, 1e-6, "door hinge");
+            assert_near(leaf[1], tip_s, 1e-6, "door leaf tip");
 
             let arc: Vec<_> = points(&curves(&file, "door", "door-swing.projection"))
                 .into_iter()
-                .map(to_world_2d)
+                .map(to_storey_2d)
                 .collect();
             let endpoints = if hand == "left" {
-                [free_w, tip_w]
+                [free_s, tip_s]
             } else {
-                [tip_w, free_w]
+                [tip_s, free_s]
             };
             assert_eq!(arc.len(), 9);
             assert_near(arc[0], endpoints[0], 1e-6, "door arc start");
             assert_near(arc[8], endpoints[1], 1e-6, "door arc end");
 
-            for (child_name, want_w) in [("handleInt", handle_int_w), ("handleExt", handle_ext_w)] {
+            for (child_name, want_s) in [("handleInt", handle_int_s), ("handleExt", handle_ext_s)] {
                 let child_path = text(member(all["door"], &["children", child_name]));
                 let child_m = matrix(all[child_path]);
-                let got_w = apply(door_m, [child_m[3][0], child_m[3][1], child_m[3][2]]);
-                assert_near(got_w, want_w, 1e-9, child_name);
+                let got_s = apply(door_m, [child_m[3][0], child_m[3][1], child_m[3][2]]);
+                assert_near(got_s, want_s, 1e-9, child_name);
             }
 
             let frame = curves(&file, "window", "frame.cut");
@@ -245,13 +245,13 @@ fn both_hands_and_both_placements() {
             let win_m = matrix(all["window"]);
             let wh_path = text(member(all["window"], &["children", "handle:sash1"]));
             let wh_m = matrix(all[wh_path]);
-            let wh_w = apply(win_m, [wh_m[3][0], wh_m[3][1], wh_m[3][2]]);
+            let wh_s = apply(win_m, [wh_m[3][0], wh_m[3][1], wh_m[3][2]]);
             let want_wh = if hand == "left" {
                 [3.81, 0.175, 1.5]
             } else {
                 [3.09, 0.175, 1.5]
             };
-            assert_near(wh_w, want_wh, 1e-9, "window handle:sash1");
+            assert_near(wh_s, want_wh, 1e-9, "window handle:sash1");
         }
     }
 }
@@ -259,13 +259,18 @@ fn both_hands_and_both_placements() {
 #[test]
 fn the_view_cut_changes_the_plan_only() {
     let mut body = None;
-    for (cut, role) in [
-        (0.004, "overhead.projection"),
-        (0.8, "overhead.projection"),
-        (0.93, "frame.cut"),
-        (1.3, "glazing.cut"),
-        (2.08, "frame.cut"),
-        (2.2, "projection.projection"),
+    for (cut, role, counts) in [
+        (0.004, "overhead.projection", "[5]"),
+        (0.8, "overhead.projection", "[5]"),
+        (0.93, "frame.cut", "[5]"),
+        (0.96, "frame.cut", "[5]"),
+        (1.02, "frame.cut", "[5,5,5]"),
+        (1.3, "glazing.cut", "[2]"),
+        (1.98, "frame.cut", "[5,5,5]"),
+        (2.04, "frame.cut", "[5]"),
+        (2.06, "frame.cut", "[5]"),
+        (2.08, "frame.cut", "[5]"),
+        (2.2, "projection.projection", "[5]"),
     ] {
         let file = products("left", "normal", cut);
         let all = nodes(&file);
@@ -278,10 +283,7 @@ fn the_view_cut_changes_the_plan_only() {
         assert!(!stored.is_empty());
         assert_eq!(body.get_or_insert_with(|| stored.clone()), &stored);
         let runs = curves(&file, "window", role);
-        assert_eq!(
-            canon(member(&runs, &["curveVertexCounts"])),
-            if role == "glazing.cut" { "[2]" } else { "[5]" }
-        );
+        assert_eq!(canon(member(&runs, &["curveVertexCounts"])), counts);
         assert_eq!(
             get(children, "FootPrint@PLAN_VIEW.glazing.cut").is_some(),
             role == "glazing.cut"
@@ -294,8 +296,8 @@ fn the_view_cut_changes_the_plan_only() {
             assert_eq!(canon(member(&jambs, &["curveVertexCounts"])), "[5,5]");
             assert!(get(door_children, "FootPrint@PLAN_VIEW.door-leaf.projection").is_none());
             assert!(get(door_children, "FootPrint@PLAN_VIEW.door-swing.projection").is_none());
-        } else if cut == 2.08 {
-            // Solid head: one closed rectangle across the opening, no jambs or leaf.
+        } else if cut == 2.06 || cut == 2.08 {
+            // Solid head (including its lower edge at 2.06 m): one closed rectangle, no jambs or leaf.
             let head = curves(&file, "door", "frame.cut");
             assert_eq!(canon(member(&head, &["curveVertexCounts"])), "[5]");
             assert_eq!(
@@ -361,6 +363,7 @@ fn instance_scoped_enum_and_mirror_in_y() {
       "form": "source", "kind": "definition",
       "id": "example.org/test/mirror-y", "version": "1.0.0",
       "language": "ifcx-param/1.1", "class": "IfcBuildingElementProxy",
+      "manufacturer": "Example Ltd", "uri": "https://example.org/test/mirror-y.json",
       "enums": { "Face": ["front", "back"] },
       "inputs": {
         "face": { "type": { "enum": "Face" }, "default": { "enum": "Face", "member": "front" }, "scope": "instance" }
@@ -393,8 +396,9 @@ fn instance_scoped_enum_and_mirror_in_y() {
     let bundle = Bundle::of(&[&canonical]);
     let def_digest = digest(canonical.as_bytes());
     let types = format!(
-        r#"{{"path":"item-type","ref":{{"definition":"example.org/test/mirror-y@1.0.0","digest":"{def_digest}"}}}}"#
+        r#"{{"path":"item-type","name":"Item","ref":{{"definition":"example.org/test/mirror-y@1.0.0","digest":"{def_digest}"}}}}"#
     );
+    let face_key = "ifcxparam::value::org.example::test.mirror-y::face";
     for (face, want_line, want_arc, want_y) in [
         (
             "front",
@@ -420,10 +424,12 @@ fn instance_scoped_enum_and_mirror_in_y() {
         );
         let (file, issues) = written("", &Value::Object(scene), &bundle);
         assert_eq!(codes(&issues), "");
+        let all = nodes(&file);
+        assert!(!has(all["item-type"], face_key));
+        assert_eq!(text(member(all["window"], &["attributes", face_key])), face);
         let pts = points(&curves(&file, "window", "swing.projection"));
         assert_eq!(pts[..2], want_line);
         assert_eq!([pts[2], pts[10]], want_arc);
-        let all = nodes(&file);
         let body = all[text(member(all["window"], &["children", "Body"]))];
         let ys: Vec<f64> = items(Some(member(
             body,

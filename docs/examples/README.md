@@ -80,8 +80,8 @@ following [tools/README.md](tools/README.md). Every step ran offline after the s
 inline and the files carry no imports.
 
 1. **Generation.** `node tools/build.mjs . "$EXT/schemas" "$EXT/build.log"`. All 7 source
-   definitions lower without error (wall 22, railing 33, stair 47, window 159, door 97, basin
-   29, elbow 25 expressions). The 24 flex cases of the basin, elbow, window and door pass
+   definitions lower without error (wall 22, railing 33, stair 47, window 160, door 98, basin
+   29, elbow 25 expressions). The 22 flex cases of the basin, elbow, window and door pass
    bit-exact with the example evaluator, the window's and door's with the host
    context each case states. The self-test runs those of the stair and the silencer. The tools do
    not run the flex cases of the wall and the railing, which use functions they lack.
