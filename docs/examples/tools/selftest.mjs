@@ -21,6 +21,7 @@ import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { valueTest } from './units.mjs';
 
 import { booleanDepth, drawnCount, held, hiddenSharedUses, ofErrors, placements } from './booleans.mjs';
+import { drawCurves } from './curves.mjs';
 import { bodyKeyPreimage, suppliedMeshes } from '../../../spec/tools/emit.mjs';
 import assert from 'node:assert/strict';
 
@@ -735,6 +736,58 @@ const cases = [
       ops[idx] = wrapped;
     });
     restamp(f, { source: true }); }, n === 63 ? /limitFrames/ : undefined]),
+  ...[
+    ['1900 lines in 63 frames per handle (239400 total)', 1900, false, 'ignored'],
+    ['2000 lines in 63 frames per handle (252000 total)', 2000, false, 'caught', /limitFrames/],
+    ['2000 lines in 63 frames per handle, handles before window', 2000, true, 'caught', /limitFrames/],
+  ].map(([label, count, handlesFirst, want, note]) => [`casement: shared handle FootPrint budget (${label})`, want, (f) => {
+    const zero2 = { op: 'list', args: [{ op: 'lit', args: [0, { m: 1 }] }, { op: 'lit', args: [0, { m: 1 }] }] };
+    const line = {
+      id: 'seg', op: 'line', class: 'cut', style: 'mark',
+      from: zero2, to: { op: 'list', args: [{ op: 'lit', args: [0.01, { m: 1 }] }, { op: 'lit', args: [0, { m: 1 }] }] },
+    };
+    let wrapped = { id: 'rep', op: 'repeat', index: 'k', count: { op: 'lit', args: [count] }, max: count, body: line };
+    for (let k = 0; k < 63; k++) wrapped = { id: `f${k}`, op: 'group', at: { origin: zero2 }, ops: [wrapped] };
+    editDoc(f, 'example.org/hardware/lever-handle', (d) => {
+      d.language = 'ifcx-param/1.1';
+      d.representations.push({ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops: [wrapped] });
+    });
+    const hnode = docNode(f, 'example.org/hardware/lever-handle');
+    const hdigest = sha(hnode.attributes[P + 'definition']);
+    const hdoc = getDoc(hnode);
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].digest = hdigest;
+    const bakedCurves = drawCurves(hdoc.representations, { evWith: evaluator(hdoc, {}, {}, {}).evWith, allow: ['Body', 'FootPrint'] });
+    const curveKey = 'FootPrint@PLAN_VIEW.mark.cut';
+    const { node: cnode, outputDigest } = bakedNode({ 'usd::usdgeom::basiscurves': bakedCurves[curveKey] }, {});
+    f.data.push(cnode);
+    f.schemas['usd::usdgeom::basiscurves'] = {
+      value: {
+        dataType: 'Object',
+        objectRestrictions: {
+          values: {
+            curveVertexCounts: { dataType: 'Array', arrayRestrictions: { value: { dataType: 'Integer' } } },
+            points: { dataType: 'Array', arrayRestrictions: { value: { dataType: 'Array', arrayRestrictions: { value: { dataType: 'Real' } } } } },
+            type: { dataType: 'String' },
+            wrap: { dataType: 'String' },
+          },
+        },
+      },
+    };
+    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'] = { representations: ['Body', 'FootPrint'] };
+    const w = windowOcc(f);
+    w.attributes[P + 'derived'].dependencies.uses = { 'handle:sash1': hdigest, 'handle:sash2': hdigest };
+    for (const hname of ['handle:sash1', 'handle:sash2']) {
+      const h = node(f, w.children[hname]);
+      h.children[curveKey] = cnode.path;
+      h.attributes[P + 'derived'].language = 'ifcx-param/1.1';
+      h.attributes[P + 'derived'].outputDigest[curveKey] = outputDigest;
+    }
+    if (handlesFirst) {
+      const hpaths = new Set([w.children['handle:sash1'], w.children['handle:sash2']]);
+      f.data = [...f.data.filter((n) => hpaths.has(n.path)), ...f.data.filter((n) => !hpaths.has(n.path))];
+    }
+    restamp(f, { source: true });
+  }, note]),
   ['casement: handles from an unselected switch case, repinned and restamped', 'caught', (f) => {
     editDoc(f, 'example.org/windows/casement', (d) => {
       const sash = d.representations[0].ops.find((o) => o.id === 'sash');
@@ -843,6 +896,66 @@ const cases = [
   ['casement: the slot value sets the material of the handles, restamped', 'ignored', (f) => {
     const glass = materialNode(f, 'GLASS'); typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: { ref: glass } };
     handleKeys(f, { material: { ref: glass } }, glass); restamp(f, { source: true }); }],
+  ...['leverLength', 'roseDiameter'].flatMap((drop) => [
+    [`casement: stored slot key on type selects handle 1.0.1 lacking ${drop}`, 'caught', (f) => {
+      const h = structuredClone(getDoc(docNode(f, 'example.org/hardware/lever-handle')));
+      h.version = '1.0.1'; delete h.inputs[drop];
+      h.representations[0].ops = h.representations[0].ops.filter((o) => o.id === 'neck');
+      const bytes = jcs(h); const d = sha(bytes); const p = uuidv5(ID_NS, 'definition/' + d);
+      f.data.push({ path: p, attributes: { [P + 'definition']: bytes } });
+      f.data.find((n) => n.attributes?.['bsi::ifc::class']?.code === 'IfcProject').children['definition:' + d.slice(7)] = p;
+      const pin = { definition: `${h.id}@${h.version}`, digest: d };
+      typeRow(f, 'W15H12').attributes[CASEMENT_SLOT] = { ...pin, values: {} };
+      for (const hname of ['handle:sash1', 'handle:sash2']) {
+        const hn = node(f, windowOcc(f).children[hname]);
+        hn.attributes[P + 'ref'] = pin;
+        hn.attributes[P + 'derived'].dependencies.definition = d;
+        delete hn.attributes[`${P}value::org.example::hardware.lever-handle::${drop}`];
+      }
+      windowOcc(f).attributes[P + 'derived'].dependencies.uses = { 'handle:sash1': d, 'handle:sash2': d };
+      restamp(f, { source: true });
+    }, /: slotRequires$/],
+    [`casement: overridden type slot key selects handle 1.0.1 lacking ${drop}`, 'caught', (f) => {
+      const orig = structuredClone(typeRow(f, 'W15H12').attributes[CASEMENT_SLOT]);
+      const h = structuredClone(getDoc(docNode(f, 'example.org/hardware/lever-handle')));
+      h.version = '1.0.1'; delete h.inputs[drop];
+      h.representations[0].ops = h.representations[0].ops.filter((o) => o.id === 'neck');
+      const bytes = jcs(h); const d = sha(bytes); const p = uuidv5(ID_NS, 'definition/' + d);
+      f.data.push({ path: p, attributes: { [P + 'definition']: bytes } });
+      f.data.find((n) => n.attributes?.['bsi::ifc::class']?.code === 'IfcProject').children['definition:' + d.slice(7)] = p;
+      typeRow(f, 'W15H12').attributes[CASEMENT_SLOT] = { definition: `${h.id}@${h.version}`, digest: d, values: {} };
+      windowOcc(f).attributes[CASEMENT_SLOT] = orig;
+      restamp(f, { source: true });
+    }, /: slotRequires$/],
+  ]),
+  ['casement: occurrence slot key overrides to handle 1.0.1 lacking leverLength', 'caught', (f) => {
+    const h = structuredClone(getDoc(docNode(f, 'example.org/hardware/lever-handle')));
+    h.version = '1.0.1'; delete h.inputs.leverLength;
+    h.representations[0].ops = h.representations[0].ops.filter((o) => o.id === 'neck');
+    const bytes = jcs(h); const d = sha(bytes); const p = uuidv5(ID_NS, 'definition/' + d);
+    f.data.push({ path: p, attributes: { [P + 'definition']: bytes } });
+    f.data.find((n) => n.attributes?.['bsi::ifc::class']?.code === 'IfcProject').children['definition:' + d.slice(7)] = p;
+    const pin = { definition: `${h.id}@${h.version}`, digest: d };
+    windowOcc(f).attributes[CASEMENT_SLOT] = { ...pin, values: {} };
+    for (const hname of ['handle:sash1', 'handle:sash2']) {
+      const hn = node(f, windowOcc(f).children[hname]);
+      hn.attributes[P + 'ref'] = pin;
+      hn.attributes[P + 'derived'].dependencies.definition = d;
+      delete hn.attributes[`${P}value::org.example::hardware.lever-handle::leverLength`];
+    }
+    windowOcc(f).attributes[P + 'derived'].dependencies.uses = { 'handle:sash1': d, 'handle:sash2': d };
+    restamp(f, { source: true });
+  }, /: slotRequires$/],
+  ['casement: stored slot key on type sets bound leverLength (300 mm)', 'caught', (f) => {
+    typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { leverLength: 0.3 };
+    restamp(f, { source: true });
+  }, /: \/values\/leverLength slotBound$/],
+  ['casement: stored slot key on occurrence sets bound roseDiameter (90 mm)', 'caught', (f) => {
+    const slot = structuredClone(typeRow(f, 'W15H12').attributes[CASEMENT_SLOT]);
+    slot.values = { roseDiameter: 0.09 };
+    windowOcc(f).attributes[CASEMENT_SLOT] = slot;
+    restamp(f, { source: true });
+  }, /: \/values\/roseDiameter slotBound$/],
   ['casement: the slot value sets the material of the handles, whose Body inherits none, restamped', 'caught', (f) => {
     const glass = materialNode(f, 'GLASS'); typeRow(f, 'W15H12').attributes[CASEMENT_SLOT].values = { material: { ref: glass } };
     handleKeys(f, { material: { ref: glass } }); restamp(f, { source: true }); }, /inherits the material node of its part/],

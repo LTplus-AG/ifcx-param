@@ -13,7 +13,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
+  baseOf, globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, storedSlotErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
   lower, consumedIds, placedIds, placements, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials, EvaluationError,
 } from './lib.mjs';
 
@@ -143,6 +143,25 @@ export function verify(file) {
       attempt(`slot default ${id} of ${doc.id}`, () => {
         const wrong = slotDefaultErrors(doc, id, candidate, value).map(({ code, pointer }) => (pointer ? `${pointer} ${code}` : code));
         ok(!wrong.length, `slot default ${id} of ${doc.id} fits its slot and ${candidate.id}: ${wrong.join(', ')}`);
+      });
+    }
+  }
+  // Carrier checks on every stored slot key of a node (type node or occurrence, overridden or not).
+  function checkSlotKeys(doc, attrs, where) {
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (!isInputKey(k)) continue;
+      const { kind, id, named } = inputKey(k, doc);
+      if (!named || kind !== 'slot' || !doc.inputs[id].type?.slot) continue;
+      const shape = v && typeof v === 'object' && !Array.isArray(v)
+        && typeof v.definition === 'string' && typeof v.digest === 'string'
+        && Object.keys(v).every((m) => m === 'definition' || m === 'digest' || m === 'values')
+        && (v.values === undefined || (v.values && typeof v.values === 'object' && !Array.isArray(v.values)));
+      if (!ok(shape, `slot key ${k} on ${where} holds a stored slot value`)) continue;
+      const candidate = docs.get(v.digest);
+      if (!ok(candidate?.kind === 'definition' && `${candidate.id}@${candidate.version}` === v.definition, `slot key ${k} on ${where} pins an embedded definition matching its pin`)) continue;
+      attempt(`slot key ${k} on ${where}`, () => {
+        const wrong = storedSlotErrors(doc, id, candidate, v).map(({ code, pointer }) => (pointer ? `${pointer} ${code}` : code));
+        ok(!wrong.length, `slot key ${k} on ${where} fits its slot and ${candidate.id}: ${wrong.join(', ')}`);
       });
     }
   }
@@ -544,6 +563,24 @@ export function verify(file) {
     return readContext(doc, bound);
   }
 
+  // One per-instance budget shared across a top-level instance and all its generated descendants,
+  // independent of the order nodes appear in `file.data`.
+  const topInstance = (path) => {
+    let cur = path; const seen = new Set();
+    while (generatedUses.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      cur = generatedUses.get(cur).root.path;
+    }
+    return cur;
+  };
+  const instanceBudgets = new Map();
+  const instanceBudget = (path) => {
+    const root = topInstance(path);
+    let b = instanceBudgets.get(root);
+    if (!b) { b = curveBudget(); instanceBudgets.set(root, b); }
+    return b;
+  };
+
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
   // Whether the occurrence at a path can be an opening that is not finished, worked out once however many hosts it has. Its own `failed` counts
@@ -655,6 +692,7 @@ export function verify(file) {
       const { kind, id, named } = inputKey(k, doc);
       ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${n.path}`);
     }
+    checkSlotKeys(doc, n.attributes, n.path);
     const values = instanceValues(n, doc); const given = scalars(doc, values);
     if (generatedUses.has(n.path)) checkChildValues(n, doc, values);
     // Use sites: generated children that carry their own pin.
@@ -714,7 +752,7 @@ export function verify(file) {
       const rootMirrored = rec.context?.$mirrorX === true;
       const parentHandedness = rec.context?.handedness ?? 'normal';
       const mirrorParity = new Map([[n.path, rootMirrored]]);
-      const budget = curveBudget();
+      const budget = instanceBudget(n.path);
       for (const { n, holder, basePath, outputs, ops, nested, deep, have } of groups) {
         const mirrored = mirrorParity.get(n.path) ?? false;
         for (const r of holder.representations ?? []) {
@@ -723,6 +761,13 @@ export function verify(file) {
           ok([...outputs.keys()].some((c) => c === key || c.startsWith(`${key}.`)), `representation ${key} of ${n.path} is baked`);
         }
         checkBakedMaterials(n, outputs, holder, values, consumed, ev);
+        for (const [k, p] of outputs) {
+          if (cutHost && /^Body(?:[.@]|$)/.test(k)) continue;
+          const mesh = nodes.get(p)?.attributes?.['usd::usdgeom::mesh'];
+          if (!mesh) continue;
+          if ((budget.points += mesh.points.length) > budget.limit) ok(false, `limitOutput vertices on ${p}`);
+          if ((budget.bytes += Buffer.byteLength(jcs(mesh))) > budget.maxBytes) ok(false, `limitOutput bytes on ${p}`);
+        }
         const curves = drawCurves(holder.representations ?? [], { evWith, mirrorX: mirrored, budget, allow: eff.representations, basePath });
         const storedCurves = Object.fromEntries([...outputs].filter(([k]) => /^(FootPrint|Annotation)@/.test(k))
           .map(([k, p]) => [k, nodes.get(p)?.attributes?.['usd::usdgeom::basiscurves']]));
@@ -816,7 +861,11 @@ export function verify(file) {
     ok(`${doc.id}@${doc.version}` === A['ifcxparam::ref'].definition, `pinned id and version match the document of type node ${p}`);
     const key = definitionKey(doc.id);
     if (A['ifcxparam::row'] !== undefined) ok(A['bsi::ifc::prop::TypeName'] === A['ifcxparam::row'], `TypeName is the row id ${p}`);
-    for (const k of Object.keys(A).filter(isInputKey)) ok(inputKey(k, doc).named, `${k} names a declared input of ${doc.id} on ${p}`);
+    for (const k of Object.keys(A).filter(isInputKey)) {
+      const { kind, id, named } = inputKey(k, doc);
+      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${p}`);
+    }
+    checkSlotKeys(doc, A, p);
     attempt(`ifc attributes of type node ${p}`, () => {
       const { ev } = evaluator(doc, nodeValues(doc, A).given, resolvePackages(doc, ` for ${p}`).packages);
       ok(same(A['ifcxparam::ifc'], evalIfc(doc, 'type', ev)), `ifc attributes ${p} are the evaluated ifc.type`);

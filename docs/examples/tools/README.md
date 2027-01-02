@@ -234,10 +234,11 @@ recomputes, with the preimages in [Hashes and records](../../../spec/hashes-reco
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded
-definition, with the context each case states, and its slot defaults against a candidate the file
-embeds: its class, the inputs and ports the slot requires, the enum members its uses pass, and the `values` (names, types, units, and
+definition, with the context each case states, and its slot defaults and stored slot keys (on
+type nodes and occurrences, overridden selections included) against a candidate the file
+embeds: its class, the inputs and ports the slot requires, the enum members its uses pass, and the `values` (names, types, units or stored form, and
 no input that a `use` of the slot binds), with the [codes](../../../spec/value-resolution.md#slots-and-nested-values)
-`slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType` and `enumMember`; every baked node's `outputDigest`, content path and
+`slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType`, `enumMember` and `notNfc`; every baked node's `outputDigest`, content path and
 non-empty mesh; each entry of the bake profile with a solid op, its own or in a group, baked
 on every evaluated occurrence (what only a repeat, a switch, a boolean or a `use` draws is not followed); baked child edges against each record's `outputDigest` map, in both directions;
 baked child names within the effective bake profile (`Void` allowed), and a child that takes the name of a
@@ -305,7 +306,7 @@ A malformed file gives failed checks and exit 1, not a crash.
 - That an instance whose first evaluation failed carries the `failed` marker.
 - Strings: encoding for export or display, lone surrogates outside embedded documents, bidi
   controls. Two project nodes, two documents with one `id@version`, and the content of
-  `ifcxparam::stale` and of stored slot `values`.
+  `ifcxparam::stale`.
 - Nested use sites: it does not expand a non-shared `use`. A child named through one (`~` after
   the id of an op) fails with "cannot resolve nested child name", and a non-shared `use` whose
   definition is not embedded or generates children fails with "cannot check generated

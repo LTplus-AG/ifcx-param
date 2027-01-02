@@ -448,6 +448,42 @@ export function slotDefaultErrors(doc, id, candidate, value) {
   const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return [...whole, ...members.flatMap(([k, v]) => (bound.has(k) ? [{ code: 'slotBound', pointer: `/values/${k}` }] : slotValueErrors(candidate, { [k]: v })))];
 }
+// Why a stored slot value's member `v` is no stored value of input type `t` on `candidate`
+// (value-resolution.md, Stored values): `nullValue`, `valueType`, `enumMember`, `notNfc` or null.
+const storedValueError = (candidate, t, v) => {
+  if (v === null) return 'nullValue';
+  if (isPlainObject(t) && 'enum' in t) {
+    if (typeof v !== 'string') return 'valueType';
+    return candidate.enums[t.enum].some((m) => m.id === v) ? null : 'enumMember';
+  }
+  if (own(VALUE_TYPES, t)?.dim) return typeof v === 'number' && Number.isFinite(v) ? null : 'valueType';
+  if (t === 'integer') return Number.isSafeInteger(v) ? null : 'valueType';
+  if (t === 'boolean') return typeof v === 'boolean' ? null : 'valueType';
+  if (t === 'string') return typeof v !== 'string' ? 'valueType' : v.normalize('NFC') === v ? null : 'notNfc';
+  if (t === 'material') return isPlainObject(v) && Object.keys(v).length === 1 && typeof v.ref === 'string' ? null : 'valueType';
+  if (isPlainObject(t) && 'slot' in t) {
+    const ok = isPlainObject(v) && typeof v.definition === 'string' && typeof v.digest === 'string'
+      && Object.keys(v).every((k) => k === 'definition' || k === 'digest' || k === 'values')
+      && (v.values === undefined || isPlainObject(v.values));
+    return ok ? null : 'valueType';
+  }
+  return 'valueType';
+};
+// The carrier checks of a stored slot key `value` on a node against its embedded `candidate`
+// (value-resolution.md, Slots and nested values): at most one of `slotClass` and `slotRequires`,
+// then at most one code per member of `values` in name order (`slotBound` before value checks).
+export function storedSlotErrors(doc, id, candidate, value) {
+  const code = slotCandidateError(doc, id, candidate);
+  const whole = code ? [{ code }] : [];
+  const bound = new Set(slotBindings(doc, id).map(([k]) => k));
+  const members = Object.entries(value.values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+  return [...whole, ...members.flatMap(([k, v]) => {
+    if (bound.has(k)) return [{ code: 'slotBound', pointer: `/values/${k}` }];
+    const t = own(candidate.inputs, k)?.type;
+    const err = t === undefined ? 'undeclaredKey' : storedValueError(candidate, t, v);
+    return err ? [{ code: err, pointer: `/values/${k}` }] : [];
+  })];
+}
 // The type a literal has by its form, as `typeOf` writes it: a JSON number is an integer, never a
 // quantity, and a quantity may have a compound unit. Undefined for what is no literal.
 const literalType = (lit) => {

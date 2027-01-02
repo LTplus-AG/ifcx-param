@@ -241,23 +241,38 @@ const pairCases = (doc, pairs) => {
   return cases;
 };
 const TOL = 1e-6;
+const HANDLE = { projection: 0.065, roseDiameter: 0.052, leverLength: 0.12 };
 
-function verifyWindowCase(given, thickness = 0.3, expectFail = null) {
+function expectedWindowErrors(given, thickness) {
+  const get = (id) => (Object.hasOwn(given, id) ? given[id] : windowDoc.inputs[id].default?.member ?? si(windowDoc.inputs[id].default));
+  const [W, H, fw, fd, mw, sb, sd, gt, opening] = [
+    'width', 'height', 'frameWidth', 'frameDepth', 'mullionWidth', 'sashBar', 'sashDepth', 'glazingThickness', 'opening',
+  ].map(get);
+  const sashes = W > 1.2 + TOL ? 2 : 1;
+  const sashW = (W - 2 * fw - (sashes - 1) * mw) / sashes;
+  const sashH = H - 2 * fw;
+  const fail = [];
+  if (!(fd <= thickness + TOL)) fail.push('fitsHost');
+  if (!(sd + 0.01 <= fd + TOL)) fail.push('sashFits');
+  if (!(sashW - 2 * sb >= 0.01 - TOL && sashH - 2 * sb >= 0.01 - TOL)) fail.push('sashRoom');
+  if (opening !== 'fixed' && !(sb >= 0.052 - TOL && sashH >= 0.26 - TOL)) fail.push('handleOnStile');
+  if (!(gt <= sd + TOL)) fail.push('glazingFits');
+  return fail;
+}
+
+function verifyWindowCase(given, thickness = 0.3, expect = 'ok') {
   const rejected = checkValues(windowDoc, given);
-  if (expectFail === 'range') { assert.equal(rejected, 'range', JSON.stringify(given)); return; }
+  if (expect === 'range') { assert.equal(rejected, 'range', JSON.stringify(given)); return; }
   assert.equal(rejected, null, `unexpected value rejection ${rejected} for ${JSON.stringify(given)}`);
   const { ev, run } = evaluator(windowDoc, given, {}, { host: { thickness }, cut: { height: 0.5 } });
   const r = run();
-  if (expectFail) {
-    assert.equal(r.geometry, false, `expected check ${expectFail} to refuse ${JSON.stringify(given)}`);
-    assert.equal(r.checks[expectFail], 'fail', `expected ${expectFail} fail for ${JSON.stringify(given)}`);
+  if (expect !== 'ok') {
+    const wants = Array.isArray(expect) ? expect : [expect];
+    assert.equal(r.geometry, false, `expected ${wants.join(', ')} to refuse ${JSON.stringify(given)}`);
+    for (const check of wants) assert.equal(r.checks[check], 'fail', `expected ${check} fail for ${JSON.stringify(given)}`);
     return;
   }
-  if (!r.geometry) {
-    const failed = Object.entries(r.checks).filter(([id, s]) => s === 'fail' && windowDoc.checks[id].severity === 'error');
-    assert.ok(failed.length > 0, `geometry refused without a named error check for ${JSON.stringify(given)}`);
-    return;
-  }
+  assert.equal(r.geometry, true, `expected valid geometry for ${JSON.stringify(given)}, checks: ${JSON.stringify(r.checks)}`);
   const val = (name) => ev({ op: 'ref', args: [name] });
   const [W, H, fw, fd, mw, sb, sd, gt, sashes, sashW, sashH, opening] = [
     'width', 'height', 'frameWidth', 'frameDepth', 'mullionWidth', 'sashBar', 'sashDepth',
@@ -267,13 +282,17 @@ function verifyWindowCase(given, thickness = 0.3, expectFail = null) {
   assert.ok(sashW - 2 * sb >= 0.01 - TOL && sashH - 2 * sb >= 0.01 - TOL, `glass degenerate: ${JSON.stringify(given)}`);
   assert.ok(fd <= thickness + TOL && sd + 0.01 <= fd + TOL && gt <= sd + TOL, `depth collision: ${JSON.stringify(given)}`);
   if (opening !== 'fixed') {
-    // Verify bound hardware dimensions (roseDiameter, leverLength) against the actual stile and sill.
+    // Verify all three bound hardware dimensions (projection, roseDiameter, leverLength) and fit on stile/sill.
     const sites = sitesOf(windowDoc, given, thickness);
     assert.equal(sites.size, sashes, `handle count for ${JSON.stringify(given)}`);
     for (let i = 0; i < sashes; i++) {
       const site = sites.get(`handle:sash${i + 1}`);
+      const proj = ev(site.op.values.projection);
       const rose = ev(site.op.values.roseDiameter);
       const lever = ev(site.op.values.leverLength);
+      assert.equal(proj, HANDLE.projection, `window handle projection: ${JSON.stringify(given)}`);
+      assert.equal(rose, HANDLE.roseDiameter, `window handle roseDiameter: ${JSON.stringify(given)}`);
+      assert.equal(lever, HANDLE.leverLength, `window handle leverLength: ${JSON.stringify(given)}`);
       const [hx, , hz] = site.transform[3];
       const gx = fw + i * (sashW + mw);
       const stileLo = opening === 'left' ? gx + sashW - sb : gx;
@@ -289,34 +308,50 @@ for (const c of pairCases(windowDoc, [
   ['width', 'frameWidth'], ['width', 'sashBar'], ['frameWidth', 'sashBar'], ['width', 'mullionWidth'],
   ['frameDepth', 'sashDepth'], ['sashDepth', 'glazingThickness'], ['height', 'frameWidth'], ['height', 'sashBar'],
   ['sashBar', 'opening'], ['height', 'opening'],
-])) verifyWindowCase(c);
-// Exact float-noise, hardware collision and out-of-range regressions from review points 1 and 4.
+])) {
+  const fails = expectedWindowErrors(c, 0.3);
+  verifyWindowCase(c, 0.3, fails.length ? fails : 'ok');
+}
+// Exact float-noise, hardware collision and out-of-range boundary cases: each states 'ok' or the refusing check.
 verifyWindowCase({ width: 0.4, frameWidth: 0.148, sashBar: 0.052 }, 0.3, 'sashRoom');
-verifyWindowCase({ width: 0.4, frameWidth: 0.14, sashBar: 0.052 }, 0.3);
-verifyWindowCase({ frameDepth: 0.06, sashDepth: 0.05 }, 0.3);
+verifyWindowCase({ width: 0.4, frameWidth: 0.14, sashBar: 0.052 }, 0.3, 'ok');
+verifyWindowCase({ frameDepth: 0.06, sashDepth: 0.05 }, 0.3, 'ok');
 verifyWindowCase({ frameDepth: 0.059, sashDepth: 0.05 }, 0.3, 'sashFits');
-verifyWindowCase({ height: 0.57, frameWidth: 0.155 }, 0.3);
-verifyWindowCase({ height: 0.4, frameWidth: 0.07, frameDepth: 0.14 }, 0.3);
-verifyWindowCase({ sashBar: 0.052, opening: 'left' }, 0.3);
+verifyWindowCase({ height: 0.57, frameWidth: 0.155 }, 0.3, 'ok');
+verifyWindowCase({ height: 0.4, frameWidth: 0.07, frameDepth: 0.14 }, 0.3, 'ok');
+verifyWindowCase({ sashBar: 0.052, opening: 'left' }, 0.3, 'ok');
 verifyWindowCase({ sashBar: 0.051, opening: 'left' }, 0.3, 'handleOnStile');
 verifyWindowCase({ sashBar: 0.01 }, 0.3, 'range');
 
-function verifyDoorCase(given, thickness = 0.3, expectFail = null) {
+function expectedDoorErrors(given, thickness) {
+  const get = (id) => (Object.hasOwn(given, id) ? given[id] : door.inputs[id].default?.member ?? si(door.inputs[id].default));
+  const [W, H, fw, fdm, lt, uc, hh] = [
+    'width', 'height', 'frameWidth', 'frameDepthMin', 'leafThickness', 'undercut', 'handleHeight',
+  ].map(get);
+  const fd = Math.max(thickness, fdm);
+  const cw = W - 2 * fw;
+  const fail = [];
+  if (!(thickness >= 0.01 - TOL)) fail.push('hostPositive');
+  if (!(cw >= 0.01 - TOL)) fail.push('clearWidthPositive');
+  if (!(lt <= fd + TOL)) fail.push('leafFitsFrame');
+  if (!(cw - 0.07 >= 0.026 - TOL)) fail.push('handleOnLeaf');
+  if (!(hh >= Math.max(0.9, uc + 0.2) - TOL && hh <= H - fw - 0.2 + TOL)) fail.push('handleInLeaf');
+  return fail;
+}
+
+function verifyDoorCase(given, thickness = 0.3, expect = 'ok') {
   const rejected = checkValues(door, given);
-  if (expectFail === 'range') { assert.equal(rejected, 'range', JSON.stringify(given)); return; }
+  if (expect === 'range') { assert.equal(rejected, 'range', JSON.stringify(given)); return; }
   assert.equal(rejected, null, `unexpected value rejection ${rejected} for ${JSON.stringify(given)}`);
   const { ev, run } = evaluator(door, given, {}, { host: { thickness }, cut: { height: 1.4 } });
   const r = run();
-  if (expectFail) {
-    assert.equal(r.geometry, false, `expected check ${expectFail} to refuse ${JSON.stringify(given)}`);
-    assert.equal(r.checks[expectFail], 'fail', `expected ${expectFail} fail for ${JSON.stringify(given)}`);
+  if (expect !== 'ok') {
+    const wants = Array.isArray(expect) ? expect : [expect];
+    assert.equal(r.geometry, false, `expected ${wants.join(', ')} to refuse ${JSON.stringify(given)}`);
+    for (const check of wants) assert.equal(r.checks[check], 'fail', `expected ${check} fail for ${JSON.stringify(given)}`);
     return;
   }
-  if (!r.geometry) {
-    const failed = Object.entries(r.checks).filter(([id, s]) => s === 'fail' && door.checks[id].severity === 'error');
-    assert.ok(failed.length > 0, `geometry refused without a named error check for ${JSON.stringify(given)}`);
-    return;
-  }
+  assert.equal(r.geometry, true, `expected valid geometry for ${JSON.stringify(given)}, checks: ${JSON.stringify(r.checks)}`);
   const val = (name) => ev({ op: 'ref', args: [name] });
   const [W, H, fw, lt, uc, fd, cw, lh] = [
     'width', 'height', 'frameWidth', 'leafThickness', 'undercut', 'frameDepth', 'clearWidth', 'leafHeight',
@@ -325,8 +360,12 @@ function verifyDoorCase(given, thickness = 0.3, expectFail = null) {
   const sites = sitesOf(door, given, thickness);
   for (const name of ['handleInt', 'handleExt']) {
     const site = sites.get(name);
+    const proj = ev(site.op.values.projection);
     const rose = ev(site.op.values.roseDiameter);
     const lever = ev(site.op.values.leverLength);
+    assert.equal(proj, HANDLE.projection, `door ${name} projection: ${JSON.stringify(given)}`);
+    assert.equal(rose, HANDLE.roseDiameter, `door ${name} roseDiameter: ${JSON.stringify(given)}`);
+    assert.equal(lever, HANDLE.leverLength, `door ${name} leverLength: ${JSON.stringify(given)}`);
     const [hx, , hz] = site.transform[3];
     assert.ok(hx - rose / 2 >= fw - TOL && hx + rose / 2 <= W - fw + TOL, `door ${name} rose off leaf: ${JSON.stringify(given)}`);
     assert.ok(hz + rose / 2 <= H - fw + TOL && hz - lever >= uc - TOL, `door ${name} off leaf vertically: ${JSON.stringify(given)}`);
@@ -338,11 +377,15 @@ for (const c of pairCases(door, [
   ['width', 'frameWidth'], ['frameDepthMin', 'leafThickness'], ['height', 'frameWidth'],
   ['height', 'undercut'], ['height', 'handleHeight'], ['frameWidth', 'handleHeight'], ['undercut', 'handleHeight'],
   ['width', 'hinge'], ['frameWidth', 'hinge'],
-])) verifyDoorCase(c);
-verifyDoorCase({ leafThickness: 0.06, frameDepthMin: 0.06 }, 0.05);
+])) {
+  const fails = expectedDoorErrors(c, 0.3);
+  verifyDoorCase(c, 0.3, fails.length ? fails : 'ok');
+}
+verifyDoorCase({ leafThickness: 0.06, frameDepthMin: 0.06 }, 0.05, 'ok');
 verifyDoorCase({ leafThickness: 0.061, frameDepthMin: 0.06 }, 0.05, 'leafFitsFrame');
-verifyDoorCase({ handleHeight: 0.9 }, 0.3);
-verifyDoorCase({ handleHeight: 1.86 }, 0.3);
+verifyDoorCase({ handleHeight: 0.9 }, 0.3, 'ok');
+verifyDoorCase({ handleHeight: 1.86 }, 0.3, 'ok');
+verifyDoorCase({ handleHeight: 1.861 }, 0.3, 'handleInLeaf');
 verifyDoorCase({ frameWidth: 0.46 }, 0.3, 'range');
 verifyDoorCase({ undercut: -0.02 }, 0.3, 'range');
 
