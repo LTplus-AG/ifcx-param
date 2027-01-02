@@ -4912,6 +4912,289 @@
         ]
       },
       "load": "#/representations/0/ops/1/plane/x"
+    },
+    {
+      "id": "repeat-count-boolean",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": true,
+                "max": 1,
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/count"
+    },
+    {
+      "id": "repeat-key-integer",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 1,
+                "max": 1,
+                "key": "= i",
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/key"
+    },
+    {
+      "id": "switch-on-string",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "switch",
+                "on": "= \"a\"",
+                "cases": {
+                  "a": {
+                    "id": "edge",
+                    "op": "line",
+                    "style": "frame",
+                    "class": "cut",
+                    "from": ["= 0 m", "= 0 m"],
+                    "to": ["= 1 m", "= 0 m"]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "load": "#/representations/0/ops/0/on"
+    },
+    {
+      "id": "switch-unknown-case",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "switch",
+                "on": "= E.a",
+                "cases": {
+                  "b": {
+                    "id": "edge",
+                    "op": "line",
+                    "style": "frame",
+                    "class": "cut",
+                    "from": ["= 0 m", "= 0 m"],
+                    "to": ["= 1 m", "= 0 m"]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "enums": {
+          "E": ["a"]
+        }
+      },
+      "load": "#/representations/0/ops/0/cases/b"
+    },
+    {
+      "id": "repeat-count-over-max",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 2,
+                "max": 1,
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "code": "repeatCount",
+      "path": "#/representations/0/ops/0/count"
+    },
+    {
+      "id": "repeat-key-duplicate",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 2,
+                "max": 2,
+                "key": "= \"same\"",
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "code": "duplicateKey",
+      "path": "#/representations/0/ops/0/key"
+    },
+    {
+      "id": "repeat-key-malformed",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "op": "repeat",
+                "index": "i",
+                "count": 1,
+                "max": 1,
+                "key": "= \"bad/key\"",
+                "body": {
+                  "id": "edge",
+                  "op": "line",
+                  "style": "frame",
+                  "class": "cut",
+                  "from": ["= 0 m", "= 0 m"],
+                  "to": ["= 1 m", "= 0 m"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "code": "malformedKey",
+      "path": "#/representations/0/ops/0/key"
+    },
+    {
+      "id": "duplicate-before-overflow",
+      "document": {
+        "form": "source",
+        "kind": "definition",
+        "id": "example.org/test/curves",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {},
+        "representations": [
+          {
+            "identifier": "FootPrint",
+            "targetView": "PLAN_VIEW",
+            "ops": [
+              {
+                "id": "outline",
+                "op": "polyline",
+                "style": "frame",
+                "class": "cut",
+                "points": [["= 0 m","= 0 m"], ["= 0 m","= 0 m"], ["= 100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 m","= 0 m"]]
+              }
+            ]
+          }
+        ]
+      },
+      "code": "curvePoints",
+      "path": "#/representations/0/ops/0/points"
     }
   ]
 }
