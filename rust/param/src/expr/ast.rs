@@ -132,7 +132,8 @@ impl Node {
         }
     }
 
-    /// Collects every declared name the node reads outside lambda variables that shadow it.
+    /// Collects every declared name the node reads outside lambda variables that shadow it, a context
+    /// field as `host.thickness`.
     pub(crate) fn collect_reads(&self, out: &mut std::collections::BTreeSet<String>) {
         self.collect_reads_where(out, &mut Vec::new());
     }
@@ -146,7 +147,10 @@ impl Node {
             NodeKind::Lit(_) => {}
             NodeKind::Ref(path) => {
                 if let Some(n) = path.first().filter(|n| !shadowed.contains(&n.as_str())) {
-                    out.insert(n.clone());
+                    out.insert(match path.get(1) {
+                        Some(field) => super::field_name(n, field),
+                        None => n.clone(),
+                    });
                 }
             }
             NodeKind::Lambda(var, body) => {

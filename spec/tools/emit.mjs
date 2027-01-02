@@ -9,7 +9,7 @@
 // A `use` it follows only for the list of supplied meshes.
 
 import { isDeepStrictEqual } from 'node:util';
-import { evaluator, consumedIds, placedIds, placements, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
+import { boundContext, evaluator, consumedIds, placedIds, placements, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
 import { isWritten, nameReads, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { profileLoops, profileFrame } from './geometry.mjs';
 
@@ -151,13 +151,14 @@ const placingOf = (entry, ops) => ({ only: placedIds(entry), draws: placements(o
 
 // The records of one evaluation: representation entries in the effective profile, merged by
 // identifier and view in list order, then the envelopes when the profile includes Clearance.
-export function emitRecords(doc, values, profile, packages = {}) {
-  return emitInstance(doc, values, profile, packages).set;
+export function emitRecords(doc, values, profile, packages = {}, context = {}) {
+  return emitInstance(doc, values, profile, packages, context).set;
 }
 // Those records as `set`, and the children that the `element` ops give as `elements`, by name: each with its
-// `class`, `material`, the `frames` that place it, its own `set` and `elements`, `properties` and `ifc`.
-export function emitInstance(doc, values, profile, packages = {}) {
-  const { ev, withIndex } = evaluator(doc, values, packages);
+// `class`, `material`, the `frames` that place it, its own `set` and `elements`, `properties` and `ifc`. `context` is
+// what the contexts of `doc` are bound to, in stored form, and `outputs` the interface outputs, where it declares some.
+export function emitInstance(doc, values, profile, packages = {}, context = {}) {
+  const { ev, withIndex } = evaluator(doc, values, packages, boundContext(doc, context));
   const consumed = consumedIds(doc.representations);
   const eff = effectiveProfile(doc, profile).representations;
   // Those of a list of entries at `base`, of the definition or of an element, whose frames end in `around`.
@@ -193,7 +194,8 @@ export function emitInstance(doc, values, profile, packages = {}) {
     }
     if (Object.keys(envelopes).length) set.envelopes = envelopes;
   }
-  return { set, elements };
+  const { outputs } = doc.interface ?? {};
+  return { set, elements, ...(outputs && { outputs: Object.fromEntries(Object.entries(outputs).map(([id, o]) => [id, ev(o.expr)])) }) };
 }
 
 // The digests of the supplied meshes step 6 resolves for one evaluation, distinct and sorted, as
@@ -257,11 +259,11 @@ export function partition(set, report) {
   return children;
 }
 
-// Names an expression holds, every branch included.
+// Names an expression holds, every branch included, and `host.thickness` for a field of a context.
 function names(x, out) {
   if (Array.isArray(x)) { x.forEach((v) => names(v, out)); return out; }
   if (!x || typeof x !== 'object') return out;
-  if (x.op === 'ref' && typeof x.args?.[0] === 'string') out.add(x.args[0]);
+  if (x.op === 'ref' && typeof x.args?.[0] === 'string') { out.add(x.args[0]); if (x.args.length > 1) out.add(x.args.join('.')); }
   for (const v of Object.values(x)) names(v, out);
   return out;
 }
@@ -303,7 +305,7 @@ export function bodyKeyPreimage(doc, opts, representation) {
     const n = todo.pop();
     if (seen.has(n)) continue;
     seen.add(n);
-    if (Object.hasOwn(graph, n)) todo.push(...graph[n]);
+    if (Object.hasOwn(graph, n)) todo.push(...graph[n], ...names(doc.derived?.[n] ?? doc.datums?.[n], new Set()));
   }
   // The body of a mirrored generated child is reflected, whether or not it reads the side it is on.
   const mirrored = opts.useSite !== undefined && opts.context?.$mirrorX === true;
@@ -328,11 +330,14 @@ export function bodyKeyPreimage(doc, opts, representation) {
   const underSite = (k) => sites.has(k.split(/[:/]/)[0]);
   const pick = (o, f) => Object.fromEntries(Object.entries(o).filter(([k]) => f(k)));
   const read = (k) => seen.has(k);
+  // Of each context that the representation names, the fields that it names.
+  const context = Object.fromEntries(Object.entries(pick(pre.context, (k) => read(k) || ((k === 'handedness' || k === '$mirrorX') && mirrored)))
+    .map(([k, v]) => [k, (k === 'handedness' || k === '$mirrorX') ? v : pick(v, (f) => read(`${k}.${f}`))]));
   // A root table and a use op may share a name, so only a nested package key goes by its site.
   return {
     v: 'ifcx-param-body/1', language: pre.language, definition: pre.definition, uses: pick(pre.uses, underSite),
     packages: pick(pre.packages, (k) => read(k) || (k.includes('/') && underSite(k))), representation,
-    values: pick(pre.values, read), context: pick(pre.context, (k) => read(k) || ((k === 'handedness' || k === '$mirrorX') && mirrored)), cuts: pre.cuts,
+    values: pick(pre.values, read), context, cuts: pre.cuts,
     ...(Object.keys(slots).length && { slots }),
   };
 }

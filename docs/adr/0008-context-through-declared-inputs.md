@@ -6,7 +6,7 @@ decision-makers: Louis Trümpler
 
 # Context only through declared inputs bound to published references
 
-**Release:** v1.1. The reserved `handedness` context is v1.0; the `level` and `joins` kinds
+**Release:** v1.1, specified in [Context](../../spec/context.md). The reserved `handedness` context is v1.0; the `level` and `joins` kinds
 are v1.2.
 
 
@@ -43,13 +43,17 @@ context, and a `context` member on a definition or a `use` op is a load error.
   provides its `interface.outputs` (a wall's `thickness`), recorded in its derived record; a
   plain host provides a declared attribute (for example `bsi::ifc::prop::Width`). Measured
   geometry is never read.
+* **Passing on** (v1.1, provisional since 2027-01-01). A generated child has no host of its own. A `use` lists in its `context` the host contexts
+  that the nested definition gets; nothing is passed by itself, and a view cut never is
+  ([decisions](../../spec/context.md#decisions)).
 * **View cut** (v1.1), a context of kind `viewCut`, is fed by the project's bake profile; its
   `height` is a local plane in the object frame. Hosted placements are upright in v1.1.
 * **Joins** (v1.2) are a list of `{end, plane: {point, normal}, mode: butt | miter}`,
   applied as `clips` on solids ([0015](0015-materials-and-layer-sets.md)).
 * **`handedness`** (`normal` or `mirrored`) is a reserved context every definition may
   read ([0003](0003-expression-language-units-and-geometric-types.md)).
-* `isBound(context)` tests an optional context; reading an unbound one is an error.
+* `isBound(context)` tests an optional context; reading an unbound one is an error, and so is an unbound one that is
+  `required`. A host of a class that the declaration does not list leaves it unbound (provisional since 2027-01-01).
 
 Resolved context values enter `sourceHash`. `handedness` enters it when an expression names
 it, and always for an element produced by a `use`. The

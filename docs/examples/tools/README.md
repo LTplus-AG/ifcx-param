@@ -259,8 +259,7 @@ definition has no representation of that name, a mesh for each envelope whose `w
 other catalog field; `TypeName` equal to the row id; `ifcxparam::ifc` equal to the evaluated
 `ifc.type` on type nodes and `ifc.occurrence` on instances, and absent where the definition
 declares none; no `ifcxparam::` key outside the core keys and the value, slot and bind
-prefixes; value and slot keys naming declared inputs, and bind keys naming declared contexts, of the
-pinned definition, and no bind key on a type node; `property`
+prefixes; value and slot keys naming declared inputs of the pinned definition, and no bind key, which is 1.2; `property`
 targets; row input values only under `mustMatchRow`; baked meshes with finite 3D points and
 triangle indices within the points; no `usd::` attribute on a node a baked node inherits; generated
 children: exactly the names the definition's `use` and `element` ops produce (a repeat's keys

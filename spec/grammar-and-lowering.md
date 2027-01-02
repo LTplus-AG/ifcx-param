@@ -223,7 +223,7 @@ the result.
    4. Such a name followed by `.` and fields is a field path, which lowers to one `ref` whose args
       are the name and then each field: `host.thickness` is
       `{"op": "ref", "args": ["host", "thickness"]}`. A field path is allowed only on a context
-      name; on a datum, a table, a derived value, `handedness`, a `repeat` index or an input of
+      name, for a [field it declares](context.md#fields); on a datum, a table, a derived value, `handedness`, a `repeat` index or an input of
       any type other than `layerSet` and `profileSet` it is an error, and on a `layerSet` or
       `profileSet` input or a lambda variable its meaning is specified with the release that adds it (Annex C item 37), and
       it lowers as above.

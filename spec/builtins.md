@@ -59,7 +59,7 @@ integer, promoted to dimensionless, so `sqrt(2)` and `pow(2, 3)` type.
 | `lookup(table, keys, column, mode)` | 1.0 | a table name, a `list` node, a string literal, a string literal | the column's type | [`lookup`](#lookup) |
 | `concat(a, b, ...)` | 1.0 | two or more strings | `string` | [Strings](#strings) |
 | `format(x, pattern)` | 1.0 | an integer or `Q({})`; a pattern string literal | `string` | [`format`](#format) |
-| field path `a.b` ([rule 5](grammar-and-lowering.md#lowering)) | 1.1 | a context name and one of its fields ([Context](../docs/spec-sketch.md#context)); on other names a load error or pending, as rule 5 says | the field's type | |
+| field path `a.b` ([rule 5](grammar-and-lowering.md#lowering)) | 1.1 | a context name and one of its fields ([Context](context.md#fields)); on other names a load error or pending, as rule 5 says | the field's type | |
 | `isBound(name)` | 1.1 | a context name | `boolean` | |
 | `switch(on, key, value, ..., default)` | 1.1 | a value `==` takes; one or more pairs of a literal comparable with it and a value; optionally a default; the values and the default unify | the unified type | [`switch`](#switch) |
 | `len(list)` | 1.1 | a list | `integer` | the number of its elements |

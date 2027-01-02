@@ -16,7 +16,7 @@ use super::cost::{self, GraphSlot};
 use super::eval::{Failure, Meter, Run};
 use super::step4::Nodes;
 use super::{Definition, Entry, Frame, Member, Op, OpKind, Solid, Target};
-use crate::expr::Node;
+use crate::expr::{field_name, Node};
 use crate::hash::value_digest;
 use crate::jcs::Value;
 
@@ -154,9 +154,11 @@ fn preimage_for(
         ("values".to_string(), pick("values", &seen)),
         (
             "context".to_string(),
-            pick("context", &|k| {
-                seen(k) || (mirrored && matches!(k, "handedness" | "$mirrorX"))
-            }),
+            context_read(
+                source_preimage,
+                &|k| seen(k) || (mirrored && matches!(k, "handedness" | "$mirrorX")),
+                &reads.names,
+            ),
         ),
         ("cuts".to_string(), member("cuts")),
     ]);
@@ -164,6 +166,28 @@ fn preimage_for(
         fields.insert("slots".to_string(), Value::Object(slots));
     }
     Ok(Value::Object(fields))
+}
+
+/// The `context` of a `sourceHash` preimage restricted to what `names` has: `handedness` when `keep` holds it,
+/// and of a declared context the fields in `names`, which hold `host.thickness`. One that only `isBound`
+/// names has none, and one that a `use` passes on has all.
+fn context_read(source: &Value, keep: &dyn Fn(&str) -> bool, names: &BTreeSet<String>) -> Value {
+    let Some(Value::Object(map)) = source.get_member("context") else {
+        return Value::Object(BTreeMap::new());
+    };
+    let read = map.iter().filter_map(|(name, v)| match v {
+        Value::Object(fields) => {
+            let whole = names.contains(&field_name(name, "*"));
+            let fields: BTreeMap<String, Value> = (fields.iter())
+                .filter(|(f, _)| whole || names.contains(&field_name(name, f)))
+                .map(|(f, v)| (f.clone(), v.clone()))
+                .collect();
+            let any = whole || names.contains(name) || !fields.is_empty();
+            any.then(|| (name.clone(), Value::Object(fields)))
+        }
+        v => keep(name).then(|| (name.clone(), v.clone())),
+    });
+    Value::Object(read.collect())
 }
 
 /// Which of [`REPS`] each op of `graph` is drawn for: that of the entry it stands in, at any
@@ -388,9 +412,15 @@ impl Reads {
                     ops.extend(body.iter().copied());
                 }
                 OpKind::Use {
-                    id, target, values, ..
+                    id,
+                    target,
+                    values,
+                    context,
+                    ..
                 } => {
                     self.sites.insert(id.clone());
+                    // What it passes on is read whole.
+                    names.extend(context.iter().map(|name| field_name(name, "*")));
                     for expr in values.values() {
                         expr.collect_reads(names);
                     }

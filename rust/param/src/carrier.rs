@@ -34,7 +34,7 @@ pub(crate) const IFC: &str = "ifcxparam::ifc";
 pub(crate) const TYPE_NAME: &str = "bsi::ifc::prop::TypeName";
 
 /// `limitInherits`: how many `inherits` edges deep a composition goes.
-const MAX_DEPTH: usize = 8;
+pub(crate) const MAX_DEPTH: usize = 8;
 
 /// A node: its own attributes after layer composition, and its `inherits` edges, each an edge
 /// name mapped to the path of the node it targets.
@@ -373,6 +373,18 @@ pub struct Composition<'n> {
     /// Whether another edge of the occurrence supplies a `TypeName` that differs from the type
     /// node's.
     pub(crate) other_name: bool,
+}
+
+/// Composes the node at `path` among `nodes`, whatever it is. `None` for one that is not among them or
+/// whose edges go too deep.
+#[cfg(all(test, feature = "layer"))]
+pub(crate) fn composed<'n>(
+    nodes: &'n BTreeMap<String, Node>,
+    path: &'n str,
+) -> Option<Composed<'n>> {
+    nodes.get(path)?;
+    let composer = Composer::of(nodes, path).ok()?;
+    Some(composer.composed(path))
 }
 
 impl<'n> Composition<'n> {

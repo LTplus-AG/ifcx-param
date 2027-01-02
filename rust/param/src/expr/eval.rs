@@ -473,6 +473,10 @@ pub enum EvalErrorCode {
     SwitchMiss,
     /// `at` with an index outside its list: `listIndex`.
     ListIndex,
+    /// A field that the binding of its context lacks: `contextField`.
+    ContextField,
+    /// A field of a context that is not bound: `contextUnbound`.
+    ContextUnbound,
     /// A `lookup` whose row holds a `null` cell in the column it reads: `unsetCell`.
     UnsetCell,
     /// A string result longer than 4,096 code points: `limitString`.
@@ -504,6 +508,8 @@ impl EvalErrorCode {
             Self::LookupMiss => "lookupMiss",
             Self::SwitchMiss => "switchMiss",
             Self::ListIndex => "listIndex",
+            Self::ContextField => "contextField",
+            Self::ContextUnbound => "contextUnbound",
             Self::UnsetCell => "unsetCell",
             Self::LimitString => "limitString",
             Self::LimitLookup => "limitLookup",
@@ -682,7 +688,7 @@ fn leaf(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
     match &expr.node.kind {
         NodeKind::Lit(lit) => Ok(Val::from_lit(lit)),
         NodeKind::Ref(path) if path.len() == 1 => values.read(&path[0]),
-        NodeKind::Ref(_) => Err(unsupported("a field path, which typing leaves pending")),
+        NodeKind::Ref(path) => values.read(&super::field_name(&path[0], &path[1])),
         NodeKind::Get(..) | NodeKind::Lambda(..) => {
             Err(unsupported("get or a lambda, which typing leaves pending"))
         }
@@ -815,9 +821,14 @@ fn special(op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
             None => Err(unbound(&path[0])),
         },
         ("isSet", _) => Err(unsupported("isSet of something other than a name")),
-        ("isBound", _) => Err(unsupported(
-            "isBound (1.1), whose contexts are not evaluated yet",
-        )),
+        (
+            "isBound",
+            [Node {
+                kind: NodeKind::Ref(path),
+                ..
+            }],
+        ) => values.read(&path[0]),
+        ("isBound", _) => Err(unsupported("isBound of something other than a name")),
         _ => Err(unsupported(format!("{op}, which typing leaves pending"))),
     }
 }

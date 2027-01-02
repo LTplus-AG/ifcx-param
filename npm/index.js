@@ -28,6 +28,7 @@ const string = (name, v) => {
   return v;
 };
 
+const bound = (v) => (v === undefined || v === null ? undefined : json('context', v));
 const optional = (name, v) => (v === undefined || v === null ? undefined : string(name, v));
 
 const strings = (name, list, what = 'JSON strings') => {
@@ -115,19 +116,20 @@ export class Document {
   }
 
   /** Evaluates with `values` over the defaults, under the bake profile `representations` and
-   * the context `handedness`. `part` is `values` or `geometry` for that part only, each of its
+   * the context `handedness`. `context` binds the contexts the definition declares, each to an object of
+   * the fields it provides, as typed literals. `part` is `values` or `geometry` for that part only, each of its
    * lists and maps cut at about `maxBytes`. */
-  flex(values = {}, { representations = [], handedness, part, maxBytes } = {}) {
+  flex(values = {}, { representations = [], handedness, context, part, maxBytes } = {}) {
     const args = [json('values', values), strings('representations', representations, 'strings'), optional('handedness', handedness), optional('part', part)];
-    return JSON.parse(call(() => this.#inner.flex(...args, maxBytes)));
+    return JSON.parse(call(() => this.#inner.flex(...args, maxBytes, bound(context))));
   }
 
   /** Checks the generated children among `nodes`, by path, of the instance at `path`, evaluated with
    * `values` as `flex` does: each must store the values its use site gives (`childValue`). The
    * lists of the report are cut at about `maxBytes`. */
-  checkChildren(path, nodes, values = {}, { representations = [], handedness, maxBytes } = {}) {
+  checkChildren(path, nodes, values = {}, { representations = [], handedness, context, maxBytes } = {}) {
     const args = [string('path', path), json('nodes', nodes), json('values', values), strings('representations', representations, 'strings'), optional('handedness', handedness)];
-    const result = JSON.parse(call(() => this.#inner.check_children(...args, maxBytes)));
+    const result = JSON.parse(call(() => this.#inner.check_children(...args, maxBytes, bound(context))));
     return { ok: !result.diagnostics.length && !result.unsupported.length && !result.pending, ...result };
   }
 

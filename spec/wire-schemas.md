@@ -83,6 +83,8 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | Accessory | `input` |
 | Flex case | `values`, `expect` |
 | Context declaration (1.1) | exactly one of `from` and `kind` |
+| Field of `provides` (1.1) | `type`; of its `from`, at least one of `output` and `attribute` |
+| Interface output (1.1) | `type`, `expr` |
 
 The ops of later releases (the 2D ops, `sweep`, `sweepLayers`, `polyline3`)
 require nothing beyond `op`, since their members' meaning is specified with the milestone that
@@ -106,8 +108,8 @@ member is a load error in every part, and so is one listed for another part. The
 each tied to an Annex C item whose schema is not yet written, accept in their place any JSON
 value but an AST node: `group` and `order` in `ui` (item 24: `ui` holds `enabled`, `visible`,
 `group` and `order` and no other member, but the schema does not list the last two yet), the entries of
-`migrations` (item 18: `rename`, `renameRow` and `removeRow` with `mapTo`, schema in M5), a `use`
-op's `context` (item 37), a flex case's `context` values, and the `default` of a `path`,
+`migrations` (item 18: `rename`, `renameRow` and `removeRow` with `mapTo`, schema in M5),
+the values of a flex case's `context`, which the loader tests ([Binding](context.md#binding)), and the `default` of a `path`,
 `layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
 since it takes the form of the derived record's `ports` ([Derived record](hashes-records.md#derived-record)).
 `expect.derived` and `expect.properties` map an id or a property key to a literal of a scalar type
@@ -179,7 +181,7 @@ definition's members, `interface`'s included, are those of the layer table in
 | Document | 1.0 | | identity members other than the literal-only ones; a package's `for` | `flex`, `migrations`, `disclaimer`, `manufacturer`, `classification`, a package's `accessories` |
 | Enum member | 1.0 | | | `id`, `code` |
 | Flex case ([Flex cases](../docs/spec-sketch.md#flex-cases)) | 1.0 | | | `values`, `expect`, `context`, which binds `handedness`, or a declared context (1.1) |
-| Context declaration ([Context](../docs/spec-sketch.md#context)) | 1.1 | | every member: `from` (`parent`), `kind` (`viewCut`; `level` (1.2), `joins` (1.2)), `class`, `required`, `provides` (the members inside it, `type`, `from`, `output` and `attribute`, have this row's release), `max` (1.2) | |
+| Context declaration ([Context](context.md#declaration)) | 1.1 | | every member: `from` (`parent`), `kind` (`viewCut`; `level` (1.2), `joins` (1.2)), `class`, `required`, `provides` (the members inside it, `type`, `from`, `output` and `attribute`, have this row's release), `max` (1.2) | |
 | Datum ([Datums](datums.md)) | 1.1 | `at`, `by`; `frame` (1.3) | `plane`, `offset`, `midpoint`, `mirror`, `about`; `in` (1.3) | |
 | Interface output | 1.1 | `expr` | `type` | |
 | Void, an op in `interface.voids` | 1.1 | as its op | | |

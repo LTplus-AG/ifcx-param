@@ -96,7 +96,7 @@ pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 #[cfg(feature = "layer")]
 pub(crate) use child::input_key;
-pub use context::{Context, Cut, Handedness};
+pub use context::{Context, Cut, Handedness, HostNode, Surroundings};
 pub use element::ElementChild;
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
@@ -376,6 +376,12 @@ pub struct Definition {
     /// Whether the document declares `interface.ports`, so the derived record holds `ports`.
     declares_ports: bool,
     reads_handedness: bool,
+    /// The contexts it declares (1.1), and what its expressions and uses name of them.
+    contexts: BTreeMap<String, context::Declared>,
+    named: context::Named,
+    kinds: context::Kinds,
+    /// `interface.outputs` (1.1) in id order; none where the document declares none.
+    interface_outputs: Option<Published>,
     /// The bounds of the static recurrence (`spec/limits.md`) a parent's own add: Uses(d) and
     /// Cost(d).
     uses: u64,
@@ -555,6 +561,8 @@ enum OpKind {
         id: String,
         target: Target,
         values: BTreeMap<String, Node>,
+        /// The contexts it passes on (1.1).
+        context: Vec<String>,
         /// The elements around it in its definition, if any.
         within: Option<Arc<element::Within>>,
     },
@@ -648,6 +656,13 @@ struct Scoped {
     scope: Scope,
     keyless: Option<String>,
     repeat: Option<String>,
+}
+
+/// The declaration types are needed even after quantities have been stored as SI numbers.
+#[derive(Debug, Clone, Default)]
+struct Published {
+    ordered: Vec<Output>,
+    types: BTreeMap<String, Type>,
 }
 
 /// A property or an `ifc` attribute.
@@ -1157,6 +1172,8 @@ impl Definition {
                 evaluation_digest: stored.evaluation_digest,
                 document_digest: stored.document_digest,
                 reads_handedness: stored.reads_handedness,
+                // Read from the lowered expressions too: those of the source are text.
+                named: stored.named,
                 ..def
             },
             bytes,
@@ -1170,17 +1187,25 @@ impl Definition {
     /// instance is stale, which a reader sees without evaluating it (`spec/hashes-records.md`, Bake profile
     /// digest).
     pub fn bake_profile_digest(&self, requested: &[String]) -> String {
-        let profile = Self::profile_value(&self.effective_profile(requested));
+        self.bake_profile_digest_at(requested, None)
+    }
+
+    /// As [`Definition::bake_profile_digest`], under a bake profile with the `cutHeight` given (1.1), which
+    /// counts for a definition that declares a view cut.
+    pub fn bake_profile_digest_at(&self, requested: &[String], cut_height: Option<f64>) -> String {
+        let profile = self.profile_value(&self.effective_profile(requested), cut_height);
         crate::hash::bake_profile_digest(&profile).expect("a profile has no number")
     }
 
-    /// The bake profile `representations` as `ifcxparam::bakeProfile` holds one.
-    fn profile_value(representations: &[String]) -> Value {
+    /// The effective bake profile of `representations` as `ifcxparam::bakeProfile` holds one.
+    fn profile_value(&self, representations: &[String], cut_height: Option<f64>) -> Value {
         let list = representations.iter().cloned().map(Value::String);
-        Value::Object(BTreeMap::from([(
-            "representations".to_string(),
-            Value::Array(list.collect()),
-        )]))
+        let list = ("representations".to_string(), Value::Array(list.collect()));
+        let mut out = BTreeMap::from([list]);
+        if let Some(height) = cut_height.filter(|h| h.is_finite() && self.reads_view_cut()) {
+            out.insert("cutHeight".to_string(), Value::Number(height));
+        }
+        Value::Object(out)
     }
 
     /// The effective bake profile of a requested one: `Body` plus each requested identifier
@@ -1243,6 +1268,10 @@ struct Loader<'r> {
     /// tables. An expression that reads one is not checked further, so a failed declaration is
     /// reported once and not again at every reader.
     broken: BTreeSet<String>,
+    /// The contexts declared (1.1).
+    contexts: BTreeMap<String, context::Declared>,
+    /// Why a host context cannot be passed to a pinned child, by document digest and context name.
+    context_fits: BTreeMap<(String, String), Option<String>>,
     /// Whether the document is a package loaded by itself, so its enums are not known.
     alone: bool,
     /// For a lookup package, checked once for all that pin it: what it leaves to each definition.
@@ -1401,6 +1430,7 @@ impl Loader<'_> {
             "enums",
             "inputs",
             "tables",
+            "context",
             "derived",
             "datums",
             "checks",
@@ -1411,7 +1441,7 @@ impl Loader<'_> {
         ];
         for k in top.keys() {
             let k = k.as_str();
-            if k == "context" || (k == "datums" && after("1.1", self.release)) {
+            if ["context", "datums"].contains(&k) && after("1.1", self.release) {
                 let e = self.beyond("1.1", &format!("/{k}"), format!("member {k:?}"));
                 self.report(e);
                 // The names it declares are not checked: an expression that reads one is not
@@ -1443,6 +1473,9 @@ impl Loader<'_> {
             true => None,
             false => top.get("datums"),
         };
+        if !after("1.1", self.release) {
+            self.contexts = self.contexts(top.get("context"));
+        }
         let (derived, datums) = self.derived(top.get("derived"), datums);
         let derived_order = acyclic(&derived, &mut self.errors);
         let datums = self.datum_axes(datums, &derived_order);
@@ -1484,7 +1517,7 @@ impl Loader<'_> {
             interface.and_then(|i| i.get_member("envelopes")),
             Some(Value::Object(e)) if !e.is_empty()
         );
-        let (envelopes, ports) = self.interface(interface, &inputs);
+        let (envelopes, ports, interface_outputs) = self.interface(interface, &inputs);
         for port in &ports {
             for (member, value) in &port.members {
                 if let PortMember::Frame(Frame {
@@ -1693,6 +1726,10 @@ impl Loader<'_> {
             envelopes,
             ports,
             declares_ports,
+            named: context::named(doc, &self.contexts),
+            kinds: context::Kinds::of(&self.contexts),
+            contexts: self.contexts,
+            interface_outputs,
             // A nested definition's expressions evaluate in this instance.
             reads_handedness: names_handedness(doc)
                 || self.nested.uses.values().any(|n| match n {
@@ -1992,7 +2029,7 @@ impl Loader<'_> {
                 continue;
             };
             if let Some((inputs, derived)) = reads.filter(|_| node == "type") {
-                if let Some(name) = instance_read(&typed, inputs, derived) {
+                if let Some(name) = instance_read(&typed, inputs, derived, &self.contexts) {
                     self.report(invalid(
                         &path,
                         format!("ifc.type reads {name:?}, an instance-scoped input or a context"),
@@ -2423,20 +2460,7 @@ impl Loader<'_> {
                 continue;
             };
             self.only(d, &["type", "expr", "label", "description"], &path);
-            let ty_json = d.get("type").unwrap_or(&Value::Null);
-            let ty = match Type::declared(ty_json) {
-                Some(
-                    t @ (Type::Quantity(_)
-                    | Type::Integer
-                    | Type::Boolean
-                    | Type::String
-                    | Type::Enum(_)),
-                ) => Some(t),
-                _ => {
-                    self.report(invalid(&format!("{path}/type"), "not a value type"));
-                    None
-                }
-            };
+            let ty = self.value_type(d.get("type"), &format!("{path}/type"));
             match (declared, ty) {
                 (Some(()), Some(ty)) => {
                     self.env.value(name, ty.clone());
@@ -3279,21 +3303,74 @@ impl Loader<'_> {
         Some(Frame { origin, axes })
     }
 
+    /// `interface.outputs` (1.1, `spec/context.md`, Outputs) in id order, each an expression of a value type.
+    fn interface_outputs(&mut self, v: &Value) -> Published {
+        let mut out = Published::default();
+        let Some(m) = self.keep(obj(v, "/interface/outputs")) else {
+            return out;
+        };
+        for (id, d) in utf16_order(m) {
+            let path = format!("/interface/outputs/{}", token(id));
+            self.id(id, &path);
+            let Some(d) = self.keep(obj(d, &path)) else {
+                continue;
+            };
+            self.only(d, &["type", "expr", "label", "description"], &path);
+            let Some(ty) = self.value_type(d.get("type"), &format!("{path}/type")) else {
+                continue;
+            };
+            let pointer = format!("{path}/expr");
+            if let Some(node) = self.expr(d.get("expr"), &pointer, &ty) {
+                out.types.insert(id.clone(), ty);
+                out.ordered.push(Output {
+                    property: Some(id.clone()),
+                    path: format!("#{pointer}"),
+                    pointer,
+                    node,
+                    when: None,
+                    bound: Bound::None,
+                });
+            }
+        }
+        out
+    }
+
+    /// A type a value can have that is computed, `type` at `at`.
+    fn value_type(&mut self, ty: Option<&Value>, at: &str) -> Option<Type> {
+        match Type::declared(ty.unwrap_or(&Value::Null)) {
+            Some(
+                t @ (Type::Quantity(_)
+                | Type::Integer
+                | Type::Boolean
+                | Type::String
+                | Type::Enum(_)),
+            ) => Some(t),
+            _ => {
+                self.report(invalid(at, "not a value type"));
+                None
+            }
+        }
+    }
+
     fn interface(
         &mut self,
         v: Option<&Value>,
         inputs: &BTreeMap<String, Input>,
-    ) -> (Envelopes, Vec<Port>) {
+    ) -> (Envelopes, Vec<Port>, Option<Published>) {
         let mut envelopes = Vec::new();
         let mut ports = Vec::new();
+        let mut outputs = None;
         let Some(m) = v.and_then(|v| self.keep(obj(v, "/interface"))) else {
-            return (envelopes, ports);
+            return (envelopes, ports, outputs);
         };
         for k in ["outputs", "voids"] {
-            if m.contains_key(k) {
+            if m.contains_key(k) && (k == "voids" || after("1.1", self.release)) {
                 let e = self.beyond("1.1", &format!("/interface/{k}"), format!("interface {k}"));
                 self.report(e);
             }
+        }
+        if !after("1.1", self.release) {
+            outputs = m.get("outputs").map(|o| self.interface_outputs(o));
         }
         if let Some(p) = m.get("ports") {
             if let Some(p) = self.keep(obj(p, "/interface/ports")) {
@@ -3354,7 +3431,7 @@ impl Loader<'_> {
                 }
             }
         }
-        (envelopes, ports)
+        (envelopes, ports, outputs)
     }
 
     /// An envelope: a cutOut is one extrude of a circle, any other kind one block.
@@ -3553,8 +3630,12 @@ impl Member for Value {
 /// The depth is an expression's, which lowering caps at `limitAstDepth`.
 fn refs(node: &Node, out: &mut BTreeSet<String>) {
     match &node.kind {
+        // A context field as `host.thickness`.
         NodeKind::Ref(path) => {
-            out.insert(path[0].clone());
+            out.insert(match path.get(1) {
+                Some(field) => crate::expr::field_name(&path[0], field),
+                None => path[0].clone(),
+            });
         }
         NodeKind::Call { args, .. } | NodeKind::List(args) => {
             args.iter().for_each(|a| refs(a, out))
@@ -3576,6 +3657,7 @@ fn instance_read(
     node: &Node,
     inputs: &BTreeMap<String, Input>,
     derived: &BTreeMap<String, Derived>,
+    contexts: &BTreeMap<String, context::Declared>,
 ) -> Option<String> {
     let mut names = BTreeSet::new();
     refs(node, &mut names);
@@ -3585,7 +3667,11 @@ fn instance_read(
         if !seen.insert(name.clone()) {
             continue;
         }
-        if name == "handedness" || inputs.get(&name).is_some_and(|i| i.instance) {
+        let context = name.split('.').next().unwrap_or_default();
+        if name == "handedness"
+            || contexts.contains_key(context)
+            || inputs.get(&name).is_some_and(|i| i.instance)
+        {
             return Some(name);
         }
         if let Some(d) = derived.get(&name) {

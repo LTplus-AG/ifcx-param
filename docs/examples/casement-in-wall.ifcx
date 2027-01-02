@@ -427,7 +427,6 @@
             "Void": "sha256-2daf3ad7c35f04553a1498471d4853a3acb590502f9f53368c67e76a64284fec"
           },
           "context": {"host": {"thickness": 0.3}},
-          "outputs": {},
           "bakeProfileDigest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.1"

@@ -49,8 +49,8 @@ expression.
 | `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key ([B1](builtins.md#decisions)) | [Builtin catalogue](builtins.md#lookup) |
 | `switchMiss` | evaluation | any | a `switch` builtin whose first argument equals no key and that has no default (1.1) | [Builtin catalogue](builtins.md#switch) |
 | `listIndex` | evaluation | any | `at` with an index below 0 or past the last element (1.1) | [Builtin catalogue](builtins.md#lists) |
-| `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
-| `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
+| `contextField` | evaluation | any | a read of a field that the binding of a context lacks (1.1) | [Context](context.md#errors) |
+| `contextUnbound` | evaluation | any | a read of a field of an unbound context, or a required context that is unbound (1.1) | same |
 | `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |
 | `ifcBound` | load for a literal; evaluation for a computed value | 3 for a literal; any for a computed value | an `ifc` attribute value outside its IFC bound, such as a non-positive `IfcPositiveLengthMeasure` or a `FrictionCoefficient` outside 0..1 | [Settable attributes](settable-attributes.md#decisions) decisions 3 and 4 |
 | `meshDigest` | evaluation | any | a `mesh` op `digest` that is not a mesh digest | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
@@ -230,9 +230,8 @@ later one the crate says `unsupported` at the same member. So does a definition 
 
 | Construct | Release |
 |---|---|
-| `context`, in a definition and on a `use`; field paths; `isBound` | 1.1 |
 | `frame` and `in` of a datum | 1.3 |
-| `interface.outputs`, `interface.voids` | 1.1 |
+| `interface.voids` | 1.1 |
 | the ops `line`, `arc`, `polyline` | 1.1 |
 | the representations `FootPrint` and `Annotation` | 1.1 |
 | the ops `sweep`, `sweepLayers`, `polyline3`; `clips` on a solid | 1.2 |

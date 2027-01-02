@@ -105,13 +105,18 @@ const nameType = (doc, name) => {
   const decl = own(doc.inputs, name) ?? own(doc.derived, name);
   return decl ? declared(decl.type) : null;
 };
+// The type of the field a path reads, or null where it reads none that is declared.
+const fieldType = (doc, [name, field, ...rest]) => {
+  const decl = rest.length ? undefined : own(own(doc.context, name)?.provides, field);
+  return decl ? declared(decl.type) : null;
+};
 // Whether `n` reads something without a type yet, which leaves the whole expression untyped
-// (lowering rule 10): a field path, a context, a frame datum, a lambda variable, a builtin
+// (lowering rule 10): a field path on no context, a frame datum, a lambda variable, a builtin
 // without a signature, a lookup in a package, an input of a 1.2 type.
 function pending(n, doc) {
   switch (n.op) {
     case 'lit': case 'isSet': case 'isBound': return false;
-    case 'ref': return n.args.length > 1 || (!own(doc.tables, n.args[0]) && nameType(doc, n.args[0]) === null);
+    case 'ref': return n.args.length > 1 ? fieldType(doc, n.args) === null : (!own(doc.tables, n.args[0]) && nameType(doc, n.args[0]) === null);
     case 'lookup': return !own(doc.tables, n.args[0].args[0])?.columns || pending(n.args[1], doc);
     case 'list': return n.args.some((x) => pending(x, doc));
     default: return !Object.hasOwn(SIGNATURES, n.op) || n.args.some((x) => pending(x, doc));
@@ -134,7 +139,7 @@ function check(n, doc) {
       if (dim !== undefined) return within(dim);
       return typeof v === 'object' ? { enum: v.enum } : typeof v === 'number' ? 'integer' : typeof v;
     }
-    case 'ref': return own(doc.tables, a[0]) ? wrong('a value', [`table ${a[0]}`]) : nameType(doc, a[0]);
+    case 'ref': if (a.length > 1) return fieldType(doc, a); return own(doc.tables, a[0]) ? wrong('a value', [`table ${a[0]}`]) : nameType(doc, a[0]);
     case 'list': return values(a);
     case 'isSet': return named(doc.inputs, 'boolean');
     case 'isBound': return named(doc.context, 'boolean');

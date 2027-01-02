@@ -98,6 +98,8 @@ export interface Description {
   /** Each datum (1.1): the `axis` it is normal to, `label` and `description`, and as `input` the input that an `offset`
    * takes as its whole `by`, a labelled dimension. Absent when the definition declares none. */
   datums?: Record<string, { axis: 'x' | 'y' | 'z'; input?: string; label?: unknown; description?: unknown }>;
+  /** The contexts that it declares (1.1), as written. Absent when it declares none. */
+  context?: Record<string, Record<string, unknown>>;
   /** Each check's declaration without `expr`. */
   checks: Record<string, Record<string, unknown>>;
   /** Each property's `displayUnit` and `ifcProperty`, and the `type` of its value as an input declares one, such
@@ -133,6 +135,8 @@ export interface Flex extends Report {
   properties?: Record<string, unknown>;
   /** Each port's evaluated form, present when the instance evaluated and declares ports. */
   ports?: Record<string, unknown>;
+  /** The `interface.outputs` (1.1) by id, present when the instance evaluated and declares them. */
+  outputs?: Record<string, unknown>;
   /** The IFC attributes of the instance as `ifcxparam::ifc` stores them, present when it evaluated and declares
    * `ifc.occurrence`. Those of `ifc.type` belong on the type node. */
   ifc?: { occurrence: Record<string, unknown> };
@@ -142,11 +146,14 @@ export interface Flex extends Report {
 export interface FlexOptions {
   representations?: string[];
   handedness?: 'normal' | 'mirrored';
+  /** Binds the contexts the definition declares (1.1), by name: the fields each provides, as typed literals, as in
+   * `{ host: { thickness: { q: '300', u: 'mm' } } }`. One left out, or `null`, is unbound. */
+  context?: Record<string, Record<string, unknown> | null>;
   maxBytes?: number;
 }
 export type FlexValues = Omit<Flex, 'records' | 'partition' | 'sharedChildren'>;
-export type FlexGeometry = Omit<Flex, 'derived' | 'datums' | 'checks' | 'ui' | 'properties' | 'ports' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
-export type SharedGeometry = Omit<SharedChild, 'properties' | 'ports' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
+export type FlexGeometry = Omit<Flex, 'derived' | 'datums' | 'checks' | 'ui' | 'properties' | 'ports' | 'outputs' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
+export type SharedGeometry = Omit<SharedChild, 'properties' | 'ports' | 'outputs' | 'ifc' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
 
 export interface SharedChild {
   /** The frames that place it, innermost first. One can be a mirror plane, `{mirror: {x}}`, and those of a mirrored
@@ -156,6 +163,7 @@ export interface SharedChild {
   partition: Record<string, unknown>;
   properties: Record<string, unknown>;
   ports?: Record<string, unknown>;
+  outputs?: Record<string, unknown>;
   /** The IFC attributes that the child declares. It has no type node, so it carries those of `type` too. */
   ifc?: { type?: Record<string, unknown>; occurrence?: Record<string, unknown> };
   /** Absent for the child of an `element` (1.1), which has `class` instead. */
@@ -225,7 +233,7 @@ export class Document {
    * instance whose meshes would pass the vertices of `limitOutput` has that diagnostic.
    * `maxBytes` applies with `part`: about the most bytes of JSON each list and map takes,
    * records and partition aside. */
-  flex(values?: Record<string, FlexValue>, options?: { representations?: string[]; handedness?: 'normal' | 'mirrored' }): Flex;
+  flex(values?: Record<string, FlexValue>, options?: Omit<FlexOptions, 'maxBytes'>): Flex;
   flex(values: Record<string, FlexValue>, options: FlexOptions & { part: 'values' }): FlexValues;
   flex(values: Record<string, FlexValue>, options: FlexOptions & { part: 'geometry' }): FlexGeometry;
   /** Checks that the generated children of an instance store the values its use sites give. `path` is

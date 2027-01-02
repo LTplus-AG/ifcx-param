@@ -390,8 +390,10 @@ enum Binding {
     Value(Type),
     /// A table.
     Table(Arc<Table>),
-    /// A context (1.1), whose fields typing does not know yet.
+    /// A context (1.1), whose fields typing does not know.
     Context,
+    /// A context (1.1) whose fields are typed, each under its [`field_name`].
+    Fields,
 }
 
 impl Binding {
@@ -443,10 +445,19 @@ impl TypeEnv {
         self.names.insert(name.to_string(), Binding::Table(table));
     }
 
-    /// A context name (1.1). Its fields are not typed yet, so an expression that reads it is not
+    /// A context name (1.1) whose fields are not known, so an expression that reads one is not
     /// typechecked.
     pub fn context(&mut self, name: &str) {
         self.names.insert(name.to_string(), Binding::Context);
+    }
+
+    /// A context name (1.1) with the type of each field that an expression may read, `host.thickness`.
+    pub fn context_fields(&mut self, name: &str, fields: &BTreeMap<String, Type>) {
+        self.names.insert(name.to_string(), Binding::Fields);
+        for (field, ty) in fields {
+            self.names
+                .insert(field_name(name, field), Binding::Value(ty.clone()));
+        }
     }
 
     fn get(&self, name: &str) -> Result<&Binding, Error> {
@@ -544,11 +555,8 @@ fn pending(node: &Node, env: &TypeEnv) -> Result<bool, Error> {
         NodeKind::Lit(_) => false,
         NodeKind::Get(..) | NodeKind::Lambda(..) => true,
         NodeKind::Ref(path) => {
-            path.len() > 1
-                || env
-                    .get(&path[0])
-                    .map_err(|e| e.within(node.span))?
-                    .pending()
+            let first = env.get(&path[0]).map_err(|e| e.within(node.span))?;
+            first.pending() || (path.len() > 1 && !matches!(first, Binding::Fields))
         }
         NodeKind::Call { op, .. } if op.arity.is_none() => true,
         // The argument of these is a name, not a value read.
@@ -604,6 +612,7 @@ fn check_kind<'n>(node: &'n Node, env: &Checker<'_>) -> Result<Typed<'n>, Error>
             Lit::Quantity { dim, .. } => Type::Quantity(dim.clone()),
         })),
         NodeKind::Ref(path) => match env.get(&path[0])? {
+            Binding::Fields => field_type(path, env).map(leaf),
             Binding::Value(ty) | Binding::Input(Some(ty)) => Ok(leaf(ty.clone())),
             Binding::Table(_) => Err(type_error(format!(
                 "the table name {} is not a value",
@@ -625,6 +634,26 @@ fn check_kind<'n>(node: &'n Node, env: &Checker<'_>) -> Result<Typed<'n>, Error>
         NodeKind::Get(..) | NodeKind::Lambda(..) => {
             unreachable!("typecheck skips get and lambda")
         }
+    }
+}
+
+/// The name of the field `field` of the context `context`, as [`TypeEnv`] and the values of an
+/// evaluation hold it. No declared name has a dot.
+pub(crate) fn field_name(context: &str, field: &str) -> String {
+    format!("{context}.{field}")
+}
+
+/// The type of a read of a context: of exactly one field that it provides.
+#[inline(never)]
+fn field_type(path: &[String], env: &TypeEnv) -> Result<Type, Error> {
+    let name = &path[0];
+    match path.get(1).map(|f| env.names.get(&field_name(name, f))) {
+        Some(Some(Binding::Value(ty))) if path.len() == 2 => Ok(ty.clone()),
+        Some(Some(_)) => Err(type_error(format!("{name}.{} has no fields", path[1]))),
+        Some(None) => Err(type_error(format!("{name} provides no field {}", path[1]))),
+        None => Err(type_error(format!(
+            "the context {name} is read by its fields"
+        ))),
     }
 }
 
@@ -916,7 +945,7 @@ fn name_test<'n>(
     };
     let ok = matches!(
         (op, env.get(&path[0])?),
-        ("isSet", Binding::Input(_)) | ("isBound", Binding::Context)
+        ("isSet", Binding::Input(_)) | ("isBound", Binding::Context | Binding::Fields)
     );
     if !ok {
         let want = if op == "isSet" {

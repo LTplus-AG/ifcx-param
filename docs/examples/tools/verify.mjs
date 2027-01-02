@@ -11,7 +11,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
+  globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, readContext, stored, own,
   lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials,
 } from './lib.mjs';
 
@@ -41,12 +41,12 @@ export function duplicateKey(text) {
 const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
 const isInputKey = (k) => INPUT_KEY_PREFIXES.some((p) => k.startsWith(p));
 // A value, slot or bind key split into its kind and id; `named` says whether it names a declared
-// input of `doc`, or with `allowBind` a declared context for a bind key.
-function inputKey(k, doc, allowBind) {
+// input of `doc`. A bind key names none: what it binds is 1.2 (`spec/context.md`, Later releases).
+function inputKey(k, doc) {
   const p = parseInputKey(k);
   if (!p) return { named: false };
   const { kind, key, id } = p;
-  const declared = kind === 'bind' ? allowBind && Object.hasOwn(doc.context || {}, id) : Object.hasOwn(doc.inputs, id);
+  const declared = kind !== 'bind' && Object.hasOwn(doc.inputs, id);
   return { kind, id, named: key === definitionKey(doc.id) && declared };
 }
 // Input values as written on a node (`values`) and the scalar ones the evaluator gets (`given`):
@@ -180,6 +180,19 @@ export function verify(file) {
   // Composition used here: own attributes over those inherited through one "...Type" edge.
   const typeEdge = (n) => Object.entries(n.inherits || {}).find(([k]) => k.endsWith('Type'));
   const composed = (n) => { const e = typeEdge(n); return { ...(e ? nodes.get(e[1])?.attributes : {}), ...n.attributes }; };
+  // A host lookup needs only one field. Share the type's attributes
+  // across parents and preserve an own null that masks an inherited value.
+  const hostTypes = new Map();
+  function hostField(parent, key) {
+    if (!parent) return undefined;
+    if (Object.hasOwn(parent.attributes ?? {}, key)) return parent.attributes[key];
+    if (!hostTypes.has(parent)) {
+      const edge = typeEdge(parent);
+      hostTypes.set(parent, edge && nodes.get(edge[1])?.attributes);
+    }
+    return own(hostTypes.get(parent), key);
+  }
+  const hostDocument = (parent) => docs.get(hostField(parent, 'ifcxparam::ref')?.digest);
   const pinned = (attrs) => docs.get(attrs?.['ifcxparam::ref']?.digest);
   const catalogPairs = new Set();
   // Type nodes: targets of a `*Type` edge, and nodes marked as one by a `*Type` class, a row or
@@ -264,12 +277,14 @@ export function verify(file) {
   // The values an instance resolves to, by input id in stored form, without those at their default. A generated
   // child's are those its use site gives, never its own keys (value-resolution.md, Generated children): what the
   // `use` binds, then the `values` of the slot value. A material neither sets is its default `{uri}` (V5).
+  const parentValues = new Map();
   function instanceValues(n, doc) {
     const site = generatedUses.get(n.path);
     if (!site) return nodeValues(doc, composed(n)).values;
     const { root: parent, name, op, repeat } = site;
-    const outer = pinned(composed(parent)); const key = name.split(':').slice(1);
-    const values = instanceValues(parent, outer);
+    const outer = hostDocument(parent); const key = name.split(':').slice(1);
+    if (!parentValues.has(parent)) parentValues.set(parent, instanceValues(parent, outer));
+    const values = parentValues.get(parent);
     const { ev, evWith } = evaluator(outer, scalars(outer, values), lookupTables(outer), parent.attributes?.['ifcxparam::derived']?.context || {});
     let bound = {};
     if (repeat) {
@@ -339,6 +354,54 @@ export function verify(file) {
     ok(composed(n)['ifcxparam::ref'] && n.attributes['ifcxparam::derived'], `ifc attributes on ${n.path}, which is neither a type node nor an evaluated instance`);
   }
 
+  // A record is a snapshot. Resolve host fields from the composed parent before comparing it.
+  const parents = new Map();
+  for (const parent of data) for (const path of Object.values(parent.children ?? {})) {
+    if (parents.has(path) && parents.get(path) !== parent) parents.set(path, null);
+    else parents.set(path, parent);
+  }
+  const memberships = new Map();
+  const includes = (list, value) => {
+    if (!Array.isArray(list)) return list.includes(value);
+    if (!memberships.has(list)) memberships.set(list, new Set(list));
+    return memberships.get(list).has(value);
+  };
+  function currentContext(n, doc, rec) {
+    const bound = { ...rec.context };
+    const site = generatedUses.get(n.path);
+    const parent = site?.root ?? parents.get(n.path);
+    const outer = hostDocument(parent);
+    const stamp = hostField(parent, 'ifcxparam::derived');
+    const use = site?.op;
+    for (const [name, decl] of Object.entries(doc.context ?? {})) {
+      if (decl.from !== 'parent') continue;
+      delete bound[name];
+      if (!ok(parent !== null, `ambiguous host of ${n.path}`) || !parent) continue;
+      if (site) {
+        if (use?.context == null || !includes(use.context, name) || !own(stamp?.context, name)) continue;
+      } else if (decl.class && !includes(decl.class, hostField(parent, 'bsi::ifc::class')?.code)) continue;
+      const fields = {};
+      for (const [field, spec] of Object.entries(decl.provides ?? {})) {
+        if (site) {
+          const source = own(outer?.context, name);
+          if (source?.from === 'parent' && typeof spec.type === 'string' && own(source.provides, field)?.type === spec.type) {
+            fields[field] = own(stamp.context[name], field);
+          }
+          continue;
+        }
+        const { output, attribute } = spec.from ?? { output: field };
+        if (output && Object.hasOwn(stamp?.outputs ?? {}, output)) {
+          if (same(own(outer?.interface?.outputs, output)?.type, spec.type)) fields[field] = stamp.outputs[output];
+        } else if (attribute) {
+          const value = hostField(parent, attribute);
+          if (value !== undefined) fields[field] = value;
+        }
+      }
+      bound[name] = fields;
+    }
+    return readContext(doc, bound);
+  }
+
   // Derived records on occurrences, generated children and cut hosts.
   const listedBaked = new Set();
   for (const n of data) {
@@ -405,11 +468,11 @@ export function verify(file) {
     ok(rec.language === doc.language, `record language is the definition's ${n.path}`);
     ok(Object.hasOwn(rec, 'ports') === Object.hasOwn(doc.interface || {}, 'ports'), `record ports present exactly when the definition declares ports ${n.path}`);
     const key = definitionKey(doc.id);
-    // Value, slot and bind keys name the pinned definition's declared inputs and contexts only; a
-    // slot key names a slot input and a value key any other.
+    // Value and slot keys name the pinned definition's declared inputs only, a slot key a slot input and a
+    // value key any other, and there is no bind key.
     for (const k of Object.keys(A).filter(isInputKey)) {
-      const { kind, id, named } = inputKey(k, doc, true);
-      ok(named && (kind === 'bind' || (kind === 'slot') === !!doc.inputs[id].type?.slot), `${k} names a declared ${kind === 'bind' ? 'context' : 'input'} of ${doc.id} on ${n.path}`);
+      const { kind, id, named } = inputKey(k, doc);
+      ok(named && (kind === 'slot') === !!doc.inputs[id].type?.slot, `${k} names a declared input of ${doc.id} on ${n.path}`);
     }
     const values = instanceValues(n, doc); const given = scalars(doc, values);
     if (generatedUses.has(n.path)) checkChildValues(n, doc, values);
@@ -428,7 +491,9 @@ export function verify(file) {
     const pk = resolvePackages(doc, ` for ${n.path}`);
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
-    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
+    const context = currentContext(n, doc, rec);
+    ok(same(context, rec.context ?? {}), `stale context of ${n.path}`);
+    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
     expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre), bakeProfileDigest: bakeProfileDigest(doc, profile) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     ok(rec.bakeProfileDigest === bakeProfileDigest(doc, profile), `bakeProfileDigest ${n.path}: baked under the project's bake profile`);
@@ -451,7 +516,10 @@ export function verify(file) {
     const rejected = checkValues(doc, given);
     if (!ok(!rejected, `values of ${n.path} pass the ${rejected} check`)) return;
     attempt(`re-evaluation of ${n.path}`, () => {
-      const { ev, evWith, run } = evaluator(doc, given, pk.packages, rec.context || {});
+      const { ev, evWith, run } = evaluator(doc, given, pk.packages, context);
+      const outputs = doc.interface?.outputs;
+      const published = outputs && Object.fromEntries(Object.entries(outputs).map(([id, o]) => [id, ev(o.expr)]));
+      ok(same(rec.outputs, published), `outputs of ${n.path}`);
       // A failed `error` check ends evaluation: such an occurrence has no geometry to bake. A warning does not.
       ok(run((id, err) => ok(false, `check ${id} of ${n.path}: ${err.message}`)).geometry, `error checks of ${n.path} allow geometry`);
       checkProps(doc, A, ev, n.path, n.attributes);
@@ -550,7 +618,7 @@ export function verify(file) {
     ok(`${doc.id}@${doc.version}` === A['ifcxparam::ref'].definition, `pinned id and version match the document of type node ${p}`);
     const key = definitionKey(doc.id);
     if (A['ifcxparam::row'] !== undefined) ok(A['bsi::ifc::prop::TypeName'] === A['ifcxparam::row'], `TypeName is the row id ${p}`);
-    for (const k of Object.keys(A).filter(isInputKey)) ok(inputKey(k, doc, false).named, `${k} names a declared input of ${doc.id} on ${p}`);
+    for (const k of Object.keys(A).filter(isInputKey)) ok(inputKey(k, doc).named, `${k} names a declared input of ${doc.id} on ${p}`);
     attempt(`ifc attributes of type node ${p}`, () => {
       const { ev } = evaluator(doc, nodeValues(doc, A).given, resolvePackages(doc, ` for ${p}`).packages);
       ok(same(A['ifcxparam::ifc'], evalIfc(doc, 'type', ev)), `ifc attributes ${p} are the evaluated ifc.type`);

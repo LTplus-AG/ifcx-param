@@ -1666,7 +1666,10 @@ mod hashes {
             ("given", Shape::Any),
             (
                 "bakeProfile",
-                Shape::Object(&[("representations", NAMES)], &["representations"]),
+                Shape::Object(
+                    &[("representations", NAMES), ("cutHeight", Shape::Any)],
+                    &["representations"],
+                ),
             ),
             ("useSite", Shape::Str),
             (
@@ -1937,7 +1940,8 @@ mod hashes {
             Err(errors) => return super::waits(&errors).map(Outcome::NotYet),
         };
         let requested = representations(Some(member(case, "bakeProfile")?));
-        let got = definition.bake_profile_digest(&requested);
+        let got =
+            definition.bake_profile_digest_at(&requested, cut_height(get(case, "bakeProfile")));
         same("bakeProfileDigest", &got, want)?;
         Ok(Outcome::Pass)
     }
@@ -2060,7 +2064,15 @@ mod hashes {
         Ok(cuts)
     }
 
-    fn case_context(case: &Value) -> Result<crate::definition::Context, String> {
+    /// The `cutHeight` of a bake profile.
+    fn cut_height(profile: Option<&Value>) -> Option<f64> {
+        match get(profile?, "cutHeight") {
+            Some(Value::Number(height)) => Some(*height),
+            _ => None,
+        }
+    }
+
+    pub(super) fn case_context(case: &Value) -> Result<crate::definition::Context, String> {
         let generated = get(case, "useSite").is_some();
         let handedness = match get(case, "context") {
             None => crate::definition::Handedness::Normal,
@@ -2076,8 +2088,25 @@ mod hashes {
             Some(_) => return Err("base is not a string".into()),
         };
         let cuts = parse_cuts(get(case, "cuts"))?;
+        // Each other member is a context that is bound, its fields in stored form.
+        let mut bound = BTreeMap::new();
+        if let Some(Value::Object(m)) = get(case, "context") {
+            for (name, fields) in m
+                .iter()
+                .filter(|(name, _)| *name != "handedness" && *name != "$mirrorX")
+            {
+                let Value::Object(fields) = fields else {
+                    return Err(format!("the context {name} is not an object"));
+                };
+                bound.insert(name.clone(), fields.clone());
+            }
+        }
+        let preimage = get(case, "preimage");
+        let bake = get(case, "bakeProfile").or_else(|| get(preimage?, "bakeProfile"));
         Ok(crate::definition::Context {
             handedness,
+            bound,
+            cut_height: cut_height(bake),
             generated,
             mirror_x: get(case, "context").and_then(|c| get(c, "$mirrorX"))
                 == Some(&Value::Bool(true)),
@@ -2261,6 +2290,8 @@ mod records {
             ("records", Shape::Any),
             ("partition", Shape::Any),
             ("elements", Shape::Any),
+            ("context", Shape::Any),
+            ("outputs", Shape::Any),
             ("carrier", Shape::Any),
             ("flex", Shape::Bool),
         ],
@@ -2305,7 +2336,7 @@ mod records {
 
     fn example(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let digest = string(get(case, "digest")).ok_or("no digest")?;
-        let root = crate::definition::Context::default();
+        let root = super::hashes::case_context(case)?;
         let flex = get(case, "flex") == Some(&Value::Bool(true));
         let eval = match evaluate_case(
             ctx,
@@ -2330,6 +2361,11 @@ mod records {
         let got = elements(&eval).as_ref().map(canon);
         if got != want {
             return Err(format!("elements are {got:?}, not {want:?}"));
+        }
+        let want = get(case, "outputs").map(canon);
+        let got = eval.outputs().map(canon);
+        if got != want {
+            return Err(format!("outputs are {got:?}, not {want:?}"));
         }
         Ok(Outcome::Pass)
     }

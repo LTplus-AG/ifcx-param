@@ -216,7 +216,6 @@ pub fn inputs_hash(
     };
     let key = definition_key(id);
     let inputs = member(Some(definition), "inputs");
-    let contexts = member(Some(definition), "context");
     let mut attributes = BTreeMap::new();
     for (k, v) in composed {
         if k != "ifcxparam::ref" && k != "ifcxparam::row" {
@@ -229,7 +228,8 @@ pub fn inputs_hash(
             };
             let named = match rest.rsplit_once("::") {
                 Some((def, name)) if def == key => match kind {
-                    "bind" => member(contexts, name).is_some(),
+                    // No context of 1.1 is bound by a key (`spec/context.md`, Later releases).
+                    "bind" => false,
                     _ => member(inputs, name).is_some_and(|i| {
                         let slot = member(Some(i), "type")
                             .is_some_and(|t| Type::declared(t) == Some(Type::Slot));

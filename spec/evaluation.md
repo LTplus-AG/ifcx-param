@@ -72,6 +72,7 @@ in parallel. Three rules fix what it observes:
    `limitBooleanDepth` ([registry](error-codes.md#resource-limits)). An instance whose slot values give
    more [nodes](limits.md#nodes-in-step-4) than `limitUseCount`, or nodes that hold more than
    `limitNodeOps`, fails with that code before all of these (Annex C item 141).
+   Then, from v1.1, a [required context](context.md#errors) that is unbound, `contextUnbound` at `#/context/<name>`, the first in name order.
 2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
    fails when its expression is false or raises an error; an error gives it severity `error`. The
    first check in id order that fails with severity `error` is the failure; a `limitLookup`,
@@ -99,7 +100,7 @@ in parallel. Three rules fix what it observes:
    * `use`: `at`, then for a shared `use` in an operand `sharedOperand` (Annex C
      item 128) or under an `emit: false` `sharedHidden` (Annex C item 126), then for a slot `use` its slot, read at the `slot` member (an unset slot is
      `unsetInput`), then each binding of `values` in input id order, then the value tests of the
-     nested inputs in input id order, then the [tables](value-resolution.md#tables-that-check-themselves)
+     nested inputs in input id order, then a required context of the nested definition that it does not get (1.1), then the [tables](value-resolution.md#tables-that-check-themselves)
      of the nested definition in name order, then its steps 5 and 6 in this order, at
      its use site. For a non-shared `use`, step 6 runs over only the nested entries with the key of
      the entry that holds the `use` ([Procedural records](hashes-records.md#procedural-records),
@@ -128,7 +129,7 @@ in parallel. Three rules fix what it observes:
    included, is tested in step 7 at its op, after every output. Whether that moves the coordinates O7 orders out of step 6, and which member a
    coordinate names, are still open (E1). Then the envelopes in id order, when the effective
    profile includes `Clearance`.
-4. **Outputs**, after geometry ([E1](#decisions)): the ports in id order, each `when` first,
+4. **Outputs**, after geometry ([E1](#decisions)): `interface.outputs` (1.1) in id order; the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order; the
    `when` of a port member or a property before its `expr`, which is not evaluated where that is false;
    the attributes of `ifc.occurrence` in name order. A shared child then evaluates its own

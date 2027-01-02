@@ -1207,7 +1207,7 @@
       ]
     },
     "contextDeclaration": {
-      "description": "v1.1 and later; Part 2 of the sketch is design direction.",
+      "description": "v1.1 and later (context.md, Declaration).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1223,6 +1223,7 @@
         },
         "class": {
           "type": "array",
+          "minItems": 1,
           "items": {
             "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
           }
@@ -1232,6 +1233,9 @@
         },
         "provides": {
           "type": "object",
+          "propertyNames": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/name"
+          },
           "additionalProperties": {
             "type": "object",
             "required": [
@@ -1240,10 +1244,11 @@
             "additionalProperties": false,
             "properties": {
               "type": {
-                "$ref": "#/$defs/inputType"
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/derivedType"
               },
               "from": {
                 "type": "object",
+                "minProperties": 1,
                 "additionalProperties": false,
                 "properties": {
                   "output": {
@@ -2159,7 +2164,10 @@
           "type": "boolean"
         },
         "context": {
-          "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst"
+          "type": "array",
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/name"
+          }
         }
       },
       "unevaluatedProperties": false

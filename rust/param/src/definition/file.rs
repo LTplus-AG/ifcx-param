@@ -145,6 +145,9 @@ pub struct Instance<'a> {
 pub enum Given<'a> {
     /// The composed occurrence, as [`Definition::evaluate_node_with`] takes it.
     Node(&'a Composition<'a>),
+    /// The composed occurrence and its context, as [`Definition::evaluate_node_within`] takes them. A caller
+    /// evaluates the host first ([`Definition::reads_host`]).
+    NodeWithin(&'a Composition<'a>, &'a Context),
     /// Resolved values and their context, as [`Definition::evaluate_in`] takes them.
     Values(&'a BTreeMap<String, Value>, &'a Context),
 }
@@ -190,6 +193,29 @@ pub struct FileRun {
 }
 
 impl FileRun {
+    /// Preflight the context against both limits before copying fields from the host.
+    /// The evaluation charges it to its own meter, so only a failed reservation stays charged.
+    #[cfg(feature = "layer")]
+    pub(crate) fn bind_host<'a>(
+        &mut self,
+        path: &str,
+        def: &Definition,
+        around: &super::Surroundings<'_>,
+        lookup: impl Fn(&str) -> Option<&'a Value>,
+    ) -> Result<Context, InstanceFailure> {
+        let left = &self.meter.left[FileLimit::ValueBytes as usize];
+        let before = left.get();
+        let mut meter = super::eval::Meter::new(Some(&self.meter), None);
+        let result = def.bind_host(around, &mut meter, lookup);
+        if result.is_ok() {
+            left.set(before);
+        }
+        if !self.settle(Some(path)) {
+            return Err(InstanceFailure::Stopped);
+        }
+        result.map_err(|e| InstanceFailure::Evaluation(NodeFailure::Evaluation(e)))
+    }
+
     /// A run with nothing charged yet.
     pub fn new(limits: FileLimits) -> Self {
         let FileLimits {
@@ -313,7 +339,13 @@ impl FileRun {
         let host = Host::new(resolver);
         let definition = instance.definition;
         let evaluation = match instance.given {
-            Given::Node(node) => definition.evaluate_node_traced(node, profile, &host, &mut trace),
+            Given::Node(node) => {
+                let context = Context::default();
+                definition.evaluate_node_traced(node, profile, &context, &host, &mut trace)
+            }
+            Given::NodeWithin(node, context) => {
+                definition.evaluate_node_traced(node, profile, context, &host, &mut trace)
+            }
             Given::Values(values, context) => definition
                 .run(values, None, profile, context, &host, &mut trace)
                 .map_err(NodeFailure::Evaluation),

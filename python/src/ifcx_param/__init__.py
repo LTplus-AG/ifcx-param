@@ -211,6 +211,7 @@ class Document:
         *,
         representations: Iterable[str] = ...,
         handedness: _Handedness = ...,
+        context: Mapping[str, Any] = ...,
         part: None = ...,
         max_bytes: int | None = ...,
         timeout: float | None = ...,
@@ -224,6 +225,7 @@ class Document:
         *,
         representations: Iterable[str] = ...,
         handedness: _Handedness = ...,
+        context: Mapping[str, Any] = ...,
         part: Literal["values"],
         max_bytes: int | None = ...,
         timeout: float | None = ...,
@@ -237,6 +239,7 @@ class Document:
         *,
         representations: Iterable[str] = ...,
         handedness: _Handedness = ...,
+        context: Mapping[str, Any] = ...,
         part: Literal["geometry"],
         max_bytes: int | None = ...,
         timeout: float | None = ...,
@@ -249,6 +252,7 @@ class Document:
         *,
         representations: Iterable[str] = (),
         handedness: _Handedness = "normal",
+        context: Mapping[str, Any] = {},
         part: Literal["values", "geometry"] | None = None,
         max_bytes: int | None = None,
         timeout: float | None = None,
@@ -256,11 +260,14 @@ class Document:
     ) -> Flex | FlexValues | FlexGeometry:
         """Evaluate with ``values`` over the defaults, as a flex case writes them.
 
+        ``context`` binds the contexts the definition declares (1.1), each to the fields it provides as typed
+        literals: ``{"host": {"thickness": {"q": "300", "u": "mm"}}}``. One left out is unbound.
+
         ``part`` is ``values`` or ``geometry`` for that part only, and ``max_bytes`` then cuts each of its
         lists and maps at about that many bytes.
         """
         limits = (timeout, max_memory)
-        given = (_text(values), _names("representations", representations), handedness)
+        given = (_text(values), _names("representations", representations), handedness, _text(context))
         result: Flex = _json.loads(self._inner.flex(*given, part, max_bytes, limits))
         return result
 
@@ -270,6 +277,7 @@ class Document:
         *,
         representations: Iterable[str] = ("Body",),
         handedness: _Handedness = "normal",
+        context: Mapping[str, Any] = {},
         timeout: float | None = None,
         max_memory: int = MAX_MEMORY,
     ) -> Baked | Refused:
@@ -279,7 +287,7 @@ class Document:
         attributes an IFCX layer stores. There is no boolean kernel: a definition that needs one is ``pending``.
         """
         limits = (timeout, max_memory)
-        given = (_text(values), _names("representations", representations), handedness)
+        given = (_text(values), _names("representations", representations), handedness, _text(context))
         result: Baked | Refused = _result(self._inner.bake(*given, limits), "children")
         return result
 

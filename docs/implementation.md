@@ -489,8 +489,7 @@ For v1.1 (M2):
 
 * a style in the name of a 2D baked child. Item 28 gives each style a child, and the names have no part
   for it, so two styles of one representation would share a name;
-* vectors for `contextField` and `contextUnbound`, and in v1.2 for `limitListLength` at evaluation: no
-  release before has a construct that raises them there.
+* in v1.2, vectors for `limitListLength` at evaluation: no release before has a construct that raises it there.
 
 ## Publishing the crate
 

@@ -123,7 +123,7 @@ Every member but these five is optional, `class`, `inputs` and `representations`
 |---|---|---|
 | Identity | `form`, `kind`, `id`, `version`, `language`, `class`, `manufacturer`, `uri`, `classification`, `frameConvention`, `licence`, `outputGrant`, `disclaimer` | 1.0 |
 | Parameters | `enums`, `inputs`, `tables` | 1.0 |
-| Context | `context` ([Context](#context)) | 1.1 |
+| Context | `context` ([Context](../spec/context.md)) | 1.1 |
 | Logic | `derived`, `checks`, `datums` (1.1) | 1.0 |
 | Output | `representations`, `interface` (`anchors`, `ports`, `envelopes`, `outputs` (1.1), `voids` (1.1), `label`, `description`), `properties`, `ifc` | 1.0 |
 | Metadata | `migrations`, `flex`, `label`, `description` | 1.0 |
@@ -841,7 +841,7 @@ in [Stored values](#stored-values).
 |---|---|---|---|
 | `ifcxparam::value::<definitionKey>::<inputId>` | generated | 1.0 | one input value |
 | `ifcxparam::slot::<definitionKey>::<inputId>` | generated | 1.0 | one slot value |
-| `ifcxparam::bind::<definitionKey>::<contextName>` | generated | 1.1 | a non-parent context binding `{node: {ref: "<path>"}, anchor?}` ([Context](#context)) |
+| `ifcxparam::bind::<definitionKey>::<contextName>` | generated | 1.2 | a non-parent context binding `{node: {ref: "<path>"}, anchor?}` ([Context](../spec/context.md#later-releases)) |
 | `ifcxparam::ref` | core | 1.0 | the pin: `{definition: "<id>@<version>", digest}` |
 | `ifcxparam::row` | core | 1.0 | the row a writer expanded |
 | `ifcxparam::catalog` | core | 1.0 | on a type node: `{manufacturer, uri, disclaimer?, articleNumber?, gtin?, gln?, status?, successor?, validFrom?, validTo?, text?, accessories?, package?, digest?}` |
@@ -1111,7 +1111,7 @@ value. Each value is
 tested against its input's range and step as if the instance held it, whatever the input's scope,
 since a case has no type node ([step 4](#steps)); a rejected one gives the code `range`, `step` or
 `allowed`.
-A case's `context` binds a context its [Member kinds](#member-kinds) row allows; any other name is
+A case's `context` binds `handedness` and, from v1.1, [declared contexts](../spec/context.md#binding); any other name is
 a load error. `expect.derived` maps a derived value id to a typed literal of its type;
 `expect.checks` maps a check id to `"pass"` or `"fail"`; `expect.geometry` is `"none"` or absent.
 Cases compare bit-exact: an expected quantity is a decimal that converts to exactly the evaluated
@@ -1182,23 +1182,11 @@ Part 2 is not normative. Each item names the Part 1 section it extends.
 
 ## Context
 
-`context` maps a context name to a declaration: exactly one of `from` (`"parent"`) and `kind`
-(`viewCut`, `level`, `joins`), optionally `class` (the IFC classes a parent may have), `required`,
-`provides` and, for a context whose binding is a list (`joins`), `max`. `provides` maps each field the definition reads to
-`{type, from?}`, where `from` is `{output?, attribute?}`: the host's interface output of that name,
-else the host attribute, which is how a plain host supplies a field.
-
-Additions to Part 1: context names join the shared namespace. In step 4
-of [Evaluation](#evaluation-and-errors), after `handedness`, come the parent host, `bind` keys and
-the view cut (`kind: "viewCut"`). A context bound to `null` is unbound, a bare name reads the whole
-binding, and a missing field is an evaluation error; reading an unbound optional context is an
-evaluation error. In `sourceHash` a bare name reads every field, and a context read only by
-`isBound` is `{}` when bound ([Hashes](../spec/hashes-records.md)). The record's `context` and `sourceHash`'s
-`context` also map each bound context the definition reads to an object of the fields it reads, in
-SI, omitting unbound contexts and absent fields. A field path reads a context field (rule 5). A
-non-parent context binding is stored under its `bind::` key ([IFCX carrier](#ifcx-carrier)); bind
-keys of a declared context enter `inputsHash` like value keys. A cycle through `bind::` keys across
-nodes is a validation error.
+A context is what a definition reads of the model around it: its host, by the fields it declares, or the height of a plan cut.
+[Context](../spec/context.md) specifies `context`, field paths, `isBound`, the `context` of a `use` and `interface.outputs`. In step 4
+of [Evaluation](#evaluation-and-errors) contexts are bound after `handedness`, the parent host first, then the view cut.
+In v1.2 come the kinds `level` and `joins`, and `bind::` keys for them ([IFCX carrier](#ifcx-carrier)), which enter `inputsHash` like
+value keys; a cycle through them across nodes is a validation error.
 
 ## Datums
 
@@ -1218,8 +1206,7 @@ In v1.3 a datum can also be a frame, and a plane can lie in one, named by `in`.
 Three stages, in this order, so no cycle arises:
 
 1. **Host evaluation** produces the uncut body, stored as `BodyBase`, and the host's
-   `interface.outputs` (a wall's `thickness`), recorded in its derived record's optional `outputs`,
-   which maps each output id to its evaluated value in SI.
+   [`interface.outputs`](../spec/context.md#outputs-of-a-host) (a wall's `thickness`), recorded in its derived record.
 2. **Opening evaluation** reads the host's outputs through context and produces each
    opening's `Void`, whatever the bake profile; `Void` is stored as a child but is not part of
    the hashed effective profile.
@@ -1261,9 +1248,8 @@ Additions to Part 1: cutting is step 8 of [Evaluation](#evaluation-and-errors).
 
 ## View cut and authored 2D
 
-The bake profile's `cutHeight` is measured from the occurrence's storey. A `viewCut`
-context's `height` is `cutHeight` minus the elevation of the occurrence origin above that
-storey, so it is a local plane in the object frame. Authored 2D ops (`line`, `arc`,
+The bake profile's `cutHeight` is measured from the occurrence's storey, and a `viewCut`
+context gives it as a [plane in the object frame](../spec/context.md#view-cut). Authored 2D ops (`line`, `arc`,
 `polyline`) carry `class: cut | projection` and a `style` role
 ([ADR 0016](adr/0016-2d-symbols-and-representations.md)); `fill` and `textAnchor` are named and
 specified in M2 ([Annex C](#annex-c-open-items) item 37). The members of the 2D ops are specified
@@ -1271,8 +1257,7 @@ in M2 against the 2D shapes of IFC5 draft PR #93 ([Annex C](#annex-c-open-items)
 holds curves of one style; curves of several styles go into one child per style
 ([Annex C](#annex-c-open-items) item 28).
 
-Additions to Part 1: the effective profile adds the bake profile's `cutHeight`, when it has one, if
-the definition declares a view cut. The `at` of a 2D op, or of a group of them, has an `origin` of two lengths.
+Additions to Part 1: the `at` of a 2D op, or of a group of them, has an `origin` of two lengths.
 
 ## Other additions to Part 1
 
@@ -1609,12 +1594,12 @@ Each item names the section it belongs to.
 56. **Decided 2026-12-07 (maintainer).** `Clearance` is reserved for envelopes: a `Clearance` representation entry beside envelopes, or a part whose baked child name collides with an envelope's, is a load error ([IFCX carrier](#ifcx-carrier)).
 57. **Decided 2026-12-07 (maintainer).** v1.0 has no boolean mesh rule: two kernels may disagree on whether a boolean fails, and a boolean's result decides no conformance pass ([Steps](#steps), item 30, [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
 58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error, even when computed (ruled 2026-12-07, maintainer); at evaluation a computed value is checked only for range, key format and duplicate keys, never for type ([`repeat`](#repeat)).
-59. **Decided 2026-12-07 (maintainer).** `use` value bindings count as edges of the evaluation graph, so a cycle through them is a load error; none can close in v1.0 ([Evaluation order and diagnostics](../spec/evaluation.md#the-graph)), and M2 specifies them with datums and context ([Steps](#steps), [`use` and slots](#use-and-slots)). **Provisional since 2027-01-01 (M2).** Datums and derived values are one graph, and no binding closes a cycle through a datum either. [Datums](../spec/datums.md#decisions) lists what it settles beyond ADR 0002: exactly one form for a datum, the order of operations of a midpoint and a mirror image, the axis rule for a bare reference in a frame that is not turned, and no form for an axis.
+59. **Decided 2026-12-07 (maintainer).** `use` value bindings count as edges of the evaluation graph, so a cycle through them is a load error; none can close in v1.0 ([Evaluation order and diagnostics](../spec/evaluation.md#the-graph)), and M2 specifies them with datums and context ([Steps](#steps), [`use` and slots](#use-and-slots)). **Provisional since 2027-01-01 (M2).** Datums and derived values are one graph, and no binding closes a cycle through a datum either. [Datums](../spec/datums.md#decisions) lists what it settles beyond ADR 0002: exactly one form for a datum, the order of operations of a midpoint and a mirror image, the axis rule for a bare reference in a frame that is not turned, and no form for an axis. [Context](../spec/context.md#decisions) lists what it settles beyond ADR 0008: the name of a context alone only in `isBound` and in a `use`, a host of another class as unbound, a view cut that no `use` passes on, and fields of an enum that no `ref` passes on.
 60. **Decided 2026-12-07 (maintainer).** A `lookup` that reads a `null` cell in its column returns unset. Ruled 2026-12-07 (maintainer): using that value is the evaluation error `unsetCell` at that field path, and v1.0 has no way to test for it (`isSet` takes only an input name) ([Tables and data packages](#tables-and-data-packages)).
-61. **Decided 2026-12-07 (maintainer).** `sourceHash` `context` holds every context and field an expression names, untaken branches included, independent of values ([Hashes](../spec/hashes-records.md)).
+61. **Decided 2026-12-07 (maintainer).** `sourceHash` `context` holds every context and field an expression names, untaken branches included, independent of values ([Hashes](../spec/hashes-records.md)). **Provisional since 2027-01-01 (M2).** A `use` that passes a context on names every field of it, and `interface.outputs` enter no hash ([Context](../spec/context.md#hashes-and-records)).
 62. **Decided 2026-12-07 (maintainer).** From v1.1 a void overshoots its host by at least 1 mm at each face that would otherwise be coplanar with a host face, checked as a load-time lint and as an evaluation error, as [ADR 0004](adr/0004-numeric-determinism.md) and [ADR 0013](adr/0013-conformance-and-second-implementation.md) proposed ([Hosts and cutting](#hosts-and-cutting)).
 63. **Decided 2026-12-07 (maintainer).** `ifc.type` may not read an instance-scoped input through a datum, as for direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)). In effect since M2, with datums ([Datums](../spec/datums.md#in-an-expression)).
-64. **Decided 2026-12-07 (maintainer).** Instances evaluate in node-path order, so the instances left pending after a per-file limit are fixed. Ruled 2026-12-07 (maintainer): only top-level instances do; generated children keep their evaluation order, index order for a `repeat`, and count towards the per-file instance limit; a shared child's generated children are evaluated in index order at its first use site in definition order within each top-level instance, and a later use site there reuses them only when everything the child reads is identical to the first site's (values, slot values and context bindings such as `handedness`); reuse covers the evaluation result only, and each placement takes its own node paths and GlobalIds; every use site that places them counts towards the per-file instance and vertices-baked limits, reused or not; a flex case interrupted by a per-file limit gives no result ([Limits](../spec/limits.md#watchdogs-and-per-file-limits), [Flex cases](#flex-cases)). Ruled 2026-12-18 (maintainer): a reused placement also charges the per-instance limits (`limitLookup`, `limitRecords`, `limitOutput`) at every use site, reused or not, so reuse is never visible in a result. Decided 2026-12-22 (maintainer): the per-instance limits added since, `limitFrames`, `limitRecordText` and `limitValueBytes`, are charged in the same way (items 144 and 158 to 160), and a failed or not evaluable instance keeps its charges against the per-file limits. Decided 2026-12-22 (maintainer), three more points of [Limits](../spec/limits.md#watchdogs-and-per-file-limits): a file's flex cases charge it in the caller's order; a top-level instance counts as evaluated when its evaluation starts, a generated child after its bindings, value tests and table checks; and step 7 counts `limitOutput` bytes mesh by mesh, next to the vertices ([Counting a mesh](../spec/limits.md#counting-a-mesh)).
+64. **Decided 2026-12-07 (maintainer).** Instances evaluate in node-path order, so the instances left pending after a per-file limit are fixed. Ruled 2026-12-07 (maintainer): only top-level instances do; generated children keep their evaluation order, index order for a `repeat`, and count towards the per-file instance limit; a shared child's generated children are evaluated in index order at its first use site in definition order within each top-level instance, and a later use site there reuses them only when everything the child reads is identical to the first site's (values, slot values and context bindings such as `handedness`); reuse covers the evaluation result only, and each placement takes its own node paths and GlobalIds; every use site that places them counts towards the per-file instance and vertices-baked limits, reused or not; a flex case interrupted by a per-file limit gives no result ([Limits](../spec/limits.md#watchdogs-and-per-file-limits), [Flex cases](#flex-cases)). Ruled 2026-12-18 (maintainer): a reused placement also charges the per-instance limits (`limitLookup`, `limitRecords`, `limitOutput`) at every use site, reused or not, so reuse is never visible in a result. Decided 2026-12-22 (maintainer): the per-instance limits added since, `limitFrames`, `limitRecordText` and `limitValueBytes`, are charged in the same way (items 144 and 158 to 160), and a failed or not evaluable instance keeps its charges against the per-file limits. Decided 2026-12-22 (maintainer), three more points of [Limits](../spec/limits.md#watchdogs-and-per-file-limits): a file's flex cases charge it in the caller's order; a top-level instance counts as evaluated when its evaluation starts, a generated child after its bindings, value tests and table checks; and step 7 counts `limitOutput` bytes mesh by mesh, next to the vertices ([Counting a mesh](../spec/limits.md#counting-a-mesh)). **Provisional since 2027-01-01 (M2).** An instance that reads its host is evaluated after it, and is pending while the host has no current result ([Host](../spec/context.md#host)).
 65. **Decided 2026-12-07 (maintainer).** M1b adds value types for a dimensionless number, pressure, time, volumetric flow and voltage, each with a typed literal ([Values, types and units](#values-types-and-units), [Units](../spec/types-numerics.md#units)). Names and units, decided 2026-12-22 (maintainer): `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`; a dimensionless literal has the unit `1`, and a volumetric flow input takes `m3/s`, `m3/h` or `l/s` ([Types and numerics](../spec/types-numerics.md#decisions) T5). Ruled 2026-12-07 (maintainer): `IfcTendon` `FrictionCoefficient` and `PreStress` become settable in M1b, once the dimensionless and pressure types exist; `FrictionCoefficient` keeps the 0..1 bound of `IfcNormalisedRatioMeasure`, an evaluation error when computed and a load error when a literal, both with the registry code `ifcBound` ([Settable attributes](../spec/settable-attributes.md#decisions) decision 4).
 66. Settled by [Transforms and generated identity](../spec/transforms-identity.md#generated-identity): the parent path is the nearest enclosing node's path as written, and each step adds its op id and then its repeat keys, outermost first ([Generated identity](#generated-identity), [ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)).
 67. **Decided 2026-12-07 (maintainer).** A hollow profile's `wall` of zero or below is an evaluation error, as for other invalid sizes ([Ops](#ops)).
@@ -1626,7 +1611,7 @@ Each item names the section it belongs to.
 73. **Decided 2026-12-07 (maintainer).** A source document may hold an AST node in an expression position, as the [wire schemas](../spec/wire-schemas.md#expression-positions) accept ([Expression forms](#expression-forms)).
 74. **Decided 2026-12-07 (maintainer).** `label`, `description` and `message` are localised texts everywhere, as the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) take them ([Member kinds](#member-kinds)).
 75. **Decided 2026-12-07 (maintainer).** The three table forms (inline `columns` and `rows`, a pinned lookup `package`, a `catalog`) exclude one another, and an inline table may take `mustMatchRow`, as the [wire schemas](../spec/wire-schemas.md#required-members) take them ([Tables and data packages](#tables-and-data-packages)).
-76. **Decided 2026-12-07 (maintainer).** The generated schema of an `ifcxparam::bind::` key (1.1), including the type of `anchor`, is specified in M2 with datums and context ([IFCX carrier](#ifcx-carrier), [Context](#context)).
+76. **Decided 2026-12-07 (maintainer).** The generated schema of an `ifcxparam::bind::` key (1.1), including the type of `anchor`, is specified in M2 with datums and context ([IFCX carrier](#ifcx-carrier), [Context](#context)). **Provisional since 2027-01-01 (M2).** No context of v1.1 is bound by such a key, so it is of v1.2; its value is `{node: {ref}, anchor?}` with `anchor` the id of an anchor, a string ([Later releases](../spec/context.md#later-releases)).
 77. **Decided 2026-12-07 (maintainer).** A wire schema takes a new version only on a breaking change; additive releases stay on version 1, which covers `ifcx-param/1.0` to `ifcx-param/1.3` ([Wire schemas](../spec/wire-schemas.md#use)).
 78. **Decided 2026-12-07 (maintainer).** A port gains an optional `height`; when it is set, `size` is the width, which covers rectangular ducts ([Ports](#ports), [research note 10](research/10-iso-16757-comparison.md)). Ruled 2026-12-18 (maintainer): a port with `height` and no `size` is a load error (code `load`), on a `CABLE` port too, reported at the missing `size` as item 72's frame pair is.
 79. **Decided 2026-12-07 (maintainer).** Operating-point properties (pressure drop, flow noise, octave-band levels) are out of v1.0, to be revisited after the ISO 16757 comparison ([Values, types and units](#values-types-and-units), [Builtin catalogue](../spec/builtins.md#lookup), item 65, [research note 10](research/10-iso-16757-comparison.md)).

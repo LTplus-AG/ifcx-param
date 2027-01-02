@@ -448,6 +448,9 @@ function noteMix(ctx, split) {
 // The first check of `doc` in id order that fails with severity error: a Failure. All are computed.
 function runChecks(ctx) {
   const out = {}; let failure = null;
+  // A required context that is unbound comes before the checks (evaluation.md, Canonical order).
+  const unbound = lib.unboundContext(ctx.doc, ctx.context ?? {});
+  if (unbound !== undefined) return { checks: out, failure: new Failure({ kind: 'evaluation', code: 'contextUnbound', path: fp(ctx, `/context/${unbound}`) }) };
   for (const id of sorted(ctx.doc.checks)) {
     const c = ctx.doc.checks[id]; const ptr = `/checks/${id}`; let holds = false; let error = null;
     try { holds = evalAt(ctx, c.expr, ptr) === true; } catch (e) { if (!(e instanceof Failure)) throw e; error = e.diagnostic; }
@@ -507,6 +510,8 @@ const meshDifference = ({ cut, children }) => cut ?? children.map(meshDifference
 const written = (ctx, v, at) => isWritten(v, (when) => evalAt(ctx, when, `${at}/when`));
 // The outputs: `ifc.occurrence`, then, for a shared child, its own `ifc.type` (Annex C item 33).
 function outputs(ctx, shared = false) {
+  const published = ctx.doc.interface?.outputs;
+  for (const id of sorted(published)) evalAt(ctx, published[id].expr, `/interface/outputs/${id}/expr`);
   for (const id of sorted(ctx.doc.interface?.ports)) {
     const p = ctx.doc.interface.ports[id]; const base = `/interface/ports/${id}`;
     if (p.when !== undefined && !evalAt(ctx, p.when, `${base}/when`)) continue;
@@ -571,7 +576,8 @@ function expandUse(ctx, op, ptr) {
   ctx.uses[site] = hashValues(nd, vals);
   // An odd number of `mirror`s from the root to here passes the other side.
   const mirrored = ctx.mirrored === true;
-  const sub = { doc: nd, mirrored, E: evaluator(nd, vals, packagesOf(nd), { handedness: mirrored ? 'mirrored' : 'normal' }), site, repeatDepth: 0, repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated, within: '', placedElements: ctx.placedElements };
+  const passed = Object.fromEntries((op.context ?? []).filter((n) => own(ctx.context, n) != null).map((n) => [n, ctx.context[n]]));
+  const sub = { doc: nd, mirrored, context: passed, E: evaluator(nd, vals, packagesOf(nd), { ...passed, handedness: mirrored ? 'mirrored' : 'normal' }), site, repeatDepth: 0, repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated, within: '', placedElements: ctx.placedElements };
   if (op.shared === true) ctx.baked.children.push(sub.baked);
   // Its node and those of its own children (transforms-identity.md, Generated identity): the use site is the
   // one within the instance that places it.
@@ -590,9 +596,9 @@ function expandUse(ctx, op, ptr) {
   } else geometry(sub, ctx.key);
 }
 // Steps 5 and 6, the outputs and `meshDifference` of step 7 for resolved root values.
-function evaluateRoot(doc, vals, holders, result, path) {
+function evaluateRoot(doc, vals, holders, result, path, context) {
   const generated = [];
-  const ctx = { path, generated, doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', repeatDepth: 0, repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] }, within: '', placedElements: new Set() };
+  const ctx = { path, generated, doc, context, E: evaluator(doc, vals, packagesOf(doc), context), site: '', repeatDepth: 0, repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] }, within: '', placedElements: new Set() };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;
@@ -866,14 +872,14 @@ function runNodes(c) {
   return result;
 }
 // Step 4 value tests of `tested` in id order, then steps 5, 6 and the outputs: the case outcome.
-function evaluateInstance(doc, vals, tested, holders, path) {
+function evaluateInstance(doc, vals, tested, holders, path, context = {}) {
   const result = { values: hashValues(doc, vals) };
   try {
     for (const id of tested) {
       const code = testValue(doc.inputs[id], vals[id]);
       if (code) throw new Failure({ kind: 'evaluation', code, path: `#/inputs/${id}`, ...holders[id] });
     }
-    evaluateRoot(doc, vals, holders, result, path);
+    evaluateRoot(doc, vals, holders, result, path, context);
   } catch (e) {
     if (e instanceof NotEvaluable) return { status: 'notEvaluable', diagnostics: [e.diagnostic] };
     if (e instanceof Failure) return { status: 'failed', diagnostic: e.diagnostic, ...result };
@@ -904,7 +910,9 @@ function runFlex(c) {
   });
   if (diagnostics.length) return { status: 'notEvaluable', diagnostics };
   for (const [id, inp] of Object.entries(doc.inputs)) vals[id] = literal(inp, Object.hasOwn(c.flex.values, id) ? c.flex.values[id] : inp.default);
-  return evaluateInstance(doc, vals, sorted(c.flex.values), holders);
+  const bad = lib.contextErrors(doc, c.flex.context);
+  if (bad.length) throw new Error(`the context ${bad} binds nothing`);
+  return evaluateInstance(doc, vals, sorted(c.flex.values), holders, undefined, lib.flexContext(c.flex.context));
 }
 
 // A row case: the type node a writer writes from the row (spec-sketch.md, Expanding a type node). The digest
@@ -945,7 +953,7 @@ for (const c of bundle.cases) {
   const shape = c.nodes !== undefined ? 'nodes' : c.row !== undefined ? 'row' : 'flex';
   const formed = {
     nodes: () => c.instance !== undefined,
-    flex: () => c.definition !== undefined && only(c.flex, ['values']),
+    flex: () => c.definition !== undefined && only(c.flex, ['values', 'context']),
     row: () => c.definition !== undefined && only(c.row, ['id', 'package', 'digest', 'values']) && typeof c.row.id === 'string' && (c.row.package === undefined) === (c.row.digest === undefined),
   };
   if (!ok(only(c, CASE[shape]) && formed[shape](), `${name}: members ${Object.keys(c)} do not form one subject`)) continue;

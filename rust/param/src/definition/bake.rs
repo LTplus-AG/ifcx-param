@@ -451,6 +451,9 @@ impl Evaluation {
             record.insert("ports".into(), ports.clone());
             record.insert("portsDigest".into(), string(&digest));
         }
+        if let Some(outputs) = &self.published {
+            record.insert("outputs".into(), outputs.clone());
+        }
         if let Some(context) = self.source_preimage().get_member("context") {
             if members(Some(context)).next().is_some() {
                 record.insert("context".into(), context.clone());

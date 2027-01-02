@@ -202,8 +202,6 @@ function holder(bundle, doc, row) {
 /** Evaluates `doc` with the values of the row's type node and `values` over the defaults, and passes the `part`
  * of the instance to `use`, which may add to the warnings. `representations` gives the profile for the loaded document. */
 function evaluate(env, { doc, values = {}, context = {}, row }, part, representations, use) {
-  const other = Object.keys(context).find((k) => k !== 'handedness');
-  if (other !== undefined) return refuse({ kind: 'load', code: 'load' }, `a release 1.0 definition binds the context handedness only, not ${other}`);
   const parsed = parse(env.evaluator, doc);
   if (parsed.failure) return parsed.failure;
   const given = parse(env.evaluator, values);
@@ -224,8 +222,16 @@ function evaluate(env, { doc, values = {}, context = {}, row }, part, representa
         warnings.push({ path: `#/tables/${token(table)}`, message: `this table did not check the values: the row leaves ${inputs} open, which each occurrence sets for itself. Give ${inputs} in \`values\` to check one` });
       }
     }
-    const profile = { representations: representations(loaded), handedness: context.handedness };
-    const flex = loaded.flex(all, { ...profile, part, maxBytes: MAX_RESULT });
+    const { handedness, ...bound } = context;
+    const profile = { representations: representations(loaded), handedness, context: bound };
+    let flex;
+    try {
+      flex = loaded.flex(all, { ...profile, part, maxBytes: MAX_RESULT });
+    } catch (e) {
+      // A member that names no declared context or field, or is no literal of the field's type.
+      if (!/^context: /.test(e.message)) throw e;
+      return refuse({ kind: 'load', code: 'load' }, e.message);
+    }
     // An expression reached a member past the evaluator's scope.
     if (flex.unsupported.length) return { ok: false, ...reported(flex) };
     return use(flex, () => JSON.parse(loaded.canonical), warnings);
@@ -239,8 +245,7 @@ function flex(env, args) {
     derived: r.derived, checks: r.checks,
     properties: r.properties ?? {},
     ...(r.ports && { ports: r.ports }),
-    // Interface outputs are release 1.2: a definition that declares one is refused at load.
-    outputs: {},
+    outputs: r.outputs ?? {},
     ...reported(r),
     ...(r.sourceHash && { sourceHash: r.sourceHash }),
   }));
@@ -444,7 +449,7 @@ const DOC = { type: ['object', 'string'], description: 'The definition document:
 const INSTANCE = {
   doc: DOC,
   values: { type: 'object', description: 'Input ids to values over the defaults, each a typed literal as a flex case writes it: {"q": "900", "u": "mm"}, 3, true, "text", {"enum": "E", "member": "m"}, or a material\'s URI. A bare number for a quantity is read in SI (700 is 700 m), with a warning. Inside a slot value a quantity is always that number.' },
-  context: { type: 'object', properties: { handedness: { enum: ['normal', 'mirrored'] } }, description: 'The evaluation context.' },
+  context: { type: 'object', properties: { handedness: { enum: ['normal', 'mirrored'] } }, additionalProperties: { type: ['object', 'null'] }, description: 'The evaluation context: handedness, and each context the definition declares (1.1) bound to the fields it provides as typed literals, such as {"host": {"thickness": {"q": "300", "u": "mm"}}}. One left out is unbound.' },
   row: { type: 'string', description: 'A row id of an inline table, or of the catalog package of a definition with a catalog table: its values apply under `values`, and both together must be a row of each table, in its own table that row.' },
 };
 
