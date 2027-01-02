@@ -4,7 +4,7 @@
 
 /**
  * Adversarial engine, diagnostic, recovery and parser round-trip tests on the real
- * `ifcx-param@0.6.0` evaluator, `@ifc-lite/wasm/ifcx-param` kernel, `@ifc-lite/ifcx`
+ * `ifcx-param@0.6.1` evaluator, `@ifc-lite/wasm/ifcx-param` kernel, `@ifc-lite/ifcx`
  * and `@ifc-lite/parser` packages.
  */
 
