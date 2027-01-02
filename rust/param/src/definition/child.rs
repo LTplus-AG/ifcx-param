@@ -95,7 +95,10 @@ impl Evaluation {
         for (site, at) in self.generated_children(path) {
             let (_, child) = &self.shared_children()[&site];
             if let Some(node) = nodes.get(&at.path) {
-                child.check_values(&at.path, node, nodes, &mut found);
+                // An element stores no values.
+                if child.element().is_none() {
+                    child.check_values(&at.path, node, nodes, &mut found);
+                }
                 found.extend(child.check_children(&at.path, nodes));
             }
         }

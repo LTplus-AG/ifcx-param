@@ -60,7 +60,9 @@ Chosen option: "`use`, `element` and keyed `repeat`". Detail is in the spec sket
   keyed repeat (provisional since 2027-01-01, [Placed ops](../../spec/ops.md#placed-ops), Annex C item 4).
 * **`element`** has a required `id` and declares a child with `class`, an `ifc` block,
   `properties`, `material` and its own `representations`.
-  Elements may nest.
+  Elements may nest. Its expressions read the names of the definition, and it has no pin, no stored value and no derived
+  record of its own: the record of the instance covers it. It counts as a `use` in the resource limits (provisional since 2027-01-01,
+  [Child elements](../../spec/ops.md#child-elements), Annex C item 4).
 * **`repeat`** takes a `count` expression, a literal `max`, an `index` binding and a `key`
   expression. `key` is required when the body contains a `use` or an `element`, shared or not, so
   every expansion has its own use-site address; a keyless repeat holds plain geometry only. A

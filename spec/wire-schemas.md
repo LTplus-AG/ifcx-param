@@ -74,7 +74,7 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | `repeat` | `count`, `max`, `index`, `body` |
 | `use` | `id` and exactly one of `ref` and `slot` |
 | `place`, `mirror` (1.1) | `of`; `of`, `plane` |
-| `element` (1.1) | `id` |
+| `element` (1.1) | `id`, `class` |
 | Port | `frame`, `domain`, `flow`; `size` unless `domain` is `CABLE`, and on any port with a `height` (Annex C item 78) |
 | Anchor | `point` |
 | Envelope | `kind`, `op`; `x`, `y`, `z` for a block; `profile`, `depth` for a `cutOut` |

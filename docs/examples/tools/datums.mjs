@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // The load rules of datums (spec/datums.md) and the value of one, over a canonical definition.
-import { held } from './booleans.mjs';
+import { everyEntry, held } from './booleans.mjs';
 
 const AXES = ['x', 'y', 'z'];
 const FORMS = { plane: ['at'], offset: ['by'], midpoint: [], mirror: ['about'] };
@@ -78,7 +78,7 @@ export function datumErrors(doc) {
     for (const h of held(op, path)) h.ops.forEach(visit);
   };
   if (axes.size) {
-    listed(doc.representations).forEach((entry, r) => listed(entry.ops).forEach((op, i) => visit([op, `/representations/${r}/ops/${i}`])));
+    for (const { entry, path } of everyEntry(doc)) listed(entry.ops).forEach((op, i) => visit([op, `${path}/ops/${i}`]));
     for (const [id, env] of Object.entries(doc.interface?.envelopes ?? {})) visit([env, `/interface/envelopes/${token(id)}`]);
     for (const [id, port] of Object.entries(doc.interface?.ports ?? {})) point(port?.frame?.origin, `/interface/ports/${token(id)}/frame/origin`);
     for (const [id, anchor] of Object.entries(doc.interface?.anchors ?? {})) point(anchor?.point, `/interface/anchors/${token(id)}/point`);

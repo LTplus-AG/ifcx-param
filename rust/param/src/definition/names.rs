@@ -17,8 +17,21 @@ use crate::jcs::Value;
 /// `limitName`: the characters (code points) of a name.
 const MAX_NAME: usize = 256;
 
-/// The members of an op whose strings are ids.
-const OP_IDS: &[&str] = &["id", "part", "index"];
+/// An op can introduce representation entries of its own.
+#[derive(Clone, Copy)]
+enum Ids {
+    Op,
+    Other(&'static [&'static str]),
+}
+
+impl Ids {
+    fn members(self) -> &'static [&'static str] {
+        match self {
+            Self::Op => &["id", "part", "index"],
+            Self::Other(names) => names,
+        }
+    }
+}
 
 /// A step of a field path.
 #[derive(Clone, Copy)]
@@ -38,7 +51,7 @@ enum Items<'a> {
 struct Open<'a> {
     step: Step<'a>,
     items: Items<'a>,
-    ids: &'static [&'static str],
+    ids: Ids,
 }
 
 /// Fails with each name of `doc` past `limitName`: each member name of any object, which is not
@@ -51,7 +64,7 @@ pub(super) fn check(doc: &Value, source: bool) -> Result<Found, LoadErrors> {
     let mut names = Found::default();
     let mut last = String::new();
     let mut stack: Vec<Open<'_>> = Vec::new();
-    stack.extend(open(doc, Step::Item(0), &["id", "version"]));
+    stack.extend(open(doc, Step::Item(0), Ids::Other(&["id", "version"])));
     while let Some(top) = stack.last_mut() {
         let next = match &mut top.items {
             Items::Array(items) => items.next().map(|(i, v)| (Step::Item(i), v)),
@@ -62,7 +75,9 @@ pub(super) fn check(doc: &Value, source: bool) -> Result<Found, LoadErrors> {
             continue;
         };
         let long = match (step, v) {
-            (Step::Member(k), Value::String(s)) if top.ids.contains(&k) => past(k).or(past(s)),
+            (Step::Member(k), Value::String(s)) if top.ids.members().contains(&k) => {
+                past(k).or(past(s))
+            }
             (Step::Member(k), _) => past(k),
             (Step::Item(_), _) => None,
         };
@@ -104,7 +119,7 @@ fn past(name: &str) -> Option<usize> {
     chars_past(&nfc(name), MAX_NAME)
 }
 
-fn open<'a>(v: &'a Value, step: Step<'a>, ids: &'static [&'static str]) -> Option<Open<'a>> {
+fn open<'a>(v: &'a Value, step: Step<'a>, ids: Ids) -> Option<Open<'a>> {
     let items = match v {
         Value::Array(a) => Items::Array(a.iter().enumerate()),
         Value::Object(m) => Items::Object(m.iter()),
@@ -116,20 +131,29 @@ fn open<'a>(v: &'a Value, step: Step<'a>, ids: &'static [&'static str]) -> Optio
 /// The members of `v`, at `step` of the value on top of `stack`, whose strings are ids: an enum
 /// member's `id`, a representation entry's `targetView`, and an op's `id`, `part` and `index`.
 /// The root's are its `id` and `version`.
-fn ids(stack: &[Open<'_>], step: Step<'_>, v: &Value) -> &'static [&'static str] {
+fn ids(stack: &[Open<'_>], step: Step<'_>, v: &Value) -> Ids {
     let section = match stack.get(1).map_or(step, |o| o.step) {
         Step::Member(k) => k,
-        Step::Item(_) => return &[],
+        Step::Item(_) => return Ids::Other(&[]),
     };
     match section {
-        "enums" if stack.len() == 3 => &["id"],
-        "representations" if stack.len() == 2 => &["targetView"],
+        "enums" if stack.len() == 3 => Ids::Other(&["id"]),
+        "representations" if entry(stack) => Ids::Other(&["targetView"]),
         "representations" | "interface" if !free(stack, step) => match v.get_member("op") {
-            Some(Value::String(op)) if OPS.iter().any(|(o, _)| *o == op) => OP_IDS,
-            _ => &[],
+            Some(Value::String(op)) if OPS.iter().any(|(o, _)| *o == op) => Ids::Op,
+            _ => Ids::Other(&[]),
         },
-        _ => &[],
+        _ => Ids::Other(&[]),
     }
+}
+
+/// Whether an item of the value on top of `stack` is a representation entry, of the definition or of an
+/// op, which its `representations` holds. A `switch` case may have that name, and its map has no ids.
+fn entry(stack: &[Open<'_>]) -> bool {
+    let holder = stack.len().checked_sub(2).map(|n| &stack[n]);
+    let list = stack.last().map(|top| top.step);
+    matches!(list, Some(Step::Member("representations")))
+        && (stack.len() == 2 || holder.is_some_and(|op| matches!(op.ids, Ids::Op)))
 }
 
 /// Whether the member at `step` holds no op whatever its members are: the `values` of a use and
@@ -138,7 +162,7 @@ fn ids(stack: &[Open<'_>], step: Step<'_>, v: &Value) -> &'static [&'static str]
 fn free(stack: &[Open<'_>], step: Step<'_>) -> bool {
     let map = |o: &Open<'_>| {
         let ops = matches!(o.step, Step::Member("cases" | "envelopes" | "voids"));
-        ops && o.ids.is_empty()
+        ops && o.ids.members().is_empty()
     };
     matches!(step, Step::Member("values" | "label" | "description"))
         && !stack.last().is_some_and(map)
@@ -157,6 +181,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn element_views_are_names_even_below_another_element() {
+        let doc = r#"{"representations":[{"ops":[{"op":"element","representations":[{"ops":[
+            {"op":"element","representations":[{"targetView":"VIEW"}]}
+        ]}]}]}]}"#;
+        let path = "/representations/0/ops/0/representations/0/ops/0/representations/0/targetView";
+        for source in [true, false] {
+            let at = |n| parse(&doc.replace("VIEW", &"x".repeat(n))).unwrap();
+            assert!(check(&at(256), source).is_ok());
+            let Err(errors) = check(&at(257), source) else {
+                panic!("long view accepted")
+            };
+            let got: Vec<_> = errors
+                .iter()
+                .map(|e| (e.registry_code(), e.path()))
+                .collect();
+            assert_eq!(got, [("limitName", path)]);
+        }
+    }
+
     /// Every place a name stands, at 256 characters and at 257, one of them outside the BMP.
     #[test]
     fn a_name_is_at_most_256_characters_wherever_it_stands() {
@@ -171,6 +215,14 @@ mod tests {
             (
                 r#"{"representations": [{"targetView": "N"}]}"#,
                 "/representations/0/targetView",
+            ),
+            (
+                r#"{"representations": [{"ops": [{"op": "element", "representations": [{"targetView": "N"}]}]}]}"#,
+                "/representations/0/ops/0/representations/0/targetView",
+            ),
+            (
+                r#"{"representations": [{"ops": [{"op": "switch", "cases": {"representations": [{"op": "block", "id": "N"}]}}]}]}"#,
+                "/representations/0/ops/0/cases/representations/0/id",
             ),
             (
                 r#"{"representations": [{"ops": [{"op": "use", "id": "N"}]}]}"#,

@@ -105,13 +105,27 @@ export function exportFacts(file, schema, left = []) {
   };
   // The keys of an occurrence: its own, its pin, and what its type node says.
   const keysOf = (n) => ({ ...typeNodeOf(n)?.all, ...n.attributes, [`${P}ref`]: n.all[`${P}ref`] });
-  const elementIds = (x) => (x && typeof x === 'object' ? [...(x.op === 'element' ? [x.id] : []), ...Object.values(x).flatMap(elementIds)] : []);
-  const enclosing = (o) => o && (source(o.node) ?? enclosing(o.parent));
-  // Whether the definition of an element makes its child `name`.
-  const makes = (o, name) => {
-    const uses = o.node.attributes[`${P}derived`]?.dependencies?.uses ?? {}; const site = name.split('~').join('/'); if (Object.hasOwn(uses, site)) return true;
-    const cut = site.lastIndexOf('/'); const holder = cut < 0 ? enclosing(o) : documents.get(uses[site.slice(0, cut)]);
-    return elementIds(holder?.representations).includes(site.slice(cut + 1).split(':')[0]);
+  // Walk back through unpinned elements to the instance that owns their stamp.
+  const owner = (o) => {
+    const steps = [];
+    while (o.element) { steps.unshift(o.name); o = o.parent; }
+    return { record: o.node.attributes[`${P}derived`], prefix: steps.length ? steps.join('/') + '/' : '' };
+  };
+  const elementIn = (x, id) => {
+    if (!x || typeof x !== 'object') return undefined;
+    if (x.op === 'element') return x.id === id ? x : undefined;
+    for (const v of Object.values(x)) { const found = elementIn(v, id); if (found) return found; }
+    return undefined;
+  };
+  const generated = (parent, name) => {
+    if (!parent) return { made: false };
+    const { record, prefix } = owner(parent); const uses = record?.dependencies?.uses ?? {};
+    const steps = (prefix + name).replaceAll('~', '/').split('/');
+    if (Object.hasOwn(uses, steps.join('/'))) return { made: true };
+    const id = steps.pop().split(':')[0];
+    const doc = name.includes('~') ? documents.get(uses[steps.join('/')]) : parent.element ?? source(parent.node);
+    const element = elementIn(doc?.representations, id);
+    return { made: Boolean(element), element };
   };
   // A row-vector transform below another one; either can be missing.
   const below = (m, n) => (m && n ? m.map(([x, y, z], i) => [0, 1, 2].map((k) => x * n[0][k] + y * n[1][k] + z * n[2][k] + (i === 3 ? n[3][k] : 0))) : m ?? n);
@@ -129,7 +143,7 @@ export function exportFacts(file, schema, left = []) {
         place.places.push(next); walk(child, next);
       } else if (CLASSES[cls]) {
         const typeNode = typeNodeOf(child);
-        const o = { node: child, matrix, name, cls: plain(cls), guid: id(path), place, parent, made: Boolean(parent) && makes(parent, name), typeNode, type: typeNode?.all[`${P}ref`] && typeNode, children: [] };
+        const o = { node: child, matrix, name, cls: plain(cls), guid: id(path), place, parent, ...generated(parent, name), typeNode, type: typeNode?.all[`${P}ref`] && typeNode, children: [] };
         occurrences.push(o); parent?.children.push(o); walk(child, place, o);
       } else walk(child, place, parent, matrix);
     }
@@ -273,15 +287,15 @@ export function exportFacts(file, schema, left = []) {
   // The signed volume a transform gives the unit cube.
   const volume = (m) => (m ? m[0].slice(0, 3).reduce((sum, c, i) => sum + c * cross(m[1], m[2])[i], 0) : 1);
   const baked = (o) => {
-    const found = []; const loose = []; const digests = o.node.attributes[`${P}derived`]?.outputDigest;
+    const found = []; const loose = []; const { record, prefix } = owner(o); const digests = record?.outputDigest;
     const usable = ({ points, faceVertexIndices: f }) => f.length > 0 && f.length % 3 === 0 && f.every((k) => k in points);
     if (o.node.attributes[MESH] && !digests && usable(o.node.attributes[MESH])) loose.push([null, o.node]);
     for (const [name, path] of sorted(o.node.children)) {
       const node = nodes.get(path); if (!node?.attributes[MESH] || code(node)) continue;
       const { [`${P}baked`]: marker, ...rest } = node.attributes;
-      if (marker || digests?.[name] !== undefined) {
+      if (marker || digests?.[prefix + name] !== undefined) {
         const digest = digestOf(outputPreimage(rest, node.inherits));
-        if (marker?.outputDigest !== digest || (digests && digests[name] !== digest)) { left.push(`${path}, ${name}, is not written: its digest is that of another mesh`); continue; }
+        if (marker?.outputDigest !== digest || (digests && digests[prefix + name] !== digest)) { left.push(`${path}, ${name}, is not written: its digest is that of another mesh`); continue; }
         if (!usable(node.attributes[MESH])) { left.push(`${path}, ${name}, is not written: its indices are not triangles of its points`); continue; }
       }
       // A plain mesh is taken by its name when that stands for a representation, and as a part of the body when not.

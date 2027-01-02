@@ -135,7 +135,7 @@ class Flex(FlexValues):
     sharedChildren: NotRequired[dict[str, SharedChild]]
 
 
-class SharedChild(TypedDict):
+class SharedChild(_Class):
     """A generated instance. ``properties``, ``ports`` and ``ifc`` are not in a geometry result.
 
     One of ``frames`` can be a mirror plane, ``{"mirror": {"x": ...}}``. Those of a mirrored child start with the
@@ -148,7 +148,9 @@ class SharedChild(TypedDict):
     properties: NotRequired[dict[str, Any]]
     ports: NotRequired[dict[str, Any]]
     ifc: NotRequired[IfcAttributes]
-    sourceHash: str
+    #: Absent for the child of an ``element`` (1.1), which has ``class`` and, when it names one, ``material``.
+    sourceHash: NotRequired[str]
+    material: NotRequired[dict[str, str]]
     sharedChildren: NotRequired[dict[str, SharedChild]]
 
 
@@ -162,11 +164,13 @@ class BakedChild(TypedDict):
     path: str
 
 
-class BakedShared(TypedDict):
+class BakedShared(_Class):
     #: The value of ``usd::xformop`` in the parent.
     placement: dict[str, Any]
     children: dict[str, BakedChild]
-    sourceHash: str
+    #: Absent for the child of an ``element`` (1.1), which has ``class`` and, when it names one, ``material``.
+    sourceHash: NotRequired[str]
+    material: NotRequired[dict[str, str]]
     sharedChildren: NotRequired[dict[str, BakedShared]]
 
 

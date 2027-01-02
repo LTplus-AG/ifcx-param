@@ -27,7 +27,7 @@ use super::eval::{under, Failure, ValidationError};
 use super::file::{self, FileMeter};
 use super::nest::{self, Candidates, Host, NotLoaded, Pin};
 use super::slot::{self, Facts, SlotValue};
-use super::{token, Definition, OpKind, Solid, Target};
+use super::{element, token, Definition, OpKind, Solid, Target};
 use crate::expr::NodeKind;
 use crate::jcs::{canonical_string, Length, Value};
 
@@ -447,13 +447,15 @@ impl<'d> Walker<'d, '_> {
         while let Some((n, step)) = from {
             let node = &self.nodes[n];
             let (id, end) = match step {
-                Step::Slot(at) => (node.def.inputs.keys().nth(at), '.'),
+                Step::Slot(at) => (node.def.inputs.keys().nth(at).cloned(), '.'),
                 Step::Use(slot) => match &node.def.graph[slot].kind {
-                    OpKind::Use { id, .. } => (Some(id), '/'),
+                    OpKind::Use { id, within, .. } => {
+                        (Some(element::steps(within.as_ref()) + id), '/')
+                    }
                     _ => (None, '/'),
                 },
             };
-            steps.extend(id.map(|id| (id.as_str(), end)));
+            steps.extend(id.map(|id| (id, end)));
             from = node.from;
         }
         #[cfg(test)]
@@ -842,9 +844,15 @@ impl Nodes<'_> {
         let wanted = |other| code.is_none_or(|code| code == other);
         let mut measured = Measured::default();
         if wanted("limitUseDepth") {
-            let depths = node.uses.values().filter(|&&c| kept(c));
-            let depth = depths.map(|&c| of(c).depth.saturating_add(1)).max();
-            measured.depth = depth.unwrap_or(0);
+            let depths = node.uses.iter().filter(|(_, &c)| kept(c));
+            let depth = depths.map(|(&slot, &c)| {
+                let level = match &node.def.graph[slot].kind {
+                    OpKind::Use { within, .. } => within.as_ref().map_or(0, |w| w.depth),
+                    _ => 0,
+                };
+                of(c).depth.saturating_add(level + 1)
+            });
+            measured.depth = depth.max().unwrap_or(0).max(node.def.element_depth);
         }
         if wanted("limitBooleanDepth") {
             let reach = |slot, _: &Target| reached(slot).map_or(0, |c| of(c).bounds.booleans);
@@ -987,7 +995,9 @@ impl Nodes<'_> {
                 target: Target::Slot(s),
                 ..
             } => format!("{s}."),
-            OpKind::Use { id, .. } => format!("{id}/"),
+            OpKind::Use { id, within, .. } => {
+                format!("{}{id}/", element::steps(within.as_ref()))
+            }
             _ => String::new(),
         }
     }

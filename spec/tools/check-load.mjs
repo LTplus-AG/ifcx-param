@@ -144,8 +144,9 @@ const token = (k) => k.replace(/~/g, '~0').replace(/\//g, '~1');
 const opsIn = (v, at) => {
   if (Array.isArray(v)) return v.flatMap((o, i) => opsIn(o, `${at}/${i}`));
   if (typeof v?.op !== 'string') return [];
+  const inner = v.op === 'element' ? (v.representations ?? []).flatMap((r, i) => opsIn(r.ops, `${at}/representations/${i}/ops`)) : [];
   const cases = v.op === 'switch' ? Object.entries(v.cases ?? {}) : [];
-  return [[v, at], ...['ops', 'body', 'profile'].flatMap((k) => opsIn(v[k], `${at}/${k}`)), ...cases.flatMap(([k, x]) => opsIn(x, `${at}/cases/${token(k)}`))];
+  return [[v, at], ...['ops', 'body', 'profile'].flatMap((k) => opsIn(v[k], `${at}/${k}`)), ...inner, ...cases.flatMap(([k, x]) => opsIn(x, `${at}/cases/${token(k)}`))];
 };
 // Those of a definition's representations and envelopes.
 const opsOf = (doc) => [...(doc?.representations ?? []).flatMap((r, i) => opsIn(r.ops, `/representations/${i}/ops`)),
@@ -154,7 +155,7 @@ const opsOf = (doc) => [...(doc?.representations ?? []).flatMap((r, i) => opsIn(
 const isMaterial = (doc, { op, args }) => op === 'ref' && args.length === 1 && doc.inputs?.[args[0]]?.type === 'material';
 const early = (doc, frame) => frame?.op !== undefined && ['ifcx-param/1.0', 'ifcx-param/1.1'].includes(doc.language);
 const REFUSED = {
-  targetView: (doc) => childNameErrors(doc ?? {}).map((i) => `/representations/${i}/targetView`),
+  targetView: (doc) => childNameErrors(doc ?? {}),
   material: (doc) => opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)).map(([, at]) => `${at}/material`),
   emit: (doc, nested) => [...opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
     ...hiddenSharedUses(doc, nested)],

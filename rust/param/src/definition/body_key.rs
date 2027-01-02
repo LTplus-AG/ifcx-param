@@ -177,8 +177,10 @@ pub(super) fn reps(graph: &[impl GraphSlot], entries: &[Entry]) -> Vec<Option<us
         }
     }
     // An op's children sit in later slots than the op, so one pass from the start sees it first.
+    // What an element holds is in no body key of the definition.
     for (i, op) in graph.iter().enumerate() {
-        for &child in op.op().into_iter().flat_map(cost::held) {
+        let element = |op: &&Op| !matches!(op.kind, OpKind::Element(_));
+        for &child in op.op().filter(element).into_iter().flat_map(cost::held) {
             reps[child] = reps[i];
         }
     }
@@ -350,7 +352,7 @@ impl Reads {
         let names = &mut self.names;
         while let Some(i) = ops.pop() {
             let op = &graph[i];
-            if let OpKind::Use { shared: true, .. } = &op.kind {
+            if let OpKind::Use { shared: true, .. } | OpKind::Element(_) = &op.kind {
                 continue;
             }
             if let Some(when) = &op.when {
@@ -364,6 +366,7 @@ impl Reads {
                     names.extend(material.clone());
                     collect_solid(solid, names);
                 }
+                OpKind::Element(_) => {}
                 OpKind::Group(children) => ops.extend(children.iter().copied()),
                 // What it draws is read where that stands, in the same entry.
                 OpKind::Place { mirror, .. } => {

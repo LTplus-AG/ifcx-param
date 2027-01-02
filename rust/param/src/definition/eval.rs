@@ -12,6 +12,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::bake::{leaves_plane, marker, normal_length, orthogonal, profile_outline, Placement};
+use super::element::{root_record, ElementChild};
 use super::file::{self, FileLimit, FileMeter};
 use super::nest::{Host, Resolve};
 use super::record::{Frames, Prefix, Record, RecordSet, Size};
@@ -346,7 +347,7 @@ pub(super) fn under(site: &str, path: &str) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evaluation {
     pub(super) child_order: Vec<String>,
-    children: BTreeMap<String, (Frames, Evaluation)>,
+    pub(super) children: BTreeMap<String, (Frames, Evaluation)>,
     pub(super) records: RecordSet,
     partition: Value,
     source_preimage: Value,
@@ -377,6 +378,8 @@ pub struct Evaluation {
     pub(super) key: String,
     /// The materials and slot values of a generated child, as a node stores them, by input id.
     pub(super) carried: BTreeMap<String, Value>,
+    /// Set on a child that an `element` op makes.
+    pub(super) element: Option<ElementChild>,
 }
 
 /// The row of a table that an occurrence's values match, when its type node names another
@@ -397,6 +400,84 @@ impl Evaluation {
     /// value that is not open makes it a `rowMismatch`. `None` for values given without nodes.
     pub fn other_row(&self) -> Option<&OtherRow> {
         self.other_row.as_ref()
+    }
+
+    /// The class and the material of a child that an `element` op makes (1.1). `None` for an instance and
+    /// for a shared child, which have a definition. Such a child has no source hash, no body key and no
+    /// document of its own: those are empty, and the derived record of the instance lists what it bakes.
+    pub fn element(&self) -> Option<&ElementChild> {
+        self.element.as_ref()
+    }
+
+    /// The child of an `element`, with the records of its entries and nothing else yet.
+    pub(super) fn of_element(
+        element: ElementChild,
+        records: RecordSet,
+        entries: Vec<(String, Range<usize>)>,
+        properties: BTreeMap<String, Value>,
+        ifc: BTreeMap<String, Value>,
+    ) -> Self {
+        let mut members = BTreeMap::new();
+        if !ifc.is_empty() {
+            members.insert("occurrence", ifc);
+        }
+        Self {
+            child_order: Vec::new(),
+            children: BTreeMap::new(),
+            partition: partition(&records),
+            records,
+            source_preimage: obj([]),
+            source_hash: String::new(),
+            body_keys: BTreeMap::new(),
+            ports: None,
+            properties,
+            ifc: members,
+            language: String::new(),
+            document_digest: String::new(),
+            packages: BTreeMap::new(),
+            uses: BTreeMap::new(),
+            entries,
+            meshes: BTreeMap::new(),
+            composed: BTreeSet::new(),
+            other_row: None,
+            pin: String::new(),
+            key: String::new(),
+            carried: BTreeMap::new(),
+            element: Some(element),
+        }
+    }
+
+    /// Puts the use site `site`, where a non-shared `use` expands what placed this child, before the
+    /// field paths of an `element`, which start at the instance. Those of a shared child start at its own.
+    pub(super) fn root(
+        &mut self,
+        site: &str,
+        asked: &impl Fn() -> Result<(), Failure>,
+    ) -> Result<(), Failure> {
+        let Some(element) = &mut self.element else {
+            return Ok(());
+        };
+        asked()?;
+        element.site = format!("{site}/{}", element.site);
+        for record in self.records.representations.values_mut().flatten() {
+            root_record(record, site, asked)?;
+        }
+        let composed = std::mem::take(&mut self.composed);
+        self.composed = composed.iter().map(|path| under(site, path)).collect();
+        let mut children = self.children.values_mut();
+        children.try_for_each(|(_, child)| child.root(site, asked))
+    }
+
+    /// The field path of an error at `path` of the child at use site `site`, from where the paths of
+    /// this one start.
+    pub(super) fn path_below(&self, site: &str, path: &str) -> String {
+        if self.children[site].1.element.is_some() {
+            return path.to_string();
+        }
+        match &self.element {
+            Some(element) => under(&format!("{}/{site}", element.site), path),
+            None => under(site, path),
+        }
     }
 
     /// Generated instances by use site, each with its placement frames (innermost first)
@@ -907,6 +988,8 @@ impl Definition {
         let mut run = Run {
             def: self,
             requested: profile.to_vec(),
+            profile: Vec::new(),
+            within: String::new(),
             handedness: context.handedness,
             mirrored,
             placing: 0,
@@ -952,46 +1035,8 @@ impl Definition {
         run.derive(trace)?;
         run.checks(&mut trace.checks)?;
         let profile = self.effective_profile(&run.requested);
-        let listed: Vec<_> = self
-            .entries
-            .iter()
-            .filter(|e| profile.contains(&e.identifier))
-            .collect();
-        let mut representations = BTreeMap::new();
-        let mut entries = Vec::new();
-        // The last listed entry of each key, after which its partition is tested.
-        let last: BTreeMap<&str, usize> = listed
-            .iter()
-            .enumerate()
-            .map(|(i, e)| (e.key.as_str(), i))
-            .collect();
-        let mut mixes = Mixes::default();
-        for (i, entry) in listed.iter().enumerate() {
-            let holds = match &entry.when {
-                Some(when) => run.boolean(when, &At(&entry.path, "when"))?,
-                None => true,
-            };
-            if holds {
-                let mut list = Vec::new();
-                run.key.clone_from(&entry.key);
-                run.ops(&entry.ops, &mut list)?;
-                mixes.note(&entry.key, &entry.path, &list);
-                if !list.is_empty() {
-                    let records: &mut Vec<Record> =
-                        representations.entry(entry.key.clone()).or_default();
-                    let start = records.len();
-                    records.extend(list);
-                    entries.push((entry.key.clone(), start..records.len()));
-                }
-            }
-            // Tested after the last entry sharing the key, so an op error in any of them comes
-            // first (`spec/evaluation.md`, step 6).
-            if last[entry.key.as_str()] == i {
-                if let Some(path) = mixes.mixed(&entry.key) {
-                    return Err(Run::fail(path, "mixedPartition"));
-                }
-            }
-        }
+        run.profile.clone_from(&profile);
+        let (representations, entries) = run.drawn(&self.entries)?;
         let mut envelopes = BTreeMap::new();
         if profile.iter().any(|p| p == "Clearance") {
             for (id, op) in &self.envelopes {
@@ -1128,6 +1173,7 @@ impl Definition {
             pin: self.pin.clone(),
             key: self.key.clone(),
             carried,
+            element: None,
         })
     }
 
@@ -1593,6 +1639,11 @@ impl fmt::Display for At<'_> {
 
 pub(super) struct Run<'d> {
     pub(super) requested: Vec<String>,
+    /// The effective bake profile of the instance, which the entries of an `element` go by, also in a
+    /// non-shared `use`.
+    pub(super) profile: Vec<String>,
+    /// The use site of the `element` around what evaluates and a `/`, empty outside one.
+    pub(super) within: String,
     /// What `handedness` reads in this run. A `use` in an odd number of mirror planes of it passes
     /// the other side.
     pub(super) handedness: super::context::Handedness,
@@ -2267,6 +2318,56 @@ impl Run<'_> {
         r.insert("material".into(), value);
         r.insert("part".into(), Value::String(m.clone()));
         Ok(())
+    }
+
+    /// The records of `all`, the entries of the definition or of an `element`, whose identifier the
+    /// bake profile of the instance has: by record-set key, and for each entry with records its key and
+    /// their range in that list.
+    #[allow(clippy::type_complexity)]
+    pub(super) fn drawn(
+        &mut self,
+        all: &[super::Entry],
+    ) -> Result<(BTreeMap<String, Vec<Record>>, Vec<(String, Range<usize>)>), Failure> {
+        let listed: Vec<_> = all
+            .iter()
+            .filter(|e| self.profile.contains(&e.identifier))
+            .collect();
+        let mut representations = BTreeMap::new();
+        let mut entries = Vec::new();
+        // The last listed entry of each key, after which its partition is tested.
+        let last: BTreeMap<&str, usize> = listed
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.key.as_str(), i))
+            .collect();
+        let mut mixes = Mixes::default();
+        for (i, entry) in listed.iter().enumerate() {
+            let holds = match &entry.when {
+                Some(when) => self.boolean(when, &At(&entry.path, "when"))?,
+                None => true,
+            };
+            if holds {
+                let mut list = Vec::new();
+                self.key.clone_from(&entry.key);
+                self.ops(&entry.ops, &mut list)?;
+                mixes.note(&entry.key, &entry.path, &list);
+                if !list.is_empty() {
+                    let records: &mut Vec<Record> =
+                        representations.entry(entry.key.clone()).or_default();
+                    let start = records.len();
+                    records.extend(list);
+                    entries.push((entry.key.clone(), start..records.len()));
+                }
+            }
+            // Tested after the last entry sharing the key, so an op error in any of them comes
+            // first (`spec/evaluation.md`, step 6).
+            if last[entry.key.as_str()] == i {
+                if let Some(path) = mixes.mixed(&entry.key) {
+                    return Err(Self::fail(path, "mixedPartition"));
+                }
+            }
+        }
+        Ok((representations, entries))
     }
 
     /// A port's evaluated form, in the object frame: its `when`, then its members in name order.

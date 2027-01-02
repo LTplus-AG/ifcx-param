@@ -60,6 +60,7 @@ mod compose;
 mod context;
 mod cost;
 mod datum;
+mod element;
 mod eval;
 mod expand;
 mod file;
@@ -96,6 +97,7 @@ pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 #[cfg(feature = "layer")]
 pub(crate) use child::input_key;
 pub use context::{Context, Cut, Handedness};
+pub use element::ElementChild;
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
 pub use eval::{Evaluation, Failure, OtherRow, ValidationError};
@@ -364,6 +366,10 @@ pub struct Definition {
     /// their index here.
     graph: Vec<Op>,
     entries: Vec<Entry>,
+    /// The representation identifiers of the entries of its elements, which count as declared.
+    element_reps: BTreeSet<String>,
+    /// How deep its elements nest.
+    element_depth: u32,
     envelopes: Envelopes,
     /// The ports in id order, evaluated before `outputs`.
     ports: Vec<Port>,
@@ -549,7 +555,11 @@ enum OpKind {
         id: String,
         target: Target,
         values: BTreeMap<String, Node>,
+        /// The elements around it in its definition, if any.
+        within: Option<Arc<element::Within>>,
     },
+    /// An `element` (1.1): a child with geometry, properties and attributes written here.
+    Element(Box<element::Element>),
 }
 
 /// An op that a `place` or `mirror` draws.
@@ -1178,6 +1188,7 @@ impl Definition {
     fn effective_profile(&self, requested: &[String]) -> Vec<String> {
         let declared = |r: &str| {
             self.entries.iter().any(|e| e.identifier == r)
+                || self.element_reps.contains(r)
                 || (r == "Clearance" && !self.envelopes.is_empty())
         };
         let mut out: BTreeSet<String> = requested.iter().filter(|r| declared(r)).cloned().collect();
@@ -1249,6 +1260,10 @@ struct Loader<'r> {
     graph: Vec<Option<Op>>,
     /// Where the op of each graph slot stands, for `of`.
     places: Vec<boolean::Place>,
+    /// Each representation entry so far, of the definition and of its elements.
+    arounds: Vec<element::Around>,
+    /// The representation identifiers of the entries of its elements.
+    element_reps: BTreeSet<String>,
     /// Where the ops being queued stand.
     place: boolean::Place,
     /// The `of` scopes given out so far.
@@ -1458,7 +1473,7 @@ impl Loader<'_> {
                     }
                     entries.extend(self.entry(entry, &path, &inputs));
                 }
-                self.child_names(list);
+                self.child_names(list, "/representations");
             }
             Some(_) => self.report(invalid("/representations", "not an array")),
         }
@@ -1587,6 +1602,13 @@ impl Loader<'_> {
         if let Some(e) = mixed_solids(&self.graph, &entries) {
             self.report(e);
         }
+        let elements: Vec<LoadError> = (self.graph.iter().flatten())
+            .filter_map(|op| match &op.kind {
+                OpKind::Element(element) => mixed_solids(&self.graph, &element.entries),
+                _ => None,
+            })
+            .collect();
+        elements.into_iter().for_each(|e| self.report(e));
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)
             .into_iter()
@@ -1666,6 +1688,8 @@ impl Loader<'_> {
             outputs,
             graph,
             entries,
+            element_reps: self.element_reps,
+            element_depth: self.nested.elements,
             envelopes,
             ports,
             declares_ports,
@@ -1844,9 +1868,15 @@ impl Loader<'_> {
     /// Reports each input, in id order, then each property, in key order, whose `ifcProperty`
     /// names the set and name of one before it. The wire schema checks its shape.
     fn ifc_properties(&mut self, top: &BTreeMap<String, Value>) {
+        let member = |name: &str| (format!("/{name}"), top.get(name));
+        self.same_properties(&["inputs", "properties"].map(member));
+    }
+
+    /// As [`Self::ifc_properties`], over the members given with their paths.
+    fn same_properties(&mut self, members: &[(String, Option<&Value>)]) {
         let mut seen = BTreeSet::new();
-        for member in ["inputs", "properties"] {
-            let Some(Value::Object(values)) = top.get(member) else {
+        for (at, values) in members {
+            let Some(Value::Object(values)) = values else {
                 continue;
             };
             for (key, v) in utf16_order(values) {
@@ -1855,7 +1885,7 @@ impl Loader<'_> {
                 };
                 if !seen.insert(pair) {
                     self.report(invalid(
-                        &format!("/{member}/{}/ifcProperty", token(key)),
+                        &format!("{at}/{}/ifcProperty", token(key)),
                         "another input or property names this set and name",
                     ));
                 }
@@ -1873,11 +1903,34 @@ impl Loader<'_> {
         inputs: &BTreeMap<String, Input>,
         derived: &BTreeMap<String, Derived>,
     ) -> Vec<Output> {
+        let mut out = self.property_outputs(properties, "/properties");
+        let Some(ifc) = ifc.and_then(|i| self.keep(obj(i, "/ifc"))) else {
+            return out;
+        };
+        // A class that is wrong has its own error, and allows nothing to check against.
+        if self.errors.found_at("/class") {
+            return out;
+        }
+        self.only(ifc, &["type", "occurrence"], "/ifc");
+        for node in ["occurrence", "type"] {
+            let Some(attrs) = ifc.get(node) else { continue };
+            let at = format!("/ifc/{node}");
+            let Some(attrs) = self.keep(obj(attrs, &at)) else {
+                continue;
+            };
+            let reads = Some((inputs, derived));
+            out.extend(self.attribute_outputs(attrs, &at, (class, node), reads));
+        }
+        out
+    }
+
+    /// The properties at `at`, in key order.
+    fn property_outputs(&mut self, properties: Option<&Value>, at: &str) -> Vec<Output> {
         let mut out = Vec::new();
-        if let Some(p) = properties.and_then(|p| self.keep(obj(p, "/properties"))) {
+        if let Some(p) = properties.and_then(|p| self.keep(obj(p, at))) {
             for (key, v) in utf16_order(p) {
                 // One field path for either form (`spec/evaluation.md`, Field paths).
-                let path = format!("/properties/{}", token(key));
+                let path = format!("{at}/{}", token(key));
                 // The schema's check reports the first of them, and a source document meets it last.
                 if !pattern::property_target(key) {
                     let message = format!("{key:?} is no key a property may have");
@@ -1912,65 +1965,61 @@ impl Loader<'_> {
                 }
             }
         }
-        let Some(ifc) = ifc.and_then(|i| self.keep(obj(i, "/ifc"))) else {
-            return out;
-        };
-        // A class that is wrong has its own error, and allows nothing to check against.
-        if self.errors.found_at("/class") {
-            return out;
-        }
-        self.only(ifc, &["type", "occurrence"], "/ifc");
-        for node in ["occurrence", "type"] {
-            let Some(attrs) = ifc.get(node) else { continue };
-            let Some(attrs) = self.keep(obj(attrs, &format!("/ifc/{node}"))) else {
+        out
+    }
+
+    /// The attributes `attrs` at `at`, in name order, which the list allows on the `node` of a `class`.
+    /// `reads` gives what those of a type node may not read.
+    #[allow(clippy::type_complexity)]
+    fn attribute_outputs(
+        &mut self,
+        attrs: &BTreeMap<String, Value>,
+        at: &str,
+        (class, node): (Option<&str>, &str),
+        reads: Option<(&BTreeMap<String, Input>, &BTreeMap<String, Derived>)>,
+    ) -> Vec<Output> {
+        let mut out = Vec::new();
+        for (name, v) in utf16_order(attrs) {
+            if name == "label" || name == "description" {
+                continue;
+            }
+            let path = format!("{at}/{}", token(name));
+            // A key the class does not allow is reported once, its value not typed.
+            let Some((ty, bound)) = self.keep(settable::attribute(class, node, name, &path)) else {
                 continue;
             };
-            for (name, v) in utf16_order(attrs) {
-                if name == "label" || name == "description" {
-                    continue;
+            let Some(typed) = self.typed(Some(v), &path, Some(&ty), node == "occurrence") else {
+                continue;
+            };
+            if let Some((inputs, derived)) = reads.filter(|_| node == "type") {
+                if let Some(name) = instance_read(&typed, inputs, derived) {
+                    self.report(invalid(
+                        &path,
+                        format!("ifc.type reads {name:?}, an instance-scoped input or a context"),
+                    ));
                 }
-                let path = format!("/ifc/{node}/{}", token(name));
-                // A key the class does not allow is reported once, its value not typed.
-                let Some((ty, bound)) = self.keep(settable::attribute(class, node, name, &path))
-                else {
-                    continue;
-                };
-                let Some(typed) = self.typed(Some(v), &path, Some(&ty), node == "occurrence")
-                else {
-                    continue;
-                };
-                if node == "type" {
-                    if let Some(name) = instance_read(&typed, inputs, derived) {
-                        self.report(invalid(
-                            &path,
-                            format!(
-                                "ifc.type reads {name:?}, an instance-scoped input or a context"
-                            ),
-                        ));
-                    }
-                }
-                // A literal outside its IFC type; a computed value is tested at evaluation.
-                if let NodeKind::Lit(lit) = &typed.kind {
-                    if !bound.holds(&Val::from_lit(lit)) {
-                        let (code, reason) = bound.load_error();
-                        self.report(LoadError::Invalid {
-                            code,
-                            message: format!("ifc.{node}.{name} is {reason}"),
-                            source: SourceSpan::of(path.clone(), typed.span),
-                            path,
-                        });
-                        continue;
-                    }
-                }
-                out.push(Output {
-                    property: None,
-                    path: format!("#{path}"),
-                    pointer: path,
-                    node: typed,
-                    when: None,
-                    bound,
-                });
             }
+            // A literal outside its IFC type; a computed value is tested at evaluation.
+            if let NodeKind::Lit(lit) = &typed.kind {
+                if !bound.holds(&Val::from_lit(lit)) {
+                    let (code, reason) = bound.load_error();
+                    self.report(LoadError::Invalid {
+                        code,
+                        message: format!("ifc.{node}.{name} is {reason}"),
+                        source: SourceSpan::of(path.clone(), typed.span),
+                        path,
+                    });
+                    continue;
+                }
+            }
+            out.push(Output {
+                property: None,
+                path: format!("#{path}"),
+                pointer: path,
+                node: typed,
+                when: None,
+                bound,
+            });
         }
         out
     }
@@ -2616,7 +2665,8 @@ impl Loader<'_> {
     /// A name is `<identifier>[@<view>][.<part>]` and a part is an input id, here or in a nested definition. So
     /// only a view can bring in a `/`, and two names are equal only where one entry's view is another's, a dot
     /// and an id.
-    fn child_names(&mut self, entries: &[Value]) {
+    /// `at` is the path of the list.
+    fn child_names(&mut self, entries: &[Value], at: &str) {
         let view = |entry: &Value| match (
             entry.get_member("identifier"),
             entry.get_member("targetView"),
@@ -2645,14 +2695,27 @@ impl Loader<'_> {
                 }
                 _ => continue,
             };
-            self.report(invalid(
-                &format!("/representations/{n}/targetView"),
-                message,
-            ));
+            self.report(invalid(&format!("{at}/{n}/targetView"), message));
         }
     }
 
     fn entry(&mut self, v: &Value, path: &str, inputs: &BTreeMap<String, Input>) -> Option<Entry> {
+        let (entry, ops) = self.entry_parts(v, path)?;
+        if ops.is_empty() && entry.when.is_none() {
+            self.weight += cost::LEAST;
+        }
+        let (identifier, key) = (entry.identifier.clone(), entry.key.clone());
+        let ops = self.op_tree(ops, &format!("{path}/ops"), inputs, identifier, key);
+        entry.complete(ops)
+    }
+
+    /// A representation entry, of the definition or of an `element`, and its ops, still to load. None when
+    /// it has no list of them, or when they are of a later release or milestone, and not checked.
+    fn entry_parts<'v>(
+        &mut self,
+        v: &'v Value,
+        path: &str,
+    ) -> Option<(element::EntryParts, &'v [Value])> {
         let m = self.keep(obj(v, path))?;
         let mut later = false;
         let identifier = match self.keep(str_member(m, "identifier", path)) {
@@ -2709,32 +2772,38 @@ impl Loader<'_> {
             self.report(invalid(&format!("{path}/ops"), "missing or not an array"));
             return None;
         };
-        if ops.is_empty() && when.is_none() {
-            self.weight += cost::LEAST;
-        }
-        let ops = self.op_tree(ops, &format!("{path}/ops"), inputs, key.as_deref());
-        Some(Entry {
-            path: format!("#{path}"),
-            identifier: identifier?,
-            key: key?,
-            when: present(when)?,
-            ops,
-        })
+        let entry = element::EntryParts {
+            path: path.to_string(),
+            identifier,
+            key,
+            when,
+        };
+        Some((entry, ops))
     }
 
     /// Loads the ops of `list`, at `<path>/<i>`, and every op they hold into the graph, depth
-    /// first in document order, and returns their slots. `key` is the entry's record-set key.
+    /// first in document order, and returns their slots. `identifier` and `key`, its record-set key, are
+    /// the entry's.
     /// Iterative, since ops nest as deep as the document does.
     fn op_tree(
         &mut self,
         list: &[Value],
         path: &str,
         inputs: &BTreeMap<String, Input>,
-        key: Option<&str>,
+        identifier: Option<String>,
+        key: Option<String>,
     ) -> Vec<usize> {
         let mut work = Vec::new();
         let base = self.graph.len();
-        self.place = self.of_scope(None);
+        self.arounds.push(element::Around {
+            identifier,
+            key,
+            within: None,
+        });
+        self.place = boolean::Place {
+            entry: self.arounds.len() - 1,
+            ..self.of_scope(None)
+        };
         let slots = self.reserve(list, path, 0, &mut work);
         // Every op in document order, for the booleans once all have loaded.
         let mut written = Vec::new();
@@ -2783,7 +2852,7 @@ impl Loader<'_> {
         self.use_scope(0);
         self.place = boolean::Place::default();
         if !stopped {
-            self.booleans(base, &written, key);
+            self.booleans(base, &written);
         }
         slots
     }
@@ -2794,6 +2863,7 @@ impl Loader<'_> {
         boolean::Place {
             holder,
             scope: self.of_scopes,
+            entry: self.place.entry,
         }
     }
 
@@ -2906,6 +2976,7 @@ impl Loader<'_> {
                     None
                 }
                 None if name == "use" => self.use_op(m, path, inputs),
+                None if !after("1.1", self.release) => self.element(m, path, inputs, work),
                 None => self.solid(name, m, path, inputs, false),
             },
             _ => self.solid(name, m, path, inputs, false),
@@ -3009,25 +3080,7 @@ impl Loader<'_> {
                 None
             }
             None => Some(None),
-            Some(v) => match self
-                .expr(Some(v), &p("material"), &Type::Material)
-                .map(|n| n.kind)
-            {
-                Some(NodeKind::Ref(names))
-                    if names.len() == 1
-                        && matches!(inputs.get(&names[0]), Some(i) if i.ty == Type::Material) =>
-                {
-                    Some(Some(names[0].clone()))
-                }
-                Some(_) => {
-                    self.report(invalid(
-                        &p("material"),
-                        "not a bare reference to a material input",
-                    ));
-                    None
-                }
-                None => None,
-            },
+            Some(v) => self.material_input(v, &p("material"), inputs).map(Some),
         };
         let (when, at) = common?;
         Some(Op {
@@ -3584,7 +3637,7 @@ fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
                     stack.extend(new.filter(|&op| placed.insert(op)));
                     &[]
                 }
-                OpKind::Use { .. } => &[],
+                OpKind::Use { .. } | OpKind::Element(_) => &[],
             };
             stack.extend(held.iter().rev());
         }

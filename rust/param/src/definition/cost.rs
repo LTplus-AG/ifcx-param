@@ -43,7 +43,7 @@ fn op_weight(kind: &OpKind) -> u64 {
         OpKind::Switch { .. } => 1,
         OpKind::Repeat { .. } => 1,
         OpKind::Place { .. } => 1,
-        OpKind::Use { .. } => 13,
+        OpKind::Use { .. } | OpKind::Element(_) => 13,
         OpKind::Solid { solid, .. } => match solid {
             Solid::Block(_) => 49,
             Solid::Mesh(_) => 69,
@@ -111,11 +111,13 @@ impl Bounds {
     }
 }
 
-/// The slots of the ops that `op` holds: a group's, those of every case, a repeat's body.
+/// The slots of the ops that `op` holds: a group's, those of every case, a repeat's body, those of the
+/// entries of an element.
 pub(super) fn held(op: &Op) -> Box<dyn Iterator<Item = &usize> + '_> {
     match &op.kind {
         OpKind::Group(ops) | OpKind::Repeat { body: ops, .. } => Box::new(ops.iter()),
         OpKind::Switch { cases, .. } => Box::new(cases.values().flatten()),
+        OpKind::Element(element) => Box::new(element.ops()),
         _ => Box::new(std::iter::empty()),
     }
 }
@@ -298,6 +300,14 @@ pub(super) fn bounds(
                 let [reached, below] = [&uses, &placed].map(|of| max.saturating_mul(sum(of, body)));
                 let n = n.saturating_sub(key);
                 (n, max.saturating_mul(each), reached, below)
+            }
+            // A child of its own, counted as a use. Each of its entries counts as a node, so that one without
+            // ops is not free.
+            Some(OpKind::Element(element)) => {
+                let ops: Vec<usize> = element.ops().copied().collect();
+                let reached = sum(&uses, &ops).saturating_add(1);
+                let inner = sum(&cost, &ops).saturating_add(element.entries.len() as u64);
+                (n, inner, reached, sum(&placed, &ops))
             }
             Some(OpKind::Use { target, shared, .. }) => {
                 let b = reach(slot, target);

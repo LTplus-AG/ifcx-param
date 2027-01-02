@@ -22,6 +22,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::element::root_record;
 use super::eval::{json, under, At, Failure, Reads, Run, Trace};
 use super::record::{Frames, Prefix, Record, Size};
 use super::row_index;
@@ -233,7 +234,7 @@ impl<'d> Run<'d> {
     /// Counts more records towards `limitRecords`, then their frames towards `limitFrames`, then
     /// their text towards `limitRecordText`, before they are kept. A shared child about to be placed
     /// counts its frames alone.
-    fn count(&mut self, more: Size) -> Result<(), Failure> {
+    pub(super) fn count(&mut self, more: Size) -> Result<(), Failure> {
         self.made = self.made.and(more);
         within(self.made.records <= MAX_RECORDS, "limitRecords")?;
         within(self.made.frames <= MAX_INSTANCE_FRAMES, "limitFrames")?;
@@ -527,6 +528,7 @@ impl<'d> Run<'d> {
                     _ => walk.sink().items.extend(items),
                 }
             }
+            OpKind::Element(element) => self.element(op, element, (fate, decides))?,
             OpKind::Place { mirror, .. } => {
                 let mut frames = self.at(op)?;
                 if let Some((axis, at)) = mirror {
@@ -686,7 +688,9 @@ impl<'d> Run<'d> {
             return Err(self.shared_undrawn(fate, decides));
         }
         // Two places of one use, or one and an operand of it, give one address (1.1).
-        let site = step_site(id, self.keys.current());
+        // `own` is the site in the node around it, `site` that in the instance: the same outside an element.
+        let own = step_site(id, self.keys.current());
+        let site = format!("{}{own}", self.within);
         if self.uses.contains_key(&site) {
             return Err(Self::fail(At(&op.path, "id"), "duplicateKey"));
         }
@@ -903,6 +907,8 @@ impl<'d> Run<'d> {
                 node: reached,
                 passed,
                 requested: self.requested.clone(),
+                profile: Vec::new(),
+                within: String::new(),
                 handedness,
                 mirrored: frames.mirrored(),
                 placing: 0,
@@ -948,9 +954,8 @@ impl<'d> Run<'d> {
             if let (Some(sites), Some(inner)) = (&mut self.sites, trace.uses) {
                 sites.extend(inner.into_iter().map(|(s, v)| (format!("{site}/{s}"), v)));
             }
-            self.child_order.push(site.clone());
-            let child = (frames.clone(), evaluation);
-            self.children.insert(site.clone(), child);
+            self.child_order.push(own.clone());
+            self.children.insert(own, (frames.clone(), evaluation));
             self.uses.insert(site, def);
             return Ok(());
         }
@@ -958,6 +963,8 @@ impl<'d> Run<'d> {
         let mut nested = Run {
             def,
             requested: self.requested.clone(),
+            profile: self.profile.clone(),
+            within: String::new(),
             handedness,
             mirrored: frames.mirrored(),
             placing: 0,
@@ -1015,23 +1022,16 @@ impl<'d> Run<'d> {
         }
         // A site can be long and each of these holds it, so the watchdog is asked at each.
         let meter = &self.meter;
+        let asked = || meter.exhausted(|| op.path.to_string());
         let rooted = |s: &str| {
-            meter.exhausted(|| op.path.to_string())?;
+            asked()?;
             Ok(format!("{site}/{s}"))
         };
         for (name, pair) in nested.packages {
             self.packages.insert(rooted(&name)?, pair);
         }
         for mut record in records {
-            // The record's own path and those of its operands, at any depth.
-            let mut stack = vec![&mut record];
-            while let Some(record) = stack.pop() {
-                meter.exhausted(|| op.path.to_string())?;
-                if let Some(Value::String(path)) = record.members.get_mut("path") {
-                    *path = under(&site, path);
-                }
-                stack.extend(record.operands.iter_mut().flatten());
-            }
+            root_record(&mut record, &site, &asked)?;
             out.push(record);
         }
         for path in nested.composed {
@@ -1039,10 +1039,13 @@ impl<'d> Run<'d> {
             self.composed.insert(under(&site, &path));
         }
         for s in nested.child_order {
-            self.child_order.push(rooted(&s)?);
+            asked()?;
+            self.child_order.push(format!("{own}/{s}"));
         }
-        for (s, child) in nested.children {
-            self.children.insert(rooted(&s)?, child);
+        for (s, (frames, mut child)) in nested.children {
+            asked()?;
+            child.root(&site, &asked)?;
+            self.children.insert(format!("{own}/{s}"), (frames, child));
         }
         for (s, d) in nested.uses {
             self.uses.insert(rooted(&s)?, d);
@@ -1080,7 +1083,7 @@ impl<'d> Run<'d> {
     /// operand, `sharedOperand` at the `of` that names `op`, the first in document order (Annex C
     /// item 128), or under an `emit: false`, `sharedHidden` at that member (item 126). When
     /// `op` is none, a definition further up holds it, and its run places the failure.
-    fn shared_undrawn(&mut self, fate: Fate, op: Option<usize>) -> Failure {
+    pub(super) fn shared_undrawn(&mut self, fate: Fate, op: Option<usize>) -> Failure {
         self.unplaced = op.is_none();
         let graph = &self.def.graph;
         if fate == Fate::Hidden {
@@ -1158,6 +1161,76 @@ mod tests {
     thread_local! {
         /// Keys written or read as a prefix by the walk.
         pub(super) static KEYS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// #173: an element stands outside the repeats that place it. Its
+    /// children start fresh, and a use after both placements sees every key.
+    #[test]
+    fn placed_elements_keep_local_names_and_share_the_outer_repeats() {
+        use crate::definition::Member;
+        const DEPTH: usize = 12;
+        const COUNT: usize = 24;
+        let leaf = r#"{"form":"source","kind":"definition","id":"example.org/test/leaf",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcMember","inputs":{}}"#;
+        let resolve = |_: &str, _: &str| Some(leaf.to_string());
+        let child = |id: &str| {
+            format!(
+                r#"{{"op":"use","id":"{id}","shared":true,
+            "ref":{{"definition":"example.org/test/leaf@1.0.0","digest":"sha256-{}"}}}}"#,
+                "0".repeat(64)
+            )
+        };
+        let elements: String = (0..COUNT)
+            .map(|i| {
+                format!(
+                    r#"{{"op":"element","id":"flight{i}",
+            "class":"IfcStairFlight","representations":[{{"identifier":"Body","ops":[{}]}}]}},"#,
+                    child(&format!("rail{i}"))
+                )
+            })
+            .collect();
+        let names: Vec<_> = (0..COUNT).map(|i| format!(r#""flight{i}""#)).collect();
+        let mut body = format!(
+            r#"{{"op":"group","id":"g","ops":[
+            {{"op":"place","id":"p","of":[{}]}},
+            {{"op":"mirror","id":"m","plane":{{"x":"= 0 m"}},"of":[{}]}},{}]}}"#,
+            names[..COUNT / 2].join(","),
+            names[COUNT / 2..].join(","),
+            child("last")
+        );
+        for i in (0..DEPTH).rev() {
+            body = format!(
+                r#"{{"op":"repeat","id":"r{i}","index":"i{i}","count":1,"max":1,
+                "key":"= \"k{i}\"","body":{body}}}"#
+            );
+        }
+        let source = format!(
+            r#"{{"form":"source","kind":"definition","id":"example.org/test/stair",
+            "version":"1.0.0","language":"ifcx-param/1.1","class":"IfcStair","inputs":{{}},
+            "representations":[{{"identifier":"Body","ops":[{elements}{body}]}}]}}"#
+        );
+        let doc = Document::load_with(&source, &resolve).unwrap();
+        Values::take_integer_writes();
+        KEYS.with(|n| n.set(0));
+        let result = doc
+            .definition()
+            .evaluate_with(&BTreeMap::new(), &[], &resolve)
+            .unwrap();
+        assert_eq!(Values::take_integer_writes(), DEPTH);
+        assert_eq!(KEYS.with(Cell::get), 2 * DEPTH);
+        let uses = result.source_preimage().get_member("uses").unwrap();
+        assert_eq!(result.shared_children().len(), COUNT + 1);
+        for i in 0..COUNT {
+            let id = format!("flight{i}");
+            let flight = &result.shared_children()[&id].1;
+            assert_eq!(flight.element().unwrap().site, id);
+            assert!(flight.shared_children().contains_key(&format!("rail{i}")));
+            assert!(uses.get_member(&format!("{id}/rail{i}")).is_some());
+        }
+        let suffix: String = (0..DEPTH).map(|i| format!(":k{i}")).collect();
+        assert!(result
+            .shared_children()
+            .contains_key(&format!("last{suffix}")));
     }
 
     /// #170: placing more siblings leaves the surrounding repeats alone.

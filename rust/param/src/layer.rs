@@ -35,8 +35,8 @@ use std::sync::{Arc, OnceLock};
 
 use crate::carrier::{Composition, Node, NodeError, NodeFailure, IFC, REF, TYPE_NAME};
 use crate::definition::{
-    input_key, write_geometry, Bake, BakeError, BakedChild, Catalogs, Evaluation, Failure,
-    FileLimits, FileRun, Given, Instance, InstanceFailure, Member, Meshes, Resolve, Stamp,
+    input_key, write_geometry, Bake, BakeError, BakedChild, Catalogs, ElementChild, Evaluation,
+    Failure, FileLimits, FileRun, Given, Instance, InstanceFailure, Member, Meshes, Resolve, Stamp,
 };
 use crate::document::{checks_json, report, Diagnostic, Document, Flex};
 use crate::hash::{definition_key, digest, identity_uuid, inputs_hash};
@@ -808,11 +808,15 @@ fn class(path: &str, document: &Value) -> Result<Value, Issue> {
             let message = format!("{} has no class", name_of(document));
             Err(Issue::plain(path, message))
         }
-        code => Ok(object([
-            ("code", text(code)),
-            ("uri", text(&format!("{CLASS_URI}{code}"))),
-        ])),
+        code => Ok(class_of(code)),
     }
+}
+
+fn class_of(code: &str) -> Value {
+    object([
+        ("code", text(code)),
+        ("uri", text(&format!("{CLASS_URI}{code}"))),
+    ])
 }
 
 fn reference(document: &Value, digest: &str) -> Value {
@@ -1221,6 +1225,10 @@ impl<'w> Writer<'w> {
         let generated = evaluation.generated_children(path);
         for (site, (_, child)) in evaluation.shared_children() {
             let at = &generated[site];
+            if children.contains_key(&at.child_name) {
+                let message = format!("duplicate child name {}", at.child_name);
+                return Err(Issue::plain(path, message));
+            }
             let Some(placement) = evaluation.shared_transform(site) else {
                 let message = "its placement in its parent is not finite".to_string();
                 return Err(Issue::plain(&at.path, message));
@@ -1229,6 +1237,34 @@ impl<'w> Writer<'w> {
             children.insert(at.child_name.clone(), at.path.clone());
         }
         Ok(children)
+    }
+
+    /// Writes the child of an `element`, which has no definition and no derived record: the record of the
+    /// instance lists its baked nodes.
+    fn element(
+        &mut self,
+        at: &GeneratedChild,
+        placement: Value,
+        (evaluation, element): (&Evaluation, &ElementChild),
+        bake: &Bake,
+    ) -> Result<(), Issue> {
+        let mut attributes = evaluation.properties().clone();
+        attributes.insert(CLASS.to_string(), class_of(&element.class));
+        attributes.insert(XFORM.to_string(), placement);
+        attributes.extend(evaluation.ifc().map(|ifc| (IFC.to_string(), ifc)));
+        let mut inherits = BTreeMap::new();
+        if let Some(Value::Object(material)) = &element.material {
+            if let Some(Value::String(path)) = material.get("ref") {
+                inherits.insert("material".to_string(), path.clone());
+            }
+            if let Some(Value::String(uri)) = material.get("uri") {
+                let message =
+                    format!("it has the default material {uri}: its node names no material");
+                self.issues.push(Issue::plain(&at.path, message));
+            }
+        }
+        let children = self.outputs(&at.path, evaluation, bake)?;
+        self.node(&at.path, &attributes, &inherits, children)
     }
 
     /// Writes a generated child, which has no type node and holds the resolved value of every input
@@ -1240,6 +1276,9 @@ impl<'w> Writer<'w> {
         evaluation: &Evaluation,
         bake: &Bake,
     ) -> Result<(), Issue> {
+        if let Some(element) = evaluation.element() {
+            return self.element(at, placement, (evaluation, element), bake);
+        }
         let pinned = evaluation.document_digest();
         let json = self.document(pinned);
         self.pinned.insert(pinned.to_string());
@@ -1460,7 +1499,8 @@ pub fn write_json(
 /// [`report`], and for an instance that baked also `checks` and `sourceHash` as [`Flex::to_json`] gives them,
 /// `children` and `sharedChildren`. A baked child has its `attributes`, its `inherits` unless it is an
 /// envelope or its material is a URI, its `outputDigest` and its `path`. A shared child has `children`,
-/// `sharedChildren` and `sourceHash` of its own, and its `placement`, the value of `usd::xformop`.
+/// `sharedChildren` and `sourceHash` of its own, and its `placement`, the value of `usd::xformop`. The child
+/// of an `element` stands there too, with its `class` and `material` in place of `sourceHash`.
 ///
 /// The text is written straight from the packed meshes.
 pub fn bake_json(flex: &Flex, kernel: &mut dyn Kernel) -> String {
@@ -1517,6 +1557,18 @@ fn baked_members(out: &mut String, evaluation: &Evaluation, bake: &Bake) {
         }
         out.push('}');
     }
-    out.push_str(",\"sourceHash\":");
-    write_string(out, evaluation.source_hash());
+    match evaluation.element() {
+        Some(element) => {
+            out.push_str(",\"class\":");
+            write_string(out, &element.class);
+            if let Some(material) = &element.material {
+                out.push_str(",\"material\":");
+                write_value(out, material).expect("strings");
+            }
+        }
+        None => {
+            out.push_str(",\"sourceHash\":");
+            write_string(out, evaluation.source_hash());
+        }
+    }
 }

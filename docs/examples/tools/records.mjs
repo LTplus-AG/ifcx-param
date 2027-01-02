@@ -5,6 +5,7 @@
 // Evaluation projections, digests, hash preimages, the baked node and the ifcx-param key table.
 import { digestOf, uuidv5, ID_NS, own, definitionKey } from './canon.mjs';
 import { si, VALUE_TYPES } from './units.mjs';
+import { everyEntry } from './booleans.mjs';
 import { LANGUAGES, propExpr, isPlainObject } from './lower.mjs';
 
 /** Whether an export knows the release that a record or a document declares; without one there is nothing to know. */
@@ -217,9 +218,9 @@ export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages 
   ...(base !== undefined && { base }),
 });
 // Effective bake profile: Body plus each listed identifier the definition declares, sorted.
-// Envelopes declare Clearance. A definition may have no `representations`; a profile without a list of them asks for none.
+// The entries of an `element` declare as its own do, and envelopes declare Clearance. A definition may have no `representations`; a profile without a list of them asks for none.
 export function effectiveProfile(doc, profile) {
-  const declared = new Set((doc.representations ?? []).map((r) => r.identifier));
+  const declared = new Set(everyEntry(doc).map(({ entry }) => entry.identifier));
   if (Object.keys(doc.interface?.envelopes || {}).length) declared.add('Clearance');
   const { representations, cutHeight } = readable(profile) ? profile : { representations: [] };
   const out = { representations: [...new Set(['Body', ...representations.filter((r) => declared.has(r))])].sort() };

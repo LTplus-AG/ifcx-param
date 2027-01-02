@@ -471,10 +471,19 @@ impl Flex {
     }
 }
 
-/// A shared child owns its record set. The instance walk already bounded nesting by limitUseDepth.
+/// A shared child owns its record set, and so does that of an `element`, which has a `class` and no
+/// `sourceHash`. The instance walk already bounded nesting by limitUseDepth.
 /// `values` adds the properties, the ports and the IFC attributes.
 fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: bool) {
-    out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
+    match e.element() {
+        Some(element) => {
+            out.insert("class".into(), Value::String(element.class.clone()));
+            out.extend(element.material.clone().map(|m| ("material".into(), m)));
+        }
+        None => {
+            out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
+        }
+    }
     out.insert("records".into(), e.records());
     out.insert("partition".into(), e.partition().clone());
     if values {

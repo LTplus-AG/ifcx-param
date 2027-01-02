@@ -44,6 +44,12 @@
       "digest": "sha256-9dc7e3ea86afee5349a072baa676199454494a1ea8cabdbd5d061c0ce2c79860"
     },
     {
+      "name": "elements",
+      "text": "{\"class\":\"IfcStair\",\"form\":\"canonical\",\"id\":\"example.org/test/steps\",\"inputs\":{\"mat\":{\"default\":{\"uri\":\"https://example.org/steel\"},\"type\":\"material\"},\"n\":{\"default\":3,\"scope\":\"instance\",\"type\":\"integer\"},\"oak\":{\"default\":{\"uri\":\"https://example.org/oak\"},\"type\":\"material\"},\"tagged\":{\"default\":false,\"type\":\"boolean\"},\"w\":{\"default\":{\"q\":\"1.2\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"properties\":{\"bsi::ifc::prop::NumberOfRiser\":{\"args\":[\"n\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"landing\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"class\":\"IfcStairFlight\",\"id\":\"flight\",\"ifc\":{\"NumberOfRisers\":{\"args\":[\"n\"],\"op\":\"ref\"},\"PredefinedType\":{\"args\":[\"STRAIGHT\"],\"op\":\"lit\"}},\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"element\",\"properties\":{\"bsi::ifc::prop::Mark\":{\"expr\":{\"args\":[\"F1\"],\"op\":\"lit\"},\"when\":{\"args\":[\"tagged\"],\"op\":\"ref\"}},\"bsi::ifc::prop::Width\":{\"args\":[\"w\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"body\":{\"at\":{\"origin\":{\"args\":[{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[0.3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[\"i\"],\"op\":\"ref\"},{\"args\":[0.2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"*\"}],\"op\":\"list\"}},\"id\":\"tread\",\"material\":{\"args\":[\"oak\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"count\":{\"args\":[\"n\"],\"op\":\"ref\"},\"id\":\"treads\",\"index\":\"i\",\"max\":20,\"op\":\"repeat\"},{\"id\":\"string\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"class\":\"IfcRailing\",\"id\":\"rail\",\"op\":\"element\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"bar\",\"of\":[\"tube\",\"bore\"],\"op\":\"difference\"},{\"id\":\"tube\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"bore\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}]},{\"identifier\":\"Clearance\",\"ops\":[{\"id\":\"head\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]},{\"class\":\"IfcMember\",\"id\":\"post\",\"op\":\"element\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"shaft\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"list\"}}]}]},{\"id\":\"far\",\"of\":[\"post\"],\"op\":\"mirror\",\"plane\":{\"x\":{\"args\":[\"w\"],\"op\":\"ref\"}}},{\"class\":\"IfcMember\",\"id\":\"spare\",\"op\":\"element\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"blank\",\"material\":{\"args\":[\"mat\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"w\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}],\"when\":{\"args\":[\"tagged\"],\"op\":\"ref\"}},{\"class\":\"IfcBuildingElementProxy\",\"id\":\"void\",\"op\":\"element\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-1385b6ea2edeb86cafe03ba1ef70888e81c2c7bb7a69daeb011a3659005c0c01"
+    },
+    {
       "name": "mesh placer",
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-placer\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"a\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7\"],\"op\":\"lit\"},\"id\":\"b\",\"op\":\"mesh\"},{\"at\":{\"origin\":{\"args\":[{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"id\":\"c\",\"op\":\"mesh\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
@@ -2659,6 +2665,561 @@
           "inherits": {
             "material": "steel"
           }
+        }
+      }
+    },
+    {
+      "name": "elements",
+      "definition": "example.org/test/steps@1.0.0",
+      "digest": "sha256-1385b6ea2edeb86cafe03ba1ef70888e81c2c7bb7a69daeb011a3659005c0c01",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        },
+        "oak": {
+          "ref": "oak"
+        }
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [1, 2.2],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      },
+      "elements": {
+        "flight": {
+          "class": "IfcStairFlight",
+          "material": {
+            "ref": "steel"
+          },
+          "frames": [
+            {
+              "origin": [0, 0, 3],
+              "axis": [0, 0, 1],
+              "refDirection": [0, 1, 0]
+            }
+          ],
+          "records": {
+            "representations": {
+              "Body": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/representations/0/ops/0/body",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [1, 2.2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "oak"
+                  },
+                  "part": "oak"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/representations/0/ops/0/body",
+                  "frames": [
+                    {
+                      "origin": [0.3, 0, 0.2]
+                    }
+                  ],
+                  "block": {
+                    "x": [1, 2.2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "oak"
+                  },
+                  "part": "oak"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/representations/0/ops/0/body",
+                  "frames": [
+                    {
+                      "origin": [0.6, 0, 0.4]
+                    }
+                  ],
+                  "block": {
+                    "x": [1, 2.2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "oak"
+                  },
+                  "part": "oak"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/representations/0/ops/1",
+                  "frames": [],
+                  "block": {
+                    "x": [2, 3.2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ],
+              "Clearance": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/representations/1/ops/0",
+                  "frames": [],
+                  "block": {
+                    "x": [0, 1],
+                    "y": [0, 1],
+                    "z": [0, 2]
+                  }
+                }
+              ]
+            }
+          },
+          "partition": {
+            "Body.oak": {
+              "representation": "Body",
+              "part": "oak",
+              "records": [0, 1, 2],
+              "inherits": {
+                "material": "oak"
+              }
+            },
+            "Body.mat": {
+              "representation": "Body",
+              "part": "mat",
+              "records": [3],
+              "inherits": {
+                "material": "steel"
+              }
+            },
+            "Clearance": {
+              "representation": "Clearance",
+              "records": [0],
+              "inherits": {}
+            }
+          },
+          "elements": {
+            "rail": {
+              "class": "IfcRailing",
+              "frames": [
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "records": {
+                "representations": {
+                  "Body": [
+                    {
+                      "record": "boolean",
+                      "path": "#/representations/0/ops/1/representations/0/ops/2/representations/0/ops/0",
+                      "frames": [],
+                      "operation": "difference",
+                      "operands": [
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/1/representations/0/ops/2/representations/0/ops/1",
+                          "frames": [],
+                          "block": {
+                            "x": [0, 1],
+                            "y": [0, 1],
+                            "z": [0, 1]
+                          }
+                        },
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/1/representations/0/ops/2/representations/0/ops/2",
+                          "frames": [],
+                          "block": {
+                            "x": [0, 1],
+                            "y": [0, 2],
+                            "z": [0, 1]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "partition": {
+                "Body": {
+                  "representation": "Body",
+                  "records": [0],
+                  "inherits": {}
+                }
+              },
+              "properties": {}
+            }
+          },
+          "properties": {
+            "bsi::ifc::prop::Width": 1.2
+          },
+          "ifc": {
+            "occurrence": {
+              "PredefinedType": "STRAIGHT",
+              "NumberOfRisers": 3
+            }
+          }
+        },
+        "post": {
+          "class": "IfcMember",
+          "frames": [
+            {
+              "mirror": {
+                "x": 0
+              }
+            },
+            {
+              "mirror": {
+                "x": 1.2
+              }
+            }
+          ],
+          "records": {
+            "representations": {
+              "Body": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/2/representations/0/ops/0",
+                  "frames": [
+                    {
+                      "mirror": {
+                        "x": 0
+                      }
+                    }
+                  ],
+                  "block": {
+                    "x": [0, 1],
+                    "y": [0, 1],
+                    "z": [0, 1.2]
+                  }
+                }
+              ]
+            }
+          },
+          "partition": {
+            "Body": {
+              "representation": "Body",
+              "records": [0],
+              "inherits": {}
+            }
+          },
+          "properties": {}
+        },
+        "void": {
+          "class": "IfcBuildingElementProxy",
+          "frames": [],
+          "records": {
+            "representations": {}
+          },
+          "partition": {},
+          "properties": {}
+        }
+      }
+    },
+    {
+      "name": "elements, one switched on and a property with it, Body only",
+      "definition": "example.org/test/steps@1.0.0",
+      "digest": "sha256-1385b6ea2edeb86cafe03ba1ef70888e81c2c7bb7a69daeb011a3659005c0c01",
+      "values": {
+        "mat": {
+          "ref": "steel"
+        },
+        "oak": {
+          "ref": "oak"
+        },
+        "n": 1,
+        "tagged": true
+      },
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [1, 2.2],
+                "y": [0, 1],
+                "z": [0, 1]
+              },
+              "material": {
+                "ref": "steel"
+              },
+              "part": "mat"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "mat",
+          "records": [0],
+          "inherits": {
+            "material": "steel"
+          }
+        }
+      },
+      "elements": {
+        "flight": {
+          "class": "IfcStairFlight",
+          "material": {
+            "ref": "steel"
+          },
+          "frames": [
+            {
+              "origin": [0, 0, 3],
+              "axis": [0, 0, 1],
+              "refDirection": [0, 1, 0]
+            }
+          ],
+          "records": {
+            "representations": {
+              "Body": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/representations/0/ops/0/body",
+                  "frames": [
+                    {
+                      "origin": [0, 0, 0]
+                    }
+                  ],
+                  "block": {
+                    "x": [1, 2.2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "oak"
+                  },
+                  "part": "oak"
+                },
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/1/representations/0/ops/1",
+                  "frames": [],
+                  "block": {
+                    "x": [2, 3.2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          },
+          "partition": {
+            "Body.oak": {
+              "representation": "Body",
+              "part": "oak",
+              "records": [0],
+              "inherits": {
+                "material": "oak"
+              }
+            },
+            "Body.mat": {
+              "representation": "Body",
+              "part": "mat",
+              "records": [1],
+              "inherits": {
+                "material": "steel"
+              }
+            }
+          },
+          "elements": {
+            "rail": {
+              "class": "IfcRailing",
+              "frames": [
+                {
+                  "origin": [0, 1, 0]
+                }
+              ],
+              "records": {
+                "representations": {
+                  "Body": [
+                    {
+                      "record": "boolean",
+                      "path": "#/representations/0/ops/1/representations/0/ops/2/representations/0/ops/0",
+                      "frames": [],
+                      "operation": "difference",
+                      "operands": [
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/1/representations/0/ops/2/representations/0/ops/1",
+                          "frames": [],
+                          "block": {
+                            "x": [0, 1],
+                            "y": [0, 1],
+                            "z": [0, 1]
+                          }
+                        },
+                        {
+                          "record": "extrude",
+                          "path": "#/representations/0/ops/1/representations/0/ops/2/representations/0/ops/2",
+                          "frames": [],
+                          "block": {
+                            "x": [0, 1],
+                            "y": [0, 2],
+                            "z": [0, 1]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "partition": {
+                "Body": {
+                  "representation": "Body",
+                  "records": [0],
+                  "inherits": {}
+                }
+              },
+              "properties": {}
+            }
+          },
+          "properties": {
+            "bsi::ifc::prop::Width": 1.2,
+            "bsi::ifc::prop::Mark": "F1"
+          },
+          "ifc": {
+            "occurrence": {
+              "PredefinedType": "STRAIGHT",
+              "NumberOfRisers": 1
+            }
+          }
+        },
+        "post": {
+          "class": "IfcMember",
+          "frames": [
+            {
+              "mirror": {
+                "x": 0
+              }
+            },
+            {
+              "mirror": {
+                "x": 1.2
+              }
+            }
+          ],
+          "records": {
+            "representations": {
+              "Body": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/2/representations/0/ops/0",
+                  "frames": [
+                    {
+                      "mirror": {
+                        "x": 0
+                      }
+                    }
+                  ],
+                  "block": {
+                    "x": [0, 1],
+                    "y": [0, 1],
+                    "z": [0, 1.2]
+                  }
+                }
+              ]
+            }
+          },
+          "partition": {
+            "Body": {
+              "representation": "Body",
+              "records": [0],
+              "inherits": {}
+            }
+          },
+          "properties": {}
+        },
+        "spare": {
+          "class": "IfcMember",
+          "frames": [],
+          "records": {
+            "representations": {
+              "Body": [
+                {
+                  "record": "extrude",
+                  "path": "#/representations/0/ops/4/representations/0/ops/0",
+                  "frames": [],
+                  "block": {
+                    "x": [1, 2.2],
+                    "y": [0, 1],
+                    "z": [0, 1]
+                  },
+                  "material": {
+                    "ref": "steel"
+                  },
+                  "part": "mat"
+                }
+              ]
+            }
+          },
+          "partition": {
+            "Body": {
+              "representation": "Body",
+              "part": "mat",
+              "records": [0],
+              "inherits": {
+                "material": "steel"
+              }
+            }
+          },
+          "properties": {}
+        },
+        "void": {
+          "class": "IfcBuildingElementProxy",
+          "frames": [],
+          "records": {
+            "representations": {}
+          },
+          "partition": {},
+          "properties": {}
         }
       }
     },

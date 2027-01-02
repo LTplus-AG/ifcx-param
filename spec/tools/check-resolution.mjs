@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { firstNaming, placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
+import { everyEntry, firstNaming, placedIds, placements } from '../../docs/examples/tools/booleans.mjs';
 import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
 import { portValueError } from '../../docs/examples/tools/ports.mjs';
 import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, revolveFault, sweepSegments, GeometryError } from './geometry.mjs';
@@ -292,7 +292,7 @@ const consumed = (doc, id) => {
 const placingBy = new Map();
 const placing = (doc) => {
   if (!placingBy.has(doc)) {
-    const draws = doc.representations.map((rep, i) => placements(rep.ops.map((op, j) => [op, `/representations/${i}/ops/${j}`])));
+    const draws = everyEntry(doc).map(({ entry, path }) => placements(entry.ops.map((op, j) => [op, `${path}/ops/${j}`])));
     placingBy.set(doc, { only: placedIds(doc.representations), draws: new Map(draws.flatMap((m) => [...m])) });
   }
   return placingBy.get(doc);
@@ -312,7 +312,7 @@ function given({ op, scope, split, empty, kids, at }) {
   return [{ split, mesh, cut }];
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
-const EXPANDS = new Set(['repeat', 'switch', 'use', 'place', 'mirror']);
+const EXPANDS = new Set(['repeat', 'switch', 'use', 'element', 'place', 'mirror']);
 const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh', 'difference', 'union']);
 const PROFILES = new Set(['rectangle', 'rectangleHollow', 'circle', 'circleHollow']);
 // The result of `f`, a geometry error in it being the failure `code` at `path`.
@@ -386,6 +386,7 @@ function walkOp(ctx, op, ptr) {
     return;
   }
   if (op.op === 'use') return expandUse(ctx, op, ptr);
+  if (op.op === 'element') return element(ctx, op, ptr);
   if (op.op !== 'group' && !SOLIDS.has(op.op) && !PROFILES.has(op.op)) unsupported(`op ${op.op}`);
   // `emits`: false for a solid whose profile's `when` is false. Whether a boolean is empty is known
   // once its entry has been walked (`given`).
@@ -459,13 +460,13 @@ function runChecks(ctx) {
 // Step 6. At a use site only the nested entries with the key of the entry holding the `use` (ruled 2026-12-11).
 // An instance's own geometry (`only` undefined) tests `mixedPartition` for a key right after the last
 // entry sharing it, at the `ops` of the first entry whose records made it mixed (evaluation.md).
-function geometry(ctx, only) {
+function geometry(ctx, only, list = ctx.doc.representations, at = '/representations') {
   const keyOf = (rep) => (rep.targetView === undefined ? rep.identifier : `${rep.identifier}@${rep.targetView}`);
-  const reps = ctx.doc.representations.map((rep, ri) => ({ rep, ri, key: keyOf(rep) }))
+  const reps = list.map((rep, ri) => ({ rep, ri, key: keyOf(rep) }))
     .filter(({ rep, key }) => PROFILE.includes(rep.identifier) && (only === undefined || key === only));
   reps.forEach(({ rep, ri, key }, i) => {
     const sub = { ...ctx, key, scope: new Map(), nodes: only === undefined ? [] : ctx.nodes };
-    const base = `/representations/${ri}`;
+    const base = `${at}/${ri}`;
     const holds = rep.when === undefined || evalAt(sub, rep.when, `${base}/when`);
     if (holds) rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));
     if (only !== undefined) return;
@@ -475,38 +476,65 @@ function geometry(ctx, only) {
     if (m?.at && reps.findLastIndex((r) => r.key === key) === i) fail(ctx, 'mixedPartition', m.at);
   });
 }
+// Only a generated address needs the visible keys. Write them straight
+// into the site, leaving any keys hidden by a placement where they are.
+function childSite(ctx, id) {
+  let site = `${ctx.site ? ctx.site + '/' : ''}${ctx.within}${id}`;
+  for (let i = 0; i < ctx.repeatDepth; i++) site += ':' + ctx.repeatKeys[i];
+  return site;
+}
+// An element, after its `at` (walkOp): its `material`, its entries as an instance's own, its properties and
+// its attributes, all in the names of the definition that holds it (ops.md, Child elements).
+function element(ctx, op, ptr) {
+  if (ctx.fate !== 'drawn') ctx.undrawnShared();
+  const site = childSite(ctx, op.id);
+  if (ctx.placedElements.has(site)) fail(ctx, 'duplicateKey', `${ptr}/id`);
+  ctx.placedElements.add(site);
+  if (op.material !== undefined) materialOf(ctx, op.material, `${ptr}/material`);
+  const sub = { ...ctx, within: site.slice(ctx.site ? ctx.site.length + 1 : 0) + '/', repeatDepth: 0, repeatKeys: [], scope: new Map(), root: undefined, parts: new Map(), mixes: new Map(), baked: { children: [] }, generated: [] };
+  ctx.baked.children.push(sub.baked);
+  // Its children are named from it, and it has no keys of its own to check.
+  const name = site.slice(ctx.instanceSite === undefined ? 0 : ctx.instanceSite.length + 1);
+  sub.path = lib.uuidv5(lib.ID_NS, `${ctx.path}/${name}`); sub.instanceSite = site;
+  ctx.generated.push({ path: sub.path, children: sub.generated });
+  geometry(sub, undefined, op.representations ?? [], `${ptr}/representations`);
+  nodeOutputs(sub, op.properties, `${ptr}/properties`, [['occurrence', op.ifc, `${ptr}/ifc`]], op.class);
+}
 // The first `meshDifference` of step 7, which needs no kernel: the instance's own, then each generated
 // child's in the order of their use sites (evaluation.md, Canonical order item 5).
 const meshDifference = ({ cut, children }) => cut ?? children.map(meshDifference).find(Boolean);
+// Whether the property or port member `v` at `at` is written: its own `when` comes first.
+const written = (ctx, v, at) => isWritten(v, (when) => evalAt(ctx, when, `${at}/when`));
 // The outputs: `ifc.occurrence`, then, for a shared child, its own `ifc.type` (Annex C item 33).
 function outputs(ctx, shared = false) {
-  // Whether the property or port member `v` at `at` is written: its own `when` comes first.
-  const written = (v, at) => isWritten(v, (when) => evalAt(ctx, when, `${at}/when`));
   for (const id of sorted(ctx.doc.interface?.ports)) {
     const p = ctx.doc.interface.ports[id]; const base = `/interface/ports/${id}`;
     if (p.when !== undefined && !evalAt(ctx, p.when, `${base}/when`)) continue;
     for (const m of sorted(p).filter((k) => !['when', 'domain', 'flow', 'system', 'label', 'description'].includes(k))) {
-      if (m !== 'frame' && !written(p[m], `${base}/${m}`)) continue;
+      if (m !== 'frame' && !written(ctx, p[m], `${base}/${m}`)) continue;
       const v = m === 'frame' ? evalFrame(ctx, p.frame, `${base}/frame`) : evalAt(ctx, propExpr(p[m]), `${base}/${m}`);
       const code = portValueError(m, v);
       if (code) fail(ctx, code, `${base}/${m}`);
     }
   }
-  for (const k of sorted(ctx.doc.properties)) {
-    const p = ctx.doc.properties[k];
-    if (written(p, `/properties/${k}`)) evalAt(ctx, propExpr(p), `/properties/${k}`);
+  nodeOutputs(ctx, ctx.doc.properties, '/properties', (shared ? ['occurrence', 'type'] : ['occurrence']).map((node) => [node, ctx.doc.ifc?.[node], `/ifc/${node}`]), ctx.doc.class);
+}
+// The properties of a node, then its attributes, `ifc` a list of [occurrence or type, map, pointer].
+function nodeOutputs(ctx, properties, at, ifc, cls) {
+  for (const k of sorted(properties)) {
+    const p = properties[k];
+    if (written(ctx, p, `${at}/${k}`)) evalAt(ctx, propExpr(p), `${at}/${k}`);
   }
-  for (const node of shared ? ['occurrence', 'type'] : ['occurrence']) {
-    for (const k of ifcAttributes(ctx.doc.ifc?.[node]).map(([a]) => a).sort()) {
-      const p = `/ifc/${node}/${k}`;
-      const code = ifcValueError(ctx.doc.class, node, k, evalAt(ctx, ctx.doc.ifc[node][k], p));
-      if (code) fail(ctx, code, p);
+  for (const [node, attributes, base] of ifc) {
+    for (const k of ifcAttributes(attributes).map(([a]) => a).sort()) {
+      const code = ifcValueError(cls, node, k, evalAt(ctx, attributes[k], `${base}/${k}`));
+      if (code) fail(ctx, code, `${base}/${k}`);
     }
   }
 }
 // A use op, after its `at` (walkOp): the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
 function expandUse(ctx, op, ptr) {
-  const site = `${ctx.site ? ctx.site + '/' : ''}${op.id}${ctx.repeatKeys.slice(0, ctx.repeatDepth).map((k) => ':' + k).join('')}`;
+  const site = childSite(ctx, op.id);
   // Load refuses the ones it sees, so a slot brought this one (Annex C items 126 and 128).
   if (op.shared === true && ctx.fate !== 'drawn') ctx.undrawnShared();
   // Two places of one `use` give one address (transforms-identity.md, What adds to identity).
@@ -543,7 +571,7 @@ function expandUse(ctx, op, ptr) {
   ctx.uses[site] = hashValues(nd, vals);
   // An odd number of `mirror`s from the root to here passes the other side.
   const mirrored = ctx.mirrored === true;
-  const sub = { doc: nd, mirrored, E: evaluator(nd, vals, packagesOf(nd), { handedness: mirrored ? 'mirrored' : 'normal' }), site, repeatDepth: 0, repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated };
+  const sub = { doc: nd, mirrored, E: evaluator(nd, vals, packagesOf(nd), { handedness: mirrored ? 'mirrored' : 'normal' }), site, repeatDepth: 0, repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated, within: '', placedElements: ctx.placedElements };
   if (op.shared === true) ctx.baked.children.push(sub.baked);
   // Its node and those of its own children (transforms-identity.md, Generated identity): the use site is the
   // one within the instance that places it.
@@ -564,7 +592,7 @@ function expandUse(ctx, op, ptr) {
 // Steps 5 and 6, the outputs and `meshDifference` of step 7 for resolved root values.
 function evaluateRoot(doc, vals, holders, result, path) {
   const generated = [];
-  const ctx = { path, generated, doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', repeatDepth: 0, repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] } };
+  const ctx = { path, generated, doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', repeatDepth: 0, repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] }, within: '', placedElements: new Set() };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;
@@ -594,6 +622,7 @@ function childValues(nodes, children) {
   return children.flatMap(({ path, doc, pin, vals, children: below }) => {
     const n = own(nodes, path);
     if (n === undefined) return [];
+    if (doc === undefined) return childValues(nodes, below); // an element, which stores no values
     const held = unwrap(n.attributes ?? {}); const dk = definitionKey(doc.id); const REF = `${PARAM}ref`;
     const keyOf = (id) => `${PARAM}${isSlot(doc.inputs[id]) ? 'slot' : 'value'}::${dk}::${id}`;
     const resolved = Object.fromEntries(Object.keys(doc.inputs).filter((id) => vals[id] !== null && vals[id] !== undefined).map((id) => [keyOf(id), vals[id]]));

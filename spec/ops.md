@@ -37,7 +37,7 @@ that `emit`, whatever its `when` and in every release, since nothing would draw 
 name the `use`, or an op around it, and then [draws it](#placed-ops). The same error is on an op that
 no `of` names and that holds a shared `use`: at any depth, in every `switch` case and `repeat` body, and through a
 non-shared `use` with `ref` in the entries of its definition that it merges in. To switch a shared `use` off, set its `when`
-(Annex C item 126).
+(Annex C item 126). An [`element`](#child-elements) is held to the same rules.
 
 One that only a slot value brings under such an `emit` is the evaluation error `sharedHidden`, at the `emit` of the
 innermost op that hides it. It is raised in step 6 where the shared `use` stands, after its `at`, and one whose `when` is
@@ -133,6 +133,7 @@ turns from +x towards +y, as an `extrude` of a `circle` along z does.
 | `repeat` | `count` (an integer); `max`, a literal integer ≥ 0; `index`, a name bound to the integer 0 to `count` − 1 in `key` and `body` only ([lowering rule 5](grammar-and-lowering.md#lowering) gives its errors); `key` (a string); `keyKind`; `body`, one op or a list. A shared `use` in `body`, at any depth, is 1.1 and gives one generated child for each key; an `element` there is 1.3. | `count` is outside `0..max`; two iterations give equal keys; a key is malformed ([Generated identity](transforms-identity.md#generated-identity)) | `body` once per index 0 to `count` − 1, in that order, with `index` bound |
 | `use` | `ref` or `slot`, exactly one; `values`, a map of nested input ids to expressions, each of the type of the nested input or, for an enum input, of an enum of the parent as [below](#structure); `shared`, a boolean, default `false`; `context` (1.1) | a resolved nested value fails its range or step test, or a nested `error` check fails ([step 6](../docs/spec-sketch.md#steps)) | not shared: the nested definition's geometry merges into the parent's representations; shared: a generated child |
 | `place` (1.1) | `of`, a list of op ids | placing one `use` twice ([Generated identity](transforms-identity.md#generated-identity)) | each op that `of` names, in that order, [drawn in its frame](#placed-ops) |
+| `element` (1.1) | `id`, `class`, `material`, `representations`, `properties`, `ifc` | as a shared `use` | a child node with [geometry of its own](#child-elements) |
 | `mirror` (1.1) | `of`, a list of op ids; `plane`, an object with exactly one of `x`, `y` and `z`, a length | as `place` | as `place`, [reflected through the plane](transforms-identity.md#mirror-planes) |
 
 `group`, `switch`, `repeat`, `place` and `mirror` emit no record of their own; the ops they expand emit theirs, placed
@@ -196,15 +197,58 @@ the width. `jambL` is named by both, as nothing draws it where it is written.
 { "op": "mirror", "id": "right", "of": ["jambL"], "plane": { "x": "= w / 2" } }
 ```
 
+#### Child elements
+
+`element` is 1.1 and a load error in a 1.0 document. It makes a child node of a class of its own, as a shared `use` does,
+but its geometry, properties and attributes stand in the definition that holds it. The rules below are provisional
+(Annex C item 4).
+
+| Member | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | an op id | required | names the child ([Generated identity](transforms-identity.md#generated-identity)) |
+| `class` | a class, as the definition's own | required | the class of the child |
+| `at` | a frame | none | places the child in the frames around the op |
+| `material` | a bare reference to a material input | none | the material of the child as a whole; its parts can have their own |
+| `representations` | entries, as the definition's own | none | the geometry of the child, in the frame of the child |
+| `properties` | as the definition's own `properties` | none | the properties of the child |
+| `ifc` | a map of attribute to expression | none | occurrence attributes of the child, for its own `class` ([Settable attributes](settable-attributes.md)) |
+
+**Names.** Every expression in an `element` reads the names of the definition, `handedness` among them, and op ids are
+unique over the definition and its elements. An entry of an element is a scope of its own: no `of` in it names an op outside it, and none
+outside it names an op in it.
+
+**Where it stands.** In a `Body` entry, of the definition or of another element, in a `group`, in a `switch` case or directly. In
+any other entry it is a load error at its `op`, and in a `repeat`, at any depth, it is 1.3. Elements nest.
+
+**What it gives.** One child of the node around it, and no record in the entry it stands in. It is a child as a
+shared `use` is, so these rules hold for both: an operand that is or holds one, and an `emit: false` on it or around it, are load errors, or the evaluation errors
+`sharedOperand` and `sharedHidden` when a slot brings it; a `place` or `mirror` moves the one child, and two that draw it give `duplicateKey`
+at its `id`; under an odd number of mirror planes the child is placed as a mirrored one is. An element with nothing to draw is a child all the same.
+
+**Its entries.** They go by the effective bake profile of the instance, in which their identifiers count as declared, and
+give baked children of the child. Parts, `mixedPartition` and `partMaterial` are judged for each element by itself, and so are the
+names a `targetView` may have and the properties that name one IFC property.
+
+**What it stores.** Its class, its placement, its properties, its attributes under `occurrence` in `ifcxparam::ifc`, and the edge `material` to
+the node of its material; a material at its default URI gives no edge and a warning. It pins no definition and stores no input
+and no derived record: the record of the instance covers it ([Derived record](hashes-records.md#derived-record)).
+
+```json
+{ "op": "element", "id": "flight", "class": "IfcStairFlight", "material": "= concrete",
+  "at": { "origin": "= [0 m, 0 m, landing]" }, "ifc": { "NumberOfRisers": "= risers" },
+  "representations": [{ "identifier": "Body", "ops": [
+    { "op": "extrude", "id": "waist", "depth": "= width", "material": "= concrete",
+      "profile": { "op": "polygon", "points": "= [[0 m, 0 m], [run, 0 m], [run, rise]]" } }] }] }
+```
+
 ### Later releases
 
 Every op above without a release is 1.0. These ops are later; their rows name members only. What
-`element` and the 2D ops mean is specified in M2 (Annex C items 4 and 39); the rest is specified in
+the 2D ops mean is specified in M2 (Annex C item 39); the rest is specified in
 the milestone that adds each (Annex C item 37).
 
 | Op | Release | Members |
 |---|---|---|
-| `element` | 1.1 | `class`, `material`, `ifc`, `representations`, `properties` |
 | `line` | 1.1 | `from`, `to`, `class`, `style` |
 | `arc` | 1.1 | `center`, `radius`, `start`, `end`, `class`, `style` |
 | `polyline` | 1.1 | `points`, `closed`, `class`, `style` |

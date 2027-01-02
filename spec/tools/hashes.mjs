@@ -17,7 +17,7 @@ import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
   bakeProfilePreimage, inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, si, evaluator,
 } from '../../docs/examples/tools/lib.mjs';
-import { emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
+import { emitInstance, emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
 import { load } from './schemas.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -595,6 +595,35 @@ const mirroredLatch = lower({
   representations: [{ identifier: 'Body', ops: [{ id: 'handle', op: 'use', shared: true, ref: ref(handle), values: { material: '= finish' } },
     { id: 'other', op: 'mirror', of: ['handle'], plane: { x: '= 0.45 m' } }] }],
 }).doc;
+// Elements (1.1). `flight` stands in a frame of its own, in two materials, with an entry that only the profile with
+// `Clearance` bakes; `rail` in it takes no material, and its boolean and its `of` are in the scope of its own
+// entry, as the `panel` of each part is. `post` is drawn by a mirror only, at no frame of its own; `spare` stands
+// behind a `when` that is false; `void` draws nothing.
+const steps = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/steps', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcStair',
+  inputs: { ...MAT, oak: { type: 'material', default: { uri: 'https://example.org/oak' } }, n: { type: 'integer', scope: 'instance', default: 3 },
+    w: { type: 'length', default: { q: '1.2', u: 'm' } }, tagged: flag(false) },
+  properties: { 'bsi::ifc::prop::NumberOfRiser': '= n' },
+  representations: [{ identifier: 'Body', ops: [
+    box('landing', 1),
+    { id: 'flight', op: 'element', class: 'IfcStairFlight', material: '= mat', at: { origin: at(0, 0, 3), axis: [0, 0, 1], refDirection: [0, 1, 0] },
+      ifc: { PredefinedType: 'STRAIGHT', NumberOfRisers: '= n' }, properties: { 'bsi::ifc::prop::Width': '= w', 'bsi::ifc::prop::Mark': { expr: 'F1', when: '= tagged' } },
+      representations: [
+        { identifier: 'Body', ops: [
+          { id: 'treads', op: 'repeat', index: 'i', count: '= n', max: 20, body: box('tread', 1, { material: '= oak', at: { origin: ['= i * 0.3 m', '= 0 m', '= i * 0.2 m'] } }) },
+          box('string', 2),
+          { id: 'rail', op: 'element', class: 'IfcRailing', at: { origin: at(0, 1, 0) }, representations: [{ identifier: 'Body', ops: [
+            { id: 'bar', op: 'difference', of: ['tube', 'bore'] },
+            ...['tube', 'bore'].map((id, i) => ({ id, op: 'block', x: span(0, 1), y: span(0, i + 1), z: span(0, 1) }))] }] },
+        ] },
+        { identifier: 'Clearance', ops: [{ id: 'head', op: 'block', x: span(0, 1), y: span(0, 1), z: span(0, 2) }] },
+      ] },
+    { id: 'post', op: 'element', class: 'IfcMember', representations: [{ identifier: 'Body', ops: [{ id: 'shaft', op: 'block', x: span(0, 1), y: span(0, 1), z: ['= 0 m', '= w'] }] }] },
+    { id: 'far', op: 'mirror', of: ['post'], plane: { x: '= w' } },
+    { id: 'spare', op: 'element', class: 'IfcMember', when: '= tagged', representations: [{ identifier: 'Body', ops: [box('blank', 1)] }] },
+    { id: 'void', op: 'element', class: 'IfcBuildingElementProxy' },
+  ] }],
+}).doc;
 const meshHider = lowerMeshes('mesh-hider', { extended: flag(false) }, [
   { id: 'stand', op: 'block', x: unit, y: unit, z: unit },
   meshOp('spare', { emit: false }), meshOp('extra', { when: '= extended' }),
@@ -635,6 +664,7 @@ documents.push(
   docCase('a handle through a slot and by ref', jcs(latch)),
   docCase('a use of that definition, which sets nothing', jcs(rack)),
   docCase('a handle that only a mirror draws', jcs(mirroredLatch)),
+  docCase('elements', jcs(steps)),
   docCase('a nested enum input', jcs(flap)),
   docCase('a nested enum input bound to an enum of the parent', jcs(wicket)),
   docCase('repinned elbow', jcs(elbowDims101)),
@@ -649,11 +679,15 @@ documents.push(
   docCase('whens', jcs(whens)),
 );
 meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]), meshCase('a third supplied tetrahedron', extraMesh));
-// The documents by use site of `doc`, whose uses are direct ops with a `ref` in `docs`: those a
-// non-shared `use` reaches too, but none inside a shared child, whose own record lists them (H3).
-const useSites = (doc, docs) => Object.fromEntries(doc.representations.flatMap((r) => r.ops).filter((op) => op.op === 'use').flatMap((op) => {
+// These fixtures put uses directly in entries. An element adds a path step, but no pin.
+const localUses = (holder, prefix = '') => (holder.representations ?? []).flatMap((r) => r.ops.flatMap((op) => {
+  if (op.op === 'element') return localUses(op, prefix + op.id + '/');
+  return op.op === 'use' ? [[prefix + op.id, op]] : [];
+}));
+// A non-shared use contributes its nested pins. A shared child records its own (H3).
+const useSites = (doc, docs) => Object.fromEntries(localUses(doc).flatMap(([id, op]) => {
   const child = docs.find((d) => sha(jcs(d)) === op.ref.digest);
-  return [[op.id, child], ...(op.shared ? [] : Object.entries(useSites(child, docs)).map(([site, d]) => [`${op.id}/${site}`, d]))];
+  return [[id, child], ...(op.shared ? [] : Object.entries(useSites(child, docs)).map(([site, d]) => [`${id}/${site}`, d]))];
 }));
 // [name, definition, bake profile] of the cases over `meshPair`, and the definitions they use.
 const PAIRED_USES = [meshPair, meshSharer, meshHolder];
@@ -674,6 +708,8 @@ const source = [
   sourceCase('elbow, project bake profile Body only', elbow, { values: E, profile: { representations: ['Body'] }, packages: { dims: dimsEval } }),
   sourceCase('basin B600 with tapHoleOffset 100 mm', basin, { values: { ...B6, tapHoleOffset: 0.1 }, profile }),
   // A cut host adds `base`; the digests stand in for a BodyBase and an opening's Void.
+  sourceCase('elements, whose entries are declared too', steps, { values: { ...STEEL, oak: { ref: 'oak' } }, profile }),
+  sourceCase('elements, Body only', steps, { values: { ...STEEL, oak: { ref: 'oak' }, n: 3 }, profile: { representations: ['Body'] } }),
   sourceCase('basin B600 as a cut host with one opening', basin, { values: B6, profile, base: sha('BodyBase'),
     cuts: [{ child: 'opening', void: 'Void', digest: sha('Void'), transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0.1, 0, 0.2, 1]] }] }),
   sourceCase('lever handle 1.0.0 type node', handle, handleOpts({ material: { ref: 'material-steel' } })),
@@ -842,6 +878,7 @@ const derivedRecord = [
   recordCase('a plain host of 1.1 (casement-in-wall.ifcx)', record(casement, P.wall)),
   recordCase('no output, no use and no package', recordEdit({ outputDigest: {}, dependencies: { definition: instanceRecord.dependencies.definition, uses: {}, packages: {} } })),
   recordCase('a cut host of 1.1 with outputs', later({ outputs: {}, cuts: [cut], baseKnown: true })),
+  recordCase('the baked nodes of an element, and of one in it', later({ outputDigest: { Body: instanceRecord.sourceHash, 'flight/Body': instanceRecord.sourceHash, 'flight/tread/Body.wood': instanceRecord.sourceHash } })),
   recordCase('a release this version of the specification does not know, with a member it does not know', recordEdit({ language: 'ifcx-param/9.0', colour: 'white' })),
   recordCase('a port of such a release, with a member it does not know: the digest holds', recordEdit({ language: 'ifcx-param/9.0', ...portRecord({ a: pipePort({ size: 0, colour: 'white' }) }) })),
   recordFault('a port of such a release changed after the digest was written', '/portsDigest', recordEdit({ language: 'ifcx-param/9.0', ports: { a: pipePort() } }), 'portDigest'),
@@ -869,6 +906,7 @@ const derivedRecord = [
   recordFault('dependencies with one mesh twice', '/dependencies', recordEdit({ dependencies: { ...instanceRecord.dependencies, meshes: [cut.digest, cut.digest] } })),
   recordFault('an outputDigest of one string', '/outputDigest', recordEdit({ outputDigest: instanceRecord.sourceHash })),
   recordFault('an outputDigest for a child name with a slash', '/outputDigest', recordEdit({ outputDigest: { 'tap/Body': instanceRecord.sourceHash } })),
+  recordFault('an outputDigest in 1.1 for a name with an empty step', '/outputDigest', later({ outputDigest: { 'flight//Body': instanceRecord.sourceHash } })),
   recordFault('an evaluator without a version', '/evaluator', recordEdit({ evaluator: 'ifcx-param' })),
   recordFault('an evaluator with a space in its name', '/evaluator', recordEdit({ evaluator: 'my tool@1.0.0' })),
   recordFault('a language without a minor release', '/language', recordEdit({ language: 'ifcx-param/1' })),
@@ -1006,9 +1044,14 @@ const trigUsed = new Map();
 // The diagnostics partition() reports while the examples are built, by example name (H7).
 const uriReports = {};
 const recordExample = (name, doc, values, prof, pkgs, more = {}) => {
-  const set = emitRecords(doc, values, prof, pkgs);
-  const children = partition(set, (child, uri) => { (uriReports[name] ??= []).push([child, uri]); });
-  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: children, ...more };
+  // The records and the children of the instance, and of each element in it, as a member where there is one.
+  const node = ({ set, elements }) => ({ records: set, partition: partition(set, (child, uri) => { (uriReports[name] ??= []).push([child, uri]); }),
+    ...(Object.keys(elements).length && { elements: Object.fromEntries(Object.entries(elements).map(([id, e]) => [id, element(e)])) }) });
+  const element = ({ class: cls, material, frames, properties, ifc, ...own }) => ({
+    class: cls, ...(material && { material }), frames: [...(frames.filter((f) => f.mirror).length % 2 ? [{ mirror: { x: 0 } }] : []), ...frames],
+    ...node(own), properties, ...(Object.keys(ifc).length && { ifc: { occurrence: ifc } }),
+  });
+  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, ...node(emitInstance(doc, values, prof, pkgs)), ...more };
 };
 const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
 // The evaluator calls Math.sin, cos, tan and atan2 directly, so the generator records through them
@@ -1047,6 +1090,8 @@ try {
     recordExample('composed operands, no records', booleanComposed, { ...STEEL, n: 0, end: 'bare' }, profile),
     recordExample('placed and mirrored ops', placedOps, STEEL, profile),
     recordExample('placed and mirrored ops, one switched off and none repeated', placedOps, { ...STEEL, both: false, n: 0 }, profile),
+    recordExample('elements', steps, { ...STEEL, oak: { ref: 'oak' } }, profile),
+    recordExample('elements, one switched on and a property with it, Body only', steps, { ...STEEL, oak: { ref: 'oak' }, n: 1, tagged: true }, { representations: ['Body'] }),
     recordExample('cutOut envelopes', downlight, {}, profile),
     recordExample('supplied meshes, one placed twice', meshPlacer, {}, profile),
   ];
@@ -1057,7 +1102,7 @@ const records = {
   documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
     docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
     docCase('composed operands', jcs(booleanComposed)), docCase('downlight', jcs(downlight)),
-    docCase('placed ops', jcs(placedOps)), docCase('mesh placer', jcs(meshPlacer))],
+    docCase('placed ops', jcs(placedOps)), docCase('elements', jcs(steps)), docCase('mesh placer', jcs(meshPlacer))],
   // The supplied meshes the examples place, which are their pin list too.
   meshes: placed.slice(0, 2).map(([id, mesh]) => { const { bytes, digest } = vec(mesh); return { name: `mesh ${id}`, bytes, digest }; }),
   trig: [...trigUsed.values()],
@@ -1097,6 +1142,7 @@ const resolvedMeshes = (doc, given, asked, reads = (r) => ['Body', ...asked].inc
   let e; const E = () => (e ??= evaluator(doc, given()));
   const walk = (op, entry) => {
     if (op.when !== undefined && !E().ev(op.when)) return [];
+    if (op.op === 'element') return entries(op, (r) => ['Body', ...asked].includes(r.identifier));
     if (op.op === 'mesh') return [E().ev(op.digest)];
     if (op.op === 'group') return op.ops.flatMap((o) => walk(o, entry));
     if (op.op === 'repeat' || op.op === 'switch') throw new Error(`this check does not expand a ${op.op}`);
@@ -1109,13 +1155,28 @@ const resolvedMeshes = (doc, given, asked, reads = (r) => ['Body', ...asked].inc
     const sameKey = (r) => r.identifier === entry.identifier && r.targetView === entry.targetView;
     return resolvedMeshes(child, values, asked, sameKey);
   };
-  return doc.representations.filter(reads).flatMap((r) => r.ops.flatMap((op) => walk(op, r)));
+  const entries = (holder, take) => holder.representations.filter(take).filter((r) => r.when === undefined || E().ev(r.when))
+    .flatMap((r) => r.ops.flatMap((op) => walk(op, r)));
+  return entries(doc, reads);
 };
 // Whether one of the nested use sites `path`, op ids from the root's, is a shared child.
-const inShared = (root, uses, path) => path.some((id, i) => {
-  const holder = i === 0 ? root : READ.get(uses[path.slice(0, i).join('/')])?.doc;
-  return holder?.representations.flatMap((r) => r.ops).find((o) => o.op === 'use' && o.id === id)?.shared === true;
-});
+const inShared = (root, uses, path) => {
+  let holder = root;
+  for (let i = 0; i < path.length; i++) {
+    const op = holder?.representations.flatMap((r) => r.ops).find((o) => o.id === path[i]);
+    if (op?.op === 'use' && op.shared) return true;
+    holder = op?.op === 'element' ? op : READ.get(uses[path.slice(0, i + 1).join('/')])?.doc;
+  }
+  return false;
+};
+// An element keeps the owning stamp. A shared use below it starts another one.
+{
+  const inside = (id, child) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'element', id, representations: child.representations }] }] });
+  const root = { ...meshSharer, ...inside('flight', inside('tread', meshSharer)) };
+  const site = 'flight/tread/pair';
+  ok(useSites(root, [meshPair])[site] === meshPair && inShared(root, {}, site.split('/')), 'shared use under two elements');
+  ok(isDeepStrictEqual(resolvedMeshes(root, () => ({}), []), [digestOf(spareMesh)]), 'only the mesh outside the shared use belongs to the owner');
+}
 // A dependencies case against the preimage of its sourceHash case (hashes-records.md,
 // dependencies): `definition` is the document whose evaluation digest the preimage states, and
 // `uses` and `packages` have the preimage's keys, each a document whose digest the preimage
@@ -1133,12 +1194,9 @@ const dependenciesOk = (c, src) => {
   // direct ops, default slots and one level of nesting (the elbow reads its own table).
   const root = READ.get(d.definition)?.doc;
   if (!root) return false;
-  for (const rep of root.representations ?? []) {
-    for (const op of rep.ops) {
-      if (op.op !== 'use') continue;
-      const target = op.ref ?? src.given[op.slot] ?? root.inputs[op.slot].default;
-      if (d.uses?.[op.id] !== target.digest) return false;
-    }
+  for (const [site, op] of localUses(root)) {
+    const target = op.ref ?? src.given[op.slot] ?? root.inputs[op.slot].default;
+    if (d.uses?.[site] !== target.digest) return false;
   }
   // A shared child records the use sites inside it itself (H3).
   for (const site of Object.keys(d.uses ?? {})) {
@@ -1255,25 +1313,27 @@ function selfCheck(h, r) {
   // else `<key>.<part>`, each with its part's record indices in order and the material node they
   // share, if any; and `Clearance.<id>` for each envelope.
   for (const d of r.documents) ok(sha(d.text) === d.digest && r.examples.some((e) => e.digest === d.digest), `records document "${d.name}": digest, and an example reads it`);
-  const placedMeshes = r.examples.flatMap((e) => Object.values(e.records.representations).flat()).flatMap((rec) => (rec.record === 'mesh' ? [rec.digest] : []));
+  // An example and, at any depth, its elements.
+  const everyNode = (e, name) => [[e, name], ...Object.entries(e.elements ?? {}).flatMap(([id, x]) => everyNode(x, `${name}, ${id}`))];
+  const placedMeshes = r.examples.flatMap((e) => everyNode(e, e.name)).flatMap(([e]) => Object.values(e.records.representations).flat()).flatMap((rec) => (rec.record === 'mesh' ? [rec.digest] : []));
   ok(isDeepStrictEqual([...new Set(placedMeshes)].sort(), r.meshes.map((m) => m.digest).sort()) && r.meshes.every((m) => sha(m.bytes) === m.digest && jcs(JSON.parse(m.bytes)) === m.bytes),
     'records meshes: the canonical bytes of each mesh a record places, once, and no other');
-  for (const e of r.examples) {
+  for (const [e, name] of r.examples.flatMap((x) => everyNode(x, x.name))) {
     const want = {};
     for (const [key, list] of Object.entries(e.records.representations)) {
       const parts = [...new Set(list.map((rec) => rec.part))];
       for (const part of parts) {
         const records = list.flatMap((rec, i) => (rec.part === part ? [i] : []));
         const material = list[records[0]].material;
-        ok(records.every((i) => isDeepStrictEqual(list[i].material, material)), `records "${e.name}": part ${part} of ${key} has one material`);
-        ok(part !== undefined || (parts.length === 1 && material === undefined), `records "${e.name}": records of ${key} without a part are all of its records and name no material`);
+        ok(records.every((i) => isDeepStrictEqual(list[i].material, material)), `records "${name}": part ${part} of ${key} has one material`);
+        ok(part !== undefined || (parts.length === 1 && material === undefined), `records "${name}": records of ${key} without a part are all of its records and name no material`);
         want[parts.length === 1 ? key : `${key}.${part}`] = {
           representation: key, ...(part === undefined ? {} : { part }), records, inherits: material?.ref === undefined ? {} : { material: material.ref },
         };
       }
     }
     for (const id of Object.keys(e.records.envelopes ?? {})) want[`Clearance.${id}`] = { envelope: id, inherits: {} };
-    ok(isDeepStrictEqual(e.partition, want), `records "${e.name}": the partition is the rule's`);
+    ok(isDeepStrictEqual(e.partition, want), `records "${name}": the partition is the rule's`);
   }
   return found.length;
 }
@@ -1317,7 +1377,7 @@ function carrierCheck() {
   ok(isDeepStrictEqual(uriReports, { [URI_MATERIAL]: [['Body', handle.inputs.material.default.uri]] }), `the partition reports the default URI material: ${JSON.stringify(uriReports)}`);
   const { validate } = load();
   for (const d of [projection, projection101, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101,
-    bracket, bracket101, bracket200, frame, holder, latch, rack]) {
+    bracket, bracket101, bracket200, frame, holder, latch, rack, steps]) {
     ok(validate(d), `synthetic document ${d.id}@${d.version} passes the wire schemas: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
   }
 }
