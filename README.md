@@ -35,7 +35,8 @@ Open an [issue](https://github.com/LTplus-AG/ifcx-param/issues), naming the docu
 
 ## Licence
 
-Specification text CC BY 4.0, code MPL-2.0 ([LICENSE](LICENSE)); details in the
+Specification text CC BY 4.0, code MPL-2.0 ([LICENSE](LICENSE)), example files CC0 1.0
+([LICENSE-CC0-1.0.txt](LICENSE-CC0-1.0.txt)). Details, the parts from outside among them, are in the
 [overview](docs/README.md#licence).
 
 ## History
