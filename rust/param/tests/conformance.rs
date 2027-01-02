@@ -2595,3 +2595,66 @@ fn a_node_case_compares_every_member() {
     };
     assert!(fails("expected current", &resolution_case(case, current)));
 }
+
+/// A `protocol` case needs both `steps` and `expect` (written empty lists stay allowed), and
+/// `recut` and `protocol` cases need `baseKnown`.
+#[test]
+fn cut_cases_require_their_members() {
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "cuts.json")
+        .unwrap()
+        .source;
+    let run_one = |list: &str, case: &str| {
+        let mut file = parse(source).unwrap();
+        let Value::Object(members) = &mut file else {
+            panic!("an object")
+        };
+        for (k, v) in members.iter_mut() {
+            if let Value::Array(items) = v {
+                items.clear();
+                if k == list {
+                    items.push(parse(case).unwrap());
+                }
+            }
+        }
+        let got = outcomes(Kind::Cuts, &canonical_string(&file).unwrap());
+        assert_eq!(got.len(), 1);
+        got.into_iter().next().unwrap()
+    };
+    let proto = |extra: &str| {
+        format!(
+            r#"{{"name": "p", "base": {{}}, "openings": [], "record": {{"base": {{}}, "cuts": []}}{extra}}}"#
+        )
+    };
+    assert_eq!(
+        run_one(
+            "protocol",
+            &proto(r#", "baseKnown": true, "steps": [], "expect": []"#),
+        ),
+        Pass
+    );
+    assert!(fails(
+        "no steps",
+        &run_one("protocol", &proto(r#", "baseKnown": true"#)),
+    ));
+    assert!(fails(
+        "no steps",
+        &run_one("protocol", &proto(r#", "baseKnown": true, "expect": []"#)),
+    ));
+    assert!(fails(
+        "no expect",
+        &run_one("protocol", &proto(r#", "baseKnown": true, "steps": []"#)),
+    ));
+    assert!(fails(
+        "no baseKnown",
+        &run_one("protocol", &proto(r#", "steps": [], "expect": []"#)),
+    ));
+    assert!(fails(
+        "no baseKnown",
+        &run_one(
+            "recut",
+            r#"{"name": "r", "stored": [], "composed": [], "result": {"from": "Body", "voids": [], "cuts": []}}"#,
+        ),
+    ));
+}

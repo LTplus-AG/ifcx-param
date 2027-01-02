@@ -461,6 +461,19 @@ fn a_nested_definition_past_a_limit_fails_the_root_at_hash() {
         );
         assert_eq!(placed(1), [format!("{code} #")]);
     }
+    // A failed use named directly by a placement leaves an empty graph slot,
+    // so it must still count at the placement and not where it stands.
+    for (child, code) in [("big", "limitCost"), ("many", "limitUseCount")] {
+        let direct = using(child);
+        let placed = |max| {
+            let place = repeat(max, &format!(r#"{{"op":"place","of":["u{child}"]}}"#));
+            let doc = definition("root", &format!("[{direct},{place}]"))
+                .replace("ifcx-param/1.0", "ifcx-param/1.1");
+            load(&doc, &bundle).unwrap_err()
+        };
+        assert_eq!(placed(0), [format!("{code} #/representations/0/ops/0/ref")]);
+        assert_eq!(placed(1), [format!("{code} #")]);
+    }
     // That use keeps its error when the root passes the limit through another.
     let ops = [
         repeat(0, &using("many")),

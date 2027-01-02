@@ -128,24 +128,41 @@ pub(super) fn held(op: &Op) -> Box<dyn Iterator<Item = &usize> + '_> {
 pub(super) struct Past {
     pub(super) bounds: Bounds,
     pub(super) errors: Vec<LoadError>,
+    /// Named only by a `place` or `mirror`, so counted where drawn, not where it stands.
+    pub(super) placed: bool,
 }
 
 // A placement target contributes where drawn, not where it stands.
-fn stands(op: &impl GraphSlot) -> bool {
-    op.op().is_none_or(|op| op.fate != Fate::Placed)
+fn stands(op: &impl GraphSlot, past: Option<&Past>) -> bool {
+    match op.op() {
+        Some(op) => op.fate != Fate::Placed,
+        None => past.is_none_or(|p| !p.placed),
+    }
 }
 
 /// Slots whose Uses and Cost reach an entry. Follow the same edges as
 /// `bounds`, including placements that draw an earlier op.
-pub(super) fn counted(graph: &[Option<Op>], entries: &[usize]) -> Vec<bool> {
-    let standing = |&&slot: &&usize| stands(&graph[slot]);
-    let mut work: Vec<_> = entries.iter().filter(standing).copied().collect();
+pub(super) fn counted(
+    graph: &[Option<Op>],
+    past: &BTreeMap<usize, Past>,
+    entries: &[usize],
+) -> Vec<bool> {
+    let standing = |slot: usize| stands(&graph[slot], past.get(&slot));
     let mut counted = vec![false; graph.len()];
     let mut drawn = vec![false; graph.len()];
-    while let Some(slot) = work.pop() {
-        if std::mem::replace(&mut counted[slot], true) {
-            continue;
+    let mut work = Vec::new();
+    // Mark on push so `work` stays bounded by `graph.len()`.
+    let push = |slot: usize, counted: &mut [bool], work: &mut Vec<usize>| {
+        if !std::mem::replace(&mut counted[slot], true) {
+            work.push(slot);
         }
+    };
+    for &slot in entries {
+        if standing(slot) {
+            push(slot, &mut counted, &mut work);
+        }
+    }
+    while let Some(slot) = work.pop() {
         let Some(op) = &graph[slot] else { continue };
         match &op.kind {
             OpKind::Repeat { max: 0, .. } => {}
@@ -154,11 +171,19 @@ pub(super) fn counted(graph: &[Option<Op>], entries: &[usize]) -> Vec<bool> {
                 // name it. A drawn member may itself have Fate::Placed.
                 for d in of {
                     if !std::mem::replace(&mut drawn[d.op], true) {
-                        work.extend(d.with.iter().copied());
+                        for &member in d.with.iter() {
+                            push(member, &mut counted, &mut work);
+                        }
                     }
                 }
             }
-            _ => work.extend(held(op).filter(standing).copied()),
+            _ => {
+                for &child in held(op) {
+                    if standing(child) {
+                        push(child, &mut counted, &mut work);
+                    }
+                }
+            }
         }
     }
     counted
@@ -244,7 +269,10 @@ pub(super) fn bounds(
     let mut sums = BTreeMap::new();
     let add = |a: [u64; 3], b: [u64; 3]| std::array::from_fn(|i| a[i].saturating_add(b[i]));
     let sum = |of: &[u64], ops: &[usize]| {
-        let costs = ops.iter().filter(|&&i| stands(&graph[i])).map(|&i| of[i]);
+        let costs = ops
+            .iter()
+            .filter(|&&i| stands(&graph[i], past.get(&i)))
+            .map(|&i| of[i]);
         costs.fold(0, u64::saturating_add)
     };
     let most = |of: &[u64], cases: &BTreeMap<String, Vec<usize>>| {

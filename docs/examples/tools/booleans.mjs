@@ -8,6 +8,7 @@
 
 const isBoolean = (op) => op?.op === 'difference' || op?.op === 'union';
 const isPlacing = (op) => op?.op === 'place' || op?.op === 'mirror';
+const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const listed = (x) => (Array.isArray(x) ? x : []);
 const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 
@@ -16,7 +17,7 @@ export function held(op, path) {
   const body = (x, p) => (Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]]);
   if (op?.op === 'group') return [{ ops: body(listed(op.ops), `${path}/ops`), scope: false }];
   if (op?.op === 'repeat' && op.body !== undefined) return [{ ops: body(op.body, `${path}/body`), scope: true }];
-  if (op?.op === 'switch') return Object.entries(op.cases ?? {}).map(([k, c]) => ({ ops: body(c, `${path}/cases/${token(k)}`), scope: true }));
+  if (op?.op === 'switch' && isObject(op.cases)) return Object.entries(op.cases).map(([k, c]) => ({ ops: body(c, `${path}/cases/${token(k)}`), scope: true }));
   return [];
 }
 

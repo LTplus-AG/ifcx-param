@@ -210,7 +210,7 @@ const HINTS = {
   limitString: ['Keep strings, and the node path or URI of a material, at 4,096 characters or fewer.'],
   limitListBytes: ['Build fewer or shorter lists, and share one through a derived value.'],
   limitRecords: ['Emit fewer solids: lower the count of nested repeats.'],
-  limitFrames: ['Put a record or a shared use in at most 64 ops with an `at` or a `plane`, and all records of an instance in 250,000 together: combine nested frames into one.'],
+  limitFrames: ['Put at most 64 frames on one record or placed shared child (each `at` and each mirror `plane` counts separately, so a mirror with both counts as two), and 250,000 across all records and placed shared children of an instance: combine nested frames into one.'],
   limitRecordText: ['Emit fewer solids, or shorten what each record holds: the material\'s node path or URI, and the use ids and repeat keys on its path.'],
   limitValueBytes: ['Place fewer uses, give shared ones shorter strings, material URIs and slot values, or shorten use ids and repeat keys.'],
   limitCutBytes: ['Shorten opening paths or split the host. Its cuts array may occupy up to 4 MiB in canonical JSON (release 1.1).'],
