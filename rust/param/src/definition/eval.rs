@@ -549,6 +549,7 @@ pub(crate) struct Trace<'f> {
     pub(crate) file: Option<&'f FileMeter>,
     pub(crate) catalogs: Option<&'f Catalogs>,
     pub(crate) derived: BTreeMap<String, Value>,
+    pub(crate) datums: BTreeMap<String, Value>,
     pub(crate) checks: BTreeMap<String, bool>,
     /// The outcomes of [`Run::ui`], once the values were taken.
     pub(crate) ui: Option<BTreeMap<String, Value>>,
@@ -684,6 +685,7 @@ impl Definition {
         let result = self.flex_into(given, form, profile, context, resolver, &mut trace);
         Flex {
             derived: trace.derived,
+            datums: (!self.datums.is_empty()).then_some(trace.datums),
             checks: trace.checks,
             ui: trace.ui,
             result,
@@ -947,7 +949,7 @@ impl Definition {
         trace: &mut Trace<'_>,
         context: &super::Context,
     ) -> Result<Evaluation, Failure> {
-        run.derive(&mut trace.derived)?;
+        run.derive(trace)?;
         run.checks(&mut trace.checks)?;
         let profile = self.effective_profile(&run.requested);
         let listed: Vec<_> = self
@@ -1666,13 +1668,17 @@ impl Run<'_> {
             }
         }
     }
-    /// Computes every derived value in the order load fixed, each after those it reads, and
-    /// returns those that evaluated. A value whose expression fails is stored as failed, with
+    /// Computes every derived value and datum in the order load fixed, each after those it reads,
+    /// and keeps those that evaluated in `trace`. A value whose expression fails is stored as failed, with
     /// its field path, and raises only where an evaluated expression reads it.
-    pub(super) fn derive(&mut self, out: &mut BTreeMap<String, Value>) -> Result<(), Failure> {
+    pub(super) fn derive(&mut self, trace: &mut Trace<'_>) -> Result<(), Failure> {
         for name in &self.def.derived_order {
-            self.meter
-                .exhausted(|| format!("#/derived/{}/expr", token(name)))?;
+            let datum = self.def.datums.get(name);
+            let path = || match datum {
+                Some(d) => format!("#/datums/{}/{}", token(name), d.member),
+                None => format!("#/derived/{}/expr", token(name)),
+            };
+            self.meter.exhausted(path)?;
             let typed = typecheck(&self.def.derived[name], &self.def.env)
                 .ok()
                 .flatten()
@@ -1684,22 +1690,24 @@ impl Run<'_> {
                 Ok(())
             });
             if self.meter.scans.tripped() {
-                return Err(Failure::Pending {
-                    path: format!("#/derived/{}/expr", token(name)),
-                });
+                return Err(Failure::Pending { path: path() });
             }
             if !events.is_empty() {
                 self.deferred.insert(name.clone(), events);
             }
             match value {
                 Ok(v) => {
+                    let out = match datum {
+                        Some(_) => &mut trace.datums,
+                        None => &mut trace.derived,
+                    };
                     out.insert(name.clone(), json(&v));
                     self.values.value(name, v);
                 }
                 Err(e) => {
                     let e = match e.path {
                         Some(_) => e,
-                        None => e.with_path(format!("#/derived/{}/expr", token(name))),
+                        None => e.with_path(path()),
                     };
                     self.values.failed(name, e);
                 }

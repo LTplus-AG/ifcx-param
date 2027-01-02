@@ -1621,14 +1621,13 @@ fn load_rulings() {
         ]
     );
     // A reader of a name an unsupported member declares is not reported either.
-    let datum = definition(&format!(
-        r#""datums": {{"left": {{"plane": "x", "at": {}}}}}, "derived": {{"d": {{"type": "length", "expr": {}}}}}, {}"#,
-        m(0.0),
-        r("left"),
+    let context = definition(&format!(
+        r#""context": {{"site": {{"kind": "level"}}}}, "derived": {{"d": {{"type": "length", "expr": {}}}}}, {}"#,
+        r("site"),
         body(&unit_block(""))
     ))
     .replace("ifcx-param/1.0", "ifcx-param/1.1");
-    assert_eq!(load_errors(&datum), ["unsupported /datums"]);
+    assert_eq!(load_errors(&context), ["unsupported /context"]);
     // A broken enum read through its literal, a broken material input and a broken read in
     // `connectionTypes` are each reported once, at the declaration.
     let bad_enum = definition(&format!(

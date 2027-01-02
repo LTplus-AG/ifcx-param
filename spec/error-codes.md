@@ -231,7 +231,7 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | Construct | Release |
 |---|---|
 | `context`, in a definition and on a `use`; field paths; `isBound` | 1.1 |
-| `datums` | 1.1; `frame` and `in`, 1.3 |
+| `frame` and `in` of a datum | 1.3 |
 | `interface.outputs`, `interface.voids` | 1.1 |
 | a shared `use` in the body of a `repeat` | 1.1 |
 | the ops `place`, `mirror`, `element`, `line`, `arc`, `polyline` | 1.1 |

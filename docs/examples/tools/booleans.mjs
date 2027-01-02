@@ -12,7 +12,7 @@ const listed = (x) => (Array.isArray(x) ? x : []);
 const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 
 // The ops an op holds, as [op, path, whether they are a scope of their own].
-function held(op, path) {
+export function held(op, path) {
   const body = (x, p) => (Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]]);
   if (op?.op === 'group') return [{ ops: body(listed(op.ops), `${path}/ops`), scope: false }];
   if (op?.op === 'repeat' && op.body !== undefined) return [{ ops: body(op.body, `${path}/body`), scope: true }];

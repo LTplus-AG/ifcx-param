@@ -95,6 +95,7 @@ pub struct Diagnostic {
 #[derive(Debug, Clone)]
 pub struct Flex {
     pub(crate) derived: BTreeMap<String, Value>,
+    pub(crate) datums: Option<BTreeMap<String, Value>>,
     pub(crate) checks: BTreeMap<String, bool>,
     pub(crate) ui: Option<BTreeMap<String, Value>>,
     pub(crate) result: Result<Evaluation, Failure>,
@@ -157,6 +158,8 @@ impl Document {
     /// `optional`, labels); `derived`, each without its `expr`; `checks`, each without its `expr`;
     /// `properties`, each with the `type` of its expression as a derived value declares one, with its
     /// `displayUnit` and `ifcProperty`, and without its `expr` and `when`;
+    /// `datums`, when it declares any, each with the `axis` it is normal to, its labels, and as `input`
+    /// the input that an `offset` takes as its whole `by`, a labelled dimension;
     /// `representations`, the identifier of each entry in order; and `envelopes`, their ids.
     pub fn describe(&self) -> Value {
         let doc = &self.document;
@@ -184,6 +187,21 @@ impl Document {
                 _ => BTreeMap::new(),
             };
             out.insert(section.into(), Value::Object(declared));
+        }
+        let written = doc.get_member("datums");
+        let mut datums = BTreeMap::new();
+        for (id, axis, input) in self.definition.datum_axes() {
+            let text = |s: &str| Value::String(s.to_string());
+            let mut datum = BTreeMap::from([("axis".to_string(), text(axis))]);
+            datum.extend(input.map(|input| ("input".to_string(), text(input))));
+            for k in ["label", "description"] {
+                let v = written.and_then(|all| all.get_member(id)?.get_member(k));
+                datum.extend(v.map(|v| (k.to_string(), v.clone())));
+            }
+            datums.insert(id.to_string(), Value::Object(datum));
+        }
+        if !datums.is_empty() {
+            out.insert("datums".into(), Value::Object(datums));
         }
         let written = doc.get_member("properties");
         let properties = self.definition.property_types().map(|(key, ty)| {
@@ -337,6 +355,12 @@ impl Flex {
         &self.derived
     }
 
+    /// Each datum that evaluated, as its signed offset in metres (`spec/datums.md`). `None` for a
+    /// definition without datums. [`Document::describe`] gives the axis of each.
+    pub fn datums(&self) -> Option<&BTreeMap<String, Value>> {
+        self.datums.as_ref()
+    }
+
     /// Each root check evaluated: whether it holds. A check of severity `warning` that is false
     /// is here and not in [`Flex::diagnostics`]. A check that reaches an unsupported construct, or
     /// `limitLookup`, `limitListBytes` or `limitValueBytes`, is left out.
@@ -362,7 +386,7 @@ impl Flex {
         }
     }
 
-    /// `{"derived", "checks", "diagnostics", "unsupported"}`, with [`Flex::ui`] as `ui`, and with `sourceHash` and
+    /// `{"derived", "checks", "diagnostics", "unsupported"}`, with [`Flex::datums`] as `datums` and [`Flex::ui`] as `ui`, and with `sourceHash` and
     /// `records` (the record set, `spec/hashes-records.md`), its material `partition`, the `properties`
     /// and, when the definition declares any, the `ports` and `ifc` ([`Evaluation::ifc`]) when the
     /// instance evaluated. Each check is `"pass"` or `"fail"`, as a flex case expects them.
@@ -372,6 +396,9 @@ impl Flex {
             _ => BTreeMap::new(),
         };
         out.insert("derived".into(), Value::Object(self.derived.clone()));
+        if let Some(datums) = &self.datums {
+            out.insert("datums".into(), Value::Object(datums.clone()));
+        }
         out.insert("checks".into(), checks_json(&self.checks));
         if let Some(ui) = &self.ui {
             out.insert("ui".into(), Value::Object(ui.clone()));
@@ -391,6 +418,9 @@ impl Flex {
         let mut cut = Cut::new(max);
         let mut out = cut.report(&self.diagnostics());
         out.insert("derived".into(), cut.map("/derived", &self.derived));
+        if let Some(datums) = &self.datums {
+            out.insert("datums".into(), cut.map("/datums", datums));
+        }
         let checks = checks_json(&self.checks);
         out.insert("checks".into(), cut.value("/checks", &checks));
         if let Some(ui) = &self.ui {

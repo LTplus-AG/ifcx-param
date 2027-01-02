@@ -50,6 +50,8 @@
 // 12. `load` at an `ifcProperty` or a member of it is expected exactly where
 //    docs/examples/tools/ifc-property.mjs finds one (item 177), and at the `displayUnit` of an input or a property
 //    exactly where display-unit.mjs there does (item 198); check 6 covers the columns.
+// 13. The errors docs/examples/tools/datums.mjs finds are expected, and at a datum or a member of one that names a datum,
+//    `load` nowhere else but at a datum that closes a cycle.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -57,6 +59,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
+import { datumErrors } from '../../docs/examples/tools/datums.mjs';
 import { booleanDepth, hiddenSharedUses, ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, nfcErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
@@ -64,7 +67,7 @@ import { portErrors } from '../../docs/examples/tools/ports.mjs';
 import { ifcPropertyErrors } from '../../docs/examples/tools/ifc-property.mjs';
 import { displayUnitErrors } from '../../docs/examples/tools/display-unit.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
-import { childNameErrors, propExpr } from '../../docs/examples/tools/lower.mjs';
+import { childNameErrors, nameReads, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { enumBindingError, slotCandidateError } from '../../docs/examples/tools/evaluate.mjs';
 
 const [VECTORS] = process.argv.slice(2);
@@ -287,6 +290,13 @@ for (const c of bundle.cases) {
   // A definition that does not load says nothing about the boolean that would read it.
   const loads = (d) => d !== undefined && ifcErrors(d).length === 0 && repeated(d).length === 0;
   const nested = (pin) => (loads(c.bundle?.[pin]) ? c.bundle[pin] : undefined);
+  // Before 1.1 the release check refuses the member as a whole.
+  const datums = c.document.language === 'ifcx-param/1.0' ? [] : datumErrors(c.document).map(({ path }) => `#${path}`);
+  ok(datums.every((p) => c.expect.some((d) => d.code === 'load' && d.path === p)), `case ${id}: expects load at ${JSON.stringify(datums)}`);
+  const reads = nameReads(c.document);
+  const cyclic = (n, seen = new Set()) => reads[n].some(function visit(m) { return m === n || (!seen.has(m) && seen.add(m) && (reads[m] ?? []).some(visit)); });
+  const declared = (n) => Object.hasOwn(c.document.inputs ?? {}, n);
+  ok(c.expect.every((d) => !/^#\/datums\/[^/]+(\/(?!at$|by$|frame$|in$).*)?$/.test(d.path) || datums.includes(d.path) || cyclic(d.path.split('/')[2]) || declared(d.path.split('/')[2])), `case ${id}: load at a datum only where one is wrong`);
   const ofs = ofErrors(c.document, nested);
   const ofAt = ofs.map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
@@ -319,8 +329,8 @@ for (const c of bundle.cases) {
   }
   for (const [name, find] of Object.entries(REFUSED)) {
     const found = find(c.document, nested).map((p) => `#${p}`).sort();
-    // An input can have such a name, as a map key.
-    const loads = c.expect.filter((d) => d.code === 'load' && d.path.endsWith(`/${name}`) && !/\/values\/[^/]*$|^#\/inputs\//.test(d.path) && member(c.document, d.path.slice(1)) !== undefined);
+    // An input can have such a name, as a map key, and a datum has an `at` and a `frame` of its own.
+    const loads = c.expect.filter((d) => d.code === 'load' && d.path.endsWith(`/${name}`) && !/\/values\/[^/]*$|^#\/(?:inputs|datums)\//.test(d.path) && member(c.document, d.path.slice(1)) !== undefined);
     ok(isDeepStrictEqual(loads.map((d) => d.path), found), `case ${id}: load at a ${name} exactly at ${JSON.stringify(found)}`);
   }
 }

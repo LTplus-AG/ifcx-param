@@ -180,7 +180,7 @@ definition's members, `interface`'s included, are those of the layer table in
 | Enum member | 1.0 | | | `id`, `code` |
 | Flex case ([Flex cases](../docs/spec-sketch.md#flex-cases)) | 1.0 | | | `values`, `expect`, `context`, which binds `handedness`, or a declared context (1.1) |
 | Context declaration ([Context](../docs/spec-sketch.md#context)) | 1.1 | | every member: `from` (`parent`), `kind` (`viewCut`; `level` (1.2), `joins` (1.2)), `class`, `required`, `provides` (the members inside it, `type`, `from`, `output` and `attribute`, have this row's release), `max` (1.2) | |
-| Datum ([Datums](../docs/spec-sketch.md#datums)) | 1.1 | `at`, `by`; `frame` (1.3) | `plane`, `offset`, `midpoint`, `mirror`, `about`; `in` (1.3) | |
+| Datum ([Datums](datums.md)) | 1.1 | `at`, `by`; `frame` (1.3) | `plane`, `offset`, `midpoint`, `mirror`, `about`; `in` (1.3) | |
 | Interface output | 1.1 | `expr` | `type` | |
 | Void, an op in `interface.voids` | 1.1 | as its op | | |
 | 2D op (`line`, `arc`, `polyline`) | 1.1 | as the Op row | as the Op row | |

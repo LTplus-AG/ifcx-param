@@ -379,6 +379,15 @@ const standard = lower({
   properties: { 'a::P': { expr: '= 1 m', ifcProperty: { set: 'Pset_A', name: 'P' } }, 'a::Q': { expr: '= 1 m', displayUnit: 'mm', ifcProperty: { set: 'Pset_A', name: 'Q' }, when: '= rated > 0 A' } },
 }).doc;
 
+// Datums: `shift` is read by the body through two of them, `unread` by one that no op reads.
+const planes = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/planes', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcBuildingElementProxy',
+  inputs: Object.fromEntries(['shift', 'width', 'unread'].map((id) => [id, { type: 'length', default: { q: '1', u: 'm' } }])),
+  datums: { left: { plane: 'x', at: '= shift', label: { en: 'Left' }, description: { en: 'The left face' } }, right: { offset: 'left', by: '= width', label: { en: 'Right' } },
+    mid: { midpoint: ['left', 'right'] }, flip: { mirror: 'left', about: 'mid' }, free: { offset: 'mid', by: '= unread' } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'body', op: 'block', x: '= [mid, flip]', y: unit, z: unit }] }],
+}).doc;
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -424,6 +433,7 @@ const evaluation = [
   evalCase('a slot value in an input cell, its pin reduced to the id', slotCell),
   evalCase('a port member and properties with a when (Annex C item 165)', whens),
   evalCase('an input and properties with an ifcProperty (Annex C item 177)', standard),
+  evalCase('datums of each form, without their labels', planes),
 ];
 
 const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });
@@ -894,6 +904,7 @@ const bodyKey = [
   ...['normal', 'mirrored'].map((handedness) => bodyCase(`${handedness} generated child, whose body does not read handedness`, handle,
     { values: { material: { ref: 'material-brass' } }, profile: { representations: ['Body'] }, context: { handedness, ...(handedness === 'mirrored' && { $mirrorX: true }) }, useSite: 'handle' }, 'Body')),
   bodyCase('booleans Body, values only an operand reads', booleans, { values: STEEL, profile }, 'Body'),
+  bodyCase('planes Body, values only datums read', planes, { values: {}, profile }, 'Body'),
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.

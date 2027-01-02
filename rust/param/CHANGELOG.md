@@ -19,6 +19,9 @@ evaluates to the same bytes as before.
   allows 1,000,000 visits to ops and boolean operand names per definition across distinct placement targets.
   A record's `frames` can hold a plane,
   `{"mirror": {"x": ...}}`: a reader of records that takes every entry for a frame with an `origin` has to handle it.
+* `datums` ([datums](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/datums.md)): named planes that ops are placed
+  between. New in the API: `Flex::datums`, `datums` in the JSON of a flex and of `Document::describe`, both only for a definition
+  that declares some.
 
 ## 0.6.1 (2027-01-01)
 

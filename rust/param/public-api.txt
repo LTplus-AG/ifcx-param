@@ -684,6 +684,7 @@ pub fn ifcx_param::document::Document::fmt(&self, f: &mut core::fmt::Formatter<'
 pub struct ifcx_param::document::Flex
 impl ifcx_param::document::Flex
 pub fn ifcx_param::document::Flex::checks(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, bool>
+pub fn ifcx_param::document::Flex::datums(&self) -> core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>>
 pub fn ifcx_param::document::Flex::derived(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
 pub fn ifcx_param::document::Flex::diagnostics(&self) -> alloc::vec::Vec<ifcx_param::document::Diagnostic>
 pub fn ifcx_param::document::Flex::evaluation(&self) -> core::option::Option<&ifcx_param::definition::Evaluation>

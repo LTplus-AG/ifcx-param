@@ -19,6 +19,9 @@ the text that moved here.
 | 12. Expression and structure limits | [limits.md](limits.md), [vectors/limits.json](vectors/limits.json), [vectors/file-limits.json](vectors/file-limits.json), [tools/limits.mjs](tools/limits.mjs), [tools/file-limits.mjs](tools/file-limits.mjs) |
 | 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
+Normative for v1.1: [datums.md](datums.md), with cases in [vectors/load.json](vectors/load.json) and
+[vectors/resolution.json](vectors/resolution.json). The other constructs of v1.1 are in the files above, marked with their release.
+
 ## Checks
 
 `docs/examples/tools/check-lowering.mjs` checks the lowering vectors

@@ -21,7 +21,7 @@ nested input it binds.
 **Typed.** Every vertex has a type fixed at load, since every v1.0 type is known at load
 ([Types and numerics](types-numerics.md)). Evaluation never checks a type.
 
-**Acyclic.** [Step 3](../docs/spec-sketch.md#steps) rejects a cycle in `derived`, in op references
+**Acyclic.** [Step 3](../docs/spec-sketch.md#steps) rejects a cycle in `derived` and [`datums`](datums.md) (1.1), in op references
 and in `use` bindings within a document, and a cycle between definitions through `ref`, as load
 errors; a cycle that closes through a slot value is `slotCycle` in step 4. A cycle of op references
 is one error, at the `of` that closes it: the walk takes an entry's ops in document order and goes
@@ -31,7 +31,7 @@ close through `values`: a binding is an expression in the parent scope, a name t
 parent input, derived value, table, `handedness` or `repeat` index ([rule 5](grammar-and-lowering.md#lowering)),
 and no expression in a parent reads a value of a nested definition. So every binding edge runs from
 the parent into the nested definition. From v1.1 binding edges are edges of this graph like any other, so a cycle through them is
-rejected as any cycle is; M2 specifies it with datums and context (Annex C item 59).
+rejected as any cycle is (Annex C item 59). [Datums](datums.md) add none: a parent's datum reads nothing of a nested definition.
 
 **Expanded per instance.** A definition's graph is fixed at load. An instance expands it: `when`,
 `switch` and `if` select what is evaluated, a `repeat` repeats its `body` once per index, and every
@@ -57,7 +57,7 @@ in parallel. Three rules fix what it observes:
    derived value is evaluated on demand: an error in one takes effect at the first vertex in the
    canonical order that reads it, and only there. An error in a derived value nothing reads has no
    effect. Charge a derived value's lookups and lists on its first actual read only. An unread
-   derived value incurs no charge. The top-level instance and all its expanded uses, including
+   derived value incurs no charge. A [datum](datums.md) (1.1) is evaluated and charged as a derived value is. The top-level instance and all its expanded uses, including
    shared children, draw from the same per-instance limits. `when`, the op member `material`, `at` and `part` are geometry arguments, so an error
    reaching one fails the instance where the canonical order evaluates it. An error that reaches
    only `ui.enabled`, `ui.visible` or an envelope the effective profile leaves out does not fail the

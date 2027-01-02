@@ -10,6 +10,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { evaluator, consumedIds, placedIds, placements, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
+import { nameReads } from '../../docs/examples/tools/lower.mjs';
 import { profileLoops, profileFrame } from './geometry.mjs';
 
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve', mesh: 'mesh', difference: 'boolean', union: 'boolean' };
@@ -252,7 +253,7 @@ function useOps(x, out = []) {
 
 // The body key preimage of one representation: the sourceHash fields restricted to what the
 // representation's entries (and, for Clearance, the envelopes) read, statically and through
-// derived values, with `representation` in place of `bakeProfile`. A non-shared `use` through
+// derived values and datums, with `representation` in place of `bakeProfile`. A non-shared `use` through
 // `slot` reads its use site and its slot input, and adds `slots`: the slot path of the slot and of
 // every slot value nested in its `values`, at any depth, to that candidate's evaluation digest
 // (H6). A slot the candidate reads and its slot value sets is keyed by its nested path
@@ -266,7 +267,7 @@ const unreadUse = (u) => u.slot === undefined || u.shared;
 
 export function bodyKeyPreimage(doc, opts, representation) {
   const pre = sourcePreimage(doc, opts);
-  const seen = new Set(); const todo = [];
+  const seen = new Set(); const todo = []; const graph = nameReads(doc);
   const parts = (doc.representations || []).filter((e) => e.identifier === representation);
   if (representation === 'Clearance') parts.push(...Object.values(doc.interface?.envelopes || {}));
   if (!parts.length) throw new Error(`no ${representation} in the definition`);
@@ -277,7 +278,7 @@ export function bodyKeyPreimage(doc, opts, representation) {
     const n = todo.pop();
     if (seen.has(n)) continue;
     seen.add(n);
-    if (Object.hasOwn(doc.derived || {}, n)) todo.push(...names(doc.derived[n].expr, new Set()));
+    if (Object.hasOwn(graph, n)) todo.push(...graph[n]);
   }
   // The body of a mirrored generated child is reflected, whether or not it reads the side it is on.
   const mirrored = opts.useSite !== undefined && opts.context?.$mirrorX === true;

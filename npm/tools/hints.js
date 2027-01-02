@@ -20,6 +20,7 @@ const EXPECTED = 'An expected value is a typed literal such as {"q": "0.76", "u"
 const ACCESSORY = 'An accessory is {"input", "label"} under its id in `accessories`. Its article number, GTIN and text are columns of the package, with a cell for each row: "lampNo": {"role": "article", "accessory": "lamp"}. Each accessory has one `article` column, and may have one `gtin` and one `text` column.';
 const DISPLAY_UNIT = 'A displayUnit is the unit an editor shows a quantity in, and has the dimension of the value: "mm" or "cm" for a length, "kPa" for a pressure, "1" for a dimensionless number. Leave it out on an integer, which is a count, and on anything else that is no quantity.';
 const IFC_PROPERTY = 'An ifcProperty is {"set", "name"}, the standard IFC property this value is, such as {"set": "Pset_ElectricalDeviceCommon", "name": "RatedCurrent"}. The set begins with Pset_, and no two inputs or properties name the same set and name.';
+const DATUM = 'A datum (1.1) is a plane in exactly one form: {"plane": "x", "at"}, {"offset", "by"}, {"midpoint": [a, b]} or {"mirror", "about"}. `at` and `by` are lengths; the other members name datums, which are normal to the same axis and lead to no cycle.';
 const PIN = 'Compute the digest with param_pin and put the pinned document in the bundle.';
 
 /** The hint for the code `load` at a location pattern, `*` standing for one token and a last
@@ -37,6 +38,8 @@ const LOAD_AT = [
   ['/inputs/*/displayUnit', DISPLAY_UNIT],
   ['/inputs/*', `An input needs a type, and a default unless it is optional. ${ID}`],
   ['/derived/*/expr', EXPRESSION],
+  ['/datums/*/**', DATUM],
+  ['/datums/*', DATUM],
   ['/derived/*', `A derived value is {"type", "expr"}. ${ID}`],
   ['/checks/*', `A check is {"expr", "severity": "error" or "warning", "message": {"en": ...}}, its expr a boolean. ${EXPRESSION}`],
   ['/enums/*/**', `An enum is a list of members, each an id or {"id", "label"}. ${ID}`],
