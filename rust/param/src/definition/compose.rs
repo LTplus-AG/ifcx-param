@@ -438,6 +438,7 @@ impl Loader<'_> {
                     self.use_past = Some(Past {
                         bounds,
                         errors: Vec::new(),
+                        placed: false,
                     });
                 }
                 // A shared child has body keys of its own, which hold its slots.
@@ -496,7 +497,11 @@ impl Loader<'_> {
         };
         // The errors wait for this definition's bounds, to which the use still adds one use
         // and its definition's bounds as far as they are known.
-        self.use_past = Some(Past { bounds, errors });
+        self.use_past = Some(Past {
+            bounds,
+            errors,
+            placed: false,
+        });
         None
     }
 }

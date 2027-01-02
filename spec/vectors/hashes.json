@@ -5869,6 +5869,367 @@
       },
       "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"context\":{\"cut\":{\"kind\":\"viewCut\",\"provides\":{\"height\":{\"type\":\"length\"}}},\"host\":{\"class\":[\"IfcWall\"],\"from\":\"parent\",\"provides\":{\"rating\":{\"type\":\"integer\"},\"spare\":{\"type\":\"integer\"},\"thickness\":{\"from\":{\"attribute\":\"bsi::ifc::prop::Width\",\"output\":\"thickness\"},\"type\":\"length\"},\"unread\":{\"type\":\"string\"}}}},\"form\":\"canonical\",\"id\":\"example.org/test/lining\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"context\":[\"host\"],\"id\":\"reveal\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/reveal\"},\"shared\":true}]}]}",
       "digest": "sha256-22370ad83ca291dfafae67f50bb0eab7256868b14f3c558dedbf58fbfe6d4c91"
+    },
+    {
+      "name": "element with FootPrint and shared use",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/element-plan",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "projection": {
+            "type": "length",
+            "default": {
+              "q": "65",
+              "u": "mm"
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "leaf",
+                "op": "element",
+                "class": "IfcMember",
+                "representations": [
+                  {
+                    "identifier": "FootPrint",
+                    "targetView": "PLAN_VIEW",
+                    "ops": [
+                      {
+                        "id": "edge",
+                        "op": "line",
+                        "style": "frame",
+                        "class": "cut",
+                        "from": {
+                          "op": "list",
+                          "args": [
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "to": {
+                          "op": "list",
+                          "args": [
+                            {
+                              "op": "ref",
+                              "args": ["width"]
+                            },
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "grip",
+                "op": "use",
+                "shared": true,
+                "ref": {
+                  "definition": "example.org/hardware/lever-handle@1.0.0",
+                  "digest": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b"
+                },
+                "values": {
+                  "projection": {
+                    "op": "ref",
+                    "args": ["projection"]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/element-plan",
+        "language": "ifcx-param/1.1",
+        "class": "IfcDoor",
+        "inputs": {
+          "width": {
+            "type": "length",
+            "default": {
+              "q": "1",
+              "u": "m"
+            }
+          },
+          "projection": {
+            "type": "length",
+            "default": {
+              "q": "65",
+              "u": "mm"
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "leaf",
+                "op": "element",
+                "class": "IfcMember",
+                "representations": [
+                  {
+                    "identifier": "FootPrint",
+                    "targetView": "PLAN_VIEW",
+                    "ops": [
+                      {
+                        "id": "edge",
+                        "op": "line",
+                        "style": "frame",
+                        "class": "cut",
+                        "from": {
+                          "op": "list",
+                          "args": [
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "to": {
+                          "op": "list",
+                          "args": [
+                            {
+                              "op": "ref",
+                              "args": ["width"]
+                            },
+                            {
+                              "op": "lit",
+                              "args": [
+                                0,
+                                {
+                                  "m": 1
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "grip",
+                "op": "use",
+                "shared": true,
+                "ref": {
+                  "definition": "example.org/hardware/lever-handle"
+                },
+                "values": {
+                  "projection": {
+                    "op": "ref",
+                    "args": ["projection"]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "bytes": "{\"class\":\"IfcDoor\",\"form\":\"canonical\",\"id\":\"example.org/test/element-plan\",\"inputs\":{\"projection\":{\"default\":{\"q\":\"65\",\"u\":\"mm\"},\"type\":\"length\"},\"width\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.1\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"class\":\"IfcMember\",\"id\":\"leaf\",\"op\":\"element\",\"representations\":[{\"identifier\":\"FootPrint\",\"ops\":[{\"class\":\"cut\",\"from\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"id\":\"edge\",\"op\":\"line\",\"style\":\"frame\",\"to\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}],\"targetView\":\"PLAN_VIEW\"}]},{\"id\":\"grip\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle\"},\"shared\":true,\"values\":{\"projection\":{\"args\":[\"projection\"],\"op\":\"ref\"}}}]}]}",
+      "digest": "sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799"
     }
   ],
   "packages": [
@@ -14362,6 +14723,50 @@
       },
       "bytes": "{\"context\":{\"cut\":{},\"host\":{\"thickness\":0.3}},\"cuts\":[],\"definition\":\"sha256-dcc34eaefb2a604b9750151336ee2fbdd805b33c42df2ff5a5d129eda9a4c38e\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"width\":1}}",
       "digest": "sha256-a39cb7d7c2723075265541aa85d50acf0d0b97547fd94cfc439749435f3019e2"
+    },
+    {
+      "name": "element and shared use Body, inputs read only below them",
+      "definition": "example.org/test/element-plan@1.0.0",
+      "representation": "Body",
+      "given": {
+        "width": 1,
+        "projection": 0.065
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{}}",
+      "digest": "sha256-3b244bc07eb7b514e8794f8b53e2b426ca5f45650509915053af1b1033b32b24"
+    },
+    {
+      "name": "element and shared use Body, those inputs changed",
+      "definition": "example.org/test/element-plan@1.0.0",
+      "representation": "Body",
+      "given": {
+        "width": 2,
+        "projection": 0.08
+      },
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.1",
+        "definition": "sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-7676add21c7719b99171e1c505bfa56bae83c6e045022dabf5a0cbe93e4a5799\",\"language\":\"ifcx-param/1.1\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{}}",
+      "digest": "sha256-3b244bc07eb7b514e8794f8b53e2b426ca5f45650509915053af1b1033b32b24"
     }
   ],
   "dependencies": [
@@ -14560,6 +14965,10 @@
     {
       "name": "a host changes what reads it (1.1)",
       "compare": [["sourceHash","contexts, none bound","contexts, the host bound, with a field that nothing reads","differ"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, that field changed","same"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, a field of another type counted as lacking","same"], ["sourceHash","contexts, the host bound, with a field that nothing reads","contexts, the host bound, with the field that only an untaken branch names","differ"], ["bodyKey","contexts Body, a field that only a property reads","contexts Body, that field changed","same"]]
+    },
+    {
+      "name": "body key skips elements and shared uses (1.1)",
+      "compare": [["bodyKey","element and shared use Body, inputs read only below them","element and shared use Body, those inputs changed","same"]]
     },
     {
       "name": "body key against sourceHash",

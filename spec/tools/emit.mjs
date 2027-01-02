@@ -9,12 +9,58 @@
 // A `use` it follows only for the list of supplied meshes.
 
 import { isDeepStrictEqual } from 'node:util';
-import { boundContext, evaluator, consumedIds, placedIds, placements, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
+import { boundContext, evaluator, consumedIds, placedIds, placements, effectiveProfile, sourcePreimage, isName, evaluationDigest, jcs, own } from '../../docs/examples/tools/lib.mjs';
 import { isWritten, nameReads, propExpr } from '../../docs/examples/tools/lower.mjs';
 import { cos, sin } from './trig.mjs';
 import { profileLoops, profileFrame, round6, recordFrame, applyAll } from './geometry.mjs';
 
 const arcTolerance = 1e-12; // radians, spec/ops.md, Curves
+const MAX_RECORDS = 100000;
+const MAX_FRAMES = 64;
+const MAX_INSTANCE_FRAMES = 250000;
+const MAX_RECORD_TEXT = 33554432;
+const LIMIT_VERTICES = 1000000;
+const LIMIT_BYTES = 67108864;
+const limitError = (code) => Object.assign(new Error(code), { code });
+export const instanceBudget = ({ records = MAX_RECORDS, frames = MAX_INSTANCE_FRAMES, text = MAX_RECORD_TEXT, points = LIMIT_VERTICES, bytes = LIMIT_BYTES } = {}) => ({
+  records: 0, frames: 0, text: 0, curvePoints: 0, bakedPoints: 0, bakedBytes: 0,
+  maxRecords: records, maxFrames: frames, maxText: text, maxPoints: points, maxBytes: bytes,
+});
+function recordTextBytes(r) {
+  let n = 0;
+  for (const k of ['path', 'material', 'part', 'style', 'class']) {
+    if (r[k] !== undefined) n += Buffer.byteLength(jcs(r[k]));
+  }
+  return n;
+}
+function curvePointCount(r) {
+  if (r.record === 'line') return 2;
+  if (r.record === 'polyline') return r.points.length + Number(r.closed);
+  if (r.record === 'arc') return 1 + 8 * Math.max(1, Math.ceil((r.end - r.start - arcTolerance) / (Math.PI / 2)));
+  return 0;
+}
+function recordSize(r) {
+  const own = { records: 1, frames: r.frames.length, text: recordTextBytes(r), curvePoints: curvePointCount(r) };
+  for (const sub of r.operands ?? []) {
+    const s = recordSize(sub);
+    own.records += s.records; own.frames += s.frames; own.text += s.text; own.curvePoints += s.curvePoints;
+  }
+  return own;
+}
+function charge(budget, more) {
+  budget.records += more.records ?? 0;
+  if (budget.records > budget.maxRecords) throw limitError('limitRecords');
+  budget.frames += more.frames ?? 0;
+  if (budget.frames > budget.maxFrames) throw limitError('limitFrames');
+  budget.text += more.text ?? 0;
+  if (budget.text > budget.maxText) throw limitError('limitRecordText');
+  budget.curvePoints += more.curvePoints ?? 0;
+  if (budget.curvePoints > budget.maxPoints) throw limitError('limitOutput');
+}
+function pushFrame(frame, frames) {
+  if (frames.length >= MAX_FRAMES) throw limitError('limitFrames');
+  return [frame, ...frames];
+}
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve', mesh: 'mesh', difference: 'boolean', union: 'boolean' };
 const PROFILES = {
   rectangle: ['x', 'y'], rectangleHollow: ['x', 'y', 'wall'], circle: ['radius'], circleHollow: ['radius', 'wall'],
@@ -33,7 +79,7 @@ function frameRecord(at, ev) {
   if (at.axis !== undefined) { f.axis = ev(at.axis); f.refDirection = ev(at.refDirection); }
   return f;
 }
-const withAt = (op, frames, ev) => (op.at === undefined ? frames : [frameRecord(op.at, ev), ...frames]);
+const withAt = (op, frames, ev) => (op.at === undefined ? frames : pushFrame(frameRecord(op.at, ev), frames));
 
 // The outline order of ops.md Outlines for a polygon, with its failures: the mesh code's outline.
 const polygonOutline = (points) => profileLoops({ op: 'polygon', points }).outer;
@@ -111,15 +157,16 @@ function solidRecord(op, path, frames, ev, values, doc) {
 // `place` or `mirror` names, `only`, which are not evaluated where they stand, and what each of those
 // draws, `draws`: every name in its own scope, whose op is the `root` of its kids. `element(op, path, frames)`
 // takes each `element`, which is a child node and gives no record here.
-function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element }, doc, values) {
+function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element, hidden = false, mirrored = false, budget }, doc, values) {
   const nodes = [];
   for (const [op, path] of ops) {
     if (op !== root && placing.only.has(op.id)) continue;
     if (op.when !== undefined && ev(op.when) !== true) continue;
+    const opHidden = hidden || (op !== root && op.emit === false && !placing.consumed?.has(op.id));
     const node = { op, path: `#${path}`, scope, root: op === root };
     // The nodes of a member, one op or a list, inside this op's frame.
     const inside = (x, p, more = {}) => walk(Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]],
-      { frames: node.frames, ev, withIndex, scope, use, placing, root, element, ...more }, doc, values);
+      { frames: node.frames, ev, withIndex, scope, use, placing, root, element, hidden: opHidden, mirrored, budget, ...more }, doc, values);
     if (['group', 'switch', 'repeat', 'place', 'mirror'].includes(op.op)) {
       node.frames = withAt(op, frames, ev); node.kids = [];
     }
@@ -134,15 +181,22 @@ function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element }
         node.kids.push(...withIndex(op.index, i, () => inside(op.body, `${path}/body`, { scope: new Map() })));
       }
     } else if (op.op === 'place' || op.op === 'mirror') {
-      for (const [axis, at] of Object.entries(op.plane ?? {})) node.frames = [{ mirror: { [axis]: ev(at) } }, ...node.frames];
+      for (const [axis, at] of Object.entries(op.plane ?? {})) node.frames = pushFrame({ mirror: { [axis]: ev(at) } }, node.frames);
+      const flipped = op.op === 'mirror' ? !mirrored : mirrored;
       for (const drawn of placing.draws.get(op)) {
-        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, withIndex, scope: new Map(), use, placing, root: drawn.op, element }, doc, values));
+        node.kids.push(...walk(drawn.with, { frames: node.frames, ev, withIndex, scope: new Map(), use, placing, root: drawn.op, element, hidden: opHidden, mirrored: flipped, budget }, doc, values));
       }
     } else if (op.op === 'element') {
       node.kids = [];
-      element(op, path, withAt(op, frames, ev));
-    } else if (op.op === 'use' && use) node.nested = use(op, ev);
-    else node.record = solidRecord(op, node.path, frames, ev, values, doc);
+      const ef = withAt(op, frames, ev);
+      if (!opHidden) charge(budget, { frames: ef.length });
+      element(op, path, ef, mirrored);
+    } else if (op.op === 'use' && use) node.nested = use(op, ev, mirrored);
+    else {
+      const r = solidRecord(op, node.path, frames, ev, values, doc);
+      if (!opHidden && r.record !== 'boolean') charge(budget, recordSize(r));
+      node.record = r;
+    }
     if (op.id !== undefined) scope.set(op.id, node);
     nodes.push(node);
   }
@@ -151,39 +205,50 @@ function walk(ops, { frames, ev, withIndex, scope, use, placing, root, element }
 
 // The records `nodes` draw where they stand: none of an op that an `of` names or whose `emit` is
 // false, nor of what it expands (Annex C items 4 and 126), but for one that a `place` draws there.
-const drawn = (nodes, consumed) => nodes.filter(({ op, root }) => root || (op.emit !== false && !consumed.has(op.id))).flatMap((n) => records(n, consumed));
+const drawn = (nodes, consumed, budget, used = new Set()) => nodes.filter(({ op, root }) => root || (op.emit !== false && !consumed.has(op.id))).flatMap((n) => records(n, consumed, budget, used));
 
 // The records an op gives, whatever its `emit`: those its ops draw, or its own. A boolean's `operands`
 // are what the ops `of` names give, in that order, an empty one left out; a `difference` whose first
 // operand is empty, and a `union` of none, give none (O6).
-function records({ op, record, scope, kids }, consumed) {
-  if (kids) return drawn(kids, consumed);
+function records({ op, record, scope, kids }, consumed, budget, used) {
+  if (kids) return drawn(kids, consumed, budget, used);
   if (record.record !== 'boolean') return [record];
-  const operands = op.of.map((id) => (scope.has(id) ? operand(scope.get(id), consumed) : null));
+  const operands = op.of.map((id) => (scope.has(id) ? operand(scope.get(id), consumed, budget, used) : null));
   if (operands.every((r) => r === null) || (op.op === 'difference' && operands[0] === null)) return [];
-  return [{ ...record, operands: operands.filter((r) => r !== null) }];
+  const out = { ...record, operands: operands.filter((r) => r !== null) };
+  if (budget) charge(budget, { records: 1, frames: out.frames.length, text: recordTextBytes(out), curvePoints: 0 });
+  return [out];
 }
 
 // The one record an op is as an operand, or null when it is empty: of two or more records, which only
 // an op that expands others gives, their union, at that op and in its frames (Annex C item 124).
-function operand(node, consumed) {
-  const given = records(node, consumed);
-  if (given.length < 2) return given[0] ?? null;
-  return { record: 'boolean', path: node.path, frames: node.frames, operation: 'union', operands: given };
+function operand(node, consumed, budget, used) {
+  const given = records(node, consumed, budget, used);
+  let res;
+  if (given.length < 2) res = given[0] ?? null;
+  else {
+    res = { record: 'boolean', path: node.path, frames: node.frames, operation: 'union', operands: given };
+    if (budget && !used.has(node)) charge(budget, { records: 1, frames: res.frames.length, text: recordTextBytes(res), curvePoints: 0 });
+  }
+  if (res && budget) {
+    if (used.has(node)) charge(budget, recordSize(res));
+    else used.add(node);
+  }
+  return res;
 }
 
 // What `walk` reads of the places of one entry.
-const placingOf = (entry, ops) => ({ only: placedIds(entry), draws: placements(ops) });
+const placingOf = (entry, ops, consumed) => ({ only: placedIds(entry), draws: placements(ops), consumed });
 
 // The records of one evaluation: representation entries in the effective profile, merged by
 // identifier and view in list order, then the envelopes when the profile includes Clearance.
-export function emitRecords(doc, values, profile, packages = {}, context = {}) {
-  return emitInstance(doc, values, profile, packages, context).set;
+export function emitRecords(doc, values, profile, packages = {}, context = {}, budget = instanceBudget()) {
+  return emitInstance(doc, values, profile, packages, context, budget).set;
 }
 // Those records as `set`, and the children that the `element` ops give as `elements`, by name: each with its
 // `class`, `material`, the `frames` that place it, its own `set` and `elements`, `properties` and `ifc`. `context` is
 // what the contexts of `doc` are bound to, in stored form, and `outputs` the interface outputs, where it declares some.
-export function emitInstance(doc, values, profile, packages = {}, context = {}) {
+export function emitInstance(doc, values, profile, packages = {}, context = {}, budget = instanceBudget()) {
   const { ev, withIndex } = evaluator(doc, values, packages, boundContext(doc, context));
   const voids = Object.entries(doc.interface?.voids ?? {});
   const consumed = consumedIds([doc.representations, voids]);
@@ -204,8 +269,8 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}) 
       if (entry.when !== undefined && ev(entry.when) !== true) return;
       const key = entry.targetView === undefined ? entry.identifier : `${entry.identifier}@${entry.targetView}`;
       const ops = entry.ops.map((op, j) => [op, `${base}/${i}/ops/${j}`]);
-      const nodes = walk(ops, { frames: around, ev, withIndex, scope: new Map(), placing: placingOf(entry, ops), element }, doc, values);
-      const given = drawn(nodes, consumed);
+      const nodes = walk(ops, { frames: around, ev, withIndex, scope: new Map(), placing: placingOf(entry, ops, consumed), element, budget }, doc, values);
+      const given = drawn(nodes, consumed, budget);
       if (given.length) (representations[key] ??= []).push(...given);
     });
     return { set: { representations }, elements };
@@ -216,7 +281,7 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}) 
   for (const [id, v] of voids.sort(([a], [b]) => (a < b ? -1 : 1))) {
     const entry = { ops: [v].flat() }; const at = `/interface/voids/${pointer(id)}`;
     const ops = entry.ops.map((op, i) => [op, Array.isArray(v) ? `${at}/${i}` : at]);
-    const given = drawn(walk(ops, { frames: outer, ev, withIndex, scope: new Map(), placing: placingOf(entry, ops) }, doc, values), consumed);
+    const given = drawn(walk(ops, { frames: outer, ev, withIndex, scope: new Map(), placing: placingOf(entry, ops, consumed), budget }, doc, values), consumed, budget);
     if (given.length) set.representations[voids.length === 1 ? 'Void' : `Void.${id}`] = given;
   }
   if (eff.includes('Clearance')) {
@@ -225,7 +290,9 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}) 
       if (e.when !== undefined && ev(e.when) !== true) continue;
       const cutOut = e.op === 'extrude' && e.profile.op === 'circle';
       if (e.kind === 'cutOut' ? !cutOut : e.op !== 'block') throw new Error('a cutOut envelope is an extrude of a circle, any other a block');
-      envelopes[id] = solidRecord(e, `#/interface/envelopes/${pointer(id)}`, outer, ev, values, doc);
+      const r = solidRecord(e, `#/interface/envelopes/${pointer(id)}`, outer, ev, values, doc);
+      charge(budget, recordSize(r));
+      envelopes[id] = r;
     }
     if (Object.keys(envelopes).length) set.envelopes = envelopes;
   }
@@ -240,29 +307,34 @@ export function emitInstance(doc, values, profile, packages = {}, context = {}) 
 // `ref` to its document.
 export function suppliedMeshes(doc, values, profile, documents = {}) {
   const found = new Set();
+  const budget = instanceBudget();
   const asked = (e) => effectiveProfile(doc, profile).representations.includes(e.identifier);
-  // Those of `list`, entries of `d`, that `reads` takes. An element in them goes by the profile.
-  const read = (d, list, given, reads) => {
-    const { ev, withIndex } = evaluator(d, given);
-    const use = (op, at) => {
+  // Those of `list`, entries of `d`, that `reads` takes. An element keeps `d`'s handedness and
+  // carries the walk's mirror parity to any nested use inside it.
+  const read = (d, list, given, reads, mirrored = false) => {
+    const { ev, withIndex } = evaluator(d, given, {}, { handedness: mirrored ? 'mirrored' : 'normal' });
+    const use = (op, at, flipped) => {
       const nested = op.ref && own(documents, op.ref.definition);
       if (!nested) throw new Error(`the list of supplied meshes needs the document of use ${op.id} through ref`);
-      return { doc: nested, values: Object.fromEntries(Object.entries(op.values ?? {}).map(([k, v]) => [k, at(v)])) };
+      return { doc: nested, values: Object.fromEntries(Object.entries(op.values ?? {}).map(([k, v]) => [k, at(v)])), mirrored: flipped };
     };
-    const element = (op) => read(d, op.representations, given, asked);
-    for (const entry of list ?? []) {
-      if (!reads(entry) || (entry.when !== undefined && ev(entry.when) !== true)) continue;
-      const sameKey = (e) => e.identifier === entry.identifier && e.targetView === entry.targetView;
-      const note = (nodes) => {
-        for (const { op, record, kids, nested } of nodes) {
-          if (kids) note(kids);
-          else if (record?.record === 'mesh') found.add(record.digest);
-          else if (nested && op.shared !== true) read(nested.doc, nested.doc.representations, nested.values, sameKey);
-        }
-      };
-      const ops = entry.ops.map((op) => [op, '']);
-      note(walk(ops, { frames: [], ev, withIndex, scope: new Map(), use, placing: placingOf(entry, ops), element }, d, given));
-    }
+    const entries = (items, take, parity) => {
+      const element = (op, _path, _frames, flipped) => entries(op.representations, asked, flipped);
+      for (const entry of items ?? []) {
+        if (!take(entry) || (entry.when !== undefined && ev(entry.when) !== true)) continue;
+        const sameKey = (e) => e.identifier === entry.identifier && e.targetView === entry.targetView;
+        const note = (nodes) => {
+          for (const { op, record, kids, nested } of nodes) {
+            if (kids) note(kids);
+            else if (record?.record === 'mesh') found.add(record.digest);
+            else if (nested && op.shared !== true) read(nested.doc, nested.doc.representations, nested.values, sameKey, nested.mirrored);
+          }
+        };
+        const ops = entry.ops.map((op) => [op, '']);
+        note(walk(ops, { frames: [], ev, withIndex, scope: new Map(), use, placing: placingOf(entry, ops), element, mirrored: parity, budget }, d, given));
+      }
+    };
+    entries(list, reads, mirrored);
   };
   read(doc, doc.representations, values, asked);
   return [...found].sort();
@@ -302,19 +374,31 @@ export function partition(set, report) {
 }
 
 // Names an expression holds, every branch included, and `host.thickness` for a field of a context.
+// Skips element ops and shared uses, whose geometry belongs to another node (hashes-records.md, Body key).
 function names(x, out) {
   if (Array.isArray(x)) { x.forEach((v) => names(v, out)); return out; }
   if (!x || typeof x !== 'object') return out;
+  if (x.op === 'element' || (x.op === 'use' && x.shared === true)) return out;
   if (x.op === 'ref' && typeof x.args?.[0] === 'string') { out.add(x.args[0]); if (x.args.length > 1) out.add(x.args.join('.')); }
   for (const v of Object.values(x)) names(v, out);
   return out;
 }
 
-// The use ops in `x`, at any depth; an AST node's `op` is never `use`.
+// Whether any expression in `x` names `handedness`, outside a lambda that shadows it.
+function namesHandedness(x) {
+  if (Array.isArray(x)) return x.some(namesHandedness);
+  if (!x || typeof x !== 'object') return false;
+  if (x.op === 'ref' && Array.isArray(x.args) && x.args[0] === 'handedness') return true;
+  if (x.op === 'lambda' && Array.isArray(x.args) && x.args[0] === 'handedness') return false;
+  return Object.values(x).some(namesHandedness);
+}
+
+// The non-shared use ops in `x`, at any depth; an AST node's `op` is never `use`.
 function useOps(x, out = []) {
   if (Array.isArray(x)) x.forEach((v) => useOps(v, out));
   else if (x && typeof x === 'object') {
-    if (x.op === 'use') out.push(x);
+    if (x.op === 'element') return out;
+    if (x.op === 'use') { if (!x.shared) out.push(x); return out; }
     Object.values(x).forEach((v) => useOps(v, out));
   }
   return out;
@@ -328,11 +412,11 @@ function useOps(x, out = []) {
 // (H6). A slot the candidate reads and its slot value sets is keyed by its nested path
 // (`frame.bracket`), not under the expanding use site; `<site>/` prefixes the slots of a definition
 // a non-shared `use` pins by `ref` (ruled 2026-12-11). Every `uses` entry under such a site, and
-// every nested package (`<site>/<table>`), is read too. `opts.documents` maps a candidate's pin to its document. A
-// `use` through `ref` or a shared one throws, and so does a candidate that reads a slot its slot
-// value does not set, whose path is open (Annex C item 120).
-// A `use` the reference emitter does not read: through `ref`, or shared.
-const unreadUse = (u) => u.slot === undefined || u.shared;
+// every nested package (`<site>/<table>`), is read too. `opts.documents` maps a candidate's pin to its document.
+// A non-shared `use` through `ref` throws, and so does a candidate that reads a slot its slot
+// value does not set, whose path is open (Annex C item 120). A shared `use` and an `element` are
+// skipped, as spec/hashes-records.md (Body key) specifies.
+const unreadUse = (u) => u.slot === undefined;
 
 export function bodyKeyPreimage(doc, opts, representation) {
   const pre = sourcePreimage(doc, opts);
@@ -356,6 +440,8 @@ export function bodyKeyPreimage(doc, opts, representation) {
     const candidate = opts.documents?.[value.definition];
     if (!candidate) throw new Error(`no document for the slot candidate ${value.definition}`);
     slots[path] = evaluationDigest(candidate);
+    // Keep `handedness` in `context` when a slot candidate reads it and `sourceHash` already holds it.
+    if (namesHandedness(candidate)) seen.add('handedness');
     const candidateUses = useOps(candidate.representations);
     if (candidateUses.some(unreadUse)) throw new Error(`the candidate ${value.definition} has a use through ref or a shared use, which the reference emitter does not read`);
     const unset = candidateUses.find((u) => u.slot !== undefined && !Object.hasOwn(value.values || {}, u.slot));
@@ -385,8 +471,8 @@ export function bodyKeyPreimage(doc, opts, representation) {
 }
 
 // Assemble the planar records in each partition, in record order. Count before sampling.
-export function bakeCurves(set, limit = 1000000, bytes = 67108864) {
-  let text = 33554432;
+// Shares `budget` across an instance and its elements when called through `bakeInstanceCurves`.
+export function bakeCurves(set, limit = LIMIT_VERTICES, bytes = LIMIT_BYTES, budget = instanceBudget({ points: limit, bytes })) {
   const result = {};
   for (const [name, part] of Object.entries(partition(set))) {
     if (!/^(FootPrint|Annotation)@/.test(name)) continue;
@@ -394,12 +480,10 @@ export function bakeCurves(set, limit = 1000000, bytes = 67108864) {
     result[name] = { points, curveVertexCounts, type: 'linear', wrap: 'nonperiodic' };
     for (const index of part.records) {
       const r = set.representations[part.representation][index];
-      text -= [r.path, r.style, r.class].reduce((n, s) => n + Buffer.byteLength(JSON.stringify(s)), 0);
-      if (text < 0) throw Object.assign(new Error('limitRecordText'), { code: 'limitRecordText' });
-      const count = r.record === 'line' ? 2 : r.record === 'arc' ? 1 + 8 * Math.max(1, Math.ceil((r.end - r.start - arcTolerance) / (Math.PI / 2))) : r.points.length + Number(r.closed);
-      limit -= count;
-      if (limit < 0) throw Object.assign(new Error('limitOutput'), { code: 'limitOutput' });
-      bytes -= (points.length ? 1 : JSON.stringify(result[name]).length) + String(count).length;
+      const count = curvePointCount(r);
+      if ((budget.bakedPoints += count) > budget.maxPoints) throw limitError('limitOutput');
+      budget.bakedBytes += (points.length ? 1 : JSON.stringify(result[name]).length) + String(count).length;
+      if (budget.bakedBytes > budget.maxBytes) throw limitError('limitOutput');
       curveVertexCounts.push(count);
       const frames = r.frames.map(recordFrame);
       const reverse = frames.filter((f) => f.mirrors).length % 2;
@@ -416,11 +500,19 @@ export function bakeCurves(set, limit = 1000000, bytes = 67108864) {
         }
         const p = applyAll(frames, [...xy, 0]).map(round6);
         if (!p.every(Number.isFinite)) throw Object.assign(new Error('nonFinite'), { code: 'nonFinite', path: r.path });
-        bytes -= JSON.stringify(p).length + Number(points.length > 0);
-        if (bytes < 0) throw Object.assign(new Error('limitOutput'), { code: 'limitOutput' });
+        budget.bakedBytes += JSON.stringify(p).length + Number(points.length > 0);
+        if (budget.bakedBytes > budget.maxBytes) throw limitError('limitOutput');
         points.push(p);
       }
     }
   }
   return result;
+}
+
+// Bake the curves of an instance and its elements under one output budget.
+export function bakeInstanceCurves(instance, limit = LIMIT_VERTICES, bytes = LIMIT_BYTES, budget = instanceBudget({ points: limit, bytes })) {
+  const own = bakeCurves(instance.set, limit, bytes, budget);
+  const elements = Object.fromEntries(Object.entries(instance.elements ?? {})
+    .map(([id, child]) => [id, bakeInstanceCurves(child, limit, bytes, budget)]));
+  return { curves: own, elements };
 }

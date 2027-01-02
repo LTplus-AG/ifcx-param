@@ -616,6 +616,8 @@ impl Loader<'_> {
         for &slot in &only {
             if let Some(op) = &mut self.graph[slot] {
                 op.fate = Fate::Placed;
+            } else if let Some(past) = self.past.get_mut(&slot) {
+                past.placed = true;
             }
         }
         for n in (0..of.len()).filter(|&n| placing[n]) {

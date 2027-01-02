@@ -1631,7 +1631,7 @@ impl Loader<'_> {
         let counted = if past.is_empty() {
             Vec::new()
         } else {
-            cost::counted(&self.graph, &entry_ops)
+            cost::counted(&self.graph, &past, &entry_ops)
         };
         for (slot, past) in past {
             let covered = |code| match code {

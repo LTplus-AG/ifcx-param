@@ -438,6 +438,22 @@ const lining = lower({
 const HOST = { thickness: 0.3, rating: 60, unread: 'a' };
 const CUT = { representations: ['Body'], cutHeight: 1.1 };
 
+// Inputs read only by an element's FootPrint or by a shared use do not enter the Body key.
+const elementPlan = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/element-plan', version: '1.0.0', language: 'ifcx-param/1.1', class: 'IfcDoor',
+  inputs: {
+    width: { type: 'length', default: { q: '1', u: 'm' } },
+    projection: { type: 'length', default: { q: '65', u: 'mm' } },
+  },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'body', op: 'block', x: unit, y: unit, z: unit },
+    { id: 'leaf', op: 'element', class: 'IfcMember', representations: [{ identifier: 'FootPrint', targetView: 'PLAN_VIEW', ops: [
+      { id: 'edge', op: 'line', style: 'frame', class: 'cut', from: ['= 0 m', '= 0 m'], to: ['= width', '= 0 m'] },
+    ] }] },
+    { id: 'grip', op: 'use', shared: true, ref: ref(handle), values: { projection: '= projection' } },
+  ] }],
+}).doc;
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -486,6 +502,7 @@ const evaluation = [
   evalCase('datums of each form, without their labels', planes),
   evalCase('contexts and outputs, without their labels', reveal),
   evalCase('a use that passes its host on', lining),
+  evalCase('element with FootPrint and shared use', elementPlan),
 ];
 
 const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });
@@ -1013,6 +1030,8 @@ const bodyKey = [
   bodyCase('planes Body, values only datums read', planes, { values: {}, profile }, 'Body'),
   bodyCase('contexts Body, a field that only a property reads', reveal, { values: {}, profile: CUT, context: { host: HOST, cut: { height: 1.1 } } }, 'Body'),
   bodyCase('contexts Body, that field changed', reveal, { values: {}, profile: CUT, context: { host: { ...HOST, rating: 30 }, cut: { height: 1.2 } } }, 'Body'),
+  bodyCase('element and shared use Body, inputs read only below them', elementPlan, { values: { width: 1, projection: 0.065 }, profile: { representations: ['Body', 'FootPrint'] }, uses: { grip: evalOf(handle) } }, 'Body'),
+  bodyCase('element and shared use Body, those inputs changed', elementPlan, { values: { width: 2, projection: 0.08 }, profile: { representations: ['Body', 'FootPrint'] }, uses: { grip: evalOf(handle) } }, 'Body'),
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.
@@ -1105,6 +1124,9 @@ const scenarios = [
     ['sourceHash', 'contexts, the host bound, with a field that nothing reads', 'contexts, the host bound, a field of another type counted as lacking', 'same'],
     ['sourceHash', 'contexts, the host bound, with a field that nothing reads', 'contexts, the host bound, with the field that only an untaken branch names', 'differ'],
     ['bodyKey', 'contexts Body, a field that only a property reads', 'contexts Body, that field changed', 'same'],
+  ] },
+  { name: 'body key skips elements and shared uses (1.1)', compare: [
+    ['bodyKey', 'element and shared use Body, inputs read only below them', 'element and shared use Body, those inputs changed', 'same'],
   ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],

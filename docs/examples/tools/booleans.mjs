@@ -10,6 +10,7 @@ import { frame, mirrorPlane, reflects, compose, xformop } from './frames.mjs';
 
 const isBoolean = (op) => op?.op === 'difference' || op?.op === 'union';
 const isPlacing = (op) => op?.op === 'place' || op?.op === 'mirror';
+const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const listed = (x) => (Array.isArray(x) ? x : []);
 const token = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 
@@ -18,7 +19,7 @@ export function held(op, path) {
   const body = (x, p) => (Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]]);
   if (op?.op === 'group') return [{ ops: body(listed(op.ops), `${path}/ops`), scope: false }];
   if (op?.op === 'repeat' && op.body !== undefined) return [{ ops: body(op.body, `${path}/body`), scope: true }];
-  if (op?.op === 'switch') return Object.entries(op.cases ?? {}).map(([k, c]) => ({ ops: body(c, `${path}/cases/${token(k)}`), scope: true }));
+  if (op?.op === 'switch' && isObject(op.cases)) return Object.entries(op.cases).map(([k, c]) => ({ ops: body(c, `${path}/cases/${token(k)}`), scope: true }));
   return [];
 }
 
@@ -384,7 +385,8 @@ export function generatedSites(entries, evWith, { mirrorX = false } = {}) {
   for (const entry of entries) {
     if (entry.when !== undefined && !evWith({}, entry.when)) continue;
     const top = opsAt({ entry, path: '' });
-    const refs = new Map([...placements(top)].map(([op, draws]) => [op, draws.map((d) => d.op).filter(Boolean)]));
+    const draws = placements(top);
+    const refs = new Map([...draws].map(([op, list]) => [op, list.flatMap((d) => (d.with ?? []).map(([o]) => o))]));
     const only = placedIds(entry);
     const leads = reaching(top.map(([op]) => op), isChild, refs, keyOf(entry), () => undefined);
     const active = new Set();
@@ -405,9 +407,11 @@ export function generatedSites(entries, evWith, { mirrorX = false } = {}) {
         const name = key === undefined ? op.id : op.id + ':' + key;
         if (sites.has(name)) throw new Error(op.id + ' emits the generated child name ' + name + ' twice');
         const mirrored = reflects(next);
-        sites.set(name, { op, transform: xformop(compose(next)), mirrored, flipped: mirrored !== mirrorX });
-      } else if (refs.has(op)) {
-        for (const target of refs.get(op)) visit(target, locals, key, true, next);
+        sites.set(name, { op, transform: xformop(compose(next)), mirrored, flipped: mirrored !== mirrorX, frames: next.length });
+      } else if (draws.has(op)) {
+        for (const d of draws.get(op)) for (const [target] of d.with ?? []) {
+          visit(target, locals, d.keys ? key : undefined, target === d.op, next);
+        }
       } else if (op.op === 'repeat') {
         if (key !== undefined) throw new Error('generated child under a nested repeat');
         const count = read(op.count);
@@ -422,7 +426,7 @@ export function generatedSites(entries, evWith, { mirrorX = false } = {}) {
           seen.add(nextKey);
           for (const child of childrenOf(op.body)) visit(child, bound, nextKey, false, next);
         }
-      } else if (op.op === 'switch') {
+      } else if (op.op === 'switch' && isObject(op.cases)) {
         const value = read(op.on);
         if (Object.hasOwn(op.cases, value)) for (const child of childrenOf(op.cases[value])) visit(child, locals, key, false, next);
       } else if (op.op === 'group') {
