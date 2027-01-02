@@ -96,8 +96,8 @@ and its vectors follow each.
 A table that breaks `limitTable` is split into several data packages
 ([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). The cells its rows leave out are not reported,
 since they are no text and could be very many. An op named in an `of` is consumed:
-it emits no record of its own where it stands, only within its boolean's `operands`
-([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 4).
+it emits no record of its own where it stands, only within its boolean's `operands` or where a `place` or `mirror` draws it
+([Placed ops](ops.md#placed-ops), [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 4).
 
 ### Counting placed ops
 
